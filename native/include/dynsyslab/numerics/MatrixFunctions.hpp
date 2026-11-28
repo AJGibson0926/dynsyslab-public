@@ -1,4 +1,8 @@
 #pragma once
+// The matrix exponential by scaling and squaring with Pade approximants (N. J. Higham, SIAM J. Matrix
+// Anal. Appl. 26, 2005, 1179-1193), zero-order holds by the exponential of an augmented matrix (C. F.
+// Van Loan, IEEE Trans. Autom. Control 23, 1978, 395-404) and Gramians (A. C. Antoulas, Approximation
+// of Large-Scale Dynamical Systems, 2005, ch. 4).
 
 #include <cstddef>
 #include <vector>

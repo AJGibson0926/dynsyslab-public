@@ -1,4 +1,8 @@
 #pragma once
+// Continuous LQR from the stable invariant subspace of the Hamiltonian matrix (A. J. Laub, IEEE Trans.
+// Autom. Control 24, 1979, 913-921), refined by Newton's method (D. L. Kleinman, ibid. 13, 1968,
+// 114-115); finite-horizon LQR by the Riccati differential equation (Anderson & Moore, Optimal Control:
+// Linear Quadratic Methods, 1990).
 
 #include <complex>
 #include <cstddef>

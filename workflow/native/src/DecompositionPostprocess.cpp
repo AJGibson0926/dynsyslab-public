@@ -3,7 +3,7 @@
 #include "ExpansionArchive.hpp"
 #include "ObjectPublishing.hpp"
 #include "TimeSeriesSource.hpp"
-#include <dynsyslab/workflow/DecompositionPostprocess.hpp>
+#include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/Text.hpp>
 
@@ -21,45 +21,10 @@
 
 namespace dynsyslab::workflow {
 namespace {
-std::string escape(const std::string& value) {
-    std::string result;
-    for (const char item:value) {
-        if (item=='"'||item=='\\') result.push_back('\\');
-        if (item=='\n') result+="\\n"; else if (item!='\r') result.push_back(item);
-    }
-    return result;
-}
-std::string timestamp() {
-    const auto now=std::chrono::system_clock::now();
-    const std::time_t raw=std::chrono::system_clock::to_time_t(now); std::tm utc{};
-#ifdef _WIN32
-    gmtime_s(&utc,&raw);
-#else
-    gmtime_r(&raw,&utc);
-#endif
-    std::ostringstream out; out<<std::put_time(&utc,"%Y%m%dT%H%M%S")<<'Z'; return out.str();
-}
-std::string safe(std::string value) {
-    for (char& item:value) if (!std::isalnum(static_cast<unsigned char>(item))
-        && item!='-'&&item!='_') item='-';
-    return value;
-}
-std::string nativeSystem(std::string value) {
-    std::transform(value.begin(),value.end(),value.begin(),[](unsigned char item) {
-        return static_cast<char>(std::tolower(item));
-    });
-    if (value.find("rayleigh")!=std::string::npos||value=="rpe") return "rpe";
-    if (value.find("duffing")!=std::string::npos) return "duffing";
-    if (value.find("marmottant")!=std::string::npos) return "marmottant";
-    if (value.find("reddy")!=std::string::npos) return "reddy_szeri";
-    for (const auto& descriptor:dynsyslab::core::systemCatalog())
-        if (value==descriptor.identifier) return value;
-    return {};
-}
 dynsyslab::core::SystemConfiguration configuration(const std::string& text) {
     if (text.empty()) throw std::invalid_argument("named decomposition observable requires system metadata");
     const auto metadata=json::parse(text); dynsyslab::core::SystemConfiguration result;
-    result.identifier=nativeSystem(metadata.at("system").string());
+    result.identifier=postprocess_detail::systemIdentifier(metadata.at("system").string());
     result.preset=metadata.at("system_preset").string(metadata.at("preset").string());
     for (const auto& item:metadata.at("system_parameters").object())
         result.parameters.emplace(item.first,item.second.number());
@@ -68,14 +33,14 @@ dynsyslab::core::SystemConfiguration configuration(const std::string& text) {
 }
 std::filesystem::path destination(const std::filesystem::path& root,
     const std::filesystem::path& source,const std::string& method) {
-    return postprocess_detail::kindFolder(root, method == "havok" ? dynsyslab::core::object_kind::dynamicalModel : dynsyslab::core::object_kind::krom)/dynsyslab::core::wide(safe(source.stem().u8string()
-        +"__"+method+"__"+timestamp())+".npz");
+    return postprocess_detail::kindFolder(root, method == "havok" ? dynsyslab::core::object_kind::dynamicalModel : dynsyslab::core::object_kind::krom)/dynsyslab::core::wide(postprocess_detail::safeName(source.stem().u8string()
+        +"__"+method+"__"+postprocess_detail::timestamp())+".npz");
 }
-std::string metadata(const std::filesystem::path& source,const std::string& method,
+std::string decompositionMetadata(const std::filesystem::path& source,const std::string& method,
     const std::string& label,const std::string& details) {
-    return "{\"schema\":\"dynsyslab.derived/v1\",\"label\":\""+escape(label)
+    return "{\"schema\":\"dynsyslab.derived/v1\",\"label\":\""+postprocess_detail::escaped(label)
         +"\",\"method\":\""+method+"\",\"source_archive\":\""
-        +escape(source.u8string())+"\",\"execution_backend\":{\"name\":\"native-cpp\","
+        +postprocess_detail::escaped(source.u8string())+"\",\"execution_backend\":{\"name\":\"native-cpp\","
          "\"compiled\":true,\"python_required\":false},"+details+"}";
 }
 double deltaTime(const std::vector<double>& time) {
@@ -88,17 +53,17 @@ double deltaTime(const std::vector<double>& time) {
 }
 }  // namespace
 
-std::filesystem::path runDecompositionPostprocess(
-    const std::string& method,const std::filesystem::path& sourcePath,
+// The stage's own source (its coordinates, use_previous_output and normalisation applied), as every
+// other fit receives it.
+std::filesystem::path postprocess_detail::runDecompositionPostprocess(
+    const std::string& method,const postprocess_detail::SourceData& input,
     const json::Value& settings,const std::filesystem::path& root,const std::string& label) {
-    const auto source=dynsyslab::core::readNpz(sourcePath);
-    const auto& stateArray=source.contains("values")?source.at("values"):source.at("states");
-    const auto& timeArray=source.at("time");
-    if (stateArray.shape.size()!=2||timeArray.shape.size()!=1
-        ||stateArray.shape[0]!=timeArray.shape[0])
-        throw std::invalid_argument("decomposition source must be samples by state");
-    const auto states=stateArray.doubles(),time=timeArray.doubles();
-    const std::size_t samples=stateArray.shape[0],dimension=stateArray.shape[1];
+    const auto& sourcePath=input.path;
+    const std::string& metadataText=input.metadataJson;
+    const auto& states=input.values();
+    const auto& time=input.time();
+    const std::size_t samples=input.samples(),dimension=input.dimension();
+    if (!samples||!dimension) throw std::invalid_argument("decomposition source must be samples by state");
     dynsyslab::core::NpzRecord output; std::string details;
     std::optional<dynsyslab::core::EigenfunctionFitResult> expansion;
     std::optional<dynsyslab::core::SystemConfiguration> expansionSystem;
@@ -155,9 +120,9 @@ std::filesystem::path runDecompositionPostprocess(
             for (std::size_t k=0;k<features;++k) coefficients[j*features+k]=result.eigenfunctionCoefficients[k*features+j];
         try {
             std::optional<dynsyslab::core::SystemConfiguration> system;
-            try { system=configuration(source.metadataJson()); } catch (const std::exception&) {}
+            try { system=configuration(metadataText); } catch (const std::exception&) {}
             expansion.emplace(dynsyslab::core::EigenfunctionFitResult{
-                dynsyslab::core::FunctionExpansion(basis,std::move(coefficients),snapshotDomain(source.metadataJson(),dimension,system)),
+                dynsyslab::core::FunctionExpansion(basis,std::move(coefficients),snapshotDomain(metadataText,dimension,system)),
                 result.spectrum,{}});
             expansionSystem=system;
         } catch (const std::exception& error) { expansionReason=error.what(); }
@@ -175,7 +140,7 @@ std::filesystem::path runDecompositionPostprocess(
         if (observableName.empty())
             result=dynsyslab::core::havokDecomposition(states,time,samples,dimension,options);
         else {
-            auto system=dynsyslab::core::createSystem(configuration(source.metadataJson()));
+            auto system=dynsyslab::core::createSystem(configuration(metadataText));
             const auto catalog=system->observableCatalog();
             result=dynsyslab::core::havokDecomposition(
                 states,time,samples,dimension,catalog.at(observableName),options);
@@ -200,9 +165,9 @@ std::filesystem::path runDecompositionPostprocess(
         output.arrays["observable"]=dynsyslab::core::NpyArray::fromDoubles({samples},result.observable);
         details="\"delays\":"+std::to_string(result.delays)+",\"rank\":"
             +std::to_string(result.rank)+",\"derivative_order\":"+std::to_string(options.derivativeOrder)+",\"observable\":\""
-            +escape(observableName.empty()?std::to_string(options.observableIndex):observableName)+"\"";
+            +postprocess_detail::escaped(observableName.empty()?std::to_string(options.observableIndex):observableName)+"\"";
     } else throw std::invalid_argument("unknown decomposition stage");
-    const auto meta=metadata(sourcePath,method,label,details);
+    const auto meta=decompositionMetadata(sourcePath,method,label,details);
     output.arrays["metadata_json"]=dynsyslab::core::NpyArray::fromString(meta);
     // EDMD (Williams, Kevrekidis & Rowley, J. Nonlinear Sci. 25, 2015) publishes its eigenfunctions as a
     // data object: the spectrum and its expansion in the dictionary; modes and operator are properties.

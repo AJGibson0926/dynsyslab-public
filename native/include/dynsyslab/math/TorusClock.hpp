@@ -1,4 +1,6 @@
 #pragma once
+// The uniform phases of a quasi-periodic motion on an invariant torus (V. I. Arnold, Mathematical
+// Methods of Classical Mechanics, 2nd ed., 1989, sec. 51).
 #include <dynsyslab/math/TorusFourier.hpp>
 namespace dynsyslab::math {
 // Positive finite clock rho(theta)=dt/ds for dtheta/ds=omega.

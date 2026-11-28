@@ -1,4 +1,6 @@
 #pragma once
+// Fourier series on the torus and the cohomological equation v . grad u = f (V. I. Arnold, Russ. Math.
+// Surveys 18, 1963, 9-36; R. de la Llave, A tutorial on KAM theory, Proc. Symp. Pure Math. 69, 2001).
 #include <complex>
 #include <map>
 #include <vector>

@@ -12,6 +12,7 @@ CLI=Path(os.environ.get('DYNSYSLAB_NATIVE_BIN',ROOT/'build/native-suite-fast/bin
 
 @unittest.skipUnless(CLI.is_file(),'Build native CLI first')
 class ControlledIdentification(unittest.TestCase):
+    """Controlled identification queries return their documented contracts."""
     def test_native_batch_energy_readout(self):
         state=[[1.,0.],[2.,.3],[.4,-3.]]
         result=evaluate_batch(dict(system=dict(name='rpe',parameters=dict(mu_pa_s=0)),

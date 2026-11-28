@@ -766,7 +766,7 @@
       "id": "viewer.koopman_spectrum_and_eigenfunctions",
       "app": "DynSysLabViewer.exe",
       "status": "implemented",
-      "native_service": "viewer/native/src/KromPayload.cpp",
+      "native_service": "viewer/native/src/KromWorkspace.cpp",
       "ui_evidence": [
         {
           "path": "viewer/native/src/KromWorkspace.cpp",

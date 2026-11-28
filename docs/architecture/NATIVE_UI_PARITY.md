@@ -7,7 +7,7 @@ human workflow must have an operable surface in either `DynSysLab.exe` or
 by the CLI/API.
 
 The causal history stages (`history_basis`, `history_projection`, and
-`echo_history_koopman`) currently use Solver's **Open job…** interface: open a
+`history_koopman` (formerly `echo_history_koopman`, still accepted)) currently use Solver's **Open job…** interface: open a
 post-processing JSON job, choose **No** to plan or **Yes** to execute, and inspect
 the ordinary progress/output pane. They do not yet have dedicated field editors.
 The installed `resources/examples/rpe-echo-history-koopman.json` is a template;

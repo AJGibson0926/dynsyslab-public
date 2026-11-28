@@ -14,6 +14,7 @@ SHELL = shutil.which('pwsh') or shutil.which('powershell')
 
 @unittest.skipUnless(os.name == 'nt' and SHELL, 'Windows PowerShell required')
 class CleanupTests(unittest.TestCase):
+    """Storage cleanup removes only what it reports as safe."""
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='storage-cleanup-test-')
         self.addCleanup(self.temp.cleanup)

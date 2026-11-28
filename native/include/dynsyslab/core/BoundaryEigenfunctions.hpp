@@ -21,7 +21,7 @@ struct BoundaryEigenfunctionOptions {
 struct BoundaryEigenfunctionResult {
     InterpolationData eigenfunctions;                        // the interpolation representation
     std::vector<std::complex<double>> continuousEigenvalues;  // their eigenvalues (the supplied ones)
-    ReconstructionResult observableReconstruction;
+    KoopmanModes observableReconstruction;
     std::vector<double> relativeResidualByOutput;
     std::vector<std::vector<std::size_t>> modeGroups;
 };

@@ -1,4 +1,6 @@
 #pragma once
+// Orthogonal projection onto invariant functions is the conditional expectation on the invariant
+// sigma-algebra (P. R. Halmos, Lectures on Ergodic Theory, 1956); the bound below follows from it.
 #include <complex>
 #include <vector>
 namespace dynsyslab::math {

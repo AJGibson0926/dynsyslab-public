@@ -49,6 +49,10 @@ dynsyslab::core::TimeSeries inputSeries(const std::vector<double>& time, std::ve
                                         std::size_t inputDimension, bool onIntervals);
 
 std::string escaped(const std::string& value);
+// A setting the stage cannot default (an observable name, ...): its text, or an error naming it.
+std::string requiredText(const json::Value& settings, const std::string& key, const std::string& stage);
+// The native system identifier of a recorded name (legacy aliases such as "rayleigh-plesset" -> rpe).
+std::string systemIdentifier(std::string value);
 std::string timestamp();
 std::string safeName(std::string value);
 std::string safeArrayKey(std::string value);
@@ -184,6 +188,11 @@ std::filesystem::path runKromExtraction(
 // A one-stage job whose fit has settings "pool": true, rewritten as one pooled fit: the first source leads
 // and the rest join its settings "additional_sources" (PostprocessPooling.cpp); nullopt otherwise.
 std::optional<json::Value> pooledSourcesJob(const json::Value& job);
+// edmd (polynomial or RBF dictionary; Williams, Kevrekidis & Rowley 2015) and havok (Brunton et al.
+// 2017) on the stage's source (DecompositionPostprocess.cpp).
+std::filesystem::path runDecompositionPostprocess(const std::string& method, const SourceData& source,
+                                                  const json::Value& settings, const std::filesystem::path& root,
+                                                  const std::string& label);
 std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>& sources, const json::Value& settings,
                                         const std::filesystem::path& root, const std::string& label);
 std::filesystem::path runPacketValidation(const std::vector<std::filesystem::path>& sources, const json::Value& settings,

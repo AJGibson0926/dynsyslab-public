@@ -22,7 +22,7 @@ struct ReconstructionQualityPolicy {
 };
 
 struct ReconstructionQuality {
-    ReconstructionResult fit;           // fitted on the training rows only
+    KoopmanModes fit;           // fitted on the training rows only
     std::vector<double> r2;             // per output, on the held-out rows
     std::vector<double> normalizedRmse; // per output
     double conditionNumber{};

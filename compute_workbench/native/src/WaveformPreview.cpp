@@ -3,6 +3,7 @@
 #include "dynsyslab_viewer/Json.hpp"
 
 #include <dynsyslab/core/Text.hpp>
+#include <dynsyslab/workflow/Waveform.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -15,46 +16,16 @@ namespace dsl::compute {
 namespace {
 
 constexpr wchar_t kClassName[] = L"DynSysLabWaveformPreview";
-constexpr double kTwoPi = 6.283185307179586476925286766559;
 
 struct State {
     HFONT body = nullptr;
     HFONT caption = nullptr;
-    std::vector<double> frequencies{1.0};
-    std::vector<double> amplitudes{1.0};
-    std::vector<double> phases{0.0};
-    double offset{};
     double start{};
     double stop{10.0};
-    bool angular{};
-    bool physical{};
+    std::vector<double> values;  // the solver's own samples of the waveform (workflow::sampleWaveform)
+    bool physical{};             // frequencies in Hz: the time axis is physical seconds
     std::wstring error;
 };
-
-std::vector<double> numbers(const dsl::json::Value& value) {
-    std::vector<double> result;
-    for (const auto& item : value.array()) result.push_back(item.number());
-    return result;
-}
-
-std::vector<double> pluralOrScalar(const dsl::json::Value& settings,
-                                   const char* plural, const char* singular,
-                                   double fallback) {
-    auto result = numbers(settings.at(plural));
-    if (result.empty()) result.push_back(settings.at(singular).number(fallback));
-    return result;
-}
-
-double sample(const State& state, double time) {
-    double result = state.offset;
-    for (std::size_t index = 0; index < state.frequencies.size(); ++index) {
-        const double frequency = state.angular
-            ? state.frequencies[index] : kTwoPi * state.frequencies[index];
-        result += state.amplitudes[index]
-            * std::sin(frequency * time + state.phases[index]);
-    }
-    return result;
-}
 
 void line(HDC dc, int x1, int y1, int x2, int y2) {
     MoveToEx(dc, x1, y1, nullptr); LineTo(dc, x2, y2);
@@ -82,16 +53,12 @@ void paint(HWND window, State& state, HDC dc) {
     RECT plot{42, 28, std::max(48L, area.right - 12),
               std::max(35L, area.bottom - 27)};
     if (plot.right <= plot.left || plot.bottom <= plot.top) return;
-    constexpr int count = 400;
-    std::vector<double> values(count);
+    const auto& values = state.values;
+    const int count = static_cast<int>(values.size());
+    if (count < 2) return;
     double low = std::numeric_limits<double>::infinity();
     double high = -std::numeric_limits<double>::infinity();
-    for (int index = 0; index < count; ++index) {
-        const double time = state.start + (state.stop - state.start)
-            * static_cast<double>(index) / static_cast<double>(count - 1);
-        values[index] = sample(state, time);
-        low = std::min(low, values[index]); high = std::max(high, values[index]);
-    }
+    for (const double value : values) { low = std::min(low, value); high = std::max(high, value); }
     double span = high - low;
     if (!(span > 0.0)) span = std::max(1.0, std::abs(high));
     low -= 0.08 * span; high += 0.08 * span;
@@ -162,27 +129,11 @@ void setWaveformPreview(HWND preview, const std::string& encoded,
     if (!std::isfinite(startTime) || !std::isfinite(stopTime) || stopTime <= startTime) {
         state->start = 0.0; state->stop = 10.0;
     }
+    state->values.clear();
     try {
         const auto settings = dsl::json::parse(encoded.empty() ? "{}" : encoded);
-        state->physical = !settings.at("frequencies_hz").isNull()
-            || !settings.at("frequency_hz").isNull();
-        state->angular = !settings.at("angular_frequencies").isNull();
-        state->frequencies = state->angular
-            ? numbers(settings.at("angular_frequencies"))
-            : state->physical
-                ? pluralOrScalar(settings, "frequencies_hz", "frequency_hz", 1.0)
-                : pluralOrScalar(settings, "frequencies", "frequency", 1.0);
-        const bool model = !settings.at("model_amplitudes").isNull()
-            || !settings.at("model_amplitude").isNull();
-        state->amplitudes = model
-            ? pluralOrScalar(settings, "model_amplitudes", "model_amplitude", 1.0)
-            : pluralOrScalar(settings, "amplitudes", "amplitude", 1.0);
-        state->phases = numbers(settings.at("phases_rad"));
-        if (state->phases.empty()) state->phases.assign(state->frequencies.size(), 0.0);
-        state->offset = settings.at(model ? "model_offset" : "offset").number();
-        if (state->frequencies.size() != state->amplitudes.size()
-            || state->frequencies.size() != state->phases.size())
-            throw std::invalid_argument("Frequency, amplitude, and phase counts must match.");
+        state->physical = !settings.at("frequencies_hz").isNull() || !settings.at("frequency_hz").isNull();
+        state->values = dynsyslab::workflow::sampleWaveform(settings, state->start, state->stop, 400);
     } catch (const std::exception& error) {
         state->error = dynsyslab::core::wide(error.what());
     }

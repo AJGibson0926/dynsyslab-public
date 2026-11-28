@@ -16,6 +16,7 @@ LIB = BIN / ("dynsyslab_workflow_c_api.dll" if os.name == "nt" else "libdynsysla
 
 @unittest.skipUnless(LIB.is_file(), "Build the native workflow first")
 class ObservableDictionaryTest(unittest.TestCase):
+    """Observable dictionaries from the native query evaluate as documented."""
     @classmethod
     def setUpClass(cls):
         cls.api = NativeWorkflow(LIB)

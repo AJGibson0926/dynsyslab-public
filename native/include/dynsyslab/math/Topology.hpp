@@ -1,4 +1,6 @@
 #pragma once
+// Graph topology and zero-dimensional persistence of a lower-star filtration (Edelsbrunner & Harer,
+// Computational Topology, 2010, ch. VII).
 #include <cstddef>
 #include <optional>
 #include <vector>

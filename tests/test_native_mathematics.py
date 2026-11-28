@@ -13,6 +13,7 @@ CLI = BIN / ("dynsyslab-cli.exe" if os.name == "nt" else "dynsyslab-cli")
 
 @unittest.skipUnless(CLI.is_file(), "Build the native CLI first")
 class MathematicsContractTest(unittest.TestCase):
+    """The mathematics query returns the documented results."""
     def call(self, **request):
         return query(request, executable=CLI)["result"]
 

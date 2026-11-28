@@ -1,8 +1,8 @@
 #include <algorithm>
-#include <boost/math/special_functions/ellint_1.hpp>
 #include <boost/math/special_functions/jacobi_elliptic.hpp>
 #include <boost/math/special_functions/jacobi_theta.hpp>
 #include <cmath>
+#include <dynsyslab/core/EllipticIntegrals.hpp>
 #include <dynsyslab/core/SpecialFunctions.hpp>
 #include <limits>
 #include <stdexcept>
@@ -36,18 +36,17 @@ JacobiValues jacobi(double u, double m) {
     j.dn = std::hypot(std::sqrt(1-m),std::sqrt(m)*j.cn);
     return j;
 }
+// One implementation of the first kind: Carlson's R_F (EllipticIntegrals.hpp), valid for every m < 1.
 double ellipticK(double m) {
     finite(m);
-    if (m < 0 || m >= 1)
-        throw std::domain_error("ellipticK requires 0 <= m < 1");
-    return boost::math::ellint_1(std::sqrt(m));
+    if (m >= 1) throw std::domain_error("ellipticK requires m < 1");
+    return core::ellipticK(m);
 }
 double ellipticF(double phi, double m) {
     finite(phi);
     finite(m);
-    if (m < 0 || m >= 1)
-        throw std::domain_error("ellipticF requires 0 <= m < 1");
-    return boost::math::ellint_1(std::sqrt(m), phi);
+    if (m >= 1) throw std::domain_error("ellipticF requires m < 1");
+    return core::ellipticF(phi, m);
 }
 double jacobiAmplitude(double u, double m) {
     if (m < 0 || m >= 1)

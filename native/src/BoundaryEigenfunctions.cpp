@@ -79,7 +79,7 @@ BoundaryEigenfunctionResult fitBoundaryEigenfunctions(
         }
     std::vector<std::complex<double>> functionValues(flattened*modes);
     std::vector<double> residuals;
-    ReconstructionResult reconstruction;
+    KoopmanModes reconstruction;
     reconstruction.outputs=observable.outputDimension();reconstruction.modes=modes;
     reconstruction.matrix.assign(reconstruction.outputs*modes,{});
     for(std::size_t output=0;output<observable.outputDimension();++output){

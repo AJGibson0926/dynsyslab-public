@@ -86,7 +86,7 @@ std::filesystem::path writeKrom(const std::filesystem::path& kromPath, const std
     auto model = c::readKoopmanModel(record);
     for (std::size_t at = 0, u = 0; u < chosen.size(); at += units[chosen[u]].pair ? 2 : 1, ++u)
         if (units[chosen[u]].pair) model.setResidual(at + 1, model.spectrum().residual(at));
-    c::ReconstructionResult echo{std::vector<Complex>(n), 1, n}, state{std::vector<Complex>(d * n), d, n};
+    c::KoopmanModes echo{std::vector<Complex>(n), 1, n}, state{std::vector<Complex>(d * n), d, n};
     echo.offset = {score.readouts.echoOffset}; state.offset = score.readouts.stateOffset;
     echo.relativeResidual = score.readouts.echoError;
     c::ConstantControlMap map{std::vector<Complex>(n), n, 1, "mode_selection constant B_psi (forced records, per-mode controlled residual)"};
@@ -133,7 +133,7 @@ std::filesystem::path runModeSelection(const std::vector<std::filesystem::path>&
             static_cast<std::size_t>(settings.at("eigenfunction_polynomial_degree").number(0)), root, polynomialFit);
     const auto model = c::loadKoopmanModel(kromPath);
     ms::Options options;
-    options.measurement = settings.at("measurement").string(options.measurement);
+    options.measurement = requiredText(settings, "measurement", "mode_selection");
     options.sensorNoise = settings.at("sensor_noise").number(options.sensorNoise);
     options.ridge = settings.at("ridge").number(options.ridge);
     options.stabilityMargin = settings.at("stability_margin").number(options.stabilityMargin);

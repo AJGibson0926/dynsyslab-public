@@ -20,6 +20,7 @@
 #include "TrainingPreflight.hpp"
 #include "CampaignDesign.hpp"
 #include "PostprocessGeometry.hpp"
+#include "MethodCatalog.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -104,20 +105,7 @@ void validateController(const json::Value& job) {
 }
 
 bool supportedMethod(const json::Value& stage) {
-    static const std::set<std::string> supported{
-        "svd", "pca", "pod", "bagged_pca", "robust_pca", "hankel_pod", "hankel_svd", "hankel_matrix",
-        "dmd", "dmdc", "edmdc", "hdmd", "hankel_dmd", "sindy", "edmd", "havok", "eigenfunction_expansion", "eigenfunction_errors", "domain_field", "ftle", "ssm", "orbit_geometry", "receiver_signals", "state_readout", "ring_errors", "affine_dynamics", "prehistory", "clock_audit", "run_invariant", "field_model", "pulse_response", "control_map_audit", "delay_pairs", "delay_consistency", "band_projection", "packet_validation",
-        "koopman_spectral", "resdmd", "mpedmd", "hermitian_dmd", "tlsdmd", "multdmd", "stochastic_resdmd", "specrkhs",
-        "control_regression", "krom_extract", "rigged_measure", "koopman_validation", "observable_reconstruction",
-        "echo_history_koopman", "history_basis", "history_projection", "history_control_regression", "input_map", "bilinear_certificate", "control_target", "derivative_benchmark", "mode_selection",
-        "coordinate_transform", "sindy_dynamics", "dynamics_validation",
-        "krom_recenter", "krom_readout", "reference_signal", "control_score", "figure_dataset", "bifurcation_points", "observable_spectrum_comparison", "io_delay_model", "animation",
-        "boundary_eigenfunctions", "eigenvalue_optimization",
-        "observability", "klqe", "linear_analysis", "linear_systems", "controllability", "empirical_observability",
-        "control_error_compare", "krom_rollout", "pod_galerkin", "krom_refit", "reconstruction_transfer",
-    };
-    const std::string method = stage.at("name").string();
-    return supported.count(method) || !stage.at("extension").string().empty();
+    return methods::supported(stage.at("name").string()) || !stage.at("extension").string().empty();
 }
 
 json::Value solvePlan(const json::Value& job) {
@@ -266,9 +254,7 @@ json::Value postprocessPlan(const json::Value& job) {
         const auto& opts=stage.at("settings");
         if (opts.at("use_previous_hankel").boolean()) {
             if (!matrixAvailable || !opts.at("hankel_archive").isNull() ||
-                (name!="hankel_svd" && name!="hankel_pod" && name!="hdmd" && name!="hankel_dmd"
-                 && name!="koopman_spectral" && name!="resdmd" && name!="mpedmd" && name!="hermitian_dmd"
-                 && name!="tlsdmd" && name!="multdmd" && name!="stochastic_resdmd" && name!="specrkhs"))
+                !methods::usesHankel(name))
                 throw std::invalid_argument("use_previous_hankel needs a preceding matrix stage and one Hankel decomposition");
         }
         if (name=="hankel_matrix") matrixAvailable=true;
@@ -282,12 +268,7 @@ json::Value postprocessPlan(const json::Value& job) {
     result["source_count"] = static_cast<double>(sources.size());
     result["methods"] = json::Value(methods);
     const auto pooled = static_cast<std::size_t>(std::count_if(
-        methods.begin(), methods.end(), [](const json::Value& method) {
-            return method.string() == "echo_history_koopman" || method.string() == "history_basis"
-                || method.string() == "io_delay_model" || method.string() == "control_error_compare"
-                || method.string() == "krom_rollout" || method.string() == "pod_galerkin"
-                || method.string() == "krom_refit" || method.string() == "reconstruction_transfer";
-        }));
+        methods.begin(), methods.end(), [](const json::Value& method) { return methods::pooled(method.string()); }));
     result["stage_count"] = static_cast<double>(
         sources.size() * (methods.size() - pooled) + pooled);
     result["archive_policy"] = "immutable native derived archive";

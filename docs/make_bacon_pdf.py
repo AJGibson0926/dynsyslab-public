@@ -16,6 +16,7 @@ OUTPUT=ROOT/"docs"/"DYNSYSLAB_BACON_REPORT_2026-07-22.pdf"
 MERMAID_IMAGE=ROOT/"docs"/"dynsyslab-architecture-mermaid.png"
 
 def header_footer(canvas, document):
+    """Draw the running header and page number on each report page."""
     canvas.saveState()
     canvas.setStrokeColor(colors.HexColor("#235789")); canvas.line(0.65*inch,0.58*inch,7.85*inch,0.58*inch)
     canvas.setFont("Helvetica",8); canvas.setFillColor(colors.HexColor("#52616b"))
@@ -23,7 +24,9 @@ def header_footer(canvas, document):
     canvas.drawRightString(7.85*inch,0.38*inch,f"Page {document.page}")
     canvas.restoreState()
 
-def para(text, style): return Paragraph(text,style)
+def para(text, style):
+    """Return a paragraph flowable in the named report style."""
+    return Paragraph(text, style)
 
 def flow_diagram():
     """Vector rendering of the Mermaid architecture flow for the PDF."""
@@ -58,6 +61,7 @@ def flow_diagram():
     return drawing
 
 def build():
+    """Assemble and write the report PDF."""
     styles=getSampleStyleSheet()
     title=ParagraphStyle("Title",parent=styles["Title"],fontName="Helvetica-Bold",fontSize=25,leading=30,textColor=colors.HexColor("#173f5f"),alignment=TA_CENTER,spaceAfter=12)
     subtitle=ParagraphStyle("Subtitle",parent=styles["Normal"],fontSize=11,leading=15,textColor=colors.HexColor("#52616b"),alignment=TA_CENTER,spaceAfter=28)

@@ -1,4 +1,7 @@
 #pragma once
+// Point distributions and their derivatives paired with test functions (Gelfand & Shilov, Generalized
+// Functions 1, 1964, ch. I sec. 2), and the push-forward density delta(g(x) - p) = sum over roots of
+// 1/|g'| (ibid., ch. III sec. 1).
 #include <complex>
 #include <vector>
 namespace dynsyslab::math {

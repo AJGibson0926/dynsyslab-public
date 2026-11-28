@@ -84,10 +84,8 @@ std::vector<std::size_t> observableEnergyIndices(const json::Value& rule,
     const auto& values = parent.samples().values;
     const std::size_t samples = parent.samples().samples(), modes = parent.liftedDimension();
     if (rates.size() != modes) throw std::invalid_argument("observable_energy: spectrum and eigenfunction values differ");
-    std::vector<double> rms(modes, 0.0);
-    for (std::size_t i = 0; i < samples; ++i)
-        for (std::size_t j = 0; j < modes; ++j) rms[j] += std::norm(values[i * modes + j]);
-    for (auto& v : rms) v = std::sqrt(v / double(samples));
+    (void)samples;
+    const auto rms = dynsyslab::core::eigenfunctionRms(values, modes);
     const double maxReal = rule.at("max_real_part").number(0.0);
     const bool excludeConstant = rule.at("exclude_constant").boolean(false);
     const double constantTolerance = rule.at("constant_tolerance").number(1e-6);
@@ -220,7 +218,7 @@ json::Value::Array refitReconstructions(dynsyslab::core::KoopmanModel& reduced, 
         std::vector<double> ymean(q, 0.0);
         if (intercept) { for (std::size_t i = 0; i < samples; ++i) for (std::size_t r = 0; r < q; ++r) ymean[r] += out[i * q + r];
                          for (auto& v : ymean) v /= double(samples); }
-        c::ReconstructionResult fitted; fitted.outputs = q; fitted.modes = k; fitted.matrix.assign(q * k, 0.0);
+        c::KoopmanModes fitted; fitted.outputs = q; fitted.modes = k; fitted.matrix.assign(q * k, 0.0);
         double residual = 0, energy = 0, worst = 0;
         for (std::size_t r = 0; r < q; ++r) {
             std::vector<Complex> b(k, 0.0);

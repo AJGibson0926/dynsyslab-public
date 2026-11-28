@@ -59,7 +59,7 @@ json::Value validationJson(const std::filesystem::path& path, const c::IoDelayVa
 std::filesystem::path runIoDelayModel(const std::vector<std::filesystem::path>& sources, const json::Value& settings,
                                       const std::filesystem::path& root, const std::string& label) {
     if (sources.empty()) throw std::invalid_argument("io_delay_model needs forced training records");
-    const auto observable = settings.at("observable").string("far_field_acoustic_echo");
+    const auto observable = requiredText(settings, "observable", "io_delay_model");
     const auto decimation = count(settings.at("decimation"), 1, "decimation");
     c::IoDelayFitOptions options;
     options.ny = count(settings.at("ny"), 10, "ny");

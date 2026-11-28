@@ -25,6 +25,9 @@ struct PrescribedControl {
     const std::string& kind, const json::Value& settings,
     const dynsyslab::core::ODESystem& system);
 
+// A "waveform" in model units, for sampleWaveform (Waveform.hpp).
+[[nodiscard]] PrescribedControl modelWaveform(const json::Value& settings);
+
 // The designed-input kinds of PrescribedInputs.cpp (all but waveform and random_pulse).
 [[nodiscard]] PrescribedControl buildDesignedInput(
     const std::string& kind, const json::Value& settings,

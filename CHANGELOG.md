@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+## 0.11.1 — 2026-11-28
+
+Fixes from the 0.11.0 architecture audit (research/architecture-audits).
+
+- **Public quality gate passes again.** The public tree's Python docstring coverage had fallen to
+  0.699 after the Python layer was retired; every public definition is now documented, and the agent
+  harness test checks `native/` and `workflow/` instead of the retired `solver/`.
+- **One method catalogue** (`workflow/native/src/MethodCatalog.hpp`): planning, dispatch and pooling
+  read one list of supported, pooled, spectral-fit and Hankel methods. Planned stage counts are right
+  for every pooled method; an unknown pooled method is an error instead of a silent run of the
+  history Koopman fit; `"pool": true` also works for `specrkhs`, `control_regression` and
+  `boundary_eigenfunctions`.
+- **No case-study defaults in the pipeline.** `history_koopman` (the general name of
+  `echo_history_koopman`, which is still accepted), `io_delay_model`, `empirical_observability`,
+  `mode_selection` and online-measurement control name their observable explicitly; none defaults to
+  the RPE far-field echo any more. Archives stored in physical units are converted through each
+  system's declared `CoordinateScaling` rather than a bubble-only rule. The trajectory audit decodes
+  every readout a krom has.
+- **`edmd` and `havok` fit the stage's own source**, with its coordinates and `use_previous_output`,
+  like every other fit, and share the post-processor's helpers.
+- **Viewer.** A krom's spectrum is the same view however it is opened; the modal-weight stems titled
+  "spectral measure" leave the spectrum view (they are the Mode weights view; spectral measures are
+  the Spectral measures view); spectral views are no longer captured by decomposition arrays; dead
+  route aliases removed; five views gained names. Mode weights and the krom workspace use the core's
+  eigenfunction RMS and eigenvalue conversions. The Compute Workbench previews a waveform with the
+  solver's own law (`workflow::sampleWaveform`).
+- **Core.** `ReconstructionResult` is named `KoopmanModes` (an observable's Koopman modes; archive keys
+  unchanged). One complete elliptic integral of the first kind (Carlson), now valid for m < 0 in the
+  special-function API too. Citations added to 26 math, numerics and core headers.
+
 ## 0.11.0 — 2026-11-28
 
 - **A system's known spectrum against mpEDMD and Rigged DMD, as standard jobs.** `band_projection`

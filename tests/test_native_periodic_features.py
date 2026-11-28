@@ -9,6 +9,7 @@ CLI=ROOT/'build/native-suite-fast/bin/dynsyslab-cli.exe'
 
 @unittest.skipUnless(CLI.is_file(),'native CLI unavailable')
 class PeriodicFeatures(unittest.TestCase):
+    """Periodic feature identification returns its documented contract."""
     def test_compiled_identification_and_causal_rejection(self):
         knots=[dict(parameter=p,channels=[dict(angular_frequency=p,coefficients=[[-1,p/2,0],[1,p/2,0]])]) for p in [1,1.25,1.5,1.75,2]]
         offsets=[-1.3,-.4,-.1,0]

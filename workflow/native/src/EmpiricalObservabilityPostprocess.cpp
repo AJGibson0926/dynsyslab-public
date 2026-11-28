@@ -51,7 +51,7 @@ std::filesystem::path runEmpiricalObservability(const std::filesystem::path& sou
     const auto system = createSystem(systemConfiguration(source));
     const std::size_t n = system->descriptor().stateDimension;
     if (source.dimension() != n) throw std::invalid_argument("empirical_observability: archive state dimension differs from the system");
-    const auto name = s.at("observable").string("far_field_acoustic_echo");
+    const auto name = requiredText(s, "observable", "empirical_observability");
     const auto catalog = system->observableCatalog();
     if (!catalog.contains(name)) throw std::invalid_argument("unknown observable for this system: " + name);
     const auto& observable = catalog.at(name);

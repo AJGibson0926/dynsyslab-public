@@ -166,7 +166,7 @@ void existingModelAttachments() {
     c::SpectralMeasure measure;measure.observable="x";measure.band="arc";measure.density={.1,.2};measure.totalMass=2;
     evidence.addMeasure(measure);
     model.setSpectralEvidence(evidence);
-    c::ReconstructionResult modes;modes.outputs=1;modes.modes=1;modes.matrix={std::sqrt(2.)};
+    c::KoopmanModes modes;modes.outputs=1;modes.modes=1;modes.matrix={std::sqrt(2.)};
     model.setReconstruction("x",modes);  // the observable's Koopman mode: its atom has mass 2
     c::SpectralDiagnostics diagnostics;diagnostics.invariance.projectionDefect=0.25;model.setSpectralDiagnostics(diagnostics);
     const auto path=std::filesystem::temp_directory_path()/("dynsyslab-spectral-attachment-"+

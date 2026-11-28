@@ -140,12 +140,12 @@ Spectrum& Spectrum::setBands(std::vector<SpectralBand> bands) {
 
 // ---- observables -------------------------------------------------------------------------------------
 
-const ReconstructionResult* Spectrum::koopmanModes(const std::string& observable) const {
+const KoopmanModes* Spectrum::koopmanModes(const std::string& observable) const {
     const auto found = koopmanModes_.find(observable);
     return found == koopmanModes_.end() ? nullptr : &found->second;
 }
 
-Spectrum& Spectrum::setKoopmanModes(std::string observable, ReconstructionResult modes) {
+Spectrum& Spectrum::setKoopmanModes(std::string observable, KoopmanModes modes) {
     if (observable.empty() || !modes.outputs || modes.modes != size() || modes.matrix.size() != modes.outputs * size()
         || (!modes.offset.empty() && modes.offset.size() != modes.outputs))
         throw std::invalid_argument("observable reconstruction dimensions do not match KROM");

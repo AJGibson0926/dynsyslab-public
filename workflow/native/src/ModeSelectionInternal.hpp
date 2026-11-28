@@ -43,7 +43,7 @@ struct Unit {
 };
 
 struct Options {
-    std::string measurement{"far_field_acoustic_echo"};
+    std::string measurement;        // the measured observable (settings "measurement", required)
     double sensorNoise{0.01};      // relative to the echo's standard deviation
     double ridge{1e-10};
     double stabilityMargin{1e-6};

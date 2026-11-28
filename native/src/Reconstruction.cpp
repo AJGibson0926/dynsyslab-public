@@ -11,7 +11,7 @@
 
 namespace dynsyslab::core {
 
-ReconstructionResult fitObservableReconstruction(
+KoopmanModes fitObservableReconstruction(
     const std::vector<std::complex<double>>& psiValues,
     std::size_t samples, std::size_t modes,
     const std::vector<std::complex<double>>& observableValues,
@@ -24,7 +24,7 @@ ReconstructionResult fitObservableReconstruction(
     options.method=numerics::LeastSquaresMethod::divideAndConquerSvd;
     const auto coefficients=numerics::solveLeastSquares(
         psiValues,samples,modes,observableValues,outputs,options);
-    ReconstructionResult result;
+    KoopmanModes result;
     result.outputs=outputs; result.modes=modes;
     result.matrix.resize(outputs*modes);
     for (std::size_t output=0;output<outputs;++output)
@@ -49,7 +49,7 @@ ReconstructionResult fitObservableReconstruction(
     return result;
 }
 
-ReconstructionResult fitObservableReconstruction(
+KoopmanModes fitObservableReconstruction(
     const KoopmanModel& model, const std::vector<double>& states,
     std::size_t samples, const Observable& observable, double ridge) {
     if (observable.stateDimension()!=model.stateDimension()
@@ -69,7 +69,7 @@ ReconstructionResult fitObservableReconstruction(
 }
 
 std::vector<std::complex<double>> reconstructObservable(
-    const ReconstructionResult& reconstruction,
+    const KoopmanModes& reconstruction,
     const std::vector<std::complex<double>>& psiValues,
     std::size_t samples) {
     if (!samples || reconstruction.matrix.size()!=reconstruction.outputs*reconstruction.modes
@@ -93,7 +93,7 @@ std::vector<std::complex<double>> reconstructObservable(
     return result;
 }
 
-ReconstructionResult fitAndSetObservableReconstruction(KoopmanModel& model,
+KoopmanModes fitAndSetObservableReconstruction(KoopmanModel& model,
     const std::string& name,const std::vector<std::complex<double>>& psi,
     std::size_t samples,const std::vector<std::complex<double>>& values,
     std::size_t outputs,double ridge) {
@@ -101,7 +101,7 @@ ReconstructionResult fitAndSetObservableReconstruction(KoopmanModel& model,
     model.setReconstruction(name,result);return result;
 }
 
-ReconstructionResult fitAndSetObservableReconstruction(KoopmanModel& model,
+KoopmanModes fitAndSetObservableReconstruction(KoopmanModel& model,
     const std::string& name,const std::vector<double>& states,std::size_t samples,
     const Observable& observable,double ridge) {
     auto result=fitObservableReconstruction(model,states,samples,observable,ridge);

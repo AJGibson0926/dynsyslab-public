@@ -1,4 +1,7 @@
 #pragma once
+// Forcing of a periodic motion lifted to its n-fold phase covers (the inverse limit is a solenoid; S.
+// Smale, Bull. AMS 73, 1967, 747-817), each mode corrected through the cohomological equation of
+// TorusFourier.hpp. The construction is this suite's (research notes on orbit arithmetic).
 #include <dynsyslab/math/TorusFourier.hpp>
 #include <cstdint>
 #include <string>

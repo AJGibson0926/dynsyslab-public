@@ -71,6 +71,7 @@ def _render(spec: Path, output: str | None, png) -> int:
 
 
 def main(argv=None) -> int:
+    """Command-line entry point for rendering architecture diagrams."""
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0].endswith(".json"):
         argv.insert(0, "render")

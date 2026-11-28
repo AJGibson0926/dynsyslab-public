@@ -19,6 +19,7 @@ LIB = BIN / ("dynsyslab_workflow_c_api.dll" if os.name == "nt" else "libdynsysla
 
 @unittest.skipUnless(CLI.is_file(), "Build the native CLI first")
 class PeriodicContracts(unittest.TestCase):
+    """Periodic-analysis queries return their documented contracts."""
     def test_controlled_chart_and_reference(self):
         knots=[]
         for a in np.linspace(1,2,33):

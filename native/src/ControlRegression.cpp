@@ -254,7 +254,7 @@ std::pair<RMatrix,RMatrix> heldKoopmanPair(const KoopmanModel& model,double step
 }
 
 RMatrix splitReconstruction(const KoopmanModel& model,
-                            const ReconstructionResult& reconstruction) {
+                            const KoopmanModes& reconstruction) {
     if(reconstruction.modes!=model.liftedDimension()
         ||reconstruction.matrix.size()!=reconstruction.outputs*reconstruction.modes)
         throw std::invalid_argument("multistep reconstruction does not match KROM");
@@ -322,7 +322,7 @@ ConstantControlFit fitConstantControlResidual(const KoopmanModel& model,
 
 ConstantControlFit fitConstantControlMultistepOutput(
     const KoopmanModel& model,const TimeSeriesRecord& data,
-    const Observable& observable,const ReconstructionResult& reconstruction,
+    const Observable& observable,const KoopmanModes& reconstruction,
     double ridge) {
     return fitConstantControlMultistepOutput(model,
         std::vector<TimeSeriesRecord>{data},observable,reconstruction,ridge);
@@ -330,7 +330,7 @@ ConstantControlFit fitConstantControlMultistepOutput(
 
 ConstantControlFit fitConstantControlMultistepOutput(
     const KoopmanModel& model,const std::vector<TimeSeriesRecord>& records,
-    const Observable& observable,const ReconstructionResult& reconstruction,
+    const Observable& observable,const KoopmanModes& reconstruction,
     double ridge) {
     const auto datasets = controlled(records);
     if(datasets.empty())throw std::invalid_argument("multistep regression ensemble is empty");

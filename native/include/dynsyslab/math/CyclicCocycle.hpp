@@ -1,4 +1,6 @@
 #pragma once
+// Matrix cocycles over a finite cyclic group; the quotient projection is the average over the group with
+// its Haar measure (G. B. Folland, A Course in Abstract Harmonic Analysis, 1995, ch. 2).
 #include <dynsyslab/core/Json.hpp>
 #include <vector>
 #include <cstddef>

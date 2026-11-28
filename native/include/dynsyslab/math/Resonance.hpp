@@ -1,4 +1,6 @@
 #pragma once
+// Resonances m omega_A = n omega_B between two frequencies (Arnold, Kozlov & Neishtadt, Mathematical
+// Aspects of Classical and Celestial Mechanics, 3rd ed., 2006, ch. 6).
 #include <cstddef>
 #include <optional>
 #include <vector>

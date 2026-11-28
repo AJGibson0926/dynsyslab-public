@@ -1,5 +1,7 @@
 #include "PrescribedControl.hpp"
 
+#include <dynsyslab/workflow/Waveform.hpp>
+
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -179,6 +181,11 @@ PrescribedControl randomPulse(const json::Value& settings,
 
 }  // namespace
 
+// A waveform in model units (CoordinateScaling's defaults), for sampleWaveform.
+PrescribedControl modelWaveform(const json::Value& settings) {
+    return waveform(settings, dynsyslab::core::CoordinateScaling{});
+}
+
 PrescribedControl buildPrescribedControl(
     const std::string& kind, const json::Value& settings,
     const dynsyslab::core::ODESystem& system) {
@@ -196,3 +203,16 @@ bool isPrescribedControl(const std::string& kind) {
 }
 
 }  // namespace dynsyslab::workflow::detail
+
+namespace dynsyslab::workflow {
+
+std::vector<double> sampleWaveform(const json::Value& settings, double start, double stop, std::size_t count) {
+    if (count < 2 || !(stop > start)) throw std::invalid_argument("a waveform preview needs start < stop and two samples");
+    const auto control = detail::modelWaveform(settings);
+    std::vector<double> values(count);
+    for (std::size_t k = 0; k < count; ++k)
+        values[k] = control.law(0, start + (stop - start) * double(k) / double(count - 1), nullptr);
+    return values;
+}
+
+}  // namespace dynsyslab::workflow

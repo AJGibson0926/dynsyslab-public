@@ -78,7 +78,7 @@ json::Value spectralDictionaryJson(const SpectralDictionary&);
 SpectralDictionary spectralDictionaryFromJson(const json::Value&);
 json::Value spectralDiagnosticsJson(const SpectralDiagnostics&);
 SpectralDiagnostics spectralDiagnosticsFromJson(const json::Value&);
-// A continuous component, and an observable's measure on one (values; its wave packets are a spectral
+// A spectral band, and an observable's measure on one (values; its wave packets are a spectral
 // function, archived apart).
 json::Value spectralBandJson(const SpectralBand&);
 SpectralBand spectralBandFromJson(const json::Value&);

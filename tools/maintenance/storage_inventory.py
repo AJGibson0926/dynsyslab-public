@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 def inventory(root,minimum_directory_bytes=16*1024**2,largest_count=250):
+    """Inventory the storage used by archive folders."""
     root=Path(root).resolve();started=time.time();now=time.time()
     directories=[];largest=[];errors=[];links=[];hardlinks=set();extensions={}
     counts=dict(files=0,directories=0,skipped_reparse_directories=0,errors=0,duplicate_hardlink_names=0,offline_files=0)
@@ -64,6 +65,7 @@ def inventory(root,minimum_directory_bytes=16*1024**2,largest_count=250):
 
 
 def main():
+    """Command-line entry point for the storage inventory."""
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('root');parser.add_argument('output')
     parser.add_argument('--minimum-directory-mib',type=float,default=16);args=parser.parse_args()
     output=Path(args.output).resolve()

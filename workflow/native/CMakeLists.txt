@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dynsyslab_workflow VERSION 0.11.0 LANGUAGES CXX)
+project(dynsyslab_workflow VERSION 0.11.1 LANGUAGES CXX)
 
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
@@ -31,7 +31,7 @@ add_library(dynsyslab_workflow SHARED
   src/CoordinateTransformPostprocess.cpp src/CoordinateChannels.cpp src/CoordinateChangeKinds.cpp src/CoordinateResample.cpp src/CoordinateDiagnostics.cpp src/CoordinateInverse.cpp src/HankelShorthand.cpp src/SindyDynamicsPostprocess.cpp
   src/PcaPostprocess.cpp src/KromPostprocess.cpp src/KromEvidence.cpp
   src/KoopmanSpectralQuery.cpp src/KoopmanSpectralPostprocess.cpp src/RiggedMeasurePostprocess.cpp
-  src/OrbitAverages.cpp src/BandProjectionPostprocess.cpp src/PostprocessPooling.cpp)
+  src/OrbitAverages.cpp src/BandProjectionPostprocess.cpp src/PostprocessPooling.cpp src/MethodCatalog.cpp src/ControlRegressionPostprocess.cpp)
 target_sources(dynsyslab_workflow PRIVATE src/KromValidationPostprocess.cpp src/PeriodicIdentificationQuery.cpp src/PeriodicFeatureQuery.cpp src/PeriodicFeedback.cpp
   src/KoopmanFeedback.cpp src/EstimatedControl.cpp src/EstimatorFactory.cpp src/KlqeProcessCovariance.cpp
   src/HeldInputRecords.cpp src/BilinearCertificatePostprocess.cpp src/BilinearCertificateBinding.cpp

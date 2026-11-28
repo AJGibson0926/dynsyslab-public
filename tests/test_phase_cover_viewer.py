@@ -17,6 +17,7 @@ VIEWER = BIN / ('DynSysLabViewerCli.exe' if os.name == 'nt' else 'DynSysLabViewe
 
 
 def circle_geometry(prime=2, samples=32):
+    """Return the geometry of a phase-cover circle for the Viewer checks."""
     values = [v for i in range(samples) for v in (10 + math.cos(i * math.tau / samples),
                                                   20 + math.sin(i * math.tau / samples))]
     return dict(schema='dynsyslab.phase-cover-geometry/v1', prime=prime, samples=samples,
@@ -24,12 +25,14 @@ def circle_geometry(prime=2, samples=32):
 
 
 def run(*arguments):
+    """Run one native CLI command and return its parsed JSON."""
     return subprocess.run([str(item) for item in arguments], capture_output=True, text=True,
                           encoding='utf-8', timeout=120)
 
 
 @unittest.skipUnless(CLI.is_file(), 'Build the native CLI first')
 class PhaseCoverQueryTest(unittest.TestCase):
+    """The phase-cover query returns its covers and characters."""
     def query(self, states):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'query.json'
@@ -54,6 +57,7 @@ class PhaseCoverQueryTest(unittest.TestCase):
 
 @unittest.skipUnless(VIEWER.is_file(), 'Build the native Viewer CLI first')
 class PhaseCoverViewerTest(unittest.TestCase):
+    """The Viewer renders phase-cover documents."""
     def test_tower_levels_and_compatible_phase_points(self):
         for prime in (2, 3):
             with self.subTest(prime=prime), tempfile.TemporaryDirectory() as directory:

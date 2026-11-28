@@ -1,4 +1,7 @@
 #pragma once
+// The discrete Fourier transform by the radix-2 FFT (Cooley & Tukey, Math. Comp. 19, 1965, 297-301) and,
+// for other lengths, Bluestein's chirp-z algorithm (L. I. Bluestein, IEEE Trans. Audio Electroacoust.
+// 18, 1970, 451-455).
 #include <complex>
 #include <vector>
 namespace dynsyslab::core {

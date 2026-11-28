@@ -1,4 +1,7 @@
 #pragma once
+// The uniform phase of a periodic motion from an auxiliary clock: theta' proportional to dt/ds, the angle
+// variable of action-angle coordinates (V. I. Arnold, Mathematical Methods of Classical Mechanics, 2nd
+// ed., 1989, sec. 50).
 #include <dynsyslab/math/HarmonicAnalysis.hpp>
 namespace dynsyslab::math {
 // g(alpha), w(alpha)=dt/ds>0, alpha=auxiliaryFrequency*s. Physical phase is

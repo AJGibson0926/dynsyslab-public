@@ -189,7 +189,7 @@ std::string metadata(const SourceData& source, const std::string& method,
     }
     const auto recorded=result["method"].string();  // the step's name
     if(recorded=="hdmd" || recorded=="hankel_dmd" || recorded=="sindy" || recorded=="edmdc" || recorded=="dmdc"
-        || recorded=="boundary_eigenfunctions" || recorded=="echo_history_koopman") {
+        || recorded=="boundary_eigenfunctions" || recorded=="echo_history_koopman" || recorded=="history_koopman") {
         auto refs=dynsyslab::core::koopmanDatasetReferencesFromMetadata(json::Value(result));
         dynsyslab::core::mergeKoopmanDatasetReference(refs,{
             std::filesystem::absolute(source.path).lexically_normal().generic_u8string(),

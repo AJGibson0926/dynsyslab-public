@@ -1,4 +1,7 @@
 #pragma once
+// Fourier data of a family of periodic orbits interpolated across the family's parameter, in the
+// action-angle picture of an integrable system (V. I. Arnold, Mathematical Methods of Classical
+// Mechanics, 2nd ed., 1989, sec. 50).
 #include <dynsyslab/math/HarmonicAnalysis.hpp>
 namespace dynsyslab::math {
 struct PeriodicAtlasKnot {

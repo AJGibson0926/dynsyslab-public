@@ -156,7 +156,7 @@ void readKromReadouts(const NpzRecord& archive, KoopmanModel& model) {
         if (value.shape.size() != 2) throw std::invalid_argument("archived readout must be outputs x modes");
         if (value.shape[1] != model.liftedDimension())
             throw std::invalid_argument("archived readout " + name + " does not match the K-ROM modes");
-        ReconstructionResult loaded{value.complexDoubles(), value.shape[0], model.liftedDimension(), 0.0, 0.0, 0.0};
+        KoopmanModes loaded{value.complexDoubles(), value.shape[0], model.liftedDimension(), 0.0, 0.0, 0.0};
         if (archive.contains("reconstruction_offset__" + key)) loaded.offset = archive.at("reconstruction_offset__" + key).doubles();
         if (archive.contains("reconstruction_error__" + key)) {
             const auto error = archive.at("reconstruction_error__" + key).doubles();

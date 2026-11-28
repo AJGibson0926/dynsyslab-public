@@ -1,4 +1,6 @@
 #pragma once
+// Least squares over row blocks by accumulating Householder QR factors (Golub & Van Loan, Matrix
+// Computations, 4th ed., 2013, secs. 5.2 and 6.5).
 #include <cstddef>
 #include <vector>
 namespace dynsyslab::numerics {

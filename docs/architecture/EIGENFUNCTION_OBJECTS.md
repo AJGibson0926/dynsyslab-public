@@ -106,7 +106,7 @@ method stores its own definition; definitions are never mixed or converted.
 |---|---|---|
 | `one-step` | the `koopman_spectral` family (ResDMD; Colbrook & Townsend, *Comm. Pure Appl. Math.* 77, 2024, in the EDMD dictionary of Williams, Kevrekidis & Rowley, *J. Nonlinear Sci.* 25, 2015) | ‖ψ(y) − μψ(x)‖ / ‖ψ(x)‖ as a weighted quadrature over the training snapshot pairs (scope `empirical-training`) |
 | `generator` | `sindy` (Kaiser, Kutz & Brunton, *Mach. Learn.: Sci. Technol.* 2, 2021) | RMS over the training rows of ∇ψ·f − λψ for the published (calibrated) eigenfunction, in the units of ψ |
-| `one-step-successor-mean` | history EDMD (`echo_history_koopman`) | the one-step residual over ‖ψ(y)‖, averaged over the training runs (its mode score) |
+| `one-step-successor-mean` | history EDMD (`history_koopman` (formerly `echo_history_koopman`, still accepted)) | the one-step residual over ‖ψ(y)‖, averaged over the training runs (its mode score) |
 
 H-DMD (Arbabi & Mezić, *SIAM J. Appl. Dyn. Syst.* 16, 2017), DMD, EDMD, DMDc/EDMDc, boundary
 eigenfunctions, `eigenfunction_expansion` and polynomial fits compute none: their pairs' residuals

@@ -1,4 +1,6 @@
 #pragma once
+// Finite Fourier series of periodic functions (A. Zygmund, Trigonometric Series, 1959), with coefficients
+// from the discrete Fourier transform (Cooley & Tukey, Math. Comp. 19, 1965, 297-301).
 #include <complex>
 #include <map>
 #include <vector>

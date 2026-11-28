@@ -1,4 +1,6 @@
 #pragma once
+// First-order canonical perturbation theory by Lie series (G. Hori, Publ. Astron. Soc. Japan 18, 1966,
+// 287-296; A. Deprit, Celest. Mech. 1, 1969, 12-30).
 #include <dynsyslab/math/TorusFourier.hpp>
 
 namespace dynsyslab::math {

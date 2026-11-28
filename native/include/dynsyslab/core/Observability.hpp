@@ -5,7 +5,7 @@
 #include <string>
 namespace dynsyslab::core {
 class KoopmanModel;
-struct ReconstructionResult;
+struct KoopmanModes;
 enum class ObservabilityMethod {
     classicalMatrix,
     discreteGramian,
@@ -74,5 +74,5 @@ struct ObservabilityResult {
 // Defined in dynsyslab_linear_analysis; shared by observability, the
 // linear-systems toolkit and KLQE.
 [[nodiscard]] std::vector<double> reconstructionSplitMatrix(
-    const KoopmanModel& model, const ReconstructionResult& reconstruction);
+    const KoopmanModel& model, const KoopmanModes& reconstruction);
 } // namespace dynsyslab::core

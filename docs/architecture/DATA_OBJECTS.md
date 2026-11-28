@@ -111,7 +111,7 @@ asking it for a state value or a state-Jacobian map is refused.
 
 | Step | Publishes |
 |---|---|
-| `hdmd`, `dmd`, `edmd`, history EDMD (`echo_history_koopman`), `koopman_spectral` (`resdmd`, `mpedmd`, `hermitian_dmd`, `tlsdmd`, `multdmd`, `stochastic_resdmd`, `specrkhs`), `boundary_eigenfunctions`, `eigenfunction_expansion`, coordinate SINDy, `sindy` from data | a whole krom |
+| `hdmd`, `dmd`, `edmd`, history EDMD (`history_koopman` (formerly `echo_history_koopman`, still accepted)), `koopman_spectral` (`resdmd`, `mpedmd`, `hermitian_dmd`, `tlsdmd`, `multdmd`, `stochastic_resdmd`, `specrkhs`), `boundary_eigenfunctions`, `eigenfunction_expansion`, coordinate SINDy, `sindy` from data | a whole krom |
 | `sindy` given a krom, `eigenfunction_polynomial_degree` | a child adding its polynomial (the evaluated representation by default) |
 | `observable_reconstruction` | a child adding a readout C |
 | `input_map`, `control_regression`, `history_control_regression` | a child adding input maps B |

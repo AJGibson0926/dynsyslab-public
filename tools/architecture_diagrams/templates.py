@@ -41,4 +41,5 @@ TEMPLATES = {"module": _module, "overview": _overview}
 
 
 def scaffold(template: str, title: str) -> dict:
+    """Write a new diagram specification from a template."""
     return TEMPLATES[template](title)

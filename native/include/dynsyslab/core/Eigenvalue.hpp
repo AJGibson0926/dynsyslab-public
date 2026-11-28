@@ -17,6 +17,10 @@ struct Eigenvalue {
     [[nodiscard]] static Eigenvalue fromRate(std::complex<double> rate, double sampleInterval = 0) {
         return {0, sampleInterval > 0 ? std::exp(rate * sampleInterval) : std::complex<double>(), rate, sampleInterval, {}};
     }
+    // A sampled multiplier mu over `sampleInterval`, with its principal rate log(mu) / dt.
+    [[nodiscard]] static Eigenvalue fromMultiplier(std::complex<double> multiplier, double sampleInterval) {
+        return {0, multiplier, std::log(multiplier) / sampleInterval, sampleInterval, {}};
+    }
     // exp(lambda t): the factor an eigenfunction value gains over `elapsed` time.
     [[nodiscard]] std::complex<double> transition(double elapsed) const { return std::exp(continuous * elapsed); }
     // Modal summaries of lambda = sigma + i omega: the growth (positive) or decay (negative) rate

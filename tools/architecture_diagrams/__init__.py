@@ -15,6 +15,7 @@ __all__ = ["ICONS", "SCHEMA", "Diagram", "SpecError", "load", "parse", "render",
 
 
 def render_file(spec_path: str | Path, svg_path: str | Path) -> Path:
+    """Render a diagram specification file to SVG."""
     diagram = load(spec_path, set(ICONS))
     out = Path(svg_path)
     out.parent.mkdir(parents=True, exist_ok=True)

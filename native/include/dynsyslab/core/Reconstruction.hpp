@@ -10,7 +10,10 @@ namespace dynsyslab::core {
 class KoopmanModel;
 class Observable;
 
-struct ReconstructionResult {
+// An observable's Koopman modes: g ~ offset + C psi, the coefficients c_j of each output on every
+// eigenfunction (outputs x pairs), with the residual of that expansion on the data it was fitted to.
+// Stored in an archive as reconstruction__<observable> (the key predates the name).
+struct KoopmanModes {
     std::vector<std::complex<double>> matrix; // output x mode (C)
     std::size_t outputs{};
     std::size_t modes{};
@@ -24,31 +27,31 @@ struct ReconstructionResult {
 };
 
 // Solve G ~= Psi C^T over samples. Both matrices are row major.
-[[nodiscard]] ReconstructionResult fitObservableReconstruction(
+[[nodiscard]] KoopmanModes fitObservableReconstruction(
     const std::vector<std::complex<double>>& eigenfunctionValues,
     std::size_t samples, std::size_t modes,
     const std::vector<std::complex<double>>& observableValues,
     std::size_t outputs, double ridge = 0.0);
 
-[[nodiscard]] ReconstructionResult fitObservableReconstruction(
+[[nodiscard]] KoopmanModes fitObservableReconstruction(
     const KoopmanModel& model, const std::vector<double>& dynamicalStates,
     std::size_t samples, const Observable& observable, double ridge = 0.0);
 
 // Fit aligned measured outputs against supplied Koopman coordinates and attach
 // the named map to this KROM. No equations of motion or state evaluator needed.
-[[nodiscard]] ReconstructionResult fitAndSetObservableReconstruction(
+[[nodiscard]] KoopmanModes fitAndSetObservableReconstruction(
     KoopmanModel& model, const std::string& name,
     const std::vector<std::complex<double>>& eigenfunctionValues,
     std::size_t samples, const std::vector<std::complex<double>>& observableValues,
     std::size_t outputs, double ridge = 0.0);
 
-[[nodiscard]] ReconstructionResult fitAndSetObservableReconstruction(
+[[nodiscard]] KoopmanModes fitAndSetObservableReconstruction(
     KoopmanModel& model, const std::string& name,
     const std::vector<double>& dynamicalStates, std::size_t samples,
     const Observable& observable, double ridge = 0.0);
 
 [[nodiscard]] std::vector<std::complex<double>> reconstructObservable(
-    const ReconstructionResult& reconstruction,
+    const KoopmanModes& reconstruction,
     const std::vector<std::complex<double>>& eigenfunctionValues,
     std::size_t samples);
 

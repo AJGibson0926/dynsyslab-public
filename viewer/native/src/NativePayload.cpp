@@ -7,7 +7,7 @@
 #include "DomainFieldPayload.hpp"
 #include <dynsyslab/core/PathSimplification.hpp>
 #include "dynsyslab_viewer/NativePayload.hpp"
-#include "KromPayload.hpp"
+#include "dynsyslab_viewer/KromWorkspace.hpp"
 #include "KromTraining.hpp"
 #include "ObservablePayload.hpp"
 #include "LatticePayload.hpp"
@@ -20,7 +20,6 @@
 #include "TrajectoryPresentation.hpp"
 #include "AnalyticOverlay.hpp"
 #include "FieldPayload.hpp"
-#include "SpectralMeasurePayload.hpp"
 #include "SpectralBandPayload.hpp"
 #include "ModeWeightPayload.hpp"
 #include "LinearSystemsPayload.hpp"
@@ -263,11 +262,9 @@ Payload spectrumPayload(const std::filesystem::path& source, const std::string& 
                   "Continuous-time Koopman spectrum", discrete ? "Re(mu)" : "Re(lambda)",
                   discrete ? "Im(mu)" : "Im(lambda)", true};
     figure.traces.push_back(std::move(trace));
-    auto measures = spectralMeasureFigures(record, metadata);
-    Payload payload{source.u8string(), view, archiveLabel(metadata, source),
-                    measures.empty() ? 1 : 2};
+    // Modal weights are the mode_weights view; an observable's spectral measure is spectral_measures.
+    Payload payload{source.u8string(), view, archiveLabel(metadata, source), 1};
     payload.figures.push_back(std::move(figure));
-    for (auto& measure : measures) payload.figures.push_back(std::move(measure));
     return payload;
 }
 
@@ -410,10 +407,9 @@ Payload buildNativePayload(const std::filesystem::path& source, const std::strin
     if (view == "estimator") return estimatorPayload(source, view, record, metadata);
     if(view=="sindy_dynamics"||view=="sindy_dynamics_transient")
         return buildSindyDynamicsPayload(source,view,record,metadata);
-    if (view == "control_map_error" || view == "control_error")
+    if (view == "control_map_error")
         return buildControlErrorPayload(source, view, record, metadata);
-    if (view == "krom_dashboard")
-        return buildKromDashboardPayload(source, record, record.metadataJson());
+    if (view == "krom_dashboard") return buildKromWorkspace(source);
     if (view == "observable_time" || view == "observable_heatmap" || view == "observable_workspace")
         return buildObservablePayload(source, view, record, metadata);
     if (view == "lattice") return buildLatticePayload(source, view, record, metadata);
@@ -445,11 +441,10 @@ Payload buildNativePayload(const std::filesystem::path& source, const std::strin
         || isClassicalLinearSystemsView(view))
         return buildLinearSystemsPayload(source,view,record,metadata);
     if (view == "spectral_measures") return spectralMeasuresPayload(source, view);
+    if (view == "mode_weights") return modeWeightPayload(source, view, record, metadata);
+    if (view == "koopman_spectrum") return spectrumPayload(source, view, record, metadata);
     if (record.contains("low_rank") || record.contains("singular_values"))
         return decompositionPayload(source,view,record,metadata);
-    if (view == "mode_weights") return modeWeightPayload(source, view, record, metadata);
-    if (view == "koopman_spectrum" || view == "krom")
-        return spectrumPayload(source, view, record, metadata);
     if (view == "field" || metadataString(metadata, "system_family") == "pde")
         return buildFieldPayload(source, view, record, metadata);
     return trajectoryPayload(source, view, record, metadata);

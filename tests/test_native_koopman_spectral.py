@@ -16,6 +16,7 @@ LIB = BIN / ("dynsyslab_workflow_c_api.dll" if os.name == "nt" else "libdynsysla
 
 @unittest.skipUnless(LIB.is_file(), "Build the native workflow first")
 class SpectralKoopmanTest(unittest.TestCase):
+    """The koopman-spectral query fits and reports spectra through the native core."""
     @classmethod
     def setUpClass(cls):
         cls.api = NativeWorkflow(LIB)

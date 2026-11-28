@@ -126,9 +126,9 @@ class Spectrum {
     Spectrum& setBands(std::vector<SpectralBand> bands);
 
     // Observables. Koopman modes (outputs x pairs, with offset and fit errors) by observable name.
-    const std::map<std::string, ReconstructionResult>& koopmanModes() const noexcept { return koopmanModes_; }
-    const ReconstructionResult* koopmanModes(const std::string& observable) const;
-    Spectrum& setKoopmanModes(std::string observable, ReconstructionResult modes);
+    const std::map<std::string, KoopmanModes>& koopmanModes() const noexcept { return koopmanModes_; }
+    const KoopmanModes* koopmanModes(const std::string& observable) const;
+    Spectrum& setKoopmanModes(std::string observable, KoopmanModes modes);
     // Measures, one per (band, observable, output); the band must exist and the density lie
     // on its grid, the packets having one output per grid point.
     const std::vector<SpectralMeasure>& measures() const noexcept { return measures_; }
@@ -170,7 +170,7 @@ class Spectrum {
     std::vector<EigenfunctionRepresentation> representations_;
     EigenfunctionSamples samples_;
     std::vector<SpectralBand> bands_;
-    std::map<std::string, ReconstructionResult> koopmanModes_;
+    std::map<std::string, KoopmanModes> koopmanModes_;
     std::vector<SpectralMeasure> measures_;
     std::optional<Pseudospectrum> pseudospectrum_;
     std::shared_ptr<const KoopmanCompression> compression_;

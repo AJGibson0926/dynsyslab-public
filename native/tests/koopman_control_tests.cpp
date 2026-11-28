@@ -180,7 +180,7 @@ void klqrIntegralAndPidAdapters() {
     auto build = [&] {
         auto model = std::make_shared<core::KoopmanModel>(core::KoopmanModel::fromPolynomialCoefficients(
             system, 2, {1, 0}, {{1.0, 0.0}}, {{-1.0, 0.0}}));
-        core::ReconstructionResult state{{{1.0, 0.0}, {0.0, 0.0}}, 2, 1};
+        core::KoopmanModes state{{{1.0, 0.0}, {0.0, 0.0}}, 2, 1};
         state.offset = {0.0, 0.0};
         model->setReconstruction("state", state);
         model->setControlMap("constant", core::ConstantControlMap{{{1.0, 0.0}}, 1, 1, "adapter test"});

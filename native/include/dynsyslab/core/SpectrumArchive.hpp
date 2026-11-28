@@ -10,7 +10,7 @@
 //   eigenpair_residual_json one {definition, scope} or null per eigenpair;
 //   pseudospectrum_grid, pseudospectrum_minimum, pseudospectrum_minimizing_coefficients (grid x
 //                           features) and pseudospectrum_json {definition, scope, features};
-//   continuous_spectrum_json the continuous components (spectral measures).
+//   continuous_spectrum_json the bands (spectral_bands_json) before they were named bands.
 // Reading rebuilds the spectrum exactly (values, rates, branches and domain), so anything keyed to
 // a spectrum (a model's identity, its input maps) survives a round trip.
 #include <dynsyslab/core/Archive.hpp>

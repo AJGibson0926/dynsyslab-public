@@ -172,7 +172,7 @@ std::filesystem::path runKromReadout(const std::vector<std::filesystem::path>& s
                 re[conjugate] = 0.5; im[conjugate] = Complex(0.0, 0.5);
             } else re[k] = 1.0;  // a real mode: Re = psi, Im = 0
         }
-        c::ReconstructionResult lifted{std::move(rows), 2 * m, m, 0.0, 0.0, 0.0};
+        c::KoopmanModes lifted{std::move(rows), 2 * m, m, 0.0, 0.0, 0.0};
         lifted.offset.assign(2 * m, 0.0);
         model.setReconstruction(name, std::move(lifted));
     }

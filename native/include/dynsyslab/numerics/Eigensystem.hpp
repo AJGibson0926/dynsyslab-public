@@ -1,4 +1,6 @@
 #pragma once
+// Eigenvalues and Schur forms by the shifted QR algorithm (Golub & Van Loan, Matrix Computations, 4th
+// ed., 2013, ch. 7).
 
 #include <complex>
 #include <cstddef>

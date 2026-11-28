@@ -40,9 +40,7 @@ std::vector<std::complex<double>> spectrum(const dynsyslab::core::NpzRecord& a,
     (void)a;
     const double dt = kromSampleTime(m);
     if (!(dt > 0)) throw std::runtime_error("Discrete KROM spectrum requires archived discrete_eigenvalues or a positive delta_t");
-    std::vector<std::complex<double>> result;
-    for (const auto value : model.continuousEigenvalues()) result.push_back(std::exp(dt * value));
-    return result;
+    return model.spectrum().discreteMultipliers(dt);
 }
 void coordinates(Figure& f, const KromTraining& training, bool map, bool fixed = false) {
     const auto& current = training.coordinates;

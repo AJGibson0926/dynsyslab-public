@@ -175,6 +175,7 @@ ICONS = {"archive": archive, "svd": svd, "monitor": monitor, "matrix": matrix, "
 
 
 def icon_markup(name: str, x: float, y: float, size: float) -> str:
+    """Return the SVG markup of a named diagram icon."""
     scale = size / 100.0
     return f'<g transform="translate({_f(x)},{_f(y)}) scale({_f(scale)})">{ICONS[name]()}</g>'
 

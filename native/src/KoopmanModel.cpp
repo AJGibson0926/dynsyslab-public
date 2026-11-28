@@ -340,14 +340,14 @@ const std::map<std::string, ApproximateControlMap>& KoopmanModel::controlMaps() 
 }
 
 void KoopmanModel::setReconstruction(std::string observable,
-                                     ReconstructionResult reconstruction) {
+                                     KoopmanModes reconstruction) {
     inherited_.readouts.erase(observable);
     spectrum_->setKoopmanModes(std::move(observable),std::move(reconstruction));
 }
 bool KoopmanModel::hasReconstruction(const std::string& observable) const {
     return spectrum_->koopmanModes(observable)!=nullptr;
 }
-const ReconstructionResult& KoopmanModel::reconstruction(
+const KoopmanModes& KoopmanModel::reconstruction(
     const std::string& observable) const {
     const auto* modes=spectrum_->koopmanModes(observable);
     if(!modes)throw std::out_of_range("this KROM has no reconstruction of "+observable);
@@ -368,7 +368,7 @@ std::vector<std::complex<double>> KoopmanModel::reconstruct(
     }
     return result;
 }
-const std::map<std::string, ReconstructionResult>&
+const std::map<std::string, KoopmanModes>&
 KoopmanModel::reconstructions() const noexcept { return spectrum_->koopmanModes(); }
 
 const std::vector<KoopmanDatasetReference>& KoopmanModel::datasetReferences() const noexcept {

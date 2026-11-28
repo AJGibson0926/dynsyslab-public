@@ -1,4 +1,7 @@
 #pragma once
+// Small divisors and normal forms (J. Murdock, Normal Forms and Unfoldings for Local Dynamical Systems,
+// 2003; V. I. Arnold, Geometrical Methods in the Theory of ODEs, 1983, ch. 5) and Melnikov's integral
+// (Guckenheimer & Holmes, Nonlinear Oscillations, 1983, sec. 4.5).
 #include <dynsyslab/math/TorusFourier.hpp>
 #include <cstddef>
 #include <vector>

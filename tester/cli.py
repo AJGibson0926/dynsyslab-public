@@ -4,6 +4,7 @@ import argparse
 from .core import Tester
 
 def main() -> int:
+    """Command-line entry point: run the selected test groups and write the report."""
     parser=argparse.ArgumentParser(description="Run dynsyslab automated tests and write a report.")
     parser.add_argument("selection",nargs="*",default=["all"],help="Test groups, or 'all'.")
     parser.add_argument("--all",action="store_true",help="Explicitly run the complete test suite.")

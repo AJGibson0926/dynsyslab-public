@@ -175,6 +175,7 @@ def _edge(edge, blocks) -> str:
 
 
 def render(diagram: Diagram) -> str:
+    """Render a laid-out diagram to SVG."""
     title_band = 46.0 if diagram.title else 0.0
     width, height = layout(diagram.root, title_band=title_band)
     defs = ('<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '

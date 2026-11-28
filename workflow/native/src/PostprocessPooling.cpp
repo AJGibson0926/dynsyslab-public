@@ -1,6 +1,7 @@
 // "pool": true on a fitting stage (PostprocessInternal.hpp): a post-processing job's sources become one
 // pooled fit instead of one fit per source.
 #include "PostprocessInternal.hpp"
+#include "MethodCatalog.hpp"
 
 #include <algorithm>
 #include <set>
@@ -8,15 +9,6 @@
 
 namespace dynsyslab::workflow::postprocess_detail {
 
-namespace {
-// The fits that read further records of the same system from settings "additional_sources".
-bool readsAdditionalSources(const std::string& method) {
-    static const std::set<std::string> methods{
-        "hdmd", "sindy", "eigenvalue_optimization", "koopman_spectral", "resdmd", "mpedmd", "hermitian_dmd",
-        "tlsdmd", "multdmd", "stochastic_resdmd"};
-    return methods.count(method) != 0;
-}
-}  // namespace
 
 std::optional<json::Value> pooledSourcesJob(const json::Value& job) {
     const auto& stages = job.at("methods").array();
@@ -33,7 +25,7 @@ std::optional<json::Value> pooledSourcesJob(const json::Value& job) {
     for (auto& stage : rewritten.at("methods").array()) {
         if (!stage.at("enabled").boolean(true)) continue;
         const auto method = stage.at("name").string();
-        if (!readsAdditionalSources(method))
+        if (!methods::readsAdditionalSources(method))
             throw std::invalid_argument("\"pool\": true is for fits that pool records (additional_sources); not " + method);
         auto& settings = stage.at("settings");
         json::Value::Array additional(sources.begin() + 1, sources.end());

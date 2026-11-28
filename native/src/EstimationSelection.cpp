@@ -8,7 +8,7 @@ namespace dynsyslab::core {
 namespace {
 // G = C Psi at every sample. Same product as reconstructObservable, kept local
 // so the feedback module does not link the reconstruction fitters.
-std::vector<std::complex<double>> evaluateReconstruction(const ReconstructionResult& r,
+std::vector<std::complex<double>> evaluateReconstruction(const KoopmanModes& r,
     const std::vector<std::complex<double>>& psi,std::size_t samples) {
     if(!samples||r.matrix.size()!=r.outputs*r.modes||psi.size()!=samples*r.modes)
         throw std::invalid_argument("observable reconstruction shape mismatch");

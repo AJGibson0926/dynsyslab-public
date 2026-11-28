@@ -67,14 +67,12 @@ add_library(dynsyslab_viewer_services STATIC
   src/KoopmanValidationPayload.cpp
   src/SindyDynamicsPayload.cpp
   src/EigenvalueOptimizationPayload.cpp
-  src/SpectralMeasurePayload.cpp
   src/SpectralBandPayload.cpp
   src/ComplexStemPlot.cpp
   src/ModeWeightPayload.cpp
   src/LinearSystemsPayload.cpp
   src/LinearSystemsLoopPayload.cpp
   src/KromControlCampaignPayload.cpp
-  src/KromPayload.cpp
   src/KromTraining.cpp
   src/KromWorkspace.cpp)
 target_include_directories(dynsyslab_viewer_services PUBLIC include)

@@ -26,6 +26,7 @@
 #include <dynsyslab/core/FunctionRepresentation.hpp>
 #include <dynsyslab/core/Reconstruction.hpp>
 
+#include <cmath>
 #include <complex>
 #include <cstddef>
 #include <memory>
@@ -45,6 +46,19 @@ struct EigenfunctionSamples {
     std::size_t modes{};
     [[nodiscard]] std::size_t samples() const noexcept { return time.size(); }
 };
+
+// The root-mean-square of each eigenfunction over training samples (samples x modes, row-major): the
+// scale of psi_j, so that |c_j| rms(psi_j) is mode j's weight in an observable g ~ sum_j c_j psi_j.
+[[nodiscard]] inline std::vector<double> eigenfunctionRms(const std::vector<std::complex<double>>& values,
+                                                          std::size_t modes) {
+    std::vector<double> rms(modes, 0.0);
+    if (!modes || values.size() % modes) return rms;
+    const std::size_t samples = values.size() / modes;
+    for (std::size_t i = 0; i < samples; ++i)
+        for (std::size_t j = 0; j < modes; ++j) rms[j] += std::norm(values[i * modes + j]);
+    for (auto& v : rms) v = samples ? std::sqrt(v / double(samples)) : 0.0;
+    return rms;
+}
 
 // One representation of every eigenfunction (one output per pair), named by representationName.
 struct EigenfunctionRepresentation {
@@ -124,7 +138,7 @@ struct SpectralAtom {
 
 // An observable's decomposition over a spectrum: pointers into it, valid while it lives unchanged.
 struct ObservableDecomposition {
-    const ReconstructionResult* modes{};             // Koopman modes: outputs x pairs, with offset and errors
+    const KoopmanModes* modes{};             // Koopman modes: outputs x pairs, with offset and errors
     std::vector<const SpectralMeasure*> measures;  // one per (band, output)
 };
 

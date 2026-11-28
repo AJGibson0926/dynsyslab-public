@@ -101,8 +101,10 @@ std::vector<PanelChoice> Backend::loadPanelChoices(const CatalogItem& item) cons
         if (!archive.metadataJson().empty())
             metadata = dynsyslab::core::json::parse(archive.metadataJson());
         for (const auto& view : panelSourceViews(item)) {
-            try { payloads.emplace_back(view,
-                buildNativePayload(source, view, archive, metadata)); }
+            // A krom's spectrum is its workspace, however it is opened (loadPayload).
+            const bool workspace = item.kind == "krom" && (view == "koopman_spectrum" || view == "krom_dashboard");
+            try { payloads.emplace_back(view, workspace ? buildKromWorkspace(source)
+                                                        : buildNativePayload(source, view, archive, metadata)); }
             catch (const std::exception&) { /* A single unavailable panel is non-fatal. */ }
         }
         return composePanelChoices(std::move(payloads));

@@ -51,11 +51,11 @@ struct BilinearControlFit {
 // the fitted input matrix back to the continuous generator convention.
 [[nodiscard]] ConstantControlFit fitConstantControlMultistepOutput(
     const KoopmanModel& model, const TimeSeriesRecord& data,
-    const Observable& observable, const ReconstructionResult& reconstruction,
+    const Observable& observable, const KoopmanModes& reconstruction,
     double ridge = 0.0);
 [[nodiscard]] ConstantControlFit fitConstantControlMultistepOutput(
     const KoopmanModel& model, const std::vector<TimeSeriesRecord>& data,
-    const Observable& observable, const ReconstructionResult& reconstruction,
+    const Observable& observable, const KoopmanModes& reconstruction,
     double ridge = 0.0);
 
 [[nodiscard]] BilinearControlFit fitBilinearControlResidual(

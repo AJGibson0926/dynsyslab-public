@@ -22,6 +22,7 @@ TEST_GROUPS={
 
 @dataclass(frozen=True)
 class TestReport:
+    """Outcome of one test run: groups, counts, failures and the rendered report paths."""
     started_utc: str
     completed_utc: str
     selection: tuple[str,...]

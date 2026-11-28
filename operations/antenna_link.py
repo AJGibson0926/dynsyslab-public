@@ -67,6 +67,7 @@ class AntennaLink:
 
 
 def main() -> int:
+    """Command-line entry point for the antenna link front door."""
     parser = argparse.ArgumentParser(description="Run the approved shared Antenna for dynsyslab.")
     parser.add_argument("arguments", nargs=argparse.REMAINDER, help="Arguments passed verbatim to tools/antenna.py.")
     args = parser.parse_args()

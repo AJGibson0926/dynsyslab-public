@@ -1,4 +1,7 @@
 #pragma once
+// Scattering data of the Schrodinger operator and their KdV evolution (Gardner, Greene, Kruskal & Miura,
+// Phys. Rev. Lett. 19, 1967, 1095-1097), reflectionless potentials (Kay & Moses, J. Appl. Phys. 27,
+// 1956, 1503-1508) and Hill's monodromy (Magnus & Winkler, Hill's Equation, 1966).
 #include <array>
 #include <complex>
 #include <vector>

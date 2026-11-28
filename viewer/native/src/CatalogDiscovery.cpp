@@ -77,7 +77,10 @@ Catalog baseCatalog(const std::filesystem::path& projectRoot) {
         {"sensitivity", "Sensitivity"},
         {"koopman_validation", "KROM validation"},
         {"eigenvalue_optimization", "Eigenvalue optimization"},
-        {"krom_control_campaign", "KROM control campaign"}};
+        {"krom_control_campaign", "KROM control campaign"},
+        {"sindy_dynamics", "SINDy dynamics"}, {"sindy_dynamics_transient", "SINDy dynamics (transient)"},
+        {"bifurcation", "Bifurcation diagram"}, {"observable_spectrum_comparison", "Observable spectra"},
+        {"observable_workspace", "Observable workspace"}};
     return result;
 }
 

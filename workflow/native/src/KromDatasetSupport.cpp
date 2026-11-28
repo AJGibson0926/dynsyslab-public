@@ -25,7 +25,7 @@ std::string trainingDataRole(const std::string& method, const json::Value& setti
     static const std::set<std::string> autonomous{
         "dmd", "hdmd", "hankel_dmd", "sindy", "edmd", "havok", "koopman_spectral", "resdmd", "mpedmd",
         "hermitian_dmd", "tlsdmd", "multdmd", "stochastic_resdmd", "specrkhs", "boundary_eigenfunctions",
-        "eigenvalue_optimization", "echo_history_koopman", "history_basis", "sindy_dynamics", "koopman_validation"};
+        "eigenvalue_optimization", "echo_history_koopman", "history_koopman", "history_basis", "sindy_dynamics", "koopman_validation"};
     if (method == "dmdc" || method == "edmdc") return "forced_allowed";
     if (method == "control_regression" || method == "history_control_regression"
         || method == "bilinear_certificate") return "forced_required";

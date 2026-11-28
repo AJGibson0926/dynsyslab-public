@@ -1,4 +1,7 @@
 #pragma once
+// Closed-form Fourier series: Jacobi sn, cn, dn by their nome expansions (DLMF 22.11) and Kepler's
+// equation by its Kapteyn (Fourier-Bessel) series (G. N. Watson, A Treatise on the Theory of Bessel
+// Functions, 2nd ed., 1944, ch. 17).
 #include <dynsyslab/math/HarmonicAnalysis.hpp>
 #include <string>
 namespace dynsyslab::math {

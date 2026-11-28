@@ -1,4 +1,6 @@
 #pragma once
+// Quadrature over periodic orbits by the trapezoidal rule, exponentially accurate for analytic periodic
+// integrands (Trefethen & Weideman, SIAM Rev. 56, 2014, 385-458).
 #include <dynsyslab/math/HarmonicAnalysis.hpp>
 namespace dynsyslab::math {
 struct PeriodicSnapshotOrbit {std::vector<FourierSeries> channels;double weight{1};};

@@ -1,4 +1,8 @@
 #pragma once
+// Exact rationals, continued fractions (A. Ya. Khinchin, Continued Fractions, 1964), the Stern-Brocot
+// tree (Graham, Knuth & Patashnik, Concrete Mathematics, 2nd ed., 1994, sec. 4.5), Ford circles
+// (L. R. Ford, Amer. Math. Monthly 45, 1938, 586-601) and p-adic expansions (F. Q. Gouvea, p-adic
+// Numbers, 2nd ed., 1997).
 #include <cstdint>
 #include <optional>
 #include <string>

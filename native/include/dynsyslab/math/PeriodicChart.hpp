@@ -1,4 +1,5 @@
 #pragma once
+// Periodic cubic Hermite interpolation (C. de Boor, A Practical Guide to Splines, 1978, ch. IV).
 #include <dynsyslab/math/PeriodicAtlas.hpp>
 #include <array>
 namespace dynsyslab::math {

@@ -358,7 +358,7 @@ std::filesystem::path reconstructionTransfer(const std::vector<std::filesystem::
         for (std::size_t j = 0; j < tm; ++j) tv[j].push_back(a[j]);
         for (std::size_t j = 0; j < sm; ++j) sv[j].push_back(b[j]);
     }
-    c::ReconstructionResult moved;
+    c::KoopmanModes moved;
     moved.outputs = C.outputs; moved.modes = tm; moved.offset = C.offset;
     moved.matrix.assign(C.outputs * tm, 0.0);
     json::Value::Array report;

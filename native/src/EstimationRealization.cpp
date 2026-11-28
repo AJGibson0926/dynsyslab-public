@@ -62,7 +62,7 @@ RealModalRealization makeRealModalRealization(const KoopmanModel& parent,
     }
     KoopmanModel model(std::move(data),Spectrum::fromContinuousRates(rates),parent.systemConfiguration());
     for(const auto& item:parent.reconstructions()) {
-        ReconstructionResult map;map.outputs=item.second.outputs;map.modes=m;map.matrix.resize(map.outputs*m);
+        KoopmanModes map;map.outputs=item.second.outputs;map.modes=m;map.matrix.resize(map.outputs*m);
         for(std::size_t row=0;row<map.outputs;++row)for(std::size_t j=0;j<m;++j) {
             const auto index=selected[j],partner=partners[j];
             auto coefficient=item.second.matrix[row*n+index];

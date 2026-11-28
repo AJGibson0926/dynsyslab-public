@@ -7,11 +7,13 @@ ROOT=Path(__file__).resolve().parents[1]
 CLI=Path(os.environ.get('DYNSYSLAB_NATIVE_BIN',ROOT/'build/native-suite-fast/bin'))/('dynsyslab-cli.exe' if os.name=='nt' else 'dynsyslab-cli')
 
 def request():
+    """Run one analytic-history query through the native CLI."""
     return dict(system=dict(name='nonlinear_pendulum',parameters={'gravity_m_s2':1,'damping_n_m_s':0}),
         initial_states=[[.4,.5],[0,3],[0,-3]],time_offsets=[-.4,0,.8],observables=['phase_sech','phase_sech_components'])
 
 @unittest.skipUnless(CLI.is_file(),'Build native CLI first')
 class AnalyticHistoryContracts(unittest.TestCase):
+    """Analytic histories from the native query match their closed forms."""
     def test_complex_channels_and_signed_clock(self):
         q=request();result=analytic_histories(q,executable=CLI)
         a=np.array(result['values']);z=(a[:,0]+1j*a[:,1]).reshape(3,3,3)

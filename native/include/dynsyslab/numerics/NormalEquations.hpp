@@ -1,4 +1,6 @@
 #pragma once
+// Ridge (Tikhonov) normal equations solved by a complete orthogonal decomposition (Golub & Van Loan,
+// Matrix Computations, 4th ed., 2013, sec. 5.4.2).
 
 #include <cstddef>
 #include <vector>

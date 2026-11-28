@@ -4,10 +4,10 @@
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/workflow/Postprocess.hpp>
 #include <dynsyslab/workflow/EstimationPostprocess.hpp>
-#include <dynsyslab/workflow/DecompositionPostprocess.hpp>
 #include <dynsyslab/workflow/EchoHistoryKoopman.hpp>
 #include <dynsyslab/workflow/HistoryPostprocess.hpp>
 #include "HankelShorthand.hpp"
+#include "MethodCatalog.hpp"
 #include "CoordinateChangeKinds.hpp"
 #include "PostprocessInternal.hpp"
 #include "KromDatasetSupport.hpp"
@@ -59,6 +59,12 @@ std::string jsonStringArray(const std::vector<std::string>& values) {
         if (index) out << ','; out << '"' << escaped(values[index]) << '"';
     }
     out << ']'; return out.str();
+}
+
+std::string requiredText(const json::Value& settings, const std::string& key, const std::string& stage) {
+    const auto value = settings.at(key).string();
+    if (value.empty()) throw std::invalid_argument(stage + " needs settings \"" + key + "\" (no default)");
+    return value;
 }
 
 std::string systemIdentifier(std::string value) {
@@ -115,153 +121,9 @@ std::vector<double> exactVelocities(const SourceData& source, bool includeInputT
     return result;
 }
 
-std::filesystem::path runControlRegression(
-    const SourceData& source, const json::Value& settings,
-    const std::filesystem::path& root, const std::string& label) {
-    const std::string kromPath = settings.at("krom").string();
-    if (kromPath.empty()) throw std::invalid_argument("control regression requires a KROM path");
-    std::vector<std::size_t> selected;
-    for (const auto value : settings.at("selected_modes").array())
-        selected.push_back(static_cast<std::size_t>(value.number()));
-    auto model = dynsyslab::core::loadKoopmanModel(   // the K-ROM this step adds input maps B to
-            dynsyslab::core::wide(kromPath), systemConfiguration(source), selected, composedBinding(settings));
-    std::vector<SourceData> sources{source};
-    const auto referenceConfiguration=systemConfiguration(source);
-    const auto referenceFingerprint=dynsyslab::core::equationsFingerprint(
-        dynsyslab::core::createSystem(referenceConfiguration)->configuration());
-    for(const auto& value:settings.at("additional_sources").array()){
-        const auto path=std::filesystem::absolute(
-            std::filesystem::u8path(value.string()));
-        if(std::any_of(sources.begin(),sources.end(),[&](const SourceData& item){
-            return std::filesystem::absolute(item.path)==path;}))continue;
-        auto additional=loadSource(path);
-        const auto configuration=systemConfiguration(additional);
-        const auto fingerprint=dynsyslab::core::equationsFingerprint(
-            dynsyslab::core::createSystem(configuration)->configuration());
-        if(additional.dimension()!=source.dimension()||fingerprint!=referenceFingerprint)
-            throw std::invalid_argument(
-                "all control-regression trajectories must share identical dynamics");
-        sources.push_back(std::move(additional));
-    }
-    std::vector<dynsyslab::core::TimeSeriesRecord> data;
-    for(const auto& item:sources)data.push_back(item.record);
-    const double ridge = settings.at("ridge").number(0.0);
-    const bool conjugate = settings.at("conjugate_complete").boolean(false);
-    const std::string constantMethod=settings.at("constant_method").string(
-        "multistep-output");
-    const std::string bilinearMethod=settings.at("bilinear_method").string(
-        "controlled-residual");
-    const double strideValue=settings.at("map_sample_stride").number(1);
-    if(!std::isfinite(strideValue)||strideValue<1.0||std::floor(strideValue)!=strideValue)
-        throw std::invalid_argument("map_sample_stride must be a positive integer");
-    const std::size_t stride=static_cast<std::size_t>(strideValue);
-    std::vector<double> mapStates;
-    for(const auto& item:sources)for(std::size_t sample=0;sample<item.samples();sample+=stride)
-        mapStates.insert(mapStates.end(),item.values().begin()+sample*item.dimension(),
-                         item.values().begin()+(sample+1)*item.dimension());
-    if(mapStates.size()<3*source.dimension())
-        throw std::invalid_argument("control-map regression needs at least three sampled states");
-    const auto constant=[&]{
-        if(constantMethod=="exact-map")return dynsyslab::core::fitConstantExactControlMap(
-            model,mapStates,mapStates.size()/source.dimension());
-        if(std::any_of(sources.begin(),sources.end(),[](const SourceData& item){
-            return item.inputs().empty();}))throw std::invalid_argument(
-            "selected constant regression requires an archived control history");
-        if(constantMethod=="controlled-residual")
-            return dynsyslab::core::fitConstantControlResidual(model,data,ridge);
-        if(constantMethod!="multistep-output")throw std::invalid_argument(
-            "constant_method must be multistep-output, controlled-residual, or exact-map");
-        std::string reconstruction=settings.at("reconstruction").string("state");
-        if(reconstruction.empty()&&!model.reconstructions().empty())
-            reconstruction=model.reconstructions().begin()->first;
-        if(!model.hasReconstruction(reconstruction))throw std::invalid_argument(
-            "multistep output regression requires the selected KROM reconstruction C");
-        auto system=dynsyslab::core::createSystem(model.systemConfiguration());
-        return dynsyslab::core::fitConstantControlMultistepOutput(model,data,
-            system->observableCatalog().at(reconstruction),
-            model.reconstruction(reconstruction),ridge);
-    }();
-    const auto bilinear=[&]{
-        if(bilinearMethod=="exact-map")return dynsyslab::core::fitBilinearExactControlMap(
-            model,mapStates,mapStates.size()/source.dimension(),ridge,conjugate);
-        if(bilinearMethod!="controlled-residual")throw std::invalid_argument(
-            "bilinear_method must be controlled-residual or exact-map");
-        if(std::any_of(sources.begin(),sources.end(),[](const SourceData& item){
-            return item.inputs().empty();}))throw std::invalid_argument(
-            "controlled-residual bilinear regression requires an archived control history");
-        return dynsyslab::core::fitBilinearControlResidual(model,data,ridge,conjugate);
-    }();
-    model.setControlMap("constant", constant.representation);
-    model.setControlMap("bilinear", bilinear.representation);
-    double x0 = source.values()[0], x1 = x0, y0 = source.values()[1], y1 = y0;
-    for(const auto& item:sources)for(std::size_t sample=0;sample<item.samples();++sample){
-        x0=std::min(x0,item.values()[sample*item.dimension()]);
-        x1=std::max(x1,item.values()[sample*item.dimension()]);
-        y0=std::min(y0,item.values()[sample*item.dimension()+1]);
-        y1=std::max(y1,item.values()[sample*item.dimension()+1]);
-    }
-    const auto bounds = settings.at("bounds").array();
-    if (bounds.size() == 4) {
-        x0 = bounds[0].number(); x1 = bounds[1].number();
-        y0 = bounds[2].number(); y1 = bounds[3].number();
-    } else {
-        const double xPad = std::max(1e-9, 0.05 * (x1-x0));
-        const double yPad = std::max(1e-9, 0.05 * (y1-y0));
-        x0 -= xPad; x1 += xPad; y0 -= yPad; y1 += yPad;
-    }
-    const auto columns = static_cast<std::size_t>(settings.at("grid_columns").number(101));
-    const auto rows = static_cast<std::size_t>(settings.at("grid_rows").number(101));
-    const auto constantError = dynsyslab::core::evaluateControlMapError2D(
-        model, "constant", x0, x1, y0, y1, columns, rows);
-    const auto bilinearError = dynsyslab::core::evaluateControlMapError2D(
-        model, "bilinear", x0, x1, y0, y1, columns, rows);
-    std::map<std::string, dynsyslab::core::NpyArray> extra;
-    const auto sourceKromArchive=dynsyslab::core::readNpz(
-        dynsyslab::core::wide(kromPath));
-    const auto sourceModes=inheritedSourceModes(
-        sourceKromArchive,selected,model.liftedDimension());
-    std::vector<double> encodedSourceModes;
-    for (const auto index:sourceModes)
-        encodedSourceModes.push_back(static_cast<double>(index));
-    extra["source_mode_indices"]=dynsyslab::core::NpyArray::fromDoubles(
-        {encodedSourceModes.size()},encodedSourceModes);
-    extra["control_error_axis0"] = dynsyslab::core::NpyArray::fromDoubles({columns}, constantError.axis0);
-    extra["control_error_axis1"] = dynsyslab::core::NpyArray::fromDoubles({rows}, constantError.axis1);
-    extra["constant_absolute_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, constantError.absoluteError);
-    extra["constant_relative_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, constantError.relativeError);
-    extra["bilinear_absolute_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, bilinearError.absoluteError);
-    extra["bilinear_relative_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, bilinearError.relativeError);
-    const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
-    const auto path = directory / dynsyslab::core::wide(safeName(source.path.stem().u8string()
-        + "__control-regression__" + timestamp()) + ".npz");
-    const std::string details = "\"source_krom\":\"" + escaped(kromPath)
-        + "\",\"constant_regression_method\":\""+escaped(constantMethod)
-        + "\",\"bilinear_regression_method\":\""+escaped(bilinearMethod)
-        + "\",\"reconstruction_observable\":\""
-        + escaped(settings.at("reconstruction").string("state"))
-        + "\",\"controlled_trajectory_count\":"+std::to_string(sources.size())
-        + ",\"constant_relative_residual\":" + std::to_string(constant.diagnostics.relativeResidual)
-        + ",\"bilinear_relative_residual\":" + std::to_string(bilinear.diagnostics.relativeResidual)
-        + ",\"constant_error_mean\":" + std::to_string(constantError.relativeMean)
-        + ",\"bilinear_error_mean\":" + std::to_string(bilinearError.relativeMean)
-        + ",\"constant_error_p95\":" + std::to_string(constantError.relativeP95)
-        + ",\"bilinear_error_p95\":" + std::to_string(bilinearError.relativeP95)
-        + ",\"control_map_time_domain\":\"continuous-time\"";
-    dynsyslab::core::saveKoopmanModel(path, model, withDataObject(
-        metadata(source, "koopman-control-regression", label, details), dynsyslab::core::object_kind::krom, {}), std::move(extra));
-    return path;
-}
-
 namespace {
-// Methods that read all sources together (one archive per stage, not one per source).
-bool pooledMethod(const std::string& name) {
-    return name == "echo_history_koopman" || name == "history_basis" || name == "history_control_regression"
-        || name == "input_map" || name == "bilinear_certificate" || name == "control_target" || name == "derivative_benchmark"
-        || name == "mode_selection" || name == "krom_recenter" || name == "krom_readout"
-        || name == "reference_signal" || name == "control_score" || name == "figure_dataset" || name == "bifurcation_points" || name == "observable_spectrum_comparison" || name == "io_delay_model" || name == "animation"
-        || name == "ssm" || name == "orbit_geometry" || name == "run_invariant" || name == "field_model" || name == "pulse_response"
-        || name == "control_map_audit" || name == "band_projection" || name == "packet_validation" || isKromToolMethod(name);
-}
+// Methods that read all sources together (MethodCatalog.hpp).
+bool pooledMethod(const std::string& name) { return methods::pooled(name); }
 }  // namespace
 
 }  // namespace postprocess_detail
@@ -342,7 +204,8 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             name=="band_projection"?runBandProjection(sources,stage->at("settings"),archiveRoot,label):
             name=="packet_validation"?runPacketValidation(sources,stage->at("settings"),archiveRoot,label):
             isKromToolMethod(name)?runKromTool(name,sources,stage->at("settings"),archiveRoot,label):
-            runEchoHistoryKoopman(sources, stage->at("settings"), archiveRoot, label);
+            name=="history_koopman"||name=="echo_history_koopman"?runEchoHistoryKoopman(sources, stage->at("settings"), archiveRoot, label):
+            throw std::invalid_argument("pooled method has no runner: " + name);
         addStepObjects(result, output, name);
         ++complete;
         atomicProgress(progressPath, static_cast<double>(complete) / planned,
@@ -363,9 +226,7 @@ PostprocessResult executePostprocess(const json::Value& submitted,
         const auto& originalSettings=stage->at("settings");
         std::optional<json::Value> inherited;
         if (originalSettings.at("use_previous_hankel").boolean()) {
-            if (method!="hdmd" && method!="hankel_dmd" && method!="hankel_svd" && method!="hankel_pod"
-                && method!="koopman_spectral" && method!="resdmd" && method!="mpedmd"
-                && method!="hermitian_dmd" && method!="tlsdmd" && method!="multdmd" && method!="stochastic_resdmd" && method!="specrkhs")
+            if (!methods::usesHankel(method))
                 throw std::invalid_argument("use_previous_hankel requires a Hankel decomposition");
             if (precedingHankel.empty() || !originalSettings.at("hankel_archive").isNull())
                 throw std::invalid_argument("select one preceding Hankel matrix for this trajectory");
@@ -453,7 +314,7 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             precedingHankel=output;
             precedingHankelInput=previousOutput?precedingCoordinates:sourcePath;
         }
-        else if(method=="koopman_spectral"||method=="resdmd"||method=="mpedmd"||method=="hermitian_dmd"||method=="tlsdmd"||method=="multdmd"||method=="stochastic_resdmd"||method=="specrkhs")
+        else if(methods::spectralFit(method))
             output=runKoopmanSpectral(source,settings,archiveRoot,label,method);
         else if (method == "dmd") output = runDmd(source, settings, archiveRoot, label);
         else if (method == "hdmd" || method == "hankel_dmd") output = runHdmd(source, settings, archiveRoot, label);
@@ -469,8 +330,7 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             output = runEigenvalueOptimization(
                 source,settings,precedingSpectrum,archiveRoot,label);
         else if (method == "edmd" || method == "havok")
-            output = runDecompositionPostprocess(
-                method, source.path, settings, archiveRoot, label);
+            output = runDecompositionPostprocess(method, source, settings, archiveRoot, label);
         else if (method == "hankel_pod" || method == "hankel_svd")
             output = runHankelSvd(method, source, settings, archiveRoot, label);
         else if (method == "svd" || method == "pca" || method == "pod"

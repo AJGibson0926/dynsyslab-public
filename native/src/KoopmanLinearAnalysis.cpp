@@ -5,7 +5,7 @@
 namespace dynsyslab::core {
 namespace { bool realMode(std::complex<double> value){return std::abs(value.imag())<=1e-12;} }
 std::vector<double> reconstructionSplitMatrix(
-    const KoopmanModel& model,const ReconstructionResult& reconstruction) {
+    const KoopmanModel& model,const KoopmanModes& reconstruction) {
     if(reconstruction.modes!=model.liftedDimension()
         ||reconstruction.matrix.size()!=reconstruction.outputs*reconstruction.modes)
         throw std::invalid_argument("reconstruction does not match KROM");

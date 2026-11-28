@@ -19,6 +19,7 @@ def text_width(text: str, size: float, mono: bool = False) -> float:
 
 
 def card_height(lines: list[str]) -> float:
+    """Height of a block card for its text."""
     return 10.0 + NOTE_LINE * len(lines) if lines else 0.0
 
 
@@ -32,6 +33,7 @@ def _notes_width(block: Block) -> float:
 
 
 def measure(block: Block) -> None:
+    """Measure the size of each block of a diagram."""
     if not block.container:
         label = text_width(block.label, FONT) + 24.0
         block.w = max(LEAF_MIN_WIDTH, label, _notes_width(block))
@@ -56,6 +58,7 @@ def measure(block: Block) -> None:
 
 
 def place(block: Block, x: float, y: float) -> None:
+    """Place the measured blocks on the diagram grid."""
     block.x, block.y = x, y
     if not block.container:
         return
@@ -75,6 +78,7 @@ def place(block: Block, x: float, y: float) -> None:
 
 
 def layout(root: Block, margin: float = 40.0, title_band: float = 0.0) -> tuple[float, float]:
+    """Lay out a diagram: measure, then place its blocks and route its edges."""
     measure(root)
     place(root, margin, margin + title_band)
     return root.w + 2 * margin, root.h + 2 * margin + title_band

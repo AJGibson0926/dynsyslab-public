@@ -201,7 +201,7 @@ void testKromEditing(const fs::path& base) {
     plane.dimension = 2;
     core::KoopmanModel krom(core::FunctionExpansion(std::move(monomials), coefficients, plane),
                             core::Spectrum::fromContinuousRates({C(-1, 2), C(-1, -2)}));
-    core::ReconstructionResult readout{{C(1, 0), C(1, 0)}, 1, 2, 0.0, 0.0, 0.0};
+    core::KoopmanModes readout{{C(1, 0), C(1, 0)}, 1, 2, 0.0, 0.0, 0.0};
     readout.offset = {0.25};
     krom.setReconstruction("y", std::move(readout));
     const auto source = base / "krom.npz";

@@ -57,7 +57,7 @@ ObservationRun loadObservation(const std::filesystem::path& path,
                                bool training) {
     auto source = postprocess_detail::loadObservationSource(path,
         settings.at("observation_array").string("echo"),
-        settings.at("observable").string("far_field_acoustic_echo"));
+        settings.at("observable").string());  // a catalog observable, needed only without a recorded array
     requireUnforced(source, training);
     if(source.dimension()!=1)throw std::invalid_argument("Echo-history observations must be scalar");
     auto time=source.time(),observation=source.values();
@@ -167,7 +167,7 @@ std::filesystem::path runEchoHistoryKoopman(
         sampledObservations, hankelOptions);
     std::vector<std::size_t> retained;for(std::size_t j=0;j<retainedRank;++j)retained.push_back(j);
     const dynsyslab::core::FrozenHistoryTransform transform(basis,sourceStep*double(decimation),retained,
-        settings.at("observable").string("far_field_acoustic_echo"),settings.at("time_units").string("model-time"),
+        settings.at("observable").string(settings.at("observation_array").string("echo")),settings.at("time_units").string("model-time"),
         settings.at("observation_units").string("unspecified"));
 
     std::vector<CoordinateRun> fitRuns;
@@ -287,8 +287,7 @@ std::filesystem::path runEchoHistoryKoopman(
         {std::filesystem::absolute(path).lexically_normal().generic_u8string(),"validation","unforced",{}});
     metadata["dataset_references"]=dynsyslab::core::koopmanDatasetReferencesJson(datasetRefs);
     metadata["data_role"] = "reduced_order_model";
-    metadata["history_observation"] = settings.at("observable").string(
-        "far_field_acoustic_echo");
+    metadata["history_observation"] = settings.at("observable").string();
     metadata["history_delays"] = static_cast<double>(delays);
     metadata["history_decimation"] = static_cast<double>(decimation);
     metadata["history_coordinate_rank"] = static_cast<double>(retainedRank);

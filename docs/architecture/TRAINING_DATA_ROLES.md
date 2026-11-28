@@ -32,7 +32,7 @@ coordinates came from.
 
 | Role | Methods | Accepted sources |
 |---|---|---|
-| `autonomous` | `dmd`, `hdmd`/`hankel_dmd`, `sindy`, `edmd`, `havok`, `koopman_spectral`, `resdmd`, `mpedmd`, `hermitian_dmd`, `tlsdmd`, `multdmd`, `stochastic_resdmd`, `specrkhs`, `boundary_eigenfunctions`, `eigenvalue_optimization`, `echo_history_koopman`, `history_basis`, `sindy_dynamics`, `koopman_validation` | unforced, or `unknown` (no forcing provenance: legacy imports, synthetic or measured records). **Forced is refused.** |
+| `autonomous` | `dmd`, `hdmd`/`hankel_dmd`, `sindy`, `edmd`, `havok`, `koopman_spectral`, `resdmd`, `mpedmd`, `hermitian_dmd`, `tlsdmd`, `multdmd`, `stochastic_resdmd`, `specrkhs`, `boundary_eigenfunctions`, `eigenvalue_optimization`, `history_koopman` (formerly `echo_history_koopman`, still accepted), `history_basis`, `sindy_dynamics`, `koopman_validation` | unforced, or `unknown` (no forcing provenance: legacy imports, synthetic or measured records). **Forced is refused.** |
 | `forced_allowed` | `dmdc`, `edmdc` | forced or unforced |
 | `forced_required` | `control_regression`, `history_control_regression`, `input_map` with a regressed representation (`constant`, `bilinear`) | forced, with a recorded control history |
 | `any` | decompositions (`svd`, `pca`, `pod`, `hankel_svd`, `hankel_pod`, `hankel_matrix`, …), `coordinate_transform`, `observable_reconstruction`, `krom_extract`, `linear_analysis`, `controllability`, `observability`, `klqe`, `input_map` with `exact`/`history_exact` | anything |

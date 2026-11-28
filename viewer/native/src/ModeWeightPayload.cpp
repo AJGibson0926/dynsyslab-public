@@ -2,6 +2,9 @@
 
 #include "ComplexStemPlot.hpp"
 
+#include <dynsyslab/core/Eigenvalue.hpp>
+#include <dynsyslab/core/SpectralDecomposition.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -56,12 +59,12 @@ std::optional<ModeWeights> modeWeights(const NpzRecord& record, const json::Valu
     ModeWeights out;
     if (record.contains("continuous_eigenvalues")) out.continuous = complexVector(record.at("continuous_eigenvalues"));
     if (record.contains("discrete_eigenvalues")) out.discrete = complexVector(record.at("discrete_eigenvalues"));
-    // Derive the missing plane from the sampling step when it is recorded: mu = exp(lambda dt).
+    // Derive the missing plane from the sampling step when it is recorded (core::Eigenvalue).
     const double dt = metadata.at("delta_t").number(0.0);
     if (dt > 0 && out.discrete.empty() && !out.continuous.empty())
-        for (const auto z : out.continuous) out.discrete.push_back(std::exp(z * dt));
+        for (const auto z : out.continuous) out.discrete.push_back(dynsyslab::core::Eigenvalue::fromRate(z, dt).discrete);
     if (dt > 0 && out.continuous.empty() && !out.discrete.empty())
-        for (const auto z : out.discrete) out.continuous.push_back(std::log(z) / dt);
+        for (const auto z : out.discrete) out.continuous.push_back(dynsyslab::core::Eigenvalue::fromMultiplier(z, dt).continuous);
     if (!out.continuous.empty() && !out.discrete.empty() && out.continuous.size() != out.discrete.size())
         out.discrete.clear();
     out.modes = std::max(out.continuous.size(), out.discrete.size());
@@ -72,13 +75,8 @@ std::optional<ModeWeights> modeWeights(const NpzRecord& record, const json::Valu
     std::vector<double> scale(modes, 1.0);
     if (record.contains("eigenfunction_values")) {
         const auto& phi = record.at("eigenfunction_values");
-        if (phi.shape.size() == 2 && phi.shape[1] == modes && phi.shape[0] > 0) {
-            const auto values = complexVector(phi);
-            std::fill(scale.begin(), scale.end(), 0.0);
-            for (std::size_t i = 0; i < phi.shape[0]; ++i)
-                for (std::size_t j = 0; j < modes; ++j) scale[j] += std::norm(values[i * modes + j]);
-            for (auto& value : scale) value = std::sqrt(value / double(phi.shape[0]));
-        }
+        if (phi.shape.size() == 2 && phi.shape[1] == modes && phi.shape[0] > 0)
+            scale = dynsyslab::core::eigenfunctionRms(complexVector(phi), modes);
     }
 
     // Scalar observables: named one-row reconstructions, else rows of reconstruction_matrix.

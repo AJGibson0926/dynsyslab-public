@@ -22,6 +22,7 @@ class SpecError(ValueError):
 
 @dataclass
 class Block:
+    """One block of an architecture diagram."""
     id: str
     kind: str = "module"
     label: str = ""
@@ -45,6 +46,7 @@ class Block:
 
 @dataclass
 class Edge:
+    """A directed connection between two blocks."""
     source: str
     target: str
     source_side: str = "right"
@@ -56,6 +58,7 @@ class Edge:
 
 @dataclass
 class Diagram:
+    """An architecture diagram: its blocks and edges."""
     title: str
     root: Block
     edges: list[Edge]
@@ -129,6 +132,7 @@ def _edge(raw: dict, blocks: dict[str, Block], where: str) -> Edge:
 
 
 def parse(raw: dict, icons: set[str]) -> Diagram:
+    """Parse a diagram specification from text."""
     if not isinstance(raw, dict) or raw.get("schema") != SCHEMA:
         raise SpecError(f"schema must be {SCHEMA}")
     unknown = set(raw) - {"schema", "title", "description", "root", "edges"}
@@ -141,5 +145,6 @@ def parse(raw: dict, icons: set[str]) -> Diagram:
 
 
 def load(path: str | Path, icons: set[str]) -> Diagram:
+    """Load a diagram specification from a file."""
     with open(path, encoding="utf-8") as handle:
         return parse(json.load(handle), icons)

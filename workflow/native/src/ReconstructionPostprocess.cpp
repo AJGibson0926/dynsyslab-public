@@ -17,7 +17,7 @@ std::filesystem::path runObservableReconstruction(const std::filesystem::path& s
     const auto name=settings.at("observable").string(array);
     if(name.empty())throw std::invalid_argument("observable reconstruction requires a name");
     auto model=dynsyslab::core::loadKoopmanModel(dynsyslab::core::wide(krom));
-    dynsyslab::core::ReconstructionResult fit;
+    dynsyslab::core::KoopmanModes fit;
     // settings.quality: the held-out gate (ReconstructionQuality.hpp). Keys validation_fraction,
     // split interleaved|tail, validation_source (an archive scored instead of a split),
     // minimum_r2, maximum_normalized_rmse, maximum_condition_number, allow_quality_failure.

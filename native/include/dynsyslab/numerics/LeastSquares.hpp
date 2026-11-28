@@ -1,4 +1,6 @@
 #pragma once
+// Least squares by column-pivoted Householder QR or the SVD (Golub & Van Loan, Matrix Computations, 4th
+// ed., 2013, secs. 5.4-5.5).
 
 #include <complex>
 #include <cstddef>

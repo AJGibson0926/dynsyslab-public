@@ -93,7 +93,7 @@ void setDictionaryObservableModes(KoopmanModel& krom,const std::string& observab
     }
     if(error>1e-16*std::max(norm,1e-300))throw std::invalid_argument("Observable is outside the span of the krom's eigenfunctions (relative residual "
         +std::to_string(std::sqrt(error/std::max(norm,1e-300)))+"); project it explicitly first");
-    ReconstructionResult modes;modes.outputs=outputs;modes.modes=r;modes.matrix.resize(outputs*r);
+    KoopmanModes modes;modes.outputs=outputs;modes.modes=r;modes.matrix.resize(outputs*r);
     for(std::size_t o=0;o<outputs;++o)for(std::size_t j=0;j<r;++j)modes.matrix[o*r+j]=c[j*outputs+o];
     modes.relativeResidual=std::sqrt(error/std::max(norm,1e-300));
     krom.setReconstruction(observable,std::move(modes));

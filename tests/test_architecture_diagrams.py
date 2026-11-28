@@ -11,6 +11,7 @@ from architecture_diagrams import ICONS, SCHEMA, SpecError, load, parse, render 
 
 
 def spec(**root):
+    """Return a minimal diagram specification for the tests."""
     base = {"id": "pp", "kind": "module", "label": "Post-Processing", "icon": "monitor", "layout": "column",
             "children": [{"id": "hdmd", "label": "H-DMD", "icon": "matrix", "notes": {"rank": "0"}},
                          {"id": "sindy", "label": "SINDy", "icon": "library"}]}
@@ -20,6 +21,7 @@ def spec(**root):
 
 
 class ArchitectureDiagramTests(unittest.TestCase):
+    """Architecture diagrams parse, lay out and render from their specifications."""
     def test_children_are_inside_their_container(self):
         diagram = parse(spec(), set(ICONS))
         ET.fromstring(render(diagram))

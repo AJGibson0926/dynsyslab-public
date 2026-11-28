@@ -151,10 +151,7 @@ core::json::Value auditKromTrajectory(const core::KoopmanModel &model,
   save("one_step", oneStep, n);
   save("step_defect_per_time", defect, n);
   save("replay_lifted", replay.states, n);
-  for (const auto &name :
-       {std::string("state"), std::string("far_field_acoustic_echo")})
-    if (model.hasReconstruction(name)) {
-      const auto &readout = model.reconstruction(name);
+  for (const auto &[name, readout] : model.reconstructions()) {
       const auto decoded =
           core::reconstructObservable(readout, complexLifted, time.size());
       const auto predicted =

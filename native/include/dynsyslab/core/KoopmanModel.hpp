@@ -242,13 +242,13 @@ public:
     [[nodiscard]] const std::map<std::string, ApproximateControlMap>& controlMaps() const noexcept;
     // Measurements: observables g read out through their Koopman modes C (g ~ offset + C psi), which the
     // spectrum stores (Spectrum::koopmanModes). Setting one makes it this model's own.
-    void setReconstruction(std::string observable, ReconstructionResult reconstruction);
+    void setReconstruction(std::string observable, KoopmanModes reconstruction);
     [[nodiscard]] bool hasReconstruction(const std::string& observable) const;
-    [[nodiscard]] const ReconstructionResult& reconstruction(
+    [[nodiscard]] const KoopmanModes& reconstruction(
         const std::string& observable) const;
     [[nodiscard]] std::vector<std::complex<double>> reconstruct(
         const std::string& observable, const double* state) const;
-    [[nodiscard]] const std::map<std::string, ReconstructionResult>&
+    [[nodiscard]] const std::map<std::string, KoopmanModes>&
         reconstructions() const noexcept;
     [[nodiscard]] KoopmanModel extract(const std::vector<std::size_t>& indices) const;
     // The spectrum's evidence (pair residuals, continuous part, pseudospectrum; Spectrum.hpp) and the
