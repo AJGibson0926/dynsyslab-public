@@ -78,7 +78,7 @@ std::vector<MathTextSpan> parseMathText(const std::wstring& source) {
 std::string scientificMathLabel(std::string source) {
     const std::pair<const char*,const char*> replacements[]{
         {" (dimensionless)",""},{" (dimensional)",""},
-        {"dr/d\\tau","\\frac{dr}{d\\tau}"},{"dr/dtau","\\frac{dr}{d\\tau}"},
+        {"dr/d\\tau","\\dot{r}"},{"dr/dtau","\\dot{r}"},
         {"dx/dt","\\frac{dx}{dt}"},{"dy/dt","\\frac{dy}{dt}"},{"dz/dt","\\frac{dz}{dt}"},
         {"dR/dt","\\frac{dR}{dt}"},{"R/R_{0}","\\frac{R}{R_{0}}"},
         {"R/R0","\\frac{R}{R_{0}}"}};

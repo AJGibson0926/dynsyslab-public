@@ -1,4 +1,7 @@
 #pragma once
+// Linear-quadratic regulation (Kalman, Bol. Soc. Mat. Mexicana 5, 1960; Anderson & Moore, Optimal Control:
+// Linear Quadratic Methods, 1990) in the state and in Koopman coordinates (Korda & Mezic, Automatica 93, 2018;
+// Kaiser, Kutz & Brunton, Mach. Learn.: Sci. Technol. 2, 2021).
 
 #include <dynsyslab/core/BalancedTruncation.hpp>
 #include <dynsyslab/core/ControlDesign.hpp>
@@ -69,6 +72,17 @@ struct CertifiedKoopmanFeedback {
     double sampleTime{};              // the discrete hold the certificate assumes
 };
 
+// The twist c(x) of a conjugate pair: how its phase and size wind with amplitude (PrincipalEigenfunctions.hpp).
+// Feedback on z = psi / c(x) instead of psi. Along the unforced flow z' = (lambda - (grad c . f) / c) z exactly, so
+// the gain is solved with that state-dependent rate and B_z = grad z . g, and the error is z - z(target).
+// Nearby z then means nearby states, where nearby psi need not. `factor` outputs `real` and `imag` are Re c, Im c for
+// the mode of positive frequency; `plant` gives f and g.
+struct KoopmanTwist {
+    std::shared_ptr<const Observable> factor;
+    std::size_t real{}, imag{1};
+    std::shared_ptr<const ODESystem> plant;
+};
+
 class KoopmanLQRController {
 public:
     KoopmanLQRController(std::shared_ptr<const KoopmanModel> model,
@@ -107,6 +121,16 @@ public:
     void setIntegralAction(KoopmanIntegralAction action);
     // PID correction on a lifted output, added to the KLQR input: u += PID(y_target - y(z)).
     void setPIDCorrection(KoopmanPIDCorrection correction);
+    // Adds the input that keeps the K-ROM on a moving state target, u_d = argmin |B(x_d) u - (grad psi . x_d' - Lambda
+    // psi(x_d))| in its real lifted coordinates, to the feedback. Zero error there needs no tracking error when the
+    // K-ROM is exact and the target is reachable.
+    void setFeedforward(bool on);
+    [[nodiscard]] bool feedforward() const noexcept { return feedforward_; }
+    // Scales R at each gain solve so that the loop rate sqrt(tr R^-1 B' Q B) lies in [low, high] (low == high: constant),
+    // whatever |B| is there. B = 0 throws when low > 0. The rate of high-gain LQR along the input: TrackingPrediction.hpp.
+    void setLoopRate(double low, double high);
+    // State feedback of one conjugate pair (value()) with the exact input map.
+    void setTwist(KoopmanTwist twist);
     [[nodiscard]] bool stateful() const noexcept { return integral_.has_value() || pid_.has_value(); }
     // Replaces the scheduled LQR gain. Cannot be combined with integral action, PID or
     // balanced truncation, and a controller target must equal the certified z*.
@@ -116,8 +140,16 @@ public:
 
 private:
     std::vector<double> feedback(double time, const std::vector<double>& lifted,
-        const std::vector<double>& inputMap) const;
-    void solveGain(const std::vector<double>& inputMap) const;
+        const std::vector<double>& inputMap, const std::vector<double>* generator = nullptr) const;
+    void solveGain(const std::vector<double>& inputMap, const std::vector<double>* generator) const;
+    std::vector<double> inputPenaltyFor(const std::vector<double>& inputMap) const;
+    std::optional<std::pair<double, double>> loopRate_;
+    std::vector<double> feedforwardInput(double time) const;
+    // c, grad c . f and grad c . g (per input) at x.
+    struct TwistAt { std::complex<double> value, drift; std::vector<std::complex<double>> input; };
+    TwistAt twistAt(const double* x) const;
+    std::optional<KoopmanTwist> twist_;
+    bool feedforward_{};
     std::optional<BalancedReductionOptions> reduction_;
     std::optional<CertifiedKoopmanFeedback> certified_;
     mutable std::size_t lastReducedOrder_{};

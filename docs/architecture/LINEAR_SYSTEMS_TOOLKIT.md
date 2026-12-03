@@ -248,11 +248,10 @@ the weakest scaled direction and invalid points. Plot with
 
 ## Numerical cautions
 
-- **Split doubling.** A K-ROM that keeps both members of a conjugate pair as
-  separate complex modes gives four real states for one oscillation. Every pole
-  appears twice, and a single output observes at most two of the four states.
-  The structure report and the HSVs expose this. `makeRealModalRealization`
-  (`EstimationRealization.hpp`) is the remedy.
+- **Conjugate pairs.** A pair whose second function is a constant times the
+  conjugate of its first is one 2 x 2 real block (`KoopmanModel::splitModes`).
+  A complex mode whose partner is missing, or is another function, keeps a block
+  of its own. Scalar weights are per stored eigenfunction (`KoopmanSplit.hpp`).
 - **Near-repeated eigenvalues.** The Krylov staircase decides rank against an
   absolute tolerance. When eigenvalues nearly repeat (H-DMD conjugate copies
   that agree only to rounding), it can count numerically distinct but practically

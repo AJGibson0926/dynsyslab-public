@@ -13,6 +13,11 @@ namespace json = dynsyslab::core::json;
 //   "pid_correction":  {"reconstruction": "state", "components": [0], "Kp": .., "Ki": ..,
 //                       "Kd": .., "derivative_filter_time": .., "integrator_limit": [..],
 //                       "output_limits": L | [low, high], "conditional_integration": true}
+//   "feedforward": true          the input that keeps the K-ROM on a moving state target (KoopmanLQRController)
+//   "twist": true | {"real": expression, "imag": expression}
+//                                feedback on psi without its twist c(x): the K-ROM's own (principal_eigenfunctions) or
+//                                c of the mode of positive frequency, in the state names (KoopmanTwist)
+//   "loop_rate": w | [low, high] scales R at each state so that sqrt(tr R^-1 B' Q B) is w, or stays in [low, high]
 //
 // The controlled output is y = y0 + C z: rows `components` of the named KROM
 // reconstruction (with its intercept), applied to the lifted state the KLQR acts on (psi(x)

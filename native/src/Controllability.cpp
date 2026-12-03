@@ -39,17 +39,7 @@ ControllabilityResult analyzeControllability(const KoopmanModel& model,
             throw std::invalid_argument("controllability sampleTime differs from the stored discrete input map");
         auto local=options;local.sampleTime=0.0;
         // The input matrix is already discrete; do not exponentiate or scale it.
-        const auto mu=model.discreteEigenvalues(map.sampleInterval);
-        std::vector<double> A(model.splitDimension()*model.splitDimension());
-        std::size_t j=0;
-        for(std::size_t k=0;k<mu.size();++k) {
-            A[j*model.splitDimension()+j]=mu[k].real();
-            if(std::abs(model.continuousEigenvalues()[k].imag())>1e-12) {
-                A[j*model.splitDimension()+j+1]=-mu[k].imag();
-                A[(j+1)*model.splitDimension()+j]=mu[k].imag();
-                A[(j+1)*model.splitDimension()+j+1]=mu[k].real();j+=2;
-            } else ++j;
-        }
+        const auto A=model.splitDiagonal(model.discreteEigenvalues(map.sampleInterval));
         return analyzeControllability(A,model.realControlMap(map.matrix),model.splitDimension(),map.inputDimension,local);
     }
     const auto* map=std::get_if<ConstantControlMap>(&model.storedControlMap(name));

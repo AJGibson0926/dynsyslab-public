@@ -1,6 +1,8 @@
 #pragma once
 #include "Model.hpp"
 
+#include <dynsyslab/core/Archive.hpp>
+
 namespace dsl {
 struct TimeSeriesCurve {
     std::string key, label, color, lineStyle;
@@ -48,5 +50,7 @@ struct TimeSeriesOverlay {
 
 // Read aligned N or N-by-C arrays. A zero bin count retains every source vertex.
 Payload timeSeriesOverlay(const std::filesystem::path& source, const TimeSeriesOverlay& request,
+                          std::size_t horizontalBins = 0);
+Payload timeSeriesOverlay(const dynsyslab::core::NpzRecord& record, const TimeSeriesOverlay& request,
                           std::size_t horizontalBins = 0);
 }

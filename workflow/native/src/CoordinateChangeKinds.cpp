@@ -24,9 +24,6 @@ std::size_t positive(const J& s, const char* key, std::size_t fallback) {
     return static_cast<std::size_t>(n);
 }
 
-bool physical(const SourceData& s) {
-    return (s.metadataJson.empty() ? J{} : json::parse(s.metadataJson)).at("coordinate_provider").isNull();
-}
 
 std::vector<double> decimate(const std::vector<double>& x, std::size_t stride) {
     std::vector<double> out;
@@ -49,7 +46,7 @@ HistoryMeasurement historyMeasurement(const std::filesystem::path& path, const J
     std::string name = selector.isNull() ? settings.at("observable").string() : selector.string();
     auto source = loadSource(path);
     HistoryMeasurement out;
-    if (physical(source)) {
+    if (isStateRecord(source)) {
         if (name.empty()) throw std::invalid_argument("History coordinates need a measurement observable");
         out.series = loadObservationSource(path, settings.at("measurement_array").string(name), name);
         if (withRates) {  // analytic push-forward of the unforced vector field
@@ -64,22 +61,23 @@ HistoryMeasurement historyMeasurement(const std::filesystem::path& path, const J
         out.name = name;
         return out;
     }
+    if (!settings.at("measurement_array").isNull()) {  // a stored array of a derived series (e.g. one pressure term)
+        if (withRates) throw std::invalid_argument("Exact measurement rates need a column with stored derivatives, not measurement_array");
+        out.series = loadObservationSource(path, settings.at("measurement_array").string());
+        out.name = name.empty() ? settings.at("measurement_array").string() : name;
+        return out;
+    }
     // A column of an earlier coordinate change, e.g. the echo of (e, e').
     const auto columns = timeSeriesColumnNames(source);
-    std::size_t k = 0;
-    if (std::holds_alternative<double>(selector.storage())) k = static_cast<std::size_t>(selector.number());
-    else {
-        const auto found = std::find(columns.begin(), columns.end(), name);
-        if (found == columns.end()) throw std::invalid_argument("History measurement is not a column of the coordinate series: " + name);
-        k = std::size_t(found - columns.begin());
-    }
-    if (k >= source.dimension()) throw std::invalid_argument("History measurement column is out of range");
+    const auto k = columnIndex(std::holds_alternative<double>(selector.storage()) ? selector : J(name), columns, "history measurement");
     out.name = columns[k];
     if (withRates) {
         const auto record = c::readNpz(path);
         if (!record.contains("coordinate_derivatives"))
             throw std::invalid_argument("Exact measurement rates need a coordinate archive with stored derivatives (system_derivatives)");
         const auto stored = record.at("coordinate_derivatives").doubles();
+        if (stored.size() != source.samples() * source.dimension())
+            throw std::invalid_argument("coordinate_derivatives are not aligned with the coordinate samples");
         std::vector<double> rates(source.samples());
         for (std::size_t i = 0; i < source.samples(); ++i) rates[i] = stored[i * source.dimension() + k];
         out.rates = std::move(rates);
@@ -93,7 +91,7 @@ HistoryMeasurement historyMeasurement(const std::filesystem::path& path, const J
 std::filesystem::path historyTransformArchive(const std::filesystem::path& path) {
     // A coordinate archive built with a fitted basis names it in its metadata.
     const auto record = c::readNpz(path);
-    if (record.contains("left_singular_vectors")) return path;
+    if (record.contains("left_singular_vectors") && record.contains("history_sample_time")) return path;
     const auto meta = record.metadataJson().empty() ? J{} : json::parse(record.metadataJson());
     const auto named = meta.at("coordinate_transform_archive").string();
     if (named.empty()) throw std::invalid_argument("transform_archive is neither a history basis nor history coordinates");
@@ -104,7 +102,7 @@ std::filesystem::path historyTransformArchive(const std::filesystem::path& path)
 // coordinates a pipeline feeds to H-DMD) stores the physical states at its samples as source_states,
 // so observable channels are evaluated on those; only a series without physical states is refused.
 SourceData physicalStates(const SourceData& source) {
-    if (physical(source)) return source;
+    if (isStateRecord(source)) return source;
     const auto record = c::readNpz(source.path);
     if (!record.contains("source_states"))
         throw std::invalid_argument("Coordinate channels need a physical state source "
@@ -116,6 +114,7 @@ SourceData physicalStates(const SourceData& source) {
     auto meta = source.metadataJson.empty() ? J{} : json::parse(source.metadataJson);
     if (std::holds_alternative<J::Object>(meta.storage())) {
         meta.object().erase("coordinate_provider"); meta.object().erase("coordinate_names");
+        meta.object()["value_space"] = "physical-state";
     }
     out.metadataJson = json::dump(meta);
     return out;
@@ -185,7 +184,7 @@ FittedHistory fitHistoryCoordinates(const SourceData& source, const J& settings,
     meta.object()["history_decimation"] = double(stride);
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::coordinateMap);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(source.path.stem().u8string() + "__history-transform__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, source.path.stem().u8string() + "__history-transform__" + timestamp());
     c::saveFrozenHistoryTransform(path, transform, withDataObject(json::dump(meta), dynsyslab::core::object_kind::coordinateMap, {}));
     const auto measurement = c::TimeSeries(decimate(first.time(), stride), decimate(first.values(), stride), 1);
     if (!primary.rates) return {c::transformHistoryCoordinates(measurement, transform), path, transform};
@@ -198,13 +197,24 @@ std::optional<std::vector<double>> alignedSourceStates(const SourceData& source,
     // the physical states it carries, so chained coordinate changes keep them.
     std::vector<double> carried;
     std::size_t width = source.dimension();
-    if (!physical(source)) {
+    const bool own = isStateRecord(source);
+    if (!own) {
         const auto archive = c::readNpz(source.path);
-        if (!archive.contains("source_states")) return std::nullopt;
-        carried = archive.at("source_states").doubles();
-        width = archive.at("source_states").shape.at(1);
+        if (archive.contains("source_states")) {
+            const auto& stored = archive.at("source_states");
+            if (stored.shape.size() != 2 || stored.shape[0] != source.samples()) return std::nullopt;
+            carried = stored.doubles();
+            width = stored.shape[1];
+        } else {  // a measured array of a state record: its own states
+            if (!isStateRecord(archive.metadataJson().empty() ? J{} : json::parse(archive.metadataJson()))
+                || !(archive.contains("values") || archive.contains("states"))) return std::nullopt;
+            const auto states = loadSource(source.path);
+            if (states.time() != source.time()) return std::nullopt;
+            carried = states.values();
+            width = states.dimension();
+        }
     }
-    const auto& values = physical(source) ? source.values() : carried;
+    const auto& values = own ? source.values() : carried;
     std::vector<double> states;
     states.reserve(coordinates.sampleCount() * width);
     std::size_t row = 0;
@@ -228,6 +238,19 @@ ResolvedCoordinateInput analyticCoordinateInput(const SourceData& given, const j
     if (kind.empty() || meta.at("value_space").string() != "observation-coordinates"
         || !meta.at("acoustic_receiver").isNull() || (kind != "identity" && kind != "observable" && kind != "channels"))
         return {given, settings};
+    // The map is of the physical state only when its source is a state record. The identity of other coordinates
+    // is those coordinates; an expression of other coordinates is not a map of the state; channels of a
+    // coordinate record were evaluated on the states it carries, those of the record it came from.
+    auto physicalSource = loadSource(std::filesystem::u8path(meta.at("source_archive").string()));
+    if (!isStateRecord(physicalSource)) {
+        if (kind == "identity" && physicalSource.time() == given.time()) {
+            const auto inner = analyticCoordinateInput(physicalSource, settings);
+            return inner.source.path == physicalSource.path ? ResolvedCoordinateInput{given, settings} : inner;
+        }
+        if (kind != "channels" || !given.record.stateSource) return {given, settings};
+        physicalSource = loadSource(std::filesystem::u8path(given.record.stateSource->path));
+        if (!isStateRecord(physicalSource) || physicalSource.time() != given.time()) return {given, settings};
+    }
     J::Array names;
     if (kind == "channels") {
         for (const auto& channel : meta.at("coordinate_channels").array()) {
@@ -244,34 +267,59 @@ ResolvedCoordinateInput analyticCoordinateInput(const SourceData& given, const j
     if (kind == "channels") resolved.at("coordinate_observables") = names;
     else if (!fixed.empty()) resolved.at("coordinate_observable") = fixed;
     else resolved.at("coordinate_expression") = meta.at("coordinate_definition");
-    auto physicalSource = loadSource(std::filesystem::u8path(meta.at("source_archive").string()));
     if (physicalSource.time() != given.time())
         throw std::invalid_argument("Coordinate archive samples differ from its physical source");
     return {std::move(physicalSource), std::move(resolved)};
+}
+
+dynsyslab::core::Observable coordinateObservable(const json::Value& settings, const dynsyslab::core::ObservableCatalog& catalog) {
+    namespace c = dynsyslab::core;
+    std::vector<std::string> names;
+    for (const auto& value : settings.at("coordinate_observables").array()) names.push_back(value.string());
+    const std::string name = settings.at("coordinate_observable").string();
+    if (!settings.at("coordinate_expression").isNull()) return c::Observable::fromExpressionDefinition(settings.at("coordinate_expression"));
+    if (!names.empty()) return catalog.coordinates(names, "requested_coordinates");
+    if (!name.empty() && catalog.coordinatePresets().count(name)) return catalog.coordinatePreset(name);
+    return catalog.at(name.empty() ? "state" : name);
+}
+
+dynsyslab::core::FunctionDomain coordinateRecordDomain(const SourceData& source) {
+    const auto meta = source.metadataJson.empty() ? json::Value{} : json::parse(source.metadataJson);
+    dynsyslab::core::FunctionDomain q;
+    q.dimension = source.dimension();
+    const bool history = meta.at("coordinate_provider").string() == "causal-history";
+    q.providerIdentity = meta.at("coordinate_transform_identity").string();
+    q.providerArtifact = meta.at("coordinate_transform_archive").string();
+    // An H-SVD coordinate record is its own measurement map.
+    if (history && q.providerArtifact.empty() && !meta.at("hankel_basis").isNull())
+        q.providerArtifact = std::filesystem::absolute(source.path).lexically_normal().generic_u8string();
+    if (history && q.providerIdentity.empty())
+        throw std::invalid_argument("History-coordinate fitting needs the frozen transform identity");
+    for (std::size_t k = 0; k < source.dimension(); ++k) q.names.push_back((history ? "xi_" : "q_") + std::to_string(k + 1));
+    return q;
 }
 } // namespace dynsyslab::workflow::postprocess_detail
 
 namespace dynsyslab::workflow::postprocess_detail {
 dynsyslab::core::CoordinateSeries selectedColumns(const SourceData& source, const json::Value& settings,
-                                                  const json::Value& original, json::Value& meta) {
+                                                  const json::Value& original, json::Value& meta,
+                                                  const dynsyslab::core::TimeSeries* exactRates) {
     namespace c = dynsyslab::core;
     const auto names = timeSeriesColumnNames(source);
     std::vector<std::size_t> keep;
-    for (const auto& item : settings.at("columns").array()) {
-        std::size_t k = names.size();
-        if (std::holds_alternative<double>(item.storage())) k = std::size_t(item.number());
-        else k = std::size_t(std::find(names.begin(), names.end(), item.string()) - names.begin());
-        if (k >= source.dimension()) throw std::invalid_argument("columns names a coordinate the input does not have");
-        keep.push_back(k);
-    }
+    for (const auto& item : settings.at("columns").array()) keep.push_back(columnIndex(item, names, "columns"));
     if (keep.empty()) throw std::invalid_argument("columns needs a nonempty list");
     const std::size_t n = source.samples(), d = source.dimension(), w = keep.size();
     std::vector<double> values(n * w);
     for (std::size_t r = 0; r < n; ++r) for (std::size_t j = 0; j < w; ++j) values[r * w + j] = source.values()[r * d + keep[j]];
     std::optional<c::TimeSeries> rates;
-    const auto record = c::readNpz(source.path);
-    if (record.contains("coordinate_derivatives")) {
-        const auto stored = record.at("coordinate_derivatives").doubles();
+    std::vector<double> stored;
+    if (exactRates) stored.assign(exactRates->valuesData(), exactRates->valuesData() + n * d);
+    else if (const auto record = c::readNpz(source.path); record.contains("coordinate_derivatives")) {
+        stored = record.at("coordinate_derivatives").doubles();
+        if (stored.size() != n * d) throw std::invalid_argument("coordinate_derivatives are not aligned with the coordinate samples");
+    }
+    if (!stored.empty()) {
         std::vector<double> picked(n * w);
         for (std::size_t r = 0; r < n; ++r) for (std::size_t j = 0; j < w; ++j) picked[r * w + j] = stored[r * d + keep[j]];
         rates = c::TimeSeries(source.time(), std::move(picked), w);

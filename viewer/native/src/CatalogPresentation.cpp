@@ -35,7 +35,8 @@ std::string activity(const CatalogItem& item, const std::string& originalLabel,
     if (item.kind == "krom_control_campaign") return "Control searches";
     if (item.kind == "observability" || item.kind == "estimation") return "Estimation";
     if (item.kind == "linear_systems") return "Linear systems";
-    if (item.kind == "decomposition") return "Post-processing";
+    if (item.kind == "decomposition" || item.kind == "report" || item.kind == "figure" || item.kind == "matrix"
+        || item.kind == "field" || item.kind == "dynamical_model") return "Post-processing";
     if (item.kind == "batch") {
         if (has(text, "control")) return "Control runs";
         if (has(text, "periodic")) return "Periodic forcing";
@@ -166,6 +167,8 @@ std::string noun(const CatalogItem& item, const std::string& originalParentKind,
     if (item.kind == "domain_field") return "Domain field";
     if (item.kind == "observable_series") return "Observable series";
     if (item.kind == "decomposition") return "Result";
+    if (item.kind == "report") return "Report";
+    if (item.kind == "figure") return "Figure";
     return "Data";
 }
 

@@ -151,13 +151,15 @@ Series power(const Series& u, double p) {
 
 Series reciprocal(const Series& u) { return power(u, -1); }
 
-Series evaluate(const json::Value& e, const std::vector<Series>& state) {
+namespace {
+// One node of an expression from the series of its arguments.
+Series node(const json::Value& e, const std::vector<const Series*>& args, const std::vector<Series>& state) {
     const auto op = e.at("operation").string();
     const auto& table = state.at(0).shared();
     if (op == "constant") return Series(table, e.at("scalar").number());
     if (op == "state") return state.at(std::size_t(e.at("state_index").number()));
-    const auto& args = e.at("arguments").array();
-    const auto a = evaluate(args.at(0), state);
+    if (args.empty()) throw std::invalid_argument("power series: no series for the expression function " + op);
+    const auto& a = *args[0];
     if (op == "negative") return -a;
     if (op == "power") return power(a, e.at("scalar").number());
     if (op == "exp") return exp(a);
@@ -166,13 +168,34 @@ Series evaluate(const json::Value& e, const std::vector<Series>& state) {
     if (op == "cos") return cos(a);
     if (op == "tanh") { const auto e2 = exp(a * Complex(2)); return (e2 - Series(table, 1)) * reciprocal(e2 + Series(table, 1)); }
     if (op == "sech") return reciprocal(exp(a) + exp(-a)) * Complex(2);
-    if (args.size() < 2) throw std::invalid_argument("power series: unsupported expression " + op);
-    const auto b = evaluate(args[1], state);
+    if (args.size() < 2) throw std::invalid_argument("power series: no series for the expression function " + op);
+    const auto& b = *args[1];
     if (op == "add") return a + b;
     if (op == "subtract") return a - b;
     if (op == "multiply") return a * b;
     if (op == "divide") return a * reciprocal(b);
     throw std::invalid_argument("power series: no series for the expression function " + op);
+}
+}  // namespace
+
+Series evaluate(const json::Value& e, const std::vector<Series>& state) {
+    if (!e.at("nodes").isNull()) {  // a node table: arguments are indices of earlier nodes
+        std::vector<Series> built;
+        for (const auto& item : e.at("nodes").array()) {
+            std::vector<const Series*> args;
+            if (!item.at("arguments").isNull())
+                for (const auto& k : item.at("arguments").array()) args.push_back(&built.at(std::size_t(k.number())));
+            auto next = node(item, args, state);
+            built.push_back(std::move(next));
+        }
+        return built.at(std::size_t(e.at("root").number()));
+    }
+    std::vector<Series> values;
+    if (!e.at("arguments").isNull())
+        for (const auto& item : e.at("arguments").array()) values.push_back(evaluate(item, state));
+    std::vector<const Series*> args;
+    for (const auto& value : values) args.push_back(&value);
+    return node(e, args, state);
 }
 
 }  // namespace dynsyslab::core::detail

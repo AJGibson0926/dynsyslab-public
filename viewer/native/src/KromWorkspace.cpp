@@ -39,7 +39,7 @@ std::vector<std::complex<double>> spectrum(const dynsyslab::core::NpzRecord& a,
     if (model.spectrum().sampleInterval() > 0) return model.spectrum().discreteMultipliers();
     (void)a;
     const double dt = kromSampleTime(m);
-    if (!(dt > 0)) throw std::runtime_error("Discrete KROM spectrum requires archived discrete_eigenvalues or a positive delta_t");
+    if (!(dt > 0)) return model.spectrum().continuousRates();   // no step: the continuous rates (spectrum())
     return model.spectrum().discreteMultipliers(dt);
 }
 void coordinates(Figure& f, const KromTraining& training, bool map, bool fixed = false) {
@@ -107,10 +107,15 @@ Payload buildKromWorkspace(const std::filesystem::path& source, const KromWorksp
     Payload result{source.u8string(),"krom_dashboard",metadata.at("label").string(source.stem().u8string()),2};
     result.layout = "krom"; result.complexDisplay = display; result.selectedModes = modes;
     result.warnings = training.warnings;
-    Figure spec{"krom_spectrum","KROM eigenvalues","Re(\\mu)","Im(\\mu)",true};
+    const bool rates = !(model.spectrum().sampleInterval() > 0) && !(kromSampleTime(metadata) > 0);
+    Figure spec{"krom_spectrum","KROM eigenvalues",rates ? "Re(\\lambda)" : "Re(\\mu)",rates ? "Im(\\lambda)" : "Im(\\mu)",!rates};
     spec.dashboardPage = -2;
-    Trace circle; circle.label = "unit circle"; circle.color = "#777777"; circle.lineStyle = "dash";
-    for (int i = 0; i <= 360; ++i) { circle.x.push_back(std::cos(2*pi*i/360)); circle.y.push_back(std::sin(2*pi*i/360)); }
+    Trace circle; circle.label = rates ? "imaginary axis" : "unit circle"; circle.color = "#777777"; circle.lineStyle = "dash";
+    if (rates) {
+        double reach = 1;
+        for (const auto z : discrete) reach = std::max(reach, 1.15 * std::abs(z.imag()));
+        circle.x = {0, 0}; circle.y = {-reach, reach};
+    } else for (int i = 0; i <= 360; ++i) { circle.x.push_back(std::cos(2*pi*i/360)); circle.y.push_back(std::sin(2*pi*i/360)); }
     spec.traces.push_back(std::move(circle));
     if (const auto& pseudo = model.spectrum().pseudospectrum(); pseudo && !pseudo->empty()) {
         if (auto heat = pseudospectrumTrace(*pseudo)) {

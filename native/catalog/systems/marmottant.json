@@ -1,0 +1,853 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "marmottant",
+ "description": "Known Koopman spectrum of the Marmottant coated-bubble model at its equilibrium, as data, for the linear shell law: the linear parts of the principal eigenfunctions and their eigenvalues, one set per case of the shell: at the buckling kink (R_b = R0, the default: the buckled branch's node, the eigenfunctions pulled back along the flow), inside the buckled branch (R_b > R0) and inside the elastic branch (R_b < R0). Derivation: research/koopman-catalog-2026-12-03/marmottant.md.",
+ "references": {
+  "marmottant2005": "Marmottant, van der Meer, Emmer, Versluis, de Jong, Hilgenfeldt and Lohse (2005), J. Acoust. Soc. Am. 118:3499-3505 (buckled, elastic and ruptured shell; eqs. 2-6)",
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597), section 6 (eigenfunctions of attracting equilibria, their function spaces)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (principal eigenfunctions of an attracting hyperbolic equilibrium, smooth on its basin)",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables as Koopman eigenfunctions)"
+ },
+ "definitions": [
+  [
+   "r_b",
+   "exp(log(gas_pressure_ratio)/(3*kappa))"
+  ],
+  [
+   "k_b",
+   "3*kappa*euler/r_b^2"
+  ],
+  [
+   "c_b",
+   "euler*(3*kappa*liquid_mach + viscosity/r_b + shell_viscosity/r_b^2)/r_b"
+  ],
+  [
+   "k_e",
+   "euler*(3*kappa*gas_pressure_ratio + 2*shell_elasticity_n_m/(ambient_pressure_pa*equilibrium_radius_m)*(1 + 1/buckling_radius_ratio^2))"
+  ],
+  [
+   "c_e",
+   "euler*(3*kappa*liquid_mach*gas_pressure_ratio + viscosity + shell_viscosity)"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "kink_slow",
+   "title": "Slow mode at the buckling kink (buckled branch, R_b = R0)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "k",
+     "k_b"
+    ],
+    [
+     "c",
+     "c_b"
+    ],
+    [
+     "l_s",
+     "-c/2 + sqrt(c^2/4 - k)"
+    ],
+    [
+     "l_f",
+     "-c/2 - sqrt(c^2/4 - k)"
+    ]
+   ],
+   "psi": "radial_velocity - l_f*(radius - 1)",
+   "eigenvalue": "l_s",
+   "conditions": "Default shell (R_b = R0, so r* = 1 is the buckling radius, the shell's kink), linear shell law (shell_law = 0), unforced; the buckled side (r < 1) an overdamped node and the elastic side (r > 1) an underdamped focus. The field is continuous but not differentiable at r = 1, so the equilibrium has two one-sided linearizations. A trajectory near it crosses r = 1 at most a few times (the elastic focus turns every state on its side back across r = 1 within half a turn, and the buckled node lets a state cross outward at most once), then stays on the buckled side; so the Koopman eigenfunctions near r* are the buckled branch's analytic principal eigenfunctions pulled back along the true flow, psi(x) = exp(-lambda T) psi_b(phi_T(x)) for any T after the last crossing: continuous and piecewise analytic, with kinks along the preimages of r = 1. The elastic focus's rates are not Koopman eigenvalues. The formula below is the linear part on the buckled side (r <= 1); on r > 1 the eigenfunction is the pullback, not this linear form. Valid below the rupture radius (the latched rupture state is a hidden variable between the rupture and breaking radii). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "One-sided Jacobian on the buckled side (sigma = 0): with v' = F(r, v)/r and F(r*, 0) = 0, dv'/dr = F_r/r, dv'/dv = F_v/r; G r*^(-3 kappa) = 1 gives k_b = 3 kappa Eu / r*^2 and c_b = Eu (3 kappa Ma + nu/r* + nu_s/r*^2)/r* (Eu = euler, Ma = liquid_mach, nu = viscosity, nu_s = shell_viscosity). At R_b = R0: G = 1, r* = 1, k_b = 3 kappa Eu, c_b = Eu(3 kappa Ma + nu + nu_s); the elastic side has k_e = k_b + 4 Eu chi/(p0 R0) and the same damping. Left eigenvectors of [[0, 1], [-k, -c]] for the real roots l_s > l_f of l^2 + c l + k = 0: w = (l + c, 1) = (-l_other, 1), so psi_s = v - l_f (r - r*), psi_f = v - l_s (r - r*). Defaults: l_s = -2.590688, l_f = -30.112520 (elastic side -16.3516 +- 27.8436 i, not eigenvalues).",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law",
+     "buckling_radius_ratio - 1"
+    ],
+    "positive": [
+     "c_b^2/4 - k_b",
+     "k_e - c_e^2/4"
+    ]
+   }
+  },
+  {
+   "id": "kink_fast",
+   "title": "Fast mode at the buckling kink (buckled branch, R_b = R0)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "k",
+     "k_b"
+    ],
+    [
+     "c",
+     "c_b"
+    ],
+    [
+     "l_s",
+     "-c/2 + sqrt(c^2/4 - k)"
+    ],
+    [
+     "l_f",
+     "-c/2 - sqrt(c^2/4 - k)"
+    ]
+   ],
+   "psi": "radial_velocity - l_s*(radius - 1)",
+   "eigenvalue": "l_f",
+   "conditions": "Default shell (R_b = R0, so r* = 1 is the buckling radius, the shell's kink), linear shell law (shell_law = 0), unforced; the buckled side (r < 1) an overdamped node and the elastic side (r > 1) an underdamped focus. The field is continuous but not differentiable at r = 1, so the equilibrium has two one-sided linearizations. A trajectory near it crosses r = 1 at most a few times (the elastic focus turns every state on its side back across r = 1 within half a turn, and the buckled node lets a state cross outward at most once), then stays on the buckled side; so the Koopman eigenfunctions near r* are the buckled branch's analytic principal eigenfunctions pulled back along the true flow, psi(x) = exp(-lambda T) psi_b(phi_T(x)) for any T after the last crossing: continuous and piecewise analytic, with kinks along the preimages of r = 1. The elastic focus's rates are not Koopman eigenvalues. The formula below is the linear part on the buckled side (r <= 1); on r > 1 the eigenfunction is the pullback, not this linear form. Valid below the rupture radius (the latched rupture state is a hidden variable between the rupture and breaking radii). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "One-sided Jacobian on the buckled side (sigma = 0): with v' = F(r, v)/r and F(r*, 0) = 0, dv'/dr = F_r/r, dv'/dv = F_v/r; G r*^(-3 kappa) = 1 gives k_b = 3 kappa Eu / r*^2 and c_b = Eu (3 kappa Ma + nu/r* + nu_s/r*^2)/r* (Eu = euler, Ma = liquid_mach, nu = viscosity, nu_s = shell_viscosity). Left eigenvectors of [[0, 1], [-k, -c]] for the real roots l_s > l_f of l^2 + c l + k = 0: w = (l + c, 1) = (-l_other, 1), so psi_s = v - l_f (r - r*), psi_f = v - l_s (r - r*). The fast mode needs l_f/l_s not an integer (no resonance l_f = m l_s); the slow mode is never resonant. Defaults: l_f/l_s = 11.6233.",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law",
+     "buckling_radius_ratio - 1"
+    ],
+    "positive": [
+     "c_b^2/4 - k_b",
+     "k_e - c_e^2/4",
+     "sin(3.141592653589793*(c_b/2 + sqrt(c_b^2/4 - k_b))/(c_b/2 - sqrt(c_b^2/4 - k_b)))^2"
+    ]
+   }
+  },
+  {
+   "id": "buckled_slow",
+   "title": "Slow mode, buckled branch (R_b > R0)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "k",
+     "k_b"
+    ],
+    [
+     "c",
+     "c_b"
+    ],
+    [
+     "l_s",
+     "-c/2 + sqrt(c^2/4 - k)"
+    ],
+    [
+     "l_f",
+     "-c/2 - sqrt(c^2/4 - k)"
+    ]
+   ],
+   "psi": "radial_velocity - l_f*(radius - r_b)",
+   "eigenvalue": "l_s",
+   "conditions": "R_b > R0 (buckling_radius_ratio > 1): the shell is prestressed in compression (G < 1) and the equilibrium r* = G^(1/(3 kappa)) < 1 < r_b lies inside the buckled branch (sigma = 0), where the field is analytic (the buckled branch does not depend on shell_law; the entry is still restricted to the linear law). Unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the elastic branch. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2). Overdamped (c_b^2 > 4 k_b).",
+   "derivation": "One-sided Jacobian on the buckled side (sigma = 0): with v' = F(r, v)/r and F(r*, 0) = 0, dv'/dr = F_r/r, dv'/dv = F_v/r; G r*^(-3 kappa) = 1 gives k_b = 3 kappa Eu / r*^2 and c_b = Eu (3 kappa Ma + nu/r* + nu_s/r*^2)/r* (Eu = euler, Ma = liquid_mach, nu = viscosity, nu_s = shell_viscosity). Left eigenvectors of [[0, 1], [-k, -c]] for the real roots l_s > l_f of l^2 + c l + k = 0: w = (l + c, 1) = (-l_other, 1), so psi_s = v - l_f (r - r*), psi_f = v - l_s (r - r*). ",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "buckling_radius_ratio - 1",
+     "gas_pressure_ratio",
+     "c_b^2/4 - k_b"
+    ]
+   }
+  },
+  {
+   "id": "buckled_fast",
+   "title": "Fast mode, buckled branch (R_b > R0)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "k",
+     "k_b"
+    ],
+    [
+     "c",
+     "c_b"
+    ],
+    [
+     "l_s",
+     "-c/2 + sqrt(c^2/4 - k)"
+    ],
+    [
+     "l_f",
+     "-c/2 - sqrt(c^2/4 - k)"
+    ]
+   ],
+   "psi": "radial_velocity - l_s*(radius - r_b)",
+   "eigenvalue": "l_f",
+   "conditions": "R_b > R0 (buckling_radius_ratio > 1): the shell is prestressed in compression (G < 1) and the equilibrium r* = G^(1/(3 kappa)) < 1 < r_b lies inside the buckled branch (sigma = 0), where the field is analytic (the buckled branch does not depend on shell_law; the entry is still restricted to the linear law). Unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the elastic branch. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2). Overdamped (c_b^2 > 4 k_b).",
+   "derivation": "One-sided Jacobian on the buckled side (sigma = 0): with v' = F(r, v)/r and F(r*, 0) = 0, dv'/dr = F_r/r, dv'/dv = F_v/r; G r*^(-3 kappa) = 1 gives k_b = 3 kappa Eu / r*^2 and c_b = Eu (3 kappa Ma + nu/r* + nu_s/r*^2)/r* (Eu = euler, Ma = liquid_mach, nu = viscosity, nu_s = shell_viscosity). Left eigenvectors of [[0, 1], [-k, -c]] for the real roots l_s > l_f of l^2 + c l + k = 0: w = (l + c, 1) = (-l_other, 1), so psi_s = v - l_f (r - r*), psi_f = v - l_s (r - r*). The fast mode needs l_f/l_s not an integer (no resonance l_f = m l_s); the slow mode is never resonant. ",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "buckling_radius_ratio - 1",
+     "gas_pressure_ratio",
+     "c_b^2/4 - k_b",
+     "sin(3.141592653589793*(c_b/2 + sqrt(c_b^2/4 - k_b))/(c_b/2 - sqrt(c_b^2/4 - k_b)))^2"
+    ]
+   }
+  },
+  {
+   "id": "buckled_focus",
+   "title": "Focus mode, buckled branch (R_b > R0)",
+   "kind": "principal",
+   "psi": "c_b/2*(radius - r_b) + radial_velocity",
+   "psi_imag": "sqrt(k_b - c_b^2/4)*(radius - r_b)",
+   "eigenvalue": "-c_b/2",
+   "eigenvalue_imag": "sqrt(k_b - c_b^2/4)",
+   "conditions": "R_b > R0 (buckling_radius_ratio > 1): the shell is prestressed in compression (G < 1) and the equilibrium r* = G^(1/(3 kappa)) < 1 < r_b lies inside the buckled branch (sigma = 0), where the field is analytic (the buckled branch does not depend on shell_law; the entry is still restricted to the linear law). Unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the elastic branch. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2). Underdamped (4 k_b > c_b^2).",
+   "derivation": "One-sided Jacobian on the buckled side (sigma = 0): with v' = F(r, v)/r and F(r*, 0) = 0, dv'/dr = F_r/r, dv'/dv = F_v/r; G r*^(-3 kappa) = 1 gives k_b = 3 kappa Eu / r*^2 and c_b = Eu (3 kappa Ma + nu/r* + nu_s/r*^2)/r* (Eu = euler, Ma = liquid_mach, nu = viscosity, nu_s = shell_viscosity). Left eigenvector of [[0, 1], [-k, -c]] for l = -c/2 + i w, w = sqrt(k - c^2/4): (l + c, 1) = (c/2 + i w, 1), so psi = c/2 (r - r*) + v + i w (r - r*). ",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "buckling_radius_ratio - 1",
+     "gas_pressure_ratio",
+     "k_b - c_b^2/4"
+    ]
+   }
+  },
+  {
+   "id": "buckled_focus_conjugate",
+   "title": "Focus mode, buckled branch (R_b > R0) (conjugate)",
+   "kind": "principal",
+   "psi": "c_b/2*(radius - r_b) + radial_velocity",
+   "psi_imag": "-sqrt(k_b - c_b^2/4)*(radius - r_b)",
+   "eigenvalue": "-c_b/2",
+   "eigenvalue_imag": "-sqrt(k_b - c_b^2/4)",
+   "conditions": "R_b > R0 (buckling_radius_ratio > 1): the shell is prestressed in compression (G < 1) and the equilibrium r* = G^(1/(3 kappa)) < 1 < r_b lies inside the buckled branch (sigma = 0), where the field is analytic (the buckled branch does not depend on shell_law; the entry is still restricted to the linear law). Unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the elastic branch. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2). Underdamped (4 k_b > c_b^2).",
+   "derivation": "Complex conjugate of the buckled_focus entry.",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "buckling_radius_ratio - 1",
+     "gas_pressure_ratio",
+     "k_b - c_b^2/4"
+    ]
+   }
+  },
+  {
+   "id": "elastic_focus",
+   "title": "Focus mode, elastic branch (R_b < R0)",
+   "kind": "principal",
+   "psi": "c_e/2*(radius - 1) + radial_velocity",
+   "psi_imag": "sqrt(k_e - c_e^2/4)*(radius - 1)",
+   "eigenvalue": "-c_e/2",
+   "eigenvalue_imag": "sqrt(k_e - c_e^2/4)",
+   "conditions": "R_b < R0 (buckling_radius_ratio < 1) with r = 1 below the rupture radius: the shell is prestressed in tension and the equilibrium r* = 1 lies inside the elastic branch (sigma = chi((r/r_b)^2 - 1)), where the field is analytic. Linear shell law, unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the buckled branch or the rupture interval. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2). Underdamped (4 k_e > c_e^2).",
+   "derivation": "Jacobian on the elastic side at r = 1: sigma(1) = chi(1/r_b^2 - 1), sigma'(1) = 2 chi/r_b^2, so d(sigma/r)/dr = chi(1 + 1/r_b^2) and k_e = Eu (3 kappa G + (2 chi/(p0 R0))(1 + 1/r_b^2)), c_e = Eu (3 kappa Ma G + nu + nu_s). Left eigenvector of [[0, 1], [-k, -c]] for l = -c/2 + i w, w = sqrt(k - c^2/4): (l + c, 1) = (c/2 + i w, 1), so psi = c/2 (r - r*) + v + i w (r - r*). ",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "1 - buckling_radius_ratio",
+     "rupture_radius_ratio - 1",
+     "k_e - c_e^2/4"
+    ]
+   }
+  },
+  {
+   "id": "elastic_focus_conjugate",
+   "title": "Focus mode, elastic branch (R_b < R0) (conjugate)",
+   "kind": "principal",
+   "psi": "c_e/2*(radius - 1) + radial_velocity",
+   "psi_imag": "-sqrt(k_e - c_e^2/4)*(radius - 1)",
+   "eigenvalue": "-c_e/2",
+   "eigenvalue_imag": "-sqrt(k_e - c_e^2/4)",
+   "conditions": "R_b < R0 (buckling_radius_ratio < 1) with r = 1 below the rupture radius: the shell is prestressed in tension and the equilibrium r* = 1 lies inside the elastic branch (sigma = chi((r/r_b)^2 - 1)), where the field is analytic. Linear shell law, unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the buckled branch or the rupture interval. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2). Underdamped (4 k_e > c_e^2).",
+   "derivation": "Complex conjugate of the elastic_focus entry.",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "1 - buckling_radius_ratio",
+     "rupture_radius_ratio - 1",
+     "k_e - c_e^2/4"
+    ]
+   }
+  },
+  {
+   "id": "elastic_slow",
+   "title": "Slow mode, elastic branch (R_b < R0)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "k",
+     "k_e"
+    ],
+    [
+     "c",
+     "c_e"
+    ],
+    [
+     "l_s",
+     "-c/2 + sqrt(c^2/4 - k)"
+    ],
+    [
+     "l_f",
+     "-c/2 - sqrt(c^2/4 - k)"
+    ]
+   ],
+   "psi": "radial_velocity - l_f*(radius - 1)",
+   "eigenvalue": "l_s",
+   "conditions": "R_b < R0 (buckling_radius_ratio < 1) with r = 1 below the rupture radius: the shell is prestressed in tension and the equilibrium r* = 1 lies inside the elastic branch (sigma = chi((r/r_b)^2 - 1)), where the field is analytic. Linear shell law, unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the buckled branch or the rupture interval. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2). Overdamped (c_e^2 > 4 k_e).",
+   "derivation": "Jacobian on the elastic side at r = 1: sigma(1) = chi(1/r_b^2 - 1), sigma'(1) = 2 chi/r_b^2, so d(sigma/r)/dr = chi(1 + 1/r_b^2) and k_e = Eu (3 kappa G + (2 chi/(p0 R0))(1 + 1/r_b^2)), c_e = Eu (3 kappa Ma G + nu + nu_s). Left eigenvectors of [[0, 1], [-k, -c]] for the real roots l_s > l_f of l^2 + c l + k = 0: w = (l + c, 1) = (-l_other, 1), so psi_s = v - l_f (r - r*), psi_f = v - l_s (r - r*). ",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "1 - buckling_radius_ratio",
+     "rupture_radius_ratio - 1",
+     "c_e^2/4 - k_e"
+    ]
+   }
+  },
+  {
+   "id": "elastic_fast",
+   "title": "Fast mode, elastic branch (R_b < R0)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "k",
+     "k_e"
+    ],
+    [
+     "c",
+     "c_e"
+    ],
+    [
+     "l_s",
+     "-c/2 + sqrt(c^2/4 - k)"
+    ],
+    [
+     "l_f",
+     "-c/2 - sqrt(c^2/4 - k)"
+    ]
+   ],
+   "psi": "radial_velocity - l_s*(radius - 1)",
+   "eigenvalue": "l_f",
+   "conditions": "R_b < R0 (buckling_radius_ratio < 1) with r = 1 below the rupture radius: the shell is prestressed in tension and the equilibrium r* = 1 lies inside the elastic branch (sigma = chi((r/r_b)^2 - 1)), where the field is analytic. Linear shell law, unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the buckled branch or the rupture interval. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2). Overdamped (c_e^2 > 4 k_e).",
+   "derivation": "Jacobian on the elastic side at r = 1: sigma(1) = chi(1/r_b^2 - 1), sigma'(1) = 2 chi/r_b^2, so d(sigma/r)/dr = chi(1 + 1/r_b^2) and k_e = Eu (3 kappa G + (2 chi/(p0 R0))(1 + 1/r_b^2)), c_e = Eu (3 kappa Ma G + nu + nu_s). Left eigenvectors of [[0, 1], [-k, -c]] for the real roots l_s > l_f of l^2 + c l + k = 0: w = (l + c, 1) = (-l_other, 1), so psi_s = v - l_f (r - r*), psi_f = v - l_s (r - r*). The fast mode needs l_f/l_s not an integer (no resonance l_f = m l_s); the slow mode is never resonant. ",
+   "references": [
+    "marmottant2005",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "1 - buckling_radius_ratio",
+     "rupture_radius_ratio - 1",
+     "c_e^2/4 - k_e",
+     "sin(3.141592653589793*(c_e/2 + sqrt(c_e^2/4 - k_e))/(c_e/2 - sqrt(c_e^2/4 - k_e)))^2"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "kink_c0",
+   "part": "point",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "space_label": "C^0",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite (1 at 0: the constants)",
+   "description": "Re lambda < 0, and 0: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Default shell (R_b = R0, so r* = 1 is the buckling radius, the shell's kink), linear shell law (shell_law = 0), unforced; the buckled side (r < 1) an overdamped node and the elastic side (r > 1) an underdamped focus. The field is continuous but not differentiable at r = 1, so the equilibrium has two one-sided linearizations. A trajectory near it crosses r = 1 at most a few times (the elastic focus turns every state on its side back across r = 1 within half a turn, and the buckled node lets a state cross outward at most once), then stays on the buckled side; so the Koopman eigenfunctions near r* are the buckled branch's analytic principal eigenfunctions pulled back along the true flow, psi(x) = exp(-lambda T) psi_b(phi_T(x)) for any T after the last crossing: continuous and piecewise analytic, with kinks along the preimages of r = 1. The elastic focus's rates are not Koopman eigenvalues. The formula below is the linear part on the buckled side (r <= 1); on r > 1 the eigenfunction is the pullback, not this linear form. Valid below the rupture radius (the latched rupture state is a hidden variable between the rupture and breaking radii).",
+   "derivation": "In the principal coordinates (psi_s, psi_f) (node) or w = psi (focus) the flow is linear. Node: |psi_s|^(mu/l_s) h(q), q = psi_f |psi_s|^(-l_f/l_s) constant along trajectories and h continuous with h(q) ~ |q|^(mu/l_f) toward the psi_f axis, has eigenvalue mu; focus: |w|^(mu_r/Re l) times a function constant along the spirals. Both are continuous at x* exactly when they vanish there, Re mu < 0 (or are constant, mu = 0); one for each choice of h: infinite multiplicity. The principal coordinates are a homeomorphism of a neighbourhood of x* onto one of 0: at the kink the pulled-back (psi_s, psi_f) = exp(-Lambda T)(psi_b o phi_T), with the flow map phi_T a homeomorphism (the field is Lipschitz) and psi_b the buckled branch's analytic linearizing coordinates.",
+   "references": [
+    "mezic",
+    "mauroy",
+    "marmottant2005"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law",
+     "buckling_radius_ratio - 1"
+    ],
+    "positive": [
+     "c_b^2/4 - k_b",
+     "k_e - c_e^2/4"
+    ]
+   }
+  },
+  {
+   "id": "kink_l2",
+   "part": "point",
+   "label": "\\mathrm{Re}\\,\\lambda < c_b/2",
+   "space_label": "L^2",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite",
+   "description": "Re lambda < c_b/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "c_b/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Default shell (R_b = R0, so r* = 1 is the buckling radius, the shell's kink), linear shell law (shell_law = 0), unforced; the buckled side (r < 1) an overdamped node and the elastic side (r > 1) an underdamped focus. The field is continuous but not differentiable at r = 1, so the equilibrium has two one-sided linearizations. A trajectory near it crosses r = 1 at most a few times (the elastic focus turns every state on its side back across r = 1 within half a turn, and the buckled node lets a state cross outward at most once), then stays on the buckled side; so the Koopman eigenfunctions near r* are the buckled branch's analytic principal eigenfunctions pulled back along the true flow, psi(x) = exp(-lambda T) psi_b(phi_T(x)) for any T after the last crossing: continuous and piecewise analytic, with kinks along the preimages of r = 1. The elastic focus's rates are not Koopman eigenvalues. The formula below is the linear part on the buckled side (r <= 1); on r > 1 the eigenfunction is the pullback, not this linear form. Valid below the rupture radius (the latched rupture state is a hidden variable between the rupture and breaking radii).",
+   "derivation": "The same functions are square integrable at x* exactly when 2 Re mu/l_s + l_f/l_s > -1 (node) or 2 Re mu/Re l > -2 (focus): Re mu < -(l_1 + l_2)/2 = -trace(Df(x*))/2 = c/2 with the buckled side's c_b (the elastic side has the same damping). At the kink the pulled-back coordinates are bi-Lipschitz (phi_T is the flow of a Lipschitz field, psi_b analytic with an invertible derivative), so their Jacobian is bounded above and below almost everywhere and the integrability condition is the linear one.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law",
+     "buckling_radius_ratio - 1"
+    ],
+    "positive": [
+     "c_b^2/4 - k_b",
+     "k_e - c_e^2/4"
+    ]
+   }
+  },
+  {
+   "id": "buckled_c0",
+   "part": "point",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "space_label": "C^0",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite (1 at 0: the constants)",
+   "description": "Re lambda < 0, and 0: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "R_b > R0 (buckling_radius_ratio > 1): the shell is prestressed in compression (G < 1) and the equilibrium r* = G^(1/(3 kappa)) < 1 < r_b lies inside the buckled branch (sigma = 0), where the field is analytic (the buckled branch does not depend on shell_law; the entry is still restricted to the linear law). Unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the elastic branch.",
+   "derivation": "In the principal coordinates (psi_s, psi_f) (node) or w = psi (focus) the flow is linear. Node: |psi_s|^(mu/l_s) h(q), q = psi_f |psi_s|^(-l_f/l_s) constant along trajectories and h continuous with h(q) ~ |q|^(mu/l_f) toward the psi_f axis, has eigenvalue mu; focus: |w|^(mu_r/Re l) times a function constant along the spirals. Both are continuous at x* exactly when they vanish there, Re mu < 0 (or are constant, mu = 0); one for each choice of h: infinite multiplicity. The principal coordinates are a homeomorphism of a neighbourhood of x* onto one of 0 (analytic coordinates; Kvalheim and Revzen 2021).",
+   "references": [
+    "mezic",
+    "mauroy",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "buckling_radius_ratio - 1",
+     "gas_pressure_ratio"
+    ]
+   }
+  },
+  {
+   "id": "buckled_l2",
+   "part": "point",
+   "label": "\\mathrm{Re}\\,\\lambda < c_b/2",
+   "space_label": "L^2",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite",
+   "description": "Re lambda < c_b/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "c_b/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "R_b > R0 (buckling_radius_ratio > 1): the shell is prestressed in compression (G < 1) and the equilibrium r* = G^(1/(3 kappa)) < 1 < r_b lies inside the buckled branch (sigma = 0), where the field is analytic (the buckled branch does not depend on shell_law; the entry is still restricted to the linear law). Unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the elastic branch.",
+   "derivation": "The same functions are square integrable at x* exactly when 2 Re mu/l_s + l_f/l_s > -1 (node) or 2 Re mu/Re l > -2 (focus): Re mu < -(l_1 + l_2)/2 = -trace(Df(x*))/2 = c/2 with c = c_b.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "buckling_radius_ratio - 1",
+     "gas_pressure_ratio"
+    ]
+   }
+  },
+  {
+   "id": "elastic_c0",
+   "part": "point",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "space_label": "C^0",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite (1 at 0: the constants)",
+   "description": "Re lambda < 0, and 0: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "R_b < R0 (buckling_radius_ratio < 1) with r = 1 below the rupture radius: the shell is prestressed in tension and the equilibrium r* = 1 lies inside the elastic branch (sigma = chi((r/r_b)^2 - 1)), where the field is analytic. Linear shell law, unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the buckled branch or the rupture interval.",
+   "derivation": "In the principal coordinates (psi_s, psi_f) (node) or w = psi (focus) the flow is linear. Node: |psi_s|^(mu/l_s) h(q), q = psi_f |psi_s|^(-l_f/l_s) constant along trajectories and h continuous with h(q) ~ |q|^(mu/l_f) toward the psi_f axis, has eigenvalue mu; focus: |w|^(mu_r/Re l) times a function constant along the spirals. Both are continuous at x* exactly when they vanish there, Re mu < 0 (or are constant, mu = 0); one for each choice of h: infinite multiplicity. The principal coordinates are a homeomorphism of a neighbourhood of x* onto one of 0 (analytic coordinates; Kvalheim and Revzen 2021).",
+   "references": [
+    "mezic",
+    "mauroy",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "1 - buckling_radius_ratio",
+     "rupture_radius_ratio - 1"
+    ]
+   }
+  },
+  {
+   "id": "elastic_l2",
+   "part": "point",
+   "label": "\\mathrm{Re}\\,\\lambda < c_e/2",
+   "space_label": "L^2",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite",
+   "description": "Re lambda < c_e/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "c_e/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "R_b < R0 (buckling_radius_ratio < 1) with r = 1 below the rupture radius: the shell is prestressed in tension and the equilibrium r* = 1 lies inside the elastic branch (sigma = chi((r/r_b)^2 - 1)), where the field is analytic. Linear shell law, unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the buckled branch or the rupture interval.",
+   "derivation": "The same functions are square integrable at x* exactly when 2 Re mu/l_s + l_f/l_s > -1 (node) or 2 Re mu/Re l > -2 (focus): Re mu < -(l_1 + l_2)/2 = -trace(Df(x*))/2 = c/2 with c = c_e.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "1 - buckling_radius_ratio",
+     "rupture_radius_ratio - 1"
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "kink_lattice",
+   "generators": [
+    "kink_slow",
+    "kink_fast"
+   ],
+   "space_label": "C^0",
+   "function_space": "continuous, piecewise analytic functions on the equilibrium's basin below the rupture radius",
+   "conditions": "Default shell (R_b = R0, so r* = 1 is the buckling radius, the shell's kink), linear shell law (shell_law = 0), unforced; the buckled side (r < 1) an overdamped node and the elastic side (r > 1) an underdamped focus. The field is continuous but not differentiable at r = 1, so the equilibrium has two one-sided linearizations. A trajectory near it crosses r = 1 at most a few times (the elastic focus turns every state on its side back across r = 1 within half a turn, and the buckled node lets a state cross outward at most once), then stays on the buckled side; so the Koopman eigenfunctions near r* are the buckled branch's analytic principal eigenfunctions pulled back along the true flow, psi(x) = exp(-lambda T) psi_b(phi_T(x)) for any T after the last crossing: continuous and piecewise analytic, with kinks along the preimages of r = 1. The elastic focus's rates are not Koopman eigenvalues. The formula below is the linear part on the buckled side (r <= 1); on r > 1 the eigenfunction is the pullback, not this linear form. Valid below the rupture radius (the latched rupture state is a hidden variable between the rupture and breaking radii). The fast mode not resonant.",
+   "derivation": "Products psi_1^m psi_2^n of the generators are eigenfunctions with eigenvalue m l_1 + n l_2. Real: no Koopman eigenfunction oscillates, though the elastic side is a focus. The pulled-back eigenfunctions keep the kinks of the flow along the preimages of r = 1, so a polynomial dictionary does not represent them (a fit on samples that stay on the buckled side recovers l_s, 2 l_s, 3 l_s, ...).",
+   "references": [
+    "mezic",
+    "kvalheim",
+    "marmottant2005"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law",
+     "buckling_radius_ratio - 1"
+    ],
+    "positive": [
+     "c_b^2/4 - k_b",
+     "k_e - c_e^2/4",
+     "sin(3.141592653589793*(c_b/2 + sqrt(c_b^2/4 - k_b))/(c_b/2 - sqrt(c_b^2/4 - k_b)))^2"
+    ]
+   }
+  },
+  {
+   "id": "buckled_node_lattice",
+   "generators": [
+    "buckled_slow",
+    "buckled_fast"
+   ],
+   "space_label": "C^{\\omega}",
+   "function_space": "analytic functions near the equilibrium (inside the buckled branch), continued along the flow to its basin",
+   "conditions": "R_b > R0 (buckling_radius_ratio > 1): the shell is prestressed in compression (G < 1) and the equilibrium r* = G^(1/(3 kappa)) < 1 < r_b lies inside the buckled branch (sigma = 0), where the field is analytic (the buckled branch does not depend on shell_law; the entry is still restricted to the linear law). Unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the elastic branch. Overdamped, the fast mode not resonant.",
+   "derivation": "Products psi_1^m psi_2^n of the generators are eigenfunctions with eigenvalue m l_1 + n l_2. Every analytic eigenfunction near x* is a polynomial in the principal pair when it is not resonant.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "buckling_radius_ratio - 1",
+     "gas_pressure_ratio",
+     "c_b^2/4 - k_b",
+     "sin(3.141592653589793*(c_b/2 + sqrt(c_b^2/4 - k_b))/(c_b/2 - sqrt(c_b^2/4 - k_b)))^2"
+    ]
+   }
+  },
+  {
+   "id": "buckled_focus_lattice",
+   "generators": [
+    "buckled_focus",
+    "buckled_focus_conjugate"
+   ],
+   "space_label": "C^{\\omega}",
+   "function_space": "analytic functions near the equilibrium (inside the buckled branch), continued along the flow to its basin",
+   "conditions": "R_b > R0 (buckling_radius_ratio > 1): the shell is prestressed in compression (G < 1) and the equilibrium r* = G^(1/(3 kappa)) < 1 < r_b lies inside the buckled branch (sigma = 0), where the field is analytic (the buckled branch does not depend on shell_law; the entry is still restricted to the linear law). Unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the elastic branch. Underdamped.",
+   "derivation": "Products psi_1^m psi_2^n of the generators are eigenfunctions with eigenvalue m l_1 + n l_2. A focus is never resonant (sums of n >= 2 rates have real part n Re l != Re l).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "buckling_radius_ratio - 1",
+     "gas_pressure_ratio",
+     "k_b - c_b^2/4"
+    ]
+   }
+  },
+  {
+   "id": "elastic_focus_lattice",
+   "generators": [
+    "elastic_focus",
+    "elastic_focus_conjugate"
+   ],
+   "space_label": "C^{\\omega}",
+   "function_space": "analytic functions near the equilibrium (inside the elastic branch), continued along the flow to its basin",
+   "conditions": "R_b < R0 (buckling_radius_ratio < 1) with r = 1 below the rupture radius: the shell is prestressed in tension and the equilibrium r* = 1 lies inside the elastic branch (sigma = chi((r/r_b)^2 - 1)), where the field is analytic. Linear shell law, unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the buckled branch or the rupture interval. Underdamped.",
+   "derivation": "Products psi_1^m psi_2^n of the generators are eigenfunctions with eigenvalue m l_1 + n l_2. A focus is never resonant (sums of n >= 2 rates have real part n Re l != Re l).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "1 - buckling_radius_ratio",
+     "rupture_radius_ratio - 1",
+     "k_e - c_e^2/4"
+    ]
+   }
+  },
+  {
+   "id": "elastic_node_lattice",
+   "generators": [
+    "elastic_slow",
+    "elastic_fast"
+   ],
+   "space_label": "C^{\\omega}",
+   "function_space": "analytic functions near the equilibrium (inside the elastic branch), continued along the flow to its basin",
+   "conditions": "R_b < R0 (buckling_radius_ratio < 1) with r = 1 below the rupture radius: the shell is prestressed in tension and the equilibrium r* = 1 lies inside the elastic branch (sigma = chi((r/r_b)^2 - 1)), where the field is analytic. Linear shell law, unforced. The eigenfunction is analytic near r* and continued by the flow along trajectories, piecewise analytic where they visit the buckled branch or the rupture interval. Overdamped, the fast mode not resonant.",
+   "derivation": "Products psi_1^m psi_2^n of the generators are eigenfunctions with eigenvalue m l_1 + n l_2. Every analytic eigenfunction near x* is a polynomial in the principal pair when it is not resonant.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "shell_law"
+    ],
+    "positive": [
+     "1 - buckling_radius_ratio",
+     "rupture_radius_ratio - 1",
+     "c_e^2/4 - k_e",
+     "sin(3.141592653589793*(c_e/2 + sqrt(c_e^2/4 - k_e))/(c_e/2 - sqrt(c_e^2/4 - k_e)))^2"
+    ]
+   }
+  }
+ ]
+}

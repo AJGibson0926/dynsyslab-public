@@ -1,0 +1,1292 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "chua",
+ "description": "Known Koopman spectrum of the piecewise-linear Chua circuit x' = alpha (y - x - h(x)), y' = x - y + z, z' = -beta y, h(x) = m1 x + (m0 - m1)(|x + 1| - |x - 1|)/2, as data: in each linear region the left eigenvectors of its matrix give linear functions with grad(psi).f = L psi exactly on that region, and their products; L2 and C0 regions where an equilibrium attracts. No mixing result is proved for the double scroll, so no continuous spectrum is stated.",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597): section 6 (eigenfunctions at equilibria)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (principal eigenfunctions and their products on an attracting equilibrium's basin)",
+  "chua": "Chua, Komuro and Matsumoto (1986), IEEE Trans. Circuits Syst. 33:1072-1118 (the double scroll family: equilibria and eigenvalues in each linear region)",
+  "matsumoto": "Matsumoto (1984), IEEE Trans. Circuits Syst. 31:1055-1058"
+ },
+ "definitions": [
+  [
+   "ch_k",
+   "(m1 - m0)/(1 + m1)"
+  ],
+  [
+   "co_c2",
+   "1 + (alpha*(1 + m0))"
+  ],
+  [
+   "co_c1",
+   "beta + alpha*m0"
+  ],
+  [
+   "co_c0",
+   "(alpha*(1 + m0))*beta"
+  ],
+  [
+   "co_l0",
+   "polyroot(0, 1, co_c2, co_c1, co_c0)"
+  ],
+  [
+   "co_B",
+   "co_c2 + co_l0"
+  ],
+  [
+   "co_C",
+   "co_c1 + co_l0*co_B"
+  ],
+  [
+   "co_D",
+   "co_B^2 - 4*co_C"
+  ],
+  [
+   "co_al",
+   "(0 - co_B)/2"
+  ],
+  [
+   "co_om",
+   "sqrt(0 - co_D)/2"
+  ],
+  [
+   "co_l1",
+   "(sqrt(co_D) - co_B)/2"
+  ],
+  [
+   "co_l2",
+   "(0 - sqrt(co_D) - co_B)/2"
+  ],
+  [
+   "co_w00",
+   "(0)*(co_l0)^2 + (1)*(co_l0) + (0)"
+  ],
+  [
+   "co_w01",
+   "(1)*(co_l0)^2 + ((alpha*(1 + m0)))*(co_l0) + (0)"
+  ],
+  [
+   "co_w02",
+   "(0)*(co_l0)^2 + (1)*(co_l0) + ((alpha*(1 + m0)))"
+  ],
+  [
+   "co_w10",
+   "(0)*(co_l1)^2 + (1)*(co_l1) + (0)"
+  ],
+  [
+   "co_w11",
+   "(1)*(co_l1)^2 + ((alpha*(1 + m0)))*(co_l1) + (0)"
+  ],
+  [
+   "co_w12",
+   "(0)*(co_l1)^2 + (1)*(co_l1) + ((alpha*(1 + m0)))"
+  ],
+  [
+   "co_w20",
+   "(0)*(co_l2)^2 + (1)*(co_l2) + (0)"
+  ],
+  [
+   "co_w21",
+   "(1)*(co_l2)^2 + ((alpha*(1 + m0)))*(co_l2) + (0)"
+  ],
+  [
+   "co_w22",
+   "(0)*(co_l2)^2 + (1)*(co_l2) + ((alpha*(1 + m0)))"
+  ],
+  [
+   "co_wc0_re",
+   "(0)*((co_al)^2 - (co_om)^2) + (1)*(co_al) + (0)"
+  ],
+  [
+   "co_wc0_im",
+   "(2*(0)*(co_al) + (1))*(co_om)"
+  ],
+  [
+   "co_wc1_re",
+   "(1)*((co_al)^2 - (co_om)^2) + ((alpha*(1 + m0)))*(co_al) + (0)"
+  ],
+  [
+   "co_wc1_im",
+   "(2*(1)*(co_al) + ((alpha*(1 + m0))))*(co_om)"
+  ],
+  [
+   "co_wc2_re",
+   "(0)*((co_al)^2 - (co_om)^2) + (1)*(co_al) + ((alpha*(1 + m0)))"
+  ],
+  [
+   "co_wc2_im",
+   "(2*(0)*(co_al) + (1))*(co_om)"
+  ],
+  [
+   "co_d0",
+   "(x) - (0)"
+  ],
+  [
+   "co_d1",
+   "(y) - (0)"
+  ],
+  [
+   "co_d2",
+   "(z) - (0)"
+  ],
+  [
+   "cp_c2",
+   "1 + (alpha*(1 + m1))"
+  ],
+  [
+   "cp_c1",
+   "beta + alpha*m1"
+  ],
+  [
+   "cp_c0",
+   "(alpha*(1 + m1))*beta"
+  ],
+  [
+   "cp_l0",
+   "polyroot(0, 1, cp_c2, cp_c1, cp_c0)"
+  ],
+  [
+   "cp_B",
+   "cp_c2 + cp_l0"
+  ],
+  [
+   "cp_C",
+   "cp_c1 + cp_l0*cp_B"
+  ],
+  [
+   "cp_D",
+   "cp_B^2 - 4*cp_C"
+  ],
+  [
+   "cp_al",
+   "(0 - cp_B)/2"
+  ],
+  [
+   "cp_om",
+   "sqrt(0 - cp_D)/2"
+  ],
+  [
+   "cp_l1",
+   "(sqrt(cp_D) - cp_B)/2"
+  ],
+  [
+   "cp_l2",
+   "(0 - sqrt(cp_D) - cp_B)/2"
+  ],
+  [
+   "cp_w00",
+   "(0)*(cp_l0)^2 + (1)*(cp_l0) + (0)"
+  ],
+  [
+   "cp_w01",
+   "(1)*(cp_l0)^2 + ((alpha*(1 + m1)))*(cp_l0) + (0)"
+  ],
+  [
+   "cp_w02",
+   "(0)*(cp_l0)^2 + (1)*(cp_l0) + ((alpha*(1 + m1)))"
+  ],
+  [
+   "cp_w10",
+   "(0)*(cp_l1)^2 + (1)*(cp_l1) + (0)"
+  ],
+  [
+   "cp_w11",
+   "(1)*(cp_l1)^2 + ((alpha*(1 + m1)))*(cp_l1) + (0)"
+  ],
+  [
+   "cp_w12",
+   "(0)*(cp_l1)^2 + (1)*(cp_l1) + ((alpha*(1 + m1)))"
+  ],
+  [
+   "cp_w20",
+   "(0)*(cp_l2)^2 + (1)*(cp_l2) + (0)"
+  ],
+  [
+   "cp_w21",
+   "(1)*(cp_l2)^2 + ((alpha*(1 + m1)))*(cp_l2) + (0)"
+  ],
+  [
+   "cp_w22",
+   "(0)*(cp_l2)^2 + (1)*(cp_l2) + ((alpha*(1 + m1)))"
+  ],
+  [
+   "cp_wc0_re",
+   "(0)*((cp_al)^2 - (cp_om)^2) + (1)*(cp_al) + (0)"
+  ],
+  [
+   "cp_wc0_im",
+   "(2*(0)*(cp_al) + (1))*(cp_om)"
+  ],
+  [
+   "cp_wc1_re",
+   "(1)*((cp_al)^2 - (cp_om)^2) + ((alpha*(1 + m1)))*(cp_al) + (0)"
+  ],
+  [
+   "cp_wc1_im",
+   "(2*(1)*(cp_al) + ((alpha*(1 + m1))))*(cp_om)"
+  ],
+  [
+   "cp_wc2_re",
+   "(0)*((cp_al)^2 - (cp_om)^2) + (1)*(cp_al) + ((alpha*(1 + m1)))"
+  ],
+  [
+   "cp_wc2_im",
+   "(2*(0)*(cp_al) + (1))*(cp_om)"
+  ],
+  [
+   "cp_d0",
+   "(x) - (ch_k)"
+  ],
+  [
+   "cp_d1",
+   "(y) - (0)"
+  ],
+  [
+   "cp_d2",
+   "(z) - (0 - ch_k)"
+  ],
+  [
+   "cn_c2",
+   "1 + (alpha*(1 + m1))"
+  ],
+  [
+   "cn_c1",
+   "beta + alpha*m1"
+  ],
+  [
+   "cn_c0",
+   "(alpha*(1 + m1))*beta"
+  ],
+  [
+   "cn_l0",
+   "polyroot(0, 1, cn_c2, cn_c1, cn_c0)"
+  ],
+  [
+   "cn_B",
+   "cn_c2 + cn_l0"
+  ],
+  [
+   "cn_C",
+   "cn_c1 + cn_l0*cn_B"
+  ],
+  [
+   "cn_D",
+   "cn_B^2 - 4*cn_C"
+  ],
+  [
+   "cn_al",
+   "(0 - cn_B)/2"
+  ],
+  [
+   "cn_om",
+   "sqrt(0 - cn_D)/2"
+  ],
+  [
+   "cn_l1",
+   "(sqrt(cn_D) - cn_B)/2"
+  ],
+  [
+   "cn_l2",
+   "(0 - sqrt(cn_D) - cn_B)/2"
+  ],
+  [
+   "cn_w00",
+   "(0)*(cn_l0)^2 + (1)*(cn_l0) + (0)"
+  ],
+  [
+   "cn_w01",
+   "(1)*(cn_l0)^2 + ((alpha*(1 + m1)))*(cn_l0) + (0)"
+  ],
+  [
+   "cn_w02",
+   "(0)*(cn_l0)^2 + (1)*(cn_l0) + ((alpha*(1 + m1)))"
+  ],
+  [
+   "cn_w10",
+   "(0)*(cn_l1)^2 + (1)*(cn_l1) + (0)"
+  ],
+  [
+   "cn_w11",
+   "(1)*(cn_l1)^2 + ((alpha*(1 + m1)))*(cn_l1) + (0)"
+  ],
+  [
+   "cn_w12",
+   "(0)*(cn_l1)^2 + (1)*(cn_l1) + ((alpha*(1 + m1)))"
+  ],
+  [
+   "cn_w20",
+   "(0)*(cn_l2)^2 + (1)*(cn_l2) + (0)"
+  ],
+  [
+   "cn_w21",
+   "(1)*(cn_l2)^2 + ((alpha*(1 + m1)))*(cn_l2) + (0)"
+  ],
+  [
+   "cn_w22",
+   "(0)*(cn_l2)^2 + (1)*(cn_l2) + ((alpha*(1 + m1)))"
+  ],
+  [
+   "cn_wc0_re",
+   "(0)*((cn_al)^2 - (cn_om)^2) + (1)*(cn_al) + (0)"
+  ],
+  [
+   "cn_wc0_im",
+   "(2*(0)*(cn_al) + (1))*(cn_om)"
+  ],
+  [
+   "cn_wc1_re",
+   "(1)*((cn_al)^2 - (cn_om)^2) + ((alpha*(1 + m1)))*(cn_al) + (0)"
+  ],
+  [
+   "cn_wc1_im",
+   "(2*(1)*(cn_al) + ((alpha*(1 + m1))))*(cn_om)"
+  ],
+  [
+   "cn_wc2_re",
+   "(0)*((cn_al)^2 - (cn_om)^2) + (1)*(cn_al) + ((alpha*(1 + m1)))"
+  ],
+  [
+   "cn_wc2_im",
+   "(2*(0)*(cn_al) + (1))*(cn_om)"
+  ],
+  [
+   "cn_d0",
+   "(x) - (0 - ch_k)"
+  ],
+  [
+   "cn_d1",
+   "(y) - (0)"
+  ],
+  [
+   "cn_d2",
+   "(z) - (ch_k)"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "origin_real",
+   "title": "Origin (inner region): principal mode of the largest real eigenvalue",
+   "kind": "principal",
+   "psi": "co_w00*co_d0 + co_w01*co_d1 + co_w02*co_d2",
+   "eigenvalue": "co_l0",
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair, or three distinct real roots.",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m0)), c1 = beta + alpha*m0, c0 = (alpha*(1 + m0))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m0))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m0))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "co_D^2",
+     "co_l0^2",
+     "(3*co_l0^2 + 2*co_c2*co_l0 + co_c1)^2",
+     "co_w00^2 + co_w01^2 + co_w02^2"
+    ]
+   }
+  },
+  {
+   "id": "origin_upper",
+   "title": "Origin (inner region): principal mode of the middle real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "co_w10*co_d0 + co_w11*co_d1 + co_w12*co_d2",
+   "eigenvalue": "co_l1",
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots (D > 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m0)), c1 = beta + alpha*m0, c0 = (alpha*(1 + m0))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m0))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m0))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "co_D",
+     "co_l1^2",
+     "(3*co_l1^2 + 2*co_c2*co_l1 + co_c1)^2",
+     "co_w10^2 + co_w11^2 + co_w12^2"
+    ]
+   }
+  },
+  {
+   "id": "origin_lower",
+   "title": "Origin (inner region): principal mode of the smallest real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "co_w20*co_d0 + co_w21*co_d1 + co_w22*co_d2",
+   "eigenvalue": "co_l2",
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots (D > 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m0)), c1 = beta + alpha*m0, c0 = (alpha*(1 + m0))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m0))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m0))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "co_D",
+     "co_l2^2",
+     "(3*co_l2^2 + 2*co_c2*co_l2 + co_c1)^2",
+     "co_w20^2 + co_w21^2 + co_w22^2"
+    ]
+   }
+  },
+  {
+   "id": "origin_focus",
+   "title": "Origin (inner region): principal mode of the complex pair",
+   "kind": "principal",
+   "psi": "co_wc0_re*co_d0 + co_wc1_re*co_d1 + co_wc2_re*co_d2",
+   "psi_imag": "(co_wc0_im*co_d0 + co_wc1_im*co_d1 + co_wc2_im*co_d2)",
+   "eigenvalue": "co_al",
+   "eigenvalue_imag": "co_om",
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair (D < 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m0)), c1 = beta + alpha*m0, c0 = (alpha*(1 + m0))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m0))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m0))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "0 - co_D",
+     "co_al^2",
+     "co_wc0_re^2 + co_wc0_im^2 + co_wc1_re^2 + co_wc1_im^2 + co_wc2_re^2 + co_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "origin_focus_conjugate",
+   "title": "Origin (inner region): principal mode of the complex pair (conjugate)",
+   "kind": "principal",
+   "psi": "co_wc0_re*co_d0 + co_wc1_re*co_d1 + co_wc2_re*co_d2",
+   "psi_imag": "0 - (co_wc0_im*co_d0 + co_wc1_im*co_d1 + co_wc2_im*co_d2)",
+   "eigenvalue": "co_al",
+   "eigenvalue_imag": "0 - co_om",
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair (D < 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m0)), c1 = beta + alpha*m0, c0 = (alpha*(1 + m0))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m0))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m0))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om. Complex conjugate of the focus entry.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "0 - co_D",
+     "co_al^2",
+     "co_wc0_re^2 + co_wc0_im^2 + co_wc1_re^2 + co_wc1_im^2 + co_wc2_re^2 + co_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "pplus_real",
+   "title": "P+ (outer region x > 1): principal mode of the largest real eigenvalue",
+   "kind": "principal",
+   "psi": "cp_w00*cp_d0 + cp_w01*cp_d1 + cp_w02*cp_d2",
+   "eigenvalue": "cp_l0",
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair, or three distinct real roots.",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cp_D^2",
+     "cp_l0^2",
+     "(3*cp_l0^2 + 2*cp_c2*cp_l0 + cp_c1)^2",
+     "cp_w00^2 + cp_w01^2 + cp_w02^2"
+    ]
+   }
+  },
+  {
+   "id": "pplus_upper",
+   "title": "P+ (outer region x > 1): principal mode of the middle real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "cp_w10*cp_d0 + cp_w11*cp_d1 + cp_w12*cp_d2",
+   "eigenvalue": "cp_l1",
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots (D > 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cp_D",
+     "cp_l1^2",
+     "(3*cp_l1^2 + 2*cp_c2*cp_l1 + cp_c1)^2",
+     "cp_w10^2 + cp_w11^2 + cp_w12^2"
+    ]
+   }
+  },
+  {
+   "id": "pplus_lower",
+   "title": "P+ (outer region x > 1): principal mode of the smallest real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "cp_w20*cp_d0 + cp_w21*cp_d1 + cp_w22*cp_d2",
+   "eigenvalue": "cp_l2",
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots (D > 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cp_D",
+     "cp_l2^2",
+     "(3*cp_l2^2 + 2*cp_c2*cp_l2 + cp_c1)^2",
+     "cp_w20^2 + cp_w21^2 + cp_w22^2"
+    ]
+   }
+  },
+  {
+   "id": "pplus_focus",
+   "title": "P+ (outer region x > 1): principal mode of the complex pair",
+   "kind": "principal",
+   "psi": "cp_wc0_re*cp_d0 + cp_wc1_re*cp_d1 + cp_wc2_re*cp_d2",
+   "psi_imag": "(cp_wc0_im*cp_d0 + cp_wc1_im*cp_d1 + cp_wc2_im*cp_d2)",
+   "eigenvalue": "cp_al",
+   "eigenvalue_imag": "cp_om",
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair (D < 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "0 - cp_D",
+     "cp_al^2",
+     "cp_wc0_re^2 + cp_wc0_im^2 + cp_wc1_re^2 + cp_wc1_im^2 + cp_wc2_re^2 + cp_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "pplus_focus_conjugate",
+   "title": "P+ (outer region x > 1): principal mode of the complex pair (conjugate)",
+   "kind": "principal",
+   "psi": "cp_wc0_re*cp_d0 + cp_wc1_re*cp_d1 + cp_wc2_re*cp_d2",
+   "psi_imag": "0 - (cp_wc0_im*cp_d0 + cp_wc1_im*cp_d1 + cp_wc2_im*cp_d2)",
+   "eigenvalue": "cp_al",
+   "eigenvalue_imag": "0 - cp_om",
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair (D < 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om. Complex conjugate of the focus entry.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "0 - cp_D",
+     "cp_al^2",
+     "cp_wc0_re^2 + cp_wc0_im^2 + cp_wc1_re^2 + cp_wc1_im^2 + cp_wc2_re^2 + cp_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "pminus_real",
+   "title": "P- (outer region x < -1): principal mode of the largest real eigenvalue",
+   "kind": "principal",
+   "psi": "cn_w00*cn_d0 + cn_w01*cn_d1 + cn_w02*cn_d2",
+   "eigenvalue": "cn_l0",
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair, or three distinct real roots.",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cn_D^2",
+     "cn_l0^2",
+     "(3*cn_l0^2 + 2*cn_c2*cn_l0 + cn_c1)^2",
+     "cn_w00^2 + cn_w01^2 + cn_w02^2"
+    ]
+   }
+  },
+  {
+   "id": "pminus_upper",
+   "title": "P- (outer region x < -1): principal mode of the middle real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "cn_w10*cn_d0 + cn_w11*cn_d1 + cn_w12*cn_d2",
+   "eigenvalue": "cn_l1",
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots (D > 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cn_D",
+     "cn_l1^2",
+     "(3*cn_l1^2 + 2*cn_c2*cn_l1 + cn_c1)^2",
+     "cn_w10^2 + cn_w11^2 + cn_w12^2"
+    ]
+   }
+  },
+  {
+   "id": "pminus_lower",
+   "title": "P- (outer region x < -1): principal mode of the smallest real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "cn_w20*cn_d0 + cn_w21*cn_d1 + cn_w22*cn_d2",
+   "eigenvalue": "cn_l2",
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots (D > 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cn_D",
+     "cn_l2^2",
+     "(3*cn_l2^2 + 2*cn_c2*cn_l2 + cn_c1)^2",
+     "cn_w20^2 + cn_w21^2 + cn_w22^2"
+    ]
+   }
+  },
+  {
+   "id": "pminus_focus",
+   "title": "P- (outer region x < -1): principal mode of the complex pair",
+   "kind": "principal",
+   "psi": "cn_wc0_re*cn_d0 + cn_wc1_re*cn_d1 + cn_wc2_re*cn_d2",
+   "psi_imag": "(cn_wc0_im*cn_d0 + cn_wc1_im*cn_d1 + cn_wc2_im*cn_d2)",
+   "eigenvalue": "cn_al",
+   "eigenvalue_imag": "cn_om",
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair (D < 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "0 - cn_D",
+     "cn_al^2",
+     "cn_wc0_re^2 + cn_wc0_im^2 + cn_wc1_re^2 + cn_wc1_im^2 + cn_wc2_re^2 + cn_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "pminus_focus_conjugate",
+   "title": "P- (outer region x < -1): principal mode of the complex pair (conjugate)",
+   "kind": "principal",
+   "psi": "cn_wc0_re*cn_d0 + cn_wc1_re*cn_d1 + cn_wc2_re*cn_d2",
+   "psi_imag": "0 - (cn_wc0_im*cn_d0 + cn_wc1_im*cn_d1 + cn_wc2_im*cn_d2)",
+   "eigenvalue": "cn_al",
+   "eigenvalue_imag": "0 - cn_om",
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair (D < 0).",
+   "derivation": "In each region the field is affine, f = A (x - x*), with A = [[-alpha (1 + m), alpha, 0], [1, -1, 1], [0, -beta, 0]] (m = m0 for |x| < 1, m1 for |x| > 1). With g = alpha (1 + m), w A = L w gives w_2 = (L + g) w_1 and w_2 = L w_3, so w = (L, L (L + g), L + g); the second column reduces to the characteristic polynomial (L + g)(L^2 + L + beta) - alpha L. Because f is affine on the region, grad(psi).f = w A (x - x*) = L psi holds exactly at every state of the region, not only to first order. Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + (alpha*(1 + m1)), c1 = beta + alpha*m1, c0 = (alpha*(1 + m1))*beta; left eigenvector (w A = L w) w_1 = (0) L^2 + (1) L + (0); w_2 = (1) L^2 + ((alpha*(1 + m1))) L + (0); w_3 = (0) L^2 + (1) L + ((alpha*(1 + m1))). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om. Complex conjugate of the focus entry.",
+   "references": [
+    "chua",
+    "matsumoto",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "0 - cn_D",
+     "cn_al^2",
+     "cn_wc0_re^2 + cn_wc0_im^2 + cn_wc1_re^2 + cn_wc1_im^2 + cn_wc2_re^2 + cn_wc2_im^2"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "origin_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (the origin)",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the origin in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -trace(Df(x*))/2 = c2/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "co_c2/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. The equilibrium attracts: all roots in Re L < 0 (Routh-Hurwitz: c2 > 0, c0 > 0, c2 c1 > c0).",
+   "derivation": "Take a fundamental domain D crossed once by every orbit entering the neighbourhood N and set G(phi_t(y)) = exp(mu t) h(y) for y on D and any bounded h: an eigenfunction with eigenvalue mu, one per h (infinite multiplicity). Its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k, and det Dphi_k is comparable to exp(k tr Df(x*)) (Liouville's formula), so G is in L2 exactly when 2 Re mu + tr Df(x*) < 0; tr Df(x*) = -c2.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "co_c2",
+     "co_c0",
+     "co_c2*co_c1 - co_c0"
+    ]
+   }
+  },
+  {
+   "id": "origin_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (the origin)",
+   "function_space": "continuous functions on the basin of the origin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants): every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. The equilibrium attracts (Routh-Hurwitz).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a sphere-like section S of the basin crossed once by every orbit (a level set of a Lyapunov function), is continuous on the basin without x*, and continuous at x* exactly when |G| -> 0 as t -> infinity, i.e. Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "co_c2",
+     "co_c0",
+     "co_c2*co_c1 - co_c0"
+    ]
+   }
+  },
+  {
+   "id": "pplus_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (P+ = (k, 0, -k))",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of P+ = (k, 0, -k) in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -trace(Df(x*))/2 = c2/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "cp_c2/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. The equilibrium attracts: all roots in Re L < 0 (Routh-Hurwitz: c2 > 0, c0 > 0, c2 c1 > c0).",
+   "derivation": "Take a fundamental domain D crossed once by every orbit entering the neighbourhood N and set G(phi_t(y)) = exp(mu t) h(y) for y on D and any bounded h: an eigenfunction with eigenvalue mu, one per h (infinite multiplicity). Its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k, and det Dphi_k is comparable to exp(k tr Df(x*)) (Liouville's formula), so G is in L2 exactly when 2 Re mu + tr Df(x*) < 0; tr Df(x*) = -c2.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cp_c2",
+     "cp_c0",
+     "cp_c2*cp_c1 - cp_c0"
+    ]
+   }
+  },
+  {
+   "id": "pplus_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (P+ = (k, 0, -k))",
+   "function_space": "continuous functions on the basin of P+ = (k, 0, -k)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants): every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. The equilibrium attracts (Routh-Hurwitz).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a sphere-like section S of the basin crossed once by every orbit (a level set of a Lyapunov function), is continuous on the basin without x*, and continuous at x* exactly when |G| -> 0 as t -> infinity, i.e. Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cp_c2",
+     "cp_c0",
+     "cp_c2*cp_c1 - cp_c0"
+    ]
+   }
+  },
+  {
+   "id": "pminus_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (P- = (-k, 0, k))",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of P- = (-k, 0, k) in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -trace(Df(x*))/2 = c2/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "cn_c2/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. The equilibrium attracts: all roots in Re L < 0 (Routh-Hurwitz: c2 > 0, c0 > 0, c2 c1 > c0).",
+   "derivation": "Take a fundamental domain D crossed once by every orbit entering the neighbourhood N and set G(phi_t(y)) = exp(mu t) h(y) for y on D and any bounded h: an eigenfunction with eigenvalue mu, one per h (infinite multiplicity). Its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k, and det Dphi_k is comparable to exp(k tr Df(x*)) (Liouville's formula), so G is in L2 exactly when 2 Re mu + tr Df(x*) < 0; tr Df(x*) = -c2.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cn_c2",
+     "cn_c0",
+     "cn_c2*cn_c1 - cn_c0"
+    ]
+   }
+  },
+  {
+   "id": "pminus_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (P- = (-k, 0, k))",
+   "function_space": "continuous functions on the basin of P- = (-k, 0, k)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants): every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. The equilibrium attracts (Routh-Hurwitz).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a sphere-like section S of the basin crossed once by every orbit (a level set of a Lyapunov function), is continuous on the basin without x*, and continuous at x* exactly when |G| -> 0 as t -> infinity, i.e. Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cn_c2",
+     "cn_c0",
+     "cn_c2*cn_c1 - cn_c0"
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "origin_lattice_focus",
+   "generators": [
+    "origin_real",
+    "origin_focus",
+    "origin_focus_conjugate"
+   ],
+   "function_space": "functions on the region |x| < 1 (pointwise generator identity; eigenfunctions of orbit segments in the region)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair.",
+   "derivation": "Products psi_r^k psi^m conj(psi)^n of eigenfunctions are eigenfunctions with eigenvalue k L_r + m L + n conj(L) (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "0 - co_D"
+    ]
+   }
+  },
+  {
+   "id": "origin_lattice_real",
+   "generators": [
+    "origin_real",
+    "origin_upper",
+    "origin_lower"
+   ],
+   "function_space": "functions on the region |x| < 1 (pointwise generator identity; eigenfunctions of orbit segments in the region)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced; the origin, k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region |x| < 1 where the field is affine with slope m0; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots.",
+   "derivation": "Products psi_0^k psi_1^m psi_2^n of eigenfunctions are eigenfunctions with eigenvalue k L_0 + m L_1 + n L_2 (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "co_D"
+    ]
+   }
+  },
+  {
+   "id": "pplus_lattice_focus",
+   "generators": [
+    "pplus_real",
+    "pplus_focus",
+    "pplus_focus_conjugate"
+   ],
+   "function_space": "functions on the region x > 1 (pointwise generator identity; eigenfunctions of orbit segments in the region)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair.",
+   "derivation": "Products psi_r^k psi^m conj(psi)^n of eigenfunctions are eigenfunctions with eigenvalue k L_r + m L + n conj(L) (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "0 - cp_D"
+    ]
+   }
+  },
+  {
+   "id": "pplus_lattice_real",
+   "generators": [
+    "pplus_real",
+    "pplus_upper",
+    "pplus_lower"
+   ],
+   "function_space": "functions on the region x > 1 (pointwise generator identity; eigenfunctions of orbit segments in the region)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced; P+ = (k, 0, -k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x > 1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots.",
+   "derivation": "Products psi_0^k psi_1^m psi_2^n of eigenfunctions are eigenfunctions with eigenvalue k L_0 + m L_1 + n L_2 (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cp_D"
+    ]
+   }
+  },
+  {
+   "id": "pminus_lattice_focus",
+   "generators": [
+    "pminus_real",
+    "pminus_focus",
+    "pminus_focus_conjugate"
+   ],
+   "function_space": "functions on the region x < -1 (pointwise generator identity; eigenfunctions of orbit segments in the region)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. One real root and a complex pair.",
+   "derivation": "Products psi_r^k psi^m conj(psi)^n of eigenfunctions are eigenfunctions with eigenvalue k L_r + m L + n conj(L) (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "0 - cn_D"
+    ]
+   }
+  },
+  {
+   "id": "pminus_lattice_real",
+   "generators": [
+    "pminus_real",
+    "pminus_upper",
+    "pminus_lower"
+   ],
+   "function_space": "functions on the region x < -1 (pointwise generator identity; eigenfunctions of orbit segments in the region)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced; P- = (-k, 0, k), k = (m1 - m0)/(1 + m1) > 1 for P+-. The identity grad(psi).f = L psi is exact on the region x < -1 where the field is affine with slope m1; psi is a Koopman eigenfunction only for orbit segments that stay in that region. Three distinct real roots.",
+   "derivation": "Products psi_0^k psi_1^m psi_2^n of eigenfunctions are eigenfunctions with eigenvalue k L_0 + m L_1 + n L_2 (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha^2",
+     "beta^2",
+     "(1 + m1)^2",
+     "ch_k - 1",
+     "cn_D"
+    ]
+   }
+  }
+ ]
+}

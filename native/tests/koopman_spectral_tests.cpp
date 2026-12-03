@@ -3,6 +3,8 @@
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/math/SpectralFilters.hpp>
 #include <dynsyslab/numerics/Eigensystem.hpp>
+#include <dynsyslab/numerics/LeastSquares.hpp>
+#include <dynsyslab/numerics/Nullspace.hpp>
 #include <dynsyslab/core/PeriodicSpectralComparison.hpp>
 #include <dynsyslab/core/KnownEigenfunctions.hpp>
 #include <algorithm>
@@ -286,5 +288,20 @@ void libraryBands() {
             &&std::abs(phase->eigenfunctions.functions->evaluate(y).front()-known.spectrum().band("phase")->eigenfunctions.functions->evaluate(y).front())<1e-13
             &&std::abs(back.evaluate(y).front()-known.evaluate(y).front())<1e-12,"the RPE's known spectrum as a krom");
 }
-int main(){try{rotationAndRollout();measures();periodicComparison();existingModelAttachments();libraryBands();stochasticAndRkhs();dictionariesAndStructure();std::cout<<"spectral Koopman tests passed\n";return 0;}
+void solversAndValues() {
+    namespace n=dynsyslab::numerics;using C=std::complex<double>;
+    // A wide matrix has its null vector outside the thin V.
+    const auto v=n::smallestRightSingularVector({C(1),C(1),C(0),C(0),C(1),C(1)},2,3);
+    require(std::abs(v[0]+v[1])<1e-12&&std::abs(v[1]+v[2])<1e-12&&std::abs(v[0])>.1,"null vector of a wide matrix");
+    // Ridge: both factorizations solve (A^T A + r I) x = A^T b.
+    const std::vector<double> A{1,2,3,4,5,7},b{1,0,2};const double r=.3;
+    for(const auto method:{n::LeastSquaresMethod::columnPivotedQr,n::LeastSquaresMethod::divideAndConquerSvd}) {
+        n::LeastSquaresOptions options;options.method=method;options.ridge=r;
+        const auto x=n::solveLeastSquares(A,3,2,b,1,options);
+        require(std::abs((35+r)*x[0]+49*x[1]-11)<1e-9&&std::abs(49*x[0]+(69+r)*x[1]-16)<1e-9,"ridge least squares");
+    }
+    const auto rate=c::Spectrum::fromContinuousRates({C(0,2)}).eigenvalue(0);
+    require(rate.continuous==C(0,2)&&std::isnan(rate.discrete.real()),"a rate without a sample interval has no multiplier");
+}
+int main(){try{solversAndValues();rotationAndRollout();measures();periodicComparison();existingModelAttachments();libraryBands();stochasticAndRkhs();dictionariesAndStructure();std::cout<<"spectral Koopman tests passed\n";return 0;}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

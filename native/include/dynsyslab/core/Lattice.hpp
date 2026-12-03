@@ -1,4 +1,6 @@
 #pragma once
+// Ising lattice dynamics (Ising, Z. Phys. 31, 1925; Metropolis et al., J. Chem. Phys. 21, 1953; Glauber, J. Math. Phys.
+// 4, 1963).
 
 #include <dynsyslab/core/Execution.hpp>
 #include <dynsyslab/core/System.hpp>

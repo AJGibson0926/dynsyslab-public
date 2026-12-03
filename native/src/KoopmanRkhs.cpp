@@ -28,7 +28,9 @@ RkhsAdjointSpectrum rkhsAdjointSpectrum(const KoopmanSnapshotPairs& data,double 
     for(std::size_t i=0;i<n;++i)for(std::size_t j=0;j<r;++j)b[i*r+j]=eig.eigenvectors[i*n+n-1-j]/std::sqrt(eig.eigenvalues[n-1-j]);
     const auto bt=transpose(b,n,r);
     const auto a=product(bt,product(cross,b,n,n,r),r,n,r);
-    const auto l=product(bt,product(image,b,n,n,r),r,n,r);
+    auto l=product(bt,product(image,b,n,n,r),r,n,r);
+    // Symmetric in exact arithmetic; the whitening amplifies its rounding by the kernel's condition number.
+    for(std::size_t i=0;i<r;++i)for(std::size_t j=i+1;j<r;++j)l[i*r+j]=l[j*r+i]=(l[i*r+j]+l[j*r+i])/2;
     const auto spectrum=numerics::eigensystem(a,r);
     RkhsAdjointSpectrum out;out.dimension=d;out.nodesCount=n;out.rank=r;out.nodes=data.x;out.successors=data.y;out.bandwidth=bandwidth;
     out.eigenvalues=spectrum.eigenvalues;out.sectionCoefficients.resize(n*r);

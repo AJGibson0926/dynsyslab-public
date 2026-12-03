@@ -29,6 +29,7 @@ SourceData loadObservationSource(const std::filesystem::path& path,
         s.record.inputs=inputSeries(s.time(),u.doubles(),u.shape[1],s.record.inputsOnIntervals);
         for(double v:s.inputs())if(!std::isfinite(v))throw std::invalid_argument("Measured inputs must be finite");
     }
+    normalizeObservationClock(s);
     return s;
 }
 std::optional<dynsyslab::core::SystemConfiguration> observationSystem(const SourceData& s) {

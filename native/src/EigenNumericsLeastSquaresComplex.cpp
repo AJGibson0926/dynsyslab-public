@@ -29,9 +29,22 @@ std::vector<std::complex<double>> solveLeastSquares(
     const auto rhs=Eigen::Map<const Matrix>(rhsValues.data(),rows,outputs);
     Matrix result;
     if(options.ridge>0.0) {
-        Matrix normal=matrix.adjoint()*matrix;
-        normal.diagonal().array()+=options.ridge;
-        result=normal.ldlt().solve(matrix.adjoint()*rhs);
+        // min |A x - b|^2 + ridge |x|^2 (Hoerl & Kennard, Technometrics 12, 1970). The normal equations would
+        // square the condition number, so solve with the requested factorization: SVD filter factors
+        // s/(s^2+ridge) (Hansen, SIAM 1998), or the QR of [A; sqrt(ridge) I] (Golub & Van Loan, sec. 6.1.4).
+        if(options.method==LeastSquaresMethod::divideAndConquerSvd) {
+            Eigen::BDCSVD<Matrix,Eigen::ComputeThinU|Eigen::ComputeThinV> svd(matrix);
+            const Eigen::VectorXd s=svd.singularValues();
+            const double floor=options.singularValueTolerance*(s.size()?s[0]:0.0);
+            const Eigen::VectorXd filter=(s.array()>floor).select(s.array()/(s.array().square()+options.ridge),0.0).matrix();
+            result=svd.matrixV()*(filter.asDiagonal()*(svd.matrixU().adjoint()*rhs).eval());
+        } else {
+            Matrix stacked(rows+columns,columns),target=Matrix::Zero(rows+columns,outputs);
+            stacked.topRows(rows)=matrix;
+            stacked.bottomRows(columns)=Matrix::Identity(columns,columns)*std::sqrt(options.ridge);
+            target.topRows(rows)=rhs;
+            result=stacked.colPivHouseholderQr().solve(target);
+        }
     } else if(options.method==LeastSquaresMethod::divideAndConquerSvd) {
         Eigen::BDCSVD<Matrix,Eigen::ComputeThinU|Eigen::ComputeThinV> svd(matrix);
         if(options.singularValueTolerance>0.0)

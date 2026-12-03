@@ -5,7 +5,9 @@
 // Ann. Eugenics 7:179-188). With feature vectors theta (constant excluded), between-run scatter S_b
 // and within-run scatter S_w, the coefficients maximize c^T S_b c / c^T S_w c: the leading
 // generalized eigenvector of S_b c = rho (S_w + epsilon I) c, solved through the Cholesky factor of
-// S_w + epsilon I (Golub and Van Loan, Matrix Computations, 4th ed. 2013, section 8.7). The constant
+// S_w + epsilon I (Golub and Van Loan, Matrix Computations, 4th ed. 2013, section 8.7). The features are
+// monomials of the coordinates standardized over all samples, (x - center) / scale: the ridge epsilon is a share
+// of the features' mean scatter, so it must not depend on the coordinates' units. The constant
 // term then centers the invariant on the pooled mean. Ported from tools/echo_sampled_koopman_diagnostics.py
 // (fit_action_invariant, invariant_metrics); docs/architecture/TRAJECTORY_KERNELS.md.
 #include <dynsyslab/core/TimeSeries.hpp>
@@ -22,7 +24,8 @@ struct RunInvariantRun {
 
 struct RunInvariant {
     std::size_t dimension{}, degree{};
-    std::vector<double> coefficients;  // over polynomialExponentTable(dimension, degree, true)
+    std::vector<double> center, scale;  // per coordinate: mean and standard deviation (1 for a constant one)
+    std::vector<double> coefficients;  // over polynomialExponentTable(dimension, degree, true) of (x - center) / scale
     double separation{};               // the generalized eigenvalue rho (between over within)
     std::vector<RunInvariantRun> runs;
     [[nodiscard]] double evaluate(const double* x) const;

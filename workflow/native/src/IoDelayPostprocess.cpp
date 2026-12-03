@@ -106,7 +106,7 @@ std::filesystem::path runIoDelayModel(const std::vector<std::filesystem::path>& 
     for (const auto& pole : poles) radius = std::max(radius, std::abs(pole));
 
     json::Value::Object meta{
-        {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value("io-delay-model")},
+        {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value(currentStageMethod().empty() ? "io-delay-model" : currentStageMethod())},
         {"label", json::Value(label)}, {"observable", json::Value(observable)},
         {"source_archive", json::Value(sources.front().generic_u8string())},
         {"training_sources", json::Value(std::move(trainPaths))},
@@ -133,9 +133,9 @@ std::filesystem::path runIoDelayModel(const std::vector<std::filesystem::path>& 
     archive.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::dynamicalModel);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(sources.front().stem().u8string()
+    const auto path = unusedArchivePath(directory, sources.front().stem().u8string()
         + "__io-delay-model__d" + std::to_string(decimation) + "_ny" + std::to_string(model.ny)
-        + "_nu" + std::to_string(model.nu) + "__" + timestamp()) + ".npz");
+        + "_nu" + std::to_string(model.nu) + "__" + timestamp());
     stampDataObject(archive, dynsyslab::core::object_kind::dynamicalModel, "io-delay-model", {});
     c::writeNpzAtomicNew(path, archive);
     return path;

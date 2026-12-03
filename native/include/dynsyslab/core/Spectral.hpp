@@ -22,8 +22,8 @@ struct SVDResult {
 
 struct DMDOptions {
     std::size_t rank{};              // zero selects numerical rank
-    double singularValueTolerance{}; // zero selects the numerical threshold
-    bool exactModes{true};
+    double singularValueTolerance{}; // absolute cutoff on the singular values; zero selects eps*max(m,n)*sigma_1
+    bool exactModes{true};           // modes Y V S^-1 W instead of U W; the eigenfunctions are the same
     // Gavish & Donoho (2014) optimal hard threshold for unknown white noise:
     // keep singular values above omega(beta) * median(sigma), beta = min(m,n)/max(m,n).
     // Applied before `rank` (which still caps the result).
@@ -33,9 +33,17 @@ struct DMDOptions {
 struct DMDResult {
     Spectrum spectrum;  // the sampled multipliers mu and their principal rates log(mu) / deltaTime
     std::vector<std::complex<double>> modes;       // featureDimension x rank
-    std::vector<std::complex<double>> coordinates; // samples x rank
+    // The eigenfunctions psi(x) = W^-1 U^T x at the samples (samples x rank): the rows of W^-1 U^T are the
+    // left eigenvectors of the fitted operator Y V S^-1 U^T, whichever modes are returned (Tu et al.,
+    // J. Comput. Dyn. 1, 2014).
+    std::vector<std::complex<double>> coordinates;
     std::vector<std::complex<double>> operatorMatrix;
-    std::vector<std::complex<double>> eigenvectors; // rank x rank W (projected DMD with coordinates)
+    std::vector<std::complex<double>> eigenvectors; // rank x rank W
+    // dynamicModeDecomposition only: W^-1 U^T (rank x featureDimension), and the modes U W, with which
+    // x ~ U W psi(x) (the projection of x on the retained directions).
+    std::vector<std::complex<double>> eigenfunctionCoefficients, projectedModes;
+    // One-step residual of each pair on the snapshot pairs (OneStepResidual.hpp; NaN where psi vanishes).
+    std::vector<double> pairResiduals;
     std::size_t featureDimension{};
     std::size_t samples{};
     std::size_t rank{};

@@ -1,5 +1,5 @@
 #pragma once
-// One vertical colour bar to the right of the plot for every colour-encoded figure: time-coloured
+// One colour bar, vertical to the right of the plot (horizontal below an eigenvalue plot), for every colour-encoded figure: time-coloured
 // lines, scalar heat maps, and domain colouring (hue = phase in [-pi, pi]).
 #include "dynsyslab_viewer/PlotInteractionModel.hpp"
 #include "dynsyslab_viewer/Theme.hpp"
@@ -21,6 +21,8 @@ struct PlotColorbar {
 [[nodiscard]] std::optional<PlotColorbar> plotColorbar(const Figure&);
 // Width (device-independent pixels before text scaling) to reserve right of the plot.
 [[nodiscard]] float plotColorbarReserve(const Figure&);
+// The narrow eigenvalue panel has its pseudospectrum bar below the abscissa instead.
+[[nodiscard]] float plotColorbarReserveBelow(const Figure&);
 void drawPlotColorbar(Gdiplus::Graphics&, const Figure&, const Gdiplus::RectF& plot, const theme::Fonts&);
 
 }  // namespace dsl

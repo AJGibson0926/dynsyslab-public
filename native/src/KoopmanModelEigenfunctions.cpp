@@ -139,14 +139,21 @@ void KoopmanModel::activate() {
     }
     spectrum_->setFirstRepresentation(scattered_ ? std::shared_ptr<const FunctionRepresentation>(scattered_)
                                                  : std::make_shared<const FunctionExpansion>(*polynomial_));
+    pairModes();
     restampMaps();
 }
 
 void KoopmanModel::restampMaps() {
     if (controlMaps_.empty() && discreteInputMaps_.empty()) return;
+    // The maps stay with the krom, but a map derived with another representation says so.
     const auto identity = koopmanModelIdentity(*this);
-    for (auto& entry : controlMaps_) std::visit([&](auto& map) { map.modelIdentity = identity; }, entry.second);
-    for (auto& entry : discreteInputMaps_) entry.second.modelIdentity = identity;
+    const auto stamp = [&](auto& map) {
+        if (!map.modelIdentity.empty() && map.modelIdentity != identity && map.provenance.find("[derived with ") == std::string::npos)
+            map.provenance += " [derived with another eigenfunction representation: " + map.modelIdentity.substr(0, 16) + "]";
+        map.modelIdentity = identity;
+    };
+    for (auto& entry : controlMaps_) std::visit(stamp, entry.second);
+    for (auto& entry : discreteInputMaps_) stamp(entry.second);
 }
 
 void KoopmanModel::bindSystem(SystemConfiguration system) {
@@ -283,6 +290,7 @@ KoopmanModel KoopmanModel::extract(const std::vector<std::size_t>& indices) cons
     // The spectrum selects its pairs' eigenfunctions, samples and Koopman modes (Spectrum::extract).
     KoopmanModel result(spectrum().extract(indices), suppliedInputDimension_);
     if (system_) result.bindSystem(systemConfiguration_);
+    result.additiveInput_ = additiveInput_;
     if (!fitDiagnostics_.residualMaximum.empty())
         result.fitDiagnostics_ = fitDiagnostics_.extract(indices);
     // The selected eigenpairs keep their residuals, and the spectrum its continuous part and
@@ -310,8 +318,10 @@ KoopmanModel KoopmanModel::extract(const std::vector<std::size_t>& indices) cons
                                               constantSource->discreteMatrix.begin() + (row + 1) * inputs);
             result.setControlMap(item.first, std::move(map));
         } else {
+            // The kept rows' operators on removed modes cannot be represented (as a readout's removed columns):
+            // the provenance says what share of those rows was lost, and a map left all zero is dropped.
             const auto& bilinearSource = std::get<BilinearControlMap>(item.second);
-            BilinearControlMap map{{}, {}, {}, modes, inputs, bilinearSource.provenance + "; independent principal restriction"};
+            BilinearControlMap map{{}, {}, {}, modes, inputs, {}};
             map.operators.resize(inputs * modes * modes); map.offsets.resize(modes * inputs);
             if (!bilinearSource.conjugateOperators.empty()) map.conjugateOperators.resize(map.operators.size());
             for (std::size_t input = 0; input < inputs; ++input)
@@ -324,6 +334,24 @@ KoopmanModel KoopmanModel::extract(const std::vector<std::size_t>& indices) cons
                         if (!map.conjugateOperators.empty()) map.conjugateOperators[target] = bilinearSource.conjugateOperators[origin];
                     }
                 }
+            const auto energy = [](const std::vector<std::complex<double>>& values, std::size_t from, std::size_t count) {
+                double sum = 0.0;
+                for (std::size_t k = from; k < from + count; ++k) sum += std::norm(values[k]);
+                return sum;
+            };
+            double rows = 0.0;
+            for (std::size_t input = 0; input < inputs; ++input)
+                for (const auto row : indices) {
+                    const auto from = (input * bilinearSource.modes + row) * bilinearSource.modes;
+                    rows += energy(bilinearSource.operators, from, bilinearSource.modes);
+                    if (!bilinearSource.conjugateOperators.empty()) rows += energy(bilinearSource.conjugateOperators, from, bilinearSource.modes);
+                }
+            const double kept = energy(map.operators, 0, map.operators.size())
+                + energy(map.conjugateOperators, 0, map.conjugateOperators.size());
+            if (rows > 0.0 && kept == 0.0 && energy(map.offsets, 0, map.offsets.size()) == 0.0) continue;
+            map.provenance = bilinearSource.provenance + "; principal restriction";
+            const double lost = rows > 0.0 ? std::sqrt(std::max(0.0, 1.0 - kept / rows)) : 0.0;
+            if (lost > 1e-12) map.provenance += " (drops the terms on removed modes: " + std::to_string(lost) + " of the kept rows' operators)";
             result.setControlMap(item.first, std::move(map));
         }
     }

@@ -54,6 +54,9 @@ struct FunctionDomain {
     [[nodiscard]] static FunctionDomain physicalState(std::size_t dimension);
     // A formula or other observable q(x); its output names become the coordinate names.
     [[nodiscard]] static FunctionDomain fromStateMap(Observable map);
+    // The domain y = h(x) of a coordinate observable: its closed form when it has one, else its
+    // catalog names (bound later). Names follow the observable's outputs.
+    [[nodiscard]] static FunctionDomain ofObservable(const Observable& coordinates);
     // The catalog observables `names` (bound later, or now when `catalog` is given).
     [[nodiscard]] static FunctionDomain fromCatalog(std::vector<std::string> names, std::size_t dimension,
                                                     const ObservableCatalog* catalog = nullptr);

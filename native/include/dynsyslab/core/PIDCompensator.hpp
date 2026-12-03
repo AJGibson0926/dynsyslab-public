@@ -1,4 +1,5 @@
 #pragma once
+// PID with filtered derivative, output limits and anti-windup (Astrom & Hagglund, Advanced PID Control, ISA, 2006).
 
 #include <cstddef>
 #include <limits>

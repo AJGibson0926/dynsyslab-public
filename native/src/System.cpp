@@ -106,6 +106,13 @@ double SinusoidalDriver::value(double time) const {
 
 const std::vector<SystemDescriptor>& systemCatalog() {
     static const std::vector<SystemDescriptor> systems = [] {
+        const auto shortNames = [](std::vector<SystemDescriptor> catalog) {   // titles' short names
+            for (auto& d : catalog) {
+                if (d.identifier == "rpe") d.shortLabel = "RPE";
+                if (d.identifier == "rayleigh-plesset-dimensional-baseline") d.shortLabel = "RPE (dimensional)";
+            }
+            return catalog;
+        };
         std::vector<SystemDescriptor> catalog{
         {"harmonic_oscillator", "Harmonic oscillator", 2, "dimensional", {"position", "velocity"},
          {"x", "dx/dt"}, {{"undamped", "Undamped"}, {"damped", "Damped"}}},
@@ -156,6 +163,13 @@ const std::vector<SystemDescriptor>& systemCatalog() {
           "a3","da3/dtau","a4","da4/dtau","a5","da5/dtau"},
          {{"matlab_cleanup_reference", "Cleanup-suite reference"},
          {"matlab_cleanup_control", "Cleanup-suite control case"}}},
+        {"liu", "Liu (coated, viscous shape modes)", 14, "dimensionless",
+         {"radius","radial_velocity","shape_2","shape_2_velocity","tangential_2","tangential_2_velocity",
+          "shape_3","shape_3_velocity","tangential_3","tangential_3_velocity",
+          "shape_4","shape_4_velocity","tangential_4","tangential_4_velocity"},
+         {"r = R/R0","dr/dtau","a2/R0","da2/dtau","b2/R0","db2/dtau","a3/R0","da3/dtau","b3/R0","db3/dtau",
+          "a4/R0","da4/dtau","b4/R0","db4/dtau"},
+         {{"liu_wang_2016_case_a", "Liu & Wang (2016) Table II case (a)"}}},
         {"van_der_pol", "Van der Pol", 2, "dimensional", {"position", "velocity"},
          {"x", "dx/dt"}, {{"weakly_nonlinear", "Weakly nonlinear"},
          {"relaxation_oscillation", "Relaxation oscillation"}}},
@@ -176,7 +190,7 @@ const std::vector<SystemDescriptor>& systemCatalog() {
         {"chua", "Chua circuit", 3, "dimensional", {"x", "y", "z"}, {"x", "y", "z"},
          {{"canonical_double_scroll", "Canonical double scroll"},
          {"double_scroll_seed_left", "Left-lobe seed"}}},
-        {"henon_heiles", "Henon-Heiles", 4, "dimensional", {}, {},
+        {"henon_heiles", "Henon-Heiles", 4, "dimensional", {"q_1", "q_2", "p_1", "p_2"}, {"q_1", "q_2", "p_1", "p_2"},
          {{"low_energy", "Low energy"}, {"near_escape_energy", "Near escape energy"}}},
         {"hindmarsh_rose", "Hindmarsh-Rose", 3, "dimensional", {"x", "y", "z"},
          {"x", "y", "z"}, {{"canonical_bursting", "Canonical bursting"},
@@ -195,12 +209,13 @@ const std::vector<SystemDescriptor>& systemCatalog() {
          {R"(\theta)", R"(\frac{d\theta}{dt})"}, {{"earth_small_angle", "Earth small angle"},
          {"large_angle_low_damping", "Large angle, low damping"},
          {"driven_damped", "Driven damped"}, {"holmes_chaotic", "Holmes chaotic"}}},
-        {"double_pendulum", "Double pendulum", 4, "dimensional", {},
+        {"double_pendulum", "Double pendulum", 4, "dimensional", {"angle_1", "velocity_1", "angle_2", "velocity_2"},
          {R"(\theta_1)", R"(\frac{d\theta_1}{dt})", R"(\theta_2)", R"(\frac{d\theta_2}{dt})"},
          {{"equal_arm_demo", "Equal-arm demonstration"},
          {"classic_chaotic_release", "Classic chaotic release"},
          {"unequal_lab_rig", "Unequal laboratory rig"}}},
-        {"spring_coupled_pendulums", "Spring-coupled pendulums", 4, "dimensional", {},
+        {"spring_coupled_pendulums", "Spring-coupled pendulums", 4, "dimensional",
+         {"angle_1", "velocity_1", "angle_2", "velocity_2"},
          {R"(\theta_1)", R"(\frac{d\theta_1}{dt})", R"(\theta_2)", R"(\frac{d\theta_2}{dt})"},
          {{"symmetric_weak_coupling", "Symmetric weak coupling"},
          {"strong_nonlinear_coupling", "Strong nonlinear coupling"},
@@ -240,11 +255,18 @@ const std::vector<SystemDescriptor>& systemCatalog() {
                 rates["total_energy"]={"energy_dot",true};
                 rates["radius_squared"]={"radius_squared_dot",true};
             }
-            if (id=="rpe" || id=="marmottant" || id=="reddy_szeri")
+            if (id=="rpe" || id=="marmottant" || id=="reddy_szeri" || id=="liu")
                 rates["radius"]={"radial_velocity",false};
             if (id=="rpe") {
                 rates["far_field_acoustic_echo"]={"far_field_acoustic_echo_dot",true};
                 rates["far_field_acoustic_echo_dot"]={"far_field_acoustic_echo_ddot",true};
+            }
+            if (id=="liu") {
+                for (int n=2;n<=4;++n) {
+                    const auto k=std::to_string(n);
+                    rates["shape_"+k]={"shape_"+k+"_velocity",false};
+                    rates["tangential_"+k]={"tangential_"+k+"_velocity",false};
+                }
             }
             if (id=="reddy_szeri") {
                 for (int n=2;n<=5;++n) {
@@ -257,7 +279,7 @@ const std::vector<SystemDescriptor>& systemCatalog() {
             if (descriptor.identifier == "kuramoto")
                 descriptor.stateLabels = systemStateLabels(descriptor, descriptor.stateDimension);
         }
-        return catalog;
+        return shortNames(std::move(catalog));
     }();
     return systems;
 }

@@ -1,4 +1,5 @@
 #include <dynsyslab/core/ControlMapPath.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 
 #include <dynsyslab/numerics/Control.hpp>
 #include <dynsyslab/numerics/Eigensystem.hpp>
@@ -15,8 +16,7 @@ ControlMapPathResult analyzeControlMapPath(const KoopmanModel& model, const std:
     if (states.size() != samples * n || !samples) throw std::invalid_argument("control-map path does not match the K-ROM state");
     if (model.inputDimension() != 1) throw std::invalid_argument("control-map path diagnostics support one input");
     const auto A = model.generatorSplit();
-    const std::vector<double> Q = [&] { std::vector<double> q(split * split, 0.0);
-        for (std::size_t i = 0; i < split; ++i) q[i * split + i] = options.statePenalty; return q; }();
+    const auto Q = splitStateWeight(model, {}, options.statePenalty, "state penalty");
     ControlMapPathResult result;
     std::size_t stable = 0;
     for (std::size_t k = 0; k < samples; k += std::max<std::size_t>(1, options.stride)) {

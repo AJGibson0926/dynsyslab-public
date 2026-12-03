@@ -1,4 +1,5 @@
 #include <dynsyslab/core/Spectral.hpp>
+#include <dynsyslab/core/OneStepResidual.hpp>
 #include <dynsyslab/numerics/Eigensystem.hpp>
 #include <dynsyslab/numerics/LeastSquares.hpp>
 #include <dynsyslab/numerics/Product.hpp>
@@ -93,8 +94,10 @@ CMatrix product(const CMatrix& left,const CMatrix& right) {
         right.values,right.columns),left.rows,right.columns};
 }
 
+// The DMD of one snapshot pair (Schmid, J. Fluid Mech. 656, 2010; Tu et al., J. Comput. Dyn. 1, 2014).
+// `linearMap`: also return W^-1 U^T and U W (DMD on states; H-DMD's windows are long).
 DMDResult dmdPair(const RMatrix& x,const RMatrix& y,double deltaTime,
-                  const DMDOptions& options,bool coordinates,
+                  const DMDOptions& options,bool linearMap,
                   std::vector<double>* singularValues=nullptr) {
     if(x.rows<2||x.columns<2||x.rows!=y.rows||x.columns!=y.columns)
         throw std::invalid_argument(
@@ -125,8 +128,7 @@ DMDResult dmdPair(const RMatrix& x,const RMatrix& y,double deltaTime,
     const RMatrix reduced=product(projected,rightScaled);
     const auto eigen=numerics::eigensystem(reduced.values,rank);
     const CMatrix eigenvectors{eigen.rightEigenvectors,rank,rank};
-    const RMatrix basis=options.exactModes?product(y,rightScaled):std::move(left);
-    const CMatrix modes=product(complexValues(basis),eigenvectors);
+    const CMatrix modes=product(complexValues(options.exactModes?product(y,rightScaled):left),eigenvectors);
     DMDResult result;
     result.featureDimension=x.rows;
     result.samples=x.columns+1;
@@ -135,20 +137,23 @@ DMDResult dmdPair(const RMatrix& x,const RMatrix& y,double deltaTime,
     result.spectrum=Spectrum::fromDiscreteMultipliers(eigen.eigenvalues,deltaTime);
     result.modes=modes.values;
     result.operatorMatrix=complexValues(reduced).values;
-    if(coordinates) {
-        result.eigenvectors=eigenvectors.values;
-        // For projected DMD, U is orthonormal: (U W)^+ H = W^+ U^T H.
-        // Solve in rank dimensions instead of factoring the tall complex modes.
-        if(options.exactModes)result.coordinates=transpose(solve(modes,complexValues(x))).values;
-        else {
-            const auto projectedX=product(transpose(basis),x);
-            CMatrix all(rank,x.columns+1);
-            for(std::size_t row=0;row<rank;++row) {
-                for(std::size_t col=0;col<x.columns;++col)all(row,col)=projectedX(row,col);
-                all(row,x.columns)=projected(row,y.columns-1);
-            }
-            result.coordinates=transpose(solve(eigenvectors,all)).values;
-        }
+    result.eigenvectors=eigenvectors.values;
+    // The left eigenvectors of Y V S^-1 U^T are the rows of W^-1 U^T (U is orthonormal), so solve in rank
+    // dimensions instead of factoring the tall complex modes: at the pairs' sources and the last successor.
+    const auto projectedX=product(transpose(left),x);
+    CMatrix all(rank,x.columns+1);
+    for(std::size_t row=0;row<rank;++row) {
+        for(std::size_t col=0;col<x.columns;++col)all(row,col)=projectedX(row,col);
+        all(row,x.columns)=projected(row,y.columns-1);
+    }
+    result.coordinates=transpose(solve(eigenvectors,all)).values;
+    // psi(y) = W^-1 U^T y at every pair's own successor.
+    result.pairResiduals=oneStepResiduals(
+        {result.coordinates.begin(),result.coordinates.begin()+std::ptrdiff_t(x.columns*rank)},
+        transpose(solve(eigenvectors,complexValues(projected))).values,eigen.eigenvalues);
+    if(linearMap) {
+        result.eigenfunctionCoefficients=solve(eigenvectors,complexValues(transpose(left))).values;
+        result.projectedModes=product(complexValues(left),eigenvectors).values;
     }
     return result;
 }
@@ -163,6 +168,7 @@ void reorder(HankelDMDResult& result,const std::vector<std::size_t>& order) {
     };
     result.spectrum=result.spectrum.extract(order);
     vector(result.modalAmplitudes);
+    vector(result.pairResiduals);
     const auto modes=result.modes;
     for(std::size_t row=0;row<result.featureDimension;++row)
         for(std::size_t column=0;column<result.rank;++column)
@@ -225,7 +231,7 @@ HankelDMDResult fitHankelDMD(HankelMatrix h,const std::vector<std::string>& name
     dmdOptions.exactModes=false;
     HankelDMDResult result;
     static_cast<DMDResult&>(result)=dmdPair(x,y,
-        deltaTime*static_cast<double>(h.window.sampleStride),dmdOptions,true,
+        deltaTime*static_cast<double>(h.window.sampleStride),dmdOptions,false,
         &result.singularValues);
     result.matrixRows=h.rows;result.matrixColumns=columns;
     result.delayCount=delays;result.referenceDelay=options.alignToWindowEnd?delays-1:0;
@@ -284,13 +290,7 @@ DMDResult dynamicModeDecomposition(
             x(state,sample)=states[sample*stateDimension+state];
             y(state,sample)=states[(sample+1)*stateDimension+state];
         }
-    auto result=dmdPair(x,y,deltaTime,options,false);
-    const CMatrix modes{result.modes,stateDimension,result.rank};
-    CMatrix stateColumns(stateDimension,samples);
-    for(std::size_t sample=0;sample<samples;++sample)
-        for(std::size_t state=0;state<stateDimension;++state)
-            stateColumns(state,sample)=states[sample*stateDimension+state];
-    result.coordinates=transpose(solve(modes,stateColumns)).values;
+    auto result=dmdPair(x,y,deltaTime,options,true);
     result.samples=samples;
     return result;
 }

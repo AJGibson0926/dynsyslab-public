@@ -1,0 +1,463 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "heat_equation_1d",
+ "description": "Known Koopman eigenfunctions of the native 1-D heat equation u_t = diffusivity u_xx - decay_rate u as discretized in PDE.cpp (three-point stencil, periodic, zero-flux or zero-value ends): the stencil's left eigenvectors as exact linear eigenfunctions, written out for the default 64-point grid, their polynomial lattices, and the C0 half-plane. These are the grid's eigenvalues, not the continuum's -diffusivity q_k^2 - decay_rate (they agree to O(h^2) for low k).",
+ "references": {
+  "strang": "Strang (2007), Computational Science and Engineering, Wellesley-Cambridge, sections 1.5 and 4.1 (eigenvectors of the second-difference matrices: sines for fixed ends, cosines for free ends, Fourier for periodic)",
+  "leveque": "LeVeque (2007), Finite Difference Methods for Ordinary and Partial Differential Equations, SIAM, section 2.10 and appendix D (eigenvalues -4 sin^2 of the discrete Laplacian)",
+  "mezic": "Mezic (2005), Nonlinear Dyn. 41:309-325, and Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 6 (linear eigenfunctions of linear systems, eigenvalues of attracting equilibria in C0 and L2)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth eigenfunctions of an attracting equilibrium are polynomials in the principal ones when non-resonant)",
+  "dyatlov": "Dyatlov, MIT 18.03 notes, Section 10.1 (the continuum heat equation's Fourier modes)"
+ },
+ "definitions": [],
+ "eigenfunctions": [
+  {
+   "id": "mean",
+   "title": "Mean (periodic): sum of u_j",
+   "kind": "exact",
+   "psi": "(1)*u_0 + (1)*u_1 + (1)*u_2 + (1)*u_3 + (1)*u_4 + (1)*u_5 + (1)*u_6 + (1)*u_7 + (1)*u_8 + (1)*u_9 + (1)*u_10 + (1)*u_11 + (1)*u_12 + (1)*u_13 + (1)*u_14 + (1)*u_15 + (1)*u_16 + (1)*u_17 + (1)*u_18 + (1)*u_19 + (1)*u_20 + (1)*u_21 + (1)*u_22 + (1)*u_23 + (1)*u_24 + (1)*u_25 + (1)*u_26 + (1)*u_27 + (1)*u_28 + (1)*u_29 + (1)*u_30 + (1)*u_31 + (1)*u_32 + (1)*u_33 + (1)*u_34 + (1)*u_35 + (1)*u_36 + (1)*u_37 + (1)*u_38 + (1)*u_39 + (1)*u_40 + (1)*u_41 + (1)*u_42 + (1)*u_43 + (1)*u_44 + (1)*u_45 + (1)*u_46 + (1)*u_47 + (1)*u_48 + (1)*u_49 + (1)*u_50 + (1)*u_51 + (1)*u_52 + (1)*u_53 + (1)*u_54 + (1)*u_55 + (1)*u_56 + (1)*u_57 + (1)*u_58 + (1)*u_59 + (1)*u_60 + (1)*u_61 + (1)*u_62 + (1)*u_63",
+   "eigenvalue": "-decay_rate",
+   "conditions": "Periodic boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out). With decay_rate = 0 a conserved quantity.",
+   "derivation": "The circulant second difference has zero row and column sums, so d/dt sum u_j = -decay_rate sum u_j.",
+   "references": [
+    "strang",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code"
+    ]
+   }
+  },
+  {
+   "id": "cosine_1",
+   "title": "Fourier mode cosine 1 (periodic)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*points^2/length^2"
+    ]
+   ],
+   "psi": "(cos(2*pi*1*0/points))*u_0 + (cos(2*pi*1*1/points))*u_1 + (cos(2*pi*1*2/points))*u_2 + (cos(2*pi*1*3/points))*u_3 + (cos(2*pi*1*4/points))*u_4 + (cos(2*pi*1*5/points))*u_5 + (cos(2*pi*1*6/points))*u_6 + (cos(2*pi*1*7/points))*u_7 + (cos(2*pi*1*8/points))*u_8 + (cos(2*pi*1*9/points))*u_9 + (cos(2*pi*1*10/points))*u_10 + (cos(2*pi*1*11/points))*u_11 + (cos(2*pi*1*12/points))*u_12 + (cos(2*pi*1*13/points))*u_13 + (cos(2*pi*1*14/points))*u_14 + (cos(2*pi*1*15/points))*u_15 + (cos(2*pi*1*16/points))*u_16 + (cos(2*pi*1*17/points))*u_17 + (cos(2*pi*1*18/points))*u_18 + (cos(2*pi*1*19/points))*u_19 + (cos(2*pi*1*20/points))*u_20 + (cos(2*pi*1*21/points))*u_21 + (cos(2*pi*1*22/points))*u_22 + (cos(2*pi*1*23/points))*u_23 + (cos(2*pi*1*24/points))*u_24 + (cos(2*pi*1*25/points))*u_25 + (cos(2*pi*1*26/points))*u_26 + (cos(2*pi*1*27/points))*u_27 + (cos(2*pi*1*28/points))*u_28 + (cos(2*pi*1*29/points))*u_29 + (cos(2*pi*1*30/points))*u_30 + (cos(2*pi*1*31/points))*u_31 + (cos(2*pi*1*32/points))*u_32 + (cos(2*pi*1*33/points))*u_33 + (cos(2*pi*1*34/points))*u_34 + (cos(2*pi*1*35/points))*u_35 + (cos(2*pi*1*36/points))*u_36 + (cos(2*pi*1*37/points))*u_37 + (cos(2*pi*1*38/points))*u_38 + (cos(2*pi*1*39/points))*u_39 + (cos(2*pi*1*40/points))*u_40 + (cos(2*pi*1*41/points))*u_41 + (cos(2*pi*1*42/points))*u_42 + (cos(2*pi*1*43/points))*u_43 + (cos(2*pi*1*44/points))*u_44 + (cos(2*pi*1*45/points))*u_45 + (cos(2*pi*1*46/points))*u_46 + (cos(2*pi*1*47/points))*u_47 + (cos(2*pi*1*48/points))*u_48 + (cos(2*pi*1*49/points))*u_49 + (cos(2*pi*1*50/points))*u_50 + (cos(2*pi*1*51/points))*u_51 + (cos(2*pi*1*52/points))*u_52 + (cos(2*pi*1*53/points))*u_53 + (cos(2*pi*1*54/points))*u_54 + (cos(2*pi*1*55/points))*u_55 + (cos(2*pi*1*56/points))*u_56 + (cos(2*pi*1*57/points))*u_57 + (cos(2*pi*1*58/points))*u_58 + (cos(2*pi*1*59/points))*u_59 + (cos(2*pi*1*60/points))*u_60 + (cos(2*pi*1*61/points))*u_61 + (cos(2*pi*1*62/points))*u_62 + (cos(2*pi*1*63/points))*u_63",
+   "eigenvalue": "-4*s*sin(pi*1/points)^2 - decay_rate",
+   "conditions": "Periodic boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out). Real eigenvalue, shared by the cosine and sine modes.",
+   "derivation": "w_j = cos(2 pi 1 j/N) satisfies w_(j-1) - 2 w_j + w_(j+1) = -4 sin^2(pi 1/N) w_j cyclically, and the circulant stencil is symmetric, so w is a left eigenvector of A = s L - decay_rate I with s = diffusivity/h^2, h = length/N. Continuum limit -diffusivity (2 pi 1/length)^2 - decay_rate.",
+   "references": [
+    "strang",
+    "leveque",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code"
+    ]
+   }
+  },
+  {
+   "id": "sine_1",
+   "title": "Fourier mode sine 1 (periodic)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*points^2/length^2"
+    ]
+   ],
+   "psi": "(sin(2*pi*1*0/points))*u_0 + (sin(2*pi*1*1/points))*u_1 + (sin(2*pi*1*2/points))*u_2 + (sin(2*pi*1*3/points))*u_3 + (sin(2*pi*1*4/points))*u_4 + (sin(2*pi*1*5/points))*u_5 + (sin(2*pi*1*6/points))*u_6 + (sin(2*pi*1*7/points))*u_7 + (sin(2*pi*1*8/points))*u_8 + (sin(2*pi*1*9/points))*u_9 + (sin(2*pi*1*10/points))*u_10 + (sin(2*pi*1*11/points))*u_11 + (sin(2*pi*1*12/points))*u_12 + (sin(2*pi*1*13/points))*u_13 + (sin(2*pi*1*14/points))*u_14 + (sin(2*pi*1*15/points))*u_15 + (sin(2*pi*1*16/points))*u_16 + (sin(2*pi*1*17/points))*u_17 + (sin(2*pi*1*18/points))*u_18 + (sin(2*pi*1*19/points))*u_19 + (sin(2*pi*1*20/points))*u_20 + (sin(2*pi*1*21/points))*u_21 + (sin(2*pi*1*22/points))*u_22 + (sin(2*pi*1*23/points))*u_23 + (sin(2*pi*1*24/points))*u_24 + (sin(2*pi*1*25/points))*u_25 + (sin(2*pi*1*26/points))*u_26 + (sin(2*pi*1*27/points))*u_27 + (sin(2*pi*1*28/points))*u_28 + (sin(2*pi*1*29/points))*u_29 + (sin(2*pi*1*30/points))*u_30 + (sin(2*pi*1*31/points))*u_31 + (sin(2*pi*1*32/points))*u_32 + (sin(2*pi*1*33/points))*u_33 + (sin(2*pi*1*34/points))*u_34 + (sin(2*pi*1*35/points))*u_35 + (sin(2*pi*1*36/points))*u_36 + (sin(2*pi*1*37/points))*u_37 + (sin(2*pi*1*38/points))*u_38 + (sin(2*pi*1*39/points))*u_39 + (sin(2*pi*1*40/points))*u_40 + (sin(2*pi*1*41/points))*u_41 + (sin(2*pi*1*42/points))*u_42 + (sin(2*pi*1*43/points))*u_43 + (sin(2*pi*1*44/points))*u_44 + (sin(2*pi*1*45/points))*u_45 + (sin(2*pi*1*46/points))*u_46 + (sin(2*pi*1*47/points))*u_47 + (sin(2*pi*1*48/points))*u_48 + (sin(2*pi*1*49/points))*u_49 + (sin(2*pi*1*50/points))*u_50 + (sin(2*pi*1*51/points))*u_51 + (sin(2*pi*1*52/points))*u_52 + (sin(2*pi*1*53/points))*u_53 + (sin(2*pi*1*54/points))*u_54 + (sin(2*pi*1*55/points))*u_55 + (sin(2*pi*1*56/points))*u_56 + (sin(2*pi*1*57/points))*u_57 + (sin(2*pi*1*58/points))*u_58 + (sin(2*pi*1*59/points))*u_59 + (sin(2*pi*1*60/points))*u_60 + (sin(2*pi*1*61/points))*u_61 + (sin(2*pi*1*62/points))*u_62 + (sin(2*pi*1*63/points))*u_63",
+   "eigenvalue": "-4*s*sin(pi*1/points)^2 - decay_rate",
+   "conditions": "Periodic boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out). Real eigenvalue, shared by the cosine and sine modes.",
+   "derivation": "w_j = sin(2 pi 1 j/N) satisfies w_(j-1) - 2 w_j + w_(j+1) = -4 sin^2(pi 1/N) w_j cyclically, and the circulant stencil is symmetric, so w is a left eigenvector of A = s L - decay_rate I with s = diffusivity/h^2, h = length/N. Continuum limit -diffusivity (2 pi 1/length)^2 - decay_rate.",
+   "references": [
+    "strang",
+    "leveque",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code"
+    ]
+   }
+  },
+  {
+   "id": "cosine_2",
+   "title": "Fourier mode cosine 2 (periodic)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*points^2/length^2"
+    ]
+   ],
+   "psi": "(cos(2*pi*2*0/points))*u_0 + (cos(2*pi*2*1/points))*u_1 + (cos(2*pi*2*2/points))*u_2 + (cos(2*pi*2*3/points))*u_3 + (cos(2*pi*2*4/points))*u_4 + (cos(2*pi*2*5/points))*u_5 + (cos(2*pi*2*6/points))*u_6 + (cos(2*pi*2*7/points))*u_7 + (cos(2*pi*2*8/points))*u_8 + (cos(2*pi*2*9/points))*u_9 + (cos(2*pi*2*10/points))*u_10 + (cos(2*pi*2*11/points))*u_11 + (cos(2*pi*2*12/points))*u_12 + (cos(2*pi*2*13/points))*u_13 + (cos(2*pi*2*14/points))*u_14 + (cos(2*pi*2*15/points))*u_15 + (cos(2*pi*2*16/points))*u_16 + (cos(2*pi*2*17/points))*u_17 + (cos(2*pi*2*18/points))*u_18 + (cos(2*pi*2*19/points))*u_19 + (cos(2*pi*2*20/points))*u_20 + (cos(2*pi*2*21/points))*u_21 + (cos(2*pi*2*22/points))*u_22 + (cos(2*pi*2*23/points))*u_23 + (cos(2*pi*2*24/points))*u_24 + (cos(2*pi*2*25/points))*u_25 + (cos(2*pi*2*26/points))*u_26 + (cos(2*pi*2*27/points))*u_27 + (cos(2*pi*2*28/points))*u_28 + (cos(2*pi*2*29/points))*u_29 + (cos(2*pi*2*30/points))*u_30 + (cos(2*pi*2*31/points))*u_31 + (cos(2*pi*2*32/points))*u_32 + (cos(2*pi*2*33/points))*u_33 + (cos(2*pi*2*34/points))*u_34 + (cos(2*pi*2*35/points))*u_35 + (cos(2*pi*2*36/points))*u_36 + (cos(2*pi*2*37/points))*u_37 + (cos(2*pi*2*38/points))*u_38 + (cos(2*pi*2*39/points))*u_39 + (cos(2*pi*2*40/points))*u_40 + (cos(2*pi*2*41/points))*u_41 + (cos(2*pi*2*42/points))*u_42 + (cos(2*pi*2*43/points))*u_43 + (cos(2*pi*2*44/points))*u_44 + (cos(2*pi*2*45/points))*u_45 + (cos(2*pi*2*46/points))*u_46 + (cos(2*pi*2*47/points))*u_47 + (cos(2*pi*2*48/points))*u_48 + (cos(2*pi*2*49/points))*u_49 + (cos(2*pi*2*50/points))*u_50 + (cos(2*pi*2*51/points))*u_51 + (cos(2*pi*2*52/points))*u_52 + (cos(2*pi*2*53/points))*u_53 + (cos(2*pi*2*54/points))*u_54 + (cos(2*pi*2*55/points))*u_55 + (cos(2*pi*2*56/points))*u_56 + (cos(2*pi*2*57/points))*u_57 + (cos(2*pi*2*58/points))*u_58 + (cos(2*pi*2*59/points))*u_59 + (cos(2*pi*2*60/points))*u_60 + (cos(2*pi*2*61/points))*u_61 + (cos(2*pi*2*62/points))*u_62 + (cos(2*pi*2*63/points))*u_63",
+   "eigenvalue": "-4*s*sin(pi*2/points)^2 - decay_rate",
+   "conditions": "Periodic boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out). Real eigenvalue, shared by the cosine and sine modes.",
+   "derivation": "w_j = cos(2 pi 2 j/N) satisfies w_(j-1) - 2 w_j + w_(j+1) = -4 sin^2(pi 2/N) w_j cyclically, and the circulant stencil is symmetric, so w is a left eigenvector of A = s L - decay_rate I with s = diffusivity/h^2, h = length/N. Continuum limit -diffusivity (2 pi 2/length)^2 - decay_rate.",
+   "references": [
+    "strang",
+    "leveque",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code"
+    ]
+   }
+  },
+  {
+   "id": "sine_2",
+   "title": "Fourier mode sine 2 (periodic)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*points^2/length^2"
+    ]
+   ],
+   "psi": "(sin(2*pi*2*0/points))*u_0 + (sin(2*pi*2*1/points))*u_1 + (sin(2*pi*2*2/points))*u_2 + (sin(2*pi*2*3/points))*u_3 + (sin(2*pi*2*4/points))*u_4 + (sin(2*pi*2*5/points))*u_5 + (sin(2*pi*2*6/points))*u_6 + (sin(2*pi*2*7/points))*u_7 + (sin(2*pi*2*8/points))*u_8 + (sin(2*pi*2*9/points))*u_9 + (sin(2*pi*2*10/points))*u_10 + (sin(2*pi*2*11/points))*u_11 + (sin(2*pi*2*12/points))*u_12 + (sin(2*pi*2*13/points))*u_13 + (sin(2*pi*2*14/points))*u_14 + (sin(2*pi*2*15/points))*u_15 + (sin(2*pi*2*16/points))*u_16 + (sin(2*pi*2*17/points))*u_17 + (sin(2*pi*2*18/points))*u_18 + (sin(2*pi*2*19/points))*u_19 + (sin(2*pi*2*20/points))*u_20 + (sin(2*pi*2*21/points))*u_21 + (sin(2*pi*2*22/points))*u_22 + (sin(2*pi*2*23/points))*u_23 + (sin(2*pi*2*24/points))*u_24 + (sin(2*pi*2*25/points))*u_25 + (sin(2*pi*2*26/points))*u_26 + (sin(2*pi*2*27/points))*u_27 + (sin(2*pi*2*28/points))*u_28 + (sin(2*pi*2*29/points))*u_29 + (sin(2*pi*2*30/points))*u_30 + (sin(2*pi*2*31/points))*u_31 + (sin(2*pi*2*32/points))*u_32 + (sin(2*pi*2*33/points))*u_33 + (sin(2*pi*2*34/points))*u_34 + (sin(2*pi*2*35/points))*u_35 + (sin(2*pi*2*36/points))*u_36 + (sin(2*pi*2*37/points))*u_37 + (sin(2*pi*2*38/points))*u_38 + (sin(2*pi*2*39/points))*u_39 + (sin(2*pi*2*40/points))*u_40 + (sin(2*pi*2*41/points))*u_41 + (sin(2*pi*2*42/points))*u_42 + (sin(2*pi*2*43/points))*u_43 + (sin(2*pi*2*44/points))*u_44 + (sin(2*pi*2*45/points))*u_45 + (sin(2*pi*2*46/points))*u_46 + (sin(2*pi*2*47/points))*u_47 + (sin(2*pi*2*48/points))*u_48 + (sin(2*pi*2*49/points))*u_49 + (sin(2*pi*2*50/points))*u_50 + (sin(2*pi*2*51/points))*u_51 + (sin(2*pi*2*52/points))*u_52 + (sin(2*pi*2*53/points))*u_53 + (sin(2*pi*2*54/points))*u_54 + (sin(2*pi*2*55/points))*u_55 + (sin(2*pi*2*56/points))*u_56 + (sin(2*pi*2*57/points))*u_57 + (sin(2*pi*2*58/points))*u_58 + (sin(2*pi*2*59/points))*u_59 + (sin(2*pi*2*60/points))*u_60 + (sin(2*pi*2*61/points))*u_61 + (sin(2*pi*2*62/points))*u_62 + (sin(2*pi*2*63/points))*u_63",
+   "eigenvalue": "-4*s*sin(pi*2/points)^2 - decay_rate",
+   "conditions": "Periodic boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out). Real eigenvalue, shared by the cosine and sine modes.",
+   "derivation": "w_j = sin(2 pi 2 j/N) satisfies w_(j-1) - 2 w_j + w_(j+1) = -4 sin^2(pi 2/N) w_j cyclically, and the circulant stencil is symmetric, so w is a left eigenvector of A = s L - decay_rate I with s = diffusivity/h^2, h = length/N. Continuum limit -diffusivity (2 pi 2/length)^2 - decay_rate.",
+   "references": [
+    "strang",
+    "leveque",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code"
+    ]
+   }
+  },
+  {
+   "id": "checkerboard",
+   "title": "Alternating mode (periodic, even points)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*points^2/length^2"
+    ]
+   ],
+   "psi": "((-1)^0)*u_0 + ((-1)^1)*u_1 + ((-1)^2)*u_2 + ((-1)^3)*u_3 + ((-1)^4)*u_4 + ((-1)^5)*u_5 + ((-1)^6)*u_6 + ((-1)^7)*u_7 + ((-1)^8)*u_8 + ((-1)^9)*u_9 + ((-1)^10)*u_10 + ((-1)^11)*u_11 + ((-1)^12)*u_12 + ((-1)^13)*u_13 + ((-1)^14)*u_14 + ((-1)^15)*u_15 + ((-1)^16)*u_16 + ((-1)^17)*u_17 + ((-1)^18)*u_18 + ((-1)^19)*u_19 + ((-1)^20)*u_20 + ((-1)^21)*u_21 + ((-1)^22)*u_22 + ((-1)^23)*u_23 + ((-1)^24)*u_24 + ((-1)^25)*u_25 + ((-1)^26)*u_26 + ((-1)^27)*u_27 + ((-1)^28)*u_28 + ((-1)^29)*u_29 + ((-1)^30)*u_30 + ((-1)^31)*u_31 + ((-1)^32)*u_32 + ((-1)^33)*u_33 + ((-1)^34)*u_34 + ((-1)^35)*u_35 + ((-1)^36)*u_36 + ((-1)^37)*u_37 + ((-1)^38)*u_38 + ((-1)^39)*u_39 + ((-1)^40)*u_40 + ((-1)^41)*u_41 + ((-1)^42)*u_42 + ((-1)^43)*u_43 + ((-1)^44)*u_44 + ((-1)^45)*u_45 + ((-1)^46)*u_46 + ((-1)^47)*u_47 + ((-1)^48)*u_48 + ((-1)^49)*u_49 + ((-1)^50)*u_50 + ((-1)^51)*u_51 + ((-1)^52)*u_52 + ((-1)^53)*u_53 + ((-1)^54)*u_54 + ((-1)^55)*u_55 + ((-1)^56)*u_56 + ((-1)^57)*u_57 + ((-1)^58)*u_58 + ((-1)^59)*u_59 + ((-1)^60)*u_60 + ((-1)^61)*u_61 + ((-1)^62)*u_62 + ((-1)^63)*u_63",
+   "eigenvalue": "-4*s - decay_rate",
+   "conditions": "Periodic boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out) (even). The fastest grid mode, k = N/2: a pure grid artefact with no continuum counterpart.",
+   "derivation": "w_j = (-1)^j: w_(j-1) - 2 w_j + w_(j+1) = -4 w_j, cyclically when N is even.",
+   "references": [
+    "strang",
+    "leveque"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code"
+    ]
+   }
+  },
+  {
+   "id": "neumann_mean",
+   "title": "Mean (zero flux): sum of u_j",
+   "kind": "exact",
+   "psi": "(1)*u_0 + (1)*u_1 + (1)*u_2 + (1)*u_3 + (1)*u_4 + (1)*u_5 + (1)*u_6 + (1)*u_7 + (1)*u_8 + (1)*u_9 + (1)*u_10 + (1)*u_11 + (1)*u_12 + (1)*u_13 + (1)*u_14 + (1)*u_15 + (1)*u_16 + (1)*u_17 + (1)*u_18 + (1)*u_19 + (1)*u_20 + (1)*u_21 + (1)*u_22 + (1)*u_23 + (1)*u_24 + (1)*u_25 + (1)*u_26 + (1)*u_27 + (1)*u_28 + (1)*u_29 + (1)*u_30 + (1)*u_31 + (1)*u_32 + (1)*u_33 + (1)*u_34 + (1)*u_35 + (1)*u_36 + (1)*u_37 + (1)*u_38 + (1)*u_39 + (1)*u_40 + (1)*u_41 + (1)*u_42 + (1)*u_43 + (1)*u_44 + (1)*u_45 + (1)*u_46 + (1)*u_47 + (1)*u_48 + (1)*u_49 + (1)*u_50 + (1)*u_51 + (1)*u_52 + (1)*u_53 + (1)*u_54 + (1)*u_55 + (1)*u_56 + (1)*u_57 + (1)*u_58 + (1)*u_59 + (1)*u_60 + (1)*u_61 + (1)*u_62 + (1)*u_63",
+   "eigenvalue": "-decay_rate",
+   "conditions": "Zero-flux boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out). With decay_rate = 0 a conserved quantity.",
+   "derivation": "With ghost values u_(-1) = u_0 and u_N = u_(N-1) the second differences telescope to zero.",
+   "references": [
+    "strang",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 1"
+    ]
+   }
+  },
+  {
+   "id": "neumann_cosine_1",
+   "title": "Cosine mode 1 (zero flux)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*(points - 1)^2/length^2"
+    ]
+   ],
+   "psi": "(cos(pi*1*(0 + 0.5)/points))*u_0 + (cos(pi*1*(1 + 0.5)/points))*u_1 + (cos(pi*1*(2 + 0.5)/points))*u_2 + (cos(pi*1*(3 + 0.5)/points))*u_3 + (cos(pi*1*(4 + 0.5)/points))*u_4 + (cos(pi*1*(5 + 0.5)/points))*u_5 + (cos(pi*1*(6 + 0.5)/points))*u_6 + (cos(pi*1*(7 + 0.5)/points))*u_7 + (cos(pi*1*(8 + 0.5)/points))*u_8 + (cos(pi*1*(9 + 0.5)/points))*u_9 + (cos(pi*1*(10 + 0.5)/points))*u_10 + (cos(pi*1*(11 + 0.5)/points))*u_11 + (cos(pi*1*(12 + 0.5)/points))*u_12 + (cos(pi*1*(13 + 0.5)/points))*u_13 + (cos(pi*1*(14 + 0.5)/points))*u_14 + (cos(pi*1*(15 + 0.5)/points))*u_15 + (cos(pi*1*(16 + 0.5)/points))*u_16 + (cos(pi*1*(17 + 0.5)/points))*u_17 + (cos(pi*1*(18 + 0.5)/points))*u_18 + (cos(pi*1*(19 + 0.5)/points))*u_19 + (cos(pi*1*(20 + 0.5)/points))*u_20 + (cos(pi*1*(21 + 0.5)/points))*u_21 + (cos(pi*1*(22 + 0.5)/points))*u_22 + (cos(pi*1*(23 + 0.5)/points))*u_23 + (cos(pi*1*(24 + 0.5)/points))*u_24 + (cos(pi*1*(25 + 0.5)/points))*u_25 + (cos(pi*1*(26 + 0.5)/points))*u_26 + (cos(pi*1*(27 + 0.5)/points))*u_27 + (cos(pi*1*(28 + 0.5)/points))*u_28 + (cos(pi*1*(29 + 0.5)/points))*u_29 + (cos(pi*1*(30 + 0.5)/points))*u_30 + (cos(pi*1*(31 + 0.5)/points))*u_31 + (cos(pi*1*(32 + 0.5)/points))*u_32 + (cos(pi*1*(33 + 0.5)/points))*u_33 + (cos(pi*1*(34 + 0.5)/points))*u_34 + (cos(pi*1*(35 + 0.5)/points))*u_35 + (cos(pi*1*(36 + 0.5)/points))*u_36 + (cos(pi*1*(37 + 0.5)/points))*u_37 + (cos(pi*1*(38 + 0.5)/points))*u_38 + (cos(pi*1*(39 + 0.5)/points))*u_39 + (cos(pi*1*(40 + 0.5)/points))*u_40 + (cos(pi*1*(41 + 0.5)/points))*u_41 + (cos(pi*1*(42 + 0.5)/points))*u_42 + (cos(pi*1*(43 + 0.5)/points))*u_43 + (cos(pi*1*(44 + 0.5)/points))*u_44 + (cos(pi*1*(45 + 0.5)/points))*u_45 + (cos(pi*1*(46 + 0.5)/points))*u_46 + (cos(pi*1*(47 + 0.5)/points))*u_47 + (cos(pi*1*(48 + 0.5)/points))*u_48 + (cos(pi*1*(49 + 0.5)/points))*u_49 + (cos(pi*1*(50 + 0.5)/points))*u_50 + (cos(pi*1*(51 + 0.5)/points))*u_51 + (cos(pi*1*(52 + 0.5)/points))*u_52 + (cos(pi*1*(53 + 0.5)/points))*u_53 + (cos(pi*1*(54 + 0.5)/points))*u_54 + (cos(pi*1*(55 + 0.5)/points))*u_55 + (cos(pi*1*(56 + 0.5)/points))*u_56 + (cos(pi*1*(57 + 0.5)/points))*u_57 + (cos(pi*1*(58 + 0.5)/points))*u_58 + (cos(pi*1*(59 + 0.5)/points))*u_59 + (cos(pi*1*(60 + 0.5)/points))*u_60 + (cos(pi*1*(61 + 0.5)/points))*u_61 + (cos(pi*1*(62 + 0.5)/points))*u_62 + (cos(pi*1*(63 + 0.5)/points))*u_63",
+   "eigenvalue": "-4*s*sin(pi*1/(2*points))^2 - decay_rate",
+   "conditions": "Zero-flux boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out).",
+   "derivation": "The native edge rule (the neighbour outside the grid is the edge value itself) makes L symmetric with diagonal -1 at both ends; its eigenvectors are the DCT-II vectors w_j = cos(pi 1 (j + 1/2)/N), eigenvalue -4 sin^2(pi 1/(2N)). Spacing h = length/(N - 1) as in heatEquationMesh. Continuum limit -diffusivity (pi 1/length)^2 - decay_rate (to O(1/N)).",
+   "references": [
+    "strang",
+    "leveque",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 1"
+    ]
+   }
+  },
+  {
+   "id": "neumann_cosine_2",
+   "title": "Cosine mode 2 (zero flux)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*(points - 1)^2/length^2"
+    ]
+   ],
+   "psi": "(cos(pi*2*(0 + 0.5)/points))*u_0 + (cos(pi*2*(1 + 0.5)/points))*u_1 + (cos(pi*2*(2 + 0.5)/points))*u_2 + (cos(pi*2*(3 + 0.5)/points))*u_3 + (cos(pi*2*(4 + 0.5)/points))*u_4 + (cos(pi*2*(5 + 0.5)/points))*u_5 + (cos(pi*2*(6 + 0.5)/points))*u_6 + (cos(pi*2*(7 + 0.5)/points))*u_7 + (cos(pi*2*(8 + 0.5)/points))*u_8 + (cos(pi*2*(9 + 0.5)/points))*u_9 + (cos(pi*2*(10 + 0.5)/points))*u_10 + (cos(pi*2*(11 + 0.5)/points))*u_11 + (cos(pi*2*(12 + 0.5)/points))*u_12 + (cos(pi*2*(13 + 0.5)/points))*u_13 + (cos(pi*2*(14 + 0.5)/points))*u_14 + (cos(pi*2*(15 + 0.5)/points))*u_15 + (cos(pi*2*(16 + 0.5)/points))*u_16 + (cos(pi*2*(17 + 0.5)/points))*u_17 + (cos(pi*2*(18 + 0.5)/points))*u_18 + (cos(pi*2*(19 + 0.5)/points))*u_19 + (cos(pi*2*(20 + 0.5)/points))*u_20 + (cos(pi*2*(21 + 0.5)/points))*u_21 + (cos(pi*2*(22 + 0.5)/points))*u_22 + (cos(pi*2*(23 + 0.5)/points))*u_23 + (cos(pi*2*(24 + 0.5)/points))*u_24 + (cos(pi*2*(25 + 0.5)/points))*u_25 + (cos(pi*2*(26 + 0.5)/points))*u_26 + (cos(pi*2*(27 + 0.5)/points))*u_27 + (cos(pi*2*(28 + 0.5)/points))*u_28 + (cos(pi*2*(29 + 0.5)/points))*u_29 + (cos(pi*2*(30 + 0.5)/points))*u_30 + (cos(pi*2*(31 + 0.5)/points))*u_31 + (cos(pi*2*(32 + 0.5)/points))*u_32 + (cos(pi*2*(33 + 0.5)/points))*u_33 + (cos(pi*2*(34 + 0.5)/points))*u_34 + (cos(pi*2*(35 + 0.5)/points))*u_35 + (cos(pi*2*(36 + 0.5)/points))*u_36 + (cos(pi*2*(37 + 0.5)/points))*u_37 + (cos(pi*2*(38 + 0.5)/points))*u_38 + (cos(pi*2*(39 + 0.5)/points))*u_39 + (cos(pi*2*(40 + 0.5)/points))*u_40 + (cos(pi*2*(41 + 0.5)/points))*u_41 + (cos(pi*2*(42 + 0.5)/points))*u_42 + (cos(pi*2*(43 + 0.5)/points))*u_43 + (cos(pi*2*(44 + 0.5)/points))*u_44 + (cos(pi*2*(45 + 0.5)/points))*u_45 + (cos(pi*2*(46 + 0.5)/points))*u_46 + (cos(pi*2*(47 + 0.5)/points))*u_47 + (cos(pi*2*(48 + 0.5)/points))*u_48 + (cos(pi*2*(49 + 0.5)/points))*u_49 + (cos(pi*2*(50 + 0.5)/points))*u_50 + (cos(pi*2*(51 + 0.5)/points))*u_51 + (cos(pi*2*(52 + 0.5)/points))*u_52 + (cos(pi*2*(53 + 0.5)/points))*u_53 + (cos(pi*2*(54 + 0.5)/points))*u_54 + (cos(pi*2*(55 + 0.5)/points))*u_55 + (cos(pi*2*(56 + 0.5)/points))*u_56 + (cos(pi*2*(57 + 0.5)/points))*u_57 + (cos(pi*2*(58 + 0.5)/points))*u_58 + (cos(pi*2*(59 + 0.5)/points))*u_59 + (cos(pi*2*(60 + 0.5)/points))*u_60 + (cos(pi*2*(61 + 0.5)/points))*u_61 + (cos(pi*2*(62 + 0.5)/points))*u_62 + (cos(pi*2*(63 + 0.5)/points))*u_63",
+   "eigenvalue": "-4*s*sin(pi*2/(2*points))^2 - decay_rate",
+   "conditions": "Zero-flux boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out).",
+   "derivation": "The native edge rule (the neighbour outside the grid is the edge value itself) makes L symmetric with diagonal -1 at both ends; its eigenvectors are the DCT-II vectors w_j = cos(pi 2 (j + 1/2)/N), eigenvalue -4 sin^2(pi 2/(2N)). Spacing h = length/(N - 1) as in heatEquationMesh. Continuum limit -diffusivity (pi 2/length)^2 - decay_rate (to O(1/N)).",
+   "references": [
+    "strang",
+    "leveque",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 1"
+    ]
+   }
+  },
+  {
+   "id": "boundary_left",
+   "title": "Left end value u_0 (zero value)",
+   "kind": "exact",
+   "psi": "u_0",
+   "eigenvalue": "0",
+   "conditions": "Zero-value boundaries: the native stencil holds the end values fixed (u_0' = 0), whatever they are.",
+   "derivation": "u_0' = 0 by construction.",
+   "references": [
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 2"
+    ]
+   }
+  },
+  {
+   "id": "boundary_right",
+   "title": "Right end value u_63 (zero value)",
+   "kind": "exact",
+   "psi": "u_63",
+   "eigenvalue": "0",
+   "conditions": "Zero-value boundaries: u_(N-1)' = 0.",
+   "derivation": "By construction.",
+   "references": [
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 2"
+    ]
+   }
+  },
+  {
+   "id": "dirichlet_sine_1",
+   "title": "Sine mode 1 (zero value)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*(points - 1)^2/length^2"
+    ],
+    [
+     "lam",
+     "-4*s*sin(pi*1/(2*(points - 1)))^2 - decay_rate"
+    ]
+   ],
+   "psi": "(s*sin(pi*1/(points - 1))/lam)*u_0 + (sin(pi*1*1/(points - 1)))*u_1 + (sin(pi*1*2/(points - 1)))*u_2 + (sin(pi*1*3/(points - 1)))*u_3 + (sin(pi*1*4/(points - 1)))*u_4 + (sin(pi*1*5/(points - 1)))*u_5 + (sin(pi*1*6/(points - 1)))*u_6 + (sin(pi*1*7/(points - 1)))*u_7 + (sin(pi*1*8/(points - 1)))*u_8 + (sin(pi*1*9/(points - 1)))*u_9 + (sin(pi*1*10/(points - 1)))*u_10 + (sin(pi*1*11/(points - 1)))*u_11 + (sin(pi*1*12/(points - 1)))*u_12 + (sin(pi*1*13/(points - 1)))*u_13 + (sin(pi*1*14/(points - 1)))*u_14 + (sin(pi*1*15/(points - 1)))*u_15 + (sin(pi*1*16/(points - 1)))*u_16 + (sin(pi*1*17/(points - 1)))*u_17 + (sin(pi*1*18/(points - 1)))*u_18 + (sin(pi*1*19/(points - 1)))*u_19 + (sin(pi*1*20/(points - 1)))*u_20 + (sin(pi*1*21/(points - 1)))*u_21 + (sin(pi*1*22/(points - 1)))*u_22 + (sin(pi*1*23/(points - 1)))*u_23 + (sin(pi*1*24/(points - 1)))*u_24 + (sin(pi*1*25/(points - 1)))*u_25 + (sin(pi*1*26/(points - 1)))*u_26 + (sin(pi*1*27/(points - 1)))*u_27 + (sin(pi*1*28/(points - 1)))*u_28 + (sin(pi*1*29/(points - 1)))*u_29 + (sin(pi*1*30/(points - 1)))*u_30 + (sin(pi*1*31/(points - 1)))*u_31 + (sin(pi*1*32/(points - 1)))*u_32 + (sin(pi*1*33/(points - 1)))*u_33 + (sin(pi*1*34/(points - 1)))*u_34 + (sin(pi*1*35/(points - 1)))*u_35 + (sin(pi*1*36/(points - 1)))*u_36 + (sin(pi*1*37/(points - 1)))*u_37 + (sin(pi*1*38/(points - 1)))*u_38 + (sin(pi*1*39/(points - 1)))*u_39 + (sin(pi*1*40/(points - 1)))*u_40 + (sin(pi*1*41/(points - 1)))*u_41 + (sin(pi*1*42/(points - 1)))*u_42 + (sin(pi*1*43/(points - 1)))*u_43 + (sin(pi*1*44/(points - 1)))*u_44 + (sin(pi*1*45/(points - 1)))*u_45 + (sin(pi*1*46/(points - 1)))*u_46 + (sin(pi*1*47/(points - 1)))*u_47 + (sin(pi*1*48/(points - 1)))*u_48 + (sin(pi*1*49/(points - 1)))*u_49 + (sin(pi*1*50/(points - 1)))*u_50 + (sin(pi*1*51/(points - 1)))*u_51 + (sin(pi*1*52/(points - 1)))*u_52 + (sin(pi*1*53/(points - 1)))*u_53 + (sin(pi*1*54/(points - 1)))*u_54 + (sin(pi*1*55/(points - 1)))*u_55 + (sin(pi*1*56/(points - 1)))*u_56 + (sin(pi*1*57/(points - 1)))*u_57 + (sin(pi*1*58/(points - 1)))*u_58 + (sin(pi*1*59/(points - 1)))*u_59 + (sin(pi*1*60/(points - 1)))*u_60 + (sin(pi*1*61/(points - 1)))*u_61 + (sin(pi*1*62/(points - 1)))*u_62 + (s*sin(pi*1*(points - 2)/(points - 1))/lam)*u_63",
+   "eigenvalue": "lam",
+   "conditions": "Zero-value boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out); diffusivity + decay_rate > 0 so that lam != 0. The end terms make it exact when the frozen end values are not zero; with u_0 = u_(N-1) = 0 it is the plain sine sum.",
+   "derivation": "Interior w_j = sin(pi 1 j/(N - 1)), j = 1..N-2, vanishes at j = 0 and N-1, so summation by parts gives d/dt sum w_j u_j = lam sum w_j u_j + s (w_1 u_0 + w_(N-2) u_(N-1)); adding (s w_1/lam) u_0 + (s w_(N-2)/lam) u_(N-1), whose derivative is zero, makes psi' = lam psi. Continuum limit -diffusivity (pi 1/length)^2 - decay_rate.",
+   "references": [
+    "strang",
+    "leveque",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 2"
+    ],
+    "positive": [
+     "diffusivity + decay_rate"
+    ]
+   }
+  },
+  {
+   "id": "dirichlet_sine_2",
+   "title": "Sine mode 2 (zero value)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "s",
+     "diffusivity*(points - 1)^2/length^2"
+    ],
+    [
+     "lam",
+     "-4*s*sin(pi*2/(2*(points - 1)))^2 - decay_rate"
+    ]
+   ],
+   "psi": "(s*sin(pi*2/(points - 1))/lam)*u_0 + (sin(pi*2*1/(points - 1)))*u_1 + (sin(pi*2*2/(points - 1)))*u_2 + (sin(pi*2*3/(points - 1)))*u_3 + (sin(pi*2*4/(points - 1)))*u_4 + (sin(pi*2*5/(points - 1)))*u_5 + (sin(pi*2*6/(points - 1)))*u_6 + (sin(pi*2*7/(points - 1)))*u_7 + (sin(pi*2*8/(points - 1)))*u_8 + (sin(pi*2*9/(points - 1)))*u_9 + (sin(pi*2*10/(points - 1)))*u_10 + (sin(pi*2*11/(points - 1)))*u_11 + (sin(pi*2*12/(points - 1)))*u_12 + (sin(pi*2*13/(points - 1)))*u_13 + (sin(pi*2*14/(points - 1)))*u_14 + (sin(pi*2*15/(points - 1)))*u_15 + (sin(pi*2*16/(points - 1)))*u_16 + (sin(pi*2*17/(points - 1)))*u_17 + (sin(pi*2*18/(points - 1)))*u_18 + (sin(pi*2*19/(points - 1)))*u_19 + (sin(pi*2*20/(points - 1)))*u_20 + (sin(pi*2*21/(points - 1)))*u_21 + (sin(pi*2*22/(points - 1)))*u_22 + (sin(pi*2*23/(points - 1)))*u_23 + (sin(pi*2*24/(points - 1)))*u_24 + (sin(pi*2*25/(points - 1)))*u_25 + (sin(pi*2*26/(points - 1)))*u_26 + (sin(pi*2*27/(points - 1)))*u_27 + (sin(pi*2*28/(points - 1)))*u_28 + (sin(pi*2*29/(points - 1)))*u_29 + (sin(pi*2*30/(points - 1)))*u_30 + (sin(pi*2*31/(points - 1)))*u_31 + (sin(pi*2*32/(points - 1)))*u_32 + (sin(pi*2*33/(points - 1)))*u_33 + (sin(pi*2*34/(points - 1)))*u_34 + (sin(pi*2*35/(points - 1)))*u_35 + (sin(pi*2*36/(points - 1)))*u_36 + (sin(pi*2*37/(points - 1)))*u_37 + (sin(pi*2*38/(points - 1)))*u_38 + (sin(pi*2*39/(points - 1)))*u_39 + (sin(pi*2*40/(points - 1)))*u_40 + (sin(pi*2*41/(points - 1)))*u_41 + (sin(pi*2*42/(points - 1)))*u_42 + (sin(pi*2*43/(points - 1)))*u_43 + (sin(pi*2*44/(points - 1)))*u_44 + (sin(pi*2*45/(points - 1)))*u_45 + (sin(pi*2*46/(points - 1)))*u_46 + (sin(pi*2*47/(points - 1)))*u_47 + (sin(pi*2*48/(points - 1)))*u_48 + (sin(pi*2*49/(points - 1)))*u_49 + (sin(pi*2*50/(points - 1)))*u_50 + (sin(pi*2*51/(points - 1)))*u_51 + (sin(pi*2*52/(points - 1)))*u_52 + (sin(pi*2*53/(points - 1)))*u_53 + (sin(pi*2*54/(points - 1)))*u_54 + (sin(pi*2*55/(points - 1)))*u_55 + (sin(pi*2*56/(points - 1)))*u_56 + (sin(pi*2*57/(points - 1)))*u_57 + (sin(pi*2*58/(points - 1)))*u_58 + (sin(pi*2*59/(points - 1)))*u_59 + (sin(pi*2*60/(points - 1)))*u_60 + (sin(pi*2*61/(points - 1)))*u_61 + (sin(pi*2*62/(points - 1)))*u_62 + (s*sin(pi*2*(points - 2)/(points - 1))/lam)*u_63",
+   "eigenvalue": "lam",
+   "conditions": "Zero-value boundaries, points = 64 (the default grid; the expression language cannot index the state, so each sum is written out); diffusivity + decay_rate > 0 so that lam != 0. The end terms make it exact when the frozen end values are not zero; with u_0 = u_(N-1) = 0 it is the plain sine sum.",
+   "derivation": "Interior w_j = sin(pi 2 j/(N - 1)), j = 1..N-2, vanishes at j = 0 and N-1, so summation by parts gives d/dt sum w_j u_j = lam sum w_j u_j + s (w_1 u_0 + w_(N-2) u_(N-1)); adding (s w_1/lam) u_0 + (s w_(N-2)/lam) u_(N-1), whose derivative is zero, makes psi' = lam psi. Continuum limit -diffusivity (pi 2/length)^2 - decay_rate.",
+   "references": [
+    "strang",
+    "leveque",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 2"
+    ],
+    "positive": [
+     "diffusivity + decay_rate"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "c0_half_plane",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "function_space": "continuous functions on the whole state space R^N",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and 0: every such point is an eigenvalue, and no other",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Any grid and boundary rule, diffusivity + decay_rate > 0 (some mode decays; the parameters are nonnegative by construction).",
+   "derivation": "Let psi_1 be a real linear eigenfunction with lambda_1 < 0 (one exists: the first nonconstant mode). |psi_1|^(mu/lambda_1) has eigenvalue mu and is continuous where psi_1 = 0 exactly when Re mu < 0; multiplying by any continuous function of the conserved quantities and of ratios that are constant along orbits gives infinitely many. Conversely every orbit converges to an equilibrium (A is symmetric negative semidefinite), so phi(u) = exp(-mu t) phi(e^(At) u) forces phi = 0 when Re mu >= 0 unless mu = 0.",
+   "references": [
+    "mezic"
+   ],
+   "requires": {
+    "positive": [
+     "diffusivity + decay_rate"
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "periodic_lattice",
+   "generators": [
+    "mean",
+    "cosine_1",
+    "sine_1",
+    "cosine_2",
+    "sine_2",
+    "checkerboard"
+   ],
+   "space_label": "\\mathcal{P}",
+   "function_space": "polynomials on R^N (the products of the listed linear eigenfunctions; the full lattice uses all N modes)",
+   "conditions": "points = 64, periodic boundaries.",
+   "derivation": "A product of eigenfunctions is an eigenfunction with the sum of their eigenvalues; for a linear system the polynomial eigenfunctions are exactly the products of the N linear ones (a basis of left eigenvectors exists: A is symmetric).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code"
+    ]
+   }
+  },
+  {
+   "id": "neumann_lattice",
+   "generators": [
+    "neumann_mean",
+    "neumann_cosine_1",
+    "neumann_cosine_2"
+   ],
+   "space_label": "\\mathcal{P}",
+   "function_space": "polynomials on R^N (the products of the listed linear eigenfunctions; the full lattice uses all N modes)",
+   "conditions": "points = 64, zero flux boundaries.",
+   "derivation": "A product of eigenfunctions is an eigenfunction with the sum of their eigenvalues; for a linear system the polynomial eigenfunctions are exactly the products of the N linear ones (a basis of left eigenvectors exists: A is symmetric).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 1"
+    ]
+   }
+  },
+  {
+   "id": "dirichlet_lattice",
+   "generators": [
+    "boundary_left",
+    "boundary_right",
+    "dirichlet_sine_1",
+    "dirichlet_sine_2"
+   ],
+   "space_label": "\\mathcal{P}",
+   "function_space": "polynomials on R^N (the products of the listed linear eigenfunctions; the full lattice uses all N modes)",
+   "conditions": "points = 64, zero value boundaries.",
+   "derivation": "A product of eigenfunctions is an eigenfunction with the sum of their eigenvalues; for a linear system the polynomial eigenfunctions are exactly the products of the N linear ones (a basis of left eigenvectors exists: A is symmetric).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "points - 64",
+     "boundary_code - 2"
+    ]
+   }
+  }
+ ]
+}

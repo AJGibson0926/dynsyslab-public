@@ -14,10 +14,12 @@
 
 namespace dynsyslab::workflow::postprocess_detail {
 
-// The processing step being run, for the provenance of what it publishes. Set by the dispatcher.
+// The processing step being run, for the provenance of what it publishes: its method, settings and the
+// sources it was given. Every object it publishes lists as inputs the archives its writer names, these
+// sources, and the archives its settings name (role: the setting). Set by the dispatcher.
 class StageScope {
 public:
-    StageScope(std::string method, json::Value settings);
+    StageScope(std::string method, json::Value settings, std::vector<std::filesystem::path> sources = {});
     ~StageScope();
     StageScope(const StageScope&) = delete;
     StageScope& operator=(const StageScope&) = delete;
@@ -26,6 +28,8 @@ public:
 // The method of the step being run (its stage name, e.g. "hdmd"); empty outside a step. Archives
 // record it as their "method" and as data_object.produced_by.method, so the two never differ.
 [[nodiscard]] std::string currentStageMethod();
+// The same, or `name` outside a step: the "method" of archives that write their own metadata.
+[[nodiscard]] std::string stageMethod(const std::string& name);
 
 // The folder for objects of `kind` (a core::object_kind): <root>/objects/<kind>.
 [[nodiscard]] std::filesystem::path kindFolder(const std::filesystem::path& root, const std::string& kind);

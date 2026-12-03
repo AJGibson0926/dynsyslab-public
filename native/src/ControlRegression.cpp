@@ -1,4 +1,5 @@
 #include <dynsyslab/core/ControlRegression.hpp>
+#include <dynsyslab/core/HeldInputKernel.hpp>
 #include <dynsyslab/numerics/LeastSquares.hpp>
 #include <dynsyslab/numerics/Product.hpp>
 #include <dynsyslab/numerics/Svd.hpp>
@@ -13,15 +14,10 @@
 namespace dynsyslab::core {
 namespace {
 
+using Complex=std::complex<double>;
 using CMatrix=detail::FlatMatrix<std::complex<double>>;
-using RMatrix=detail::FlatMatrix<double>;
 
 CMatrix product(const CMatrix& left,const CMatrix& right) {
-    return {numerics::multiply(left.values,left.rows,left.columns,
-        right.values,right.columns),left.rows,right.columns};
-}
-
-RMatrix product(const RMatrix& left,const RMatrix& right) {
     return {numerics::multiply(left.values,left.rows,left.columns,
         right.values,right.columns),left.rows,right.columns};
 }
@@ -32,6 +28,12 @@ struct Controlled {
     const std::vector<double> &time, &states, &inputs;
     std::size_t samples{}, stateDimension{}, inputDimension{};
     bool onIntervals{};
+    bool linear{};  // the input runs linearly to the next sample's value
+    // u on interval k: its value at the interval's start and its change across it.
+    double start(std::size_t k, std::size_t input) const { return inputs[k * inputDimension + input]; }
+    double change(std::size_t k, std::size_t input) const {
+        return linear ? inputs[(k + 1) * inputDimension + input] - start(k, input) : 0.0;
+    }
 };
 
 Controlled controlled(const TimeSeriesRecord& r) {
@@ -41,15 +43,26 @@ Controlled controlled(const TimeSeriesRecord& r) {
             r.inputsOnIntervals};
 }
 
-std::vector<Controlled> controlled(const std::vector<TimeSeriesRecord>& records) {
+std::vector<Controlled> controlled(const std::vector<TimeSeriesRecord>& records,
+                                   const std::vector<InputBetweenSamples>& between) {
+    if (!between.empty() && between.size() != records.size())
+        throw std::invalid_argument("control regression needs one input interpolation per record");
     std::vector<Controlled> result;
-    for (const auto& record : records) result.push_back(controlled(record));
+    for (const auto& record : records) {
+        auto data = controlled(record);
+        if (!between.empty() && between[result.size()] == InputBetweenSamples::linear) {
+            if (data.inputs.size() != data.samples * data.inputDimension)
+                throw std::invalid_argument("an interval input is held; it cannot run linearly between samples");
+            data.linear = true;
+        }
+        result.push_back(data);
+    }
     return result;
 }
 
 void validateStates(const KoopmanModel& model, const std::vector<double>& states,
                     std::size_t samples) {
-    if (samples < 3 || states.size() != samples * model.stateDimension())
+    if (samples < 2 || states.size() != samples * model.stateDimension())
         throw std::invalid_argument("control regression state array is inconsistent");
 }
 
@@ -167,47 +180,52 @@ void validateControlled(const KoopmanModel& model, const Controlled& data) {
             throw std::invalid_argument("controlled dataset time must increase");
 }
 
-struct ResidualData { CMatrix lift; CMatrix input; CMatrix residual; };
+// One sample interval of one record.
+struct Interval { double h{}; std::size_t record{}, sample{}; };
 
-ResidualData residualData(const KoopmanModel& model, const Controlled& data) {
-    validateControlled(model, data); const CMatrix all = lifts(model, data.states, data.samples);
-    const std::size_t rows = data.samples - 2, modes = model.liftedDimension();
-    CMatrix active(rows, modes), input(rows, data.inputDimension), residual(rows, modes);
-    for (std::size_t sample = 1; sample + 1 < data.samples; ++sample) {
-        const double dt = data.time[sample + 1] - data.time[sample - 1];
-        const std::size_t row=sample-1;
-        for (std::size_t control = 0; control < data.inputDimension; ++control)
-            input(row,control)=
-                data.inputs[std::min(sample, data.samples - 2) * data.inputDimension + control];
-        for (std::size_t mode = 0; mode < modes; ++mode) {
-            active(row,mode)=all(sample,mode);
-            const auto derivative=(all(sample+1,mode)-all(sample-1,mode))/dt;
-            residual(row,mode)=derivative-all(sample,mode)
-                * model.continuousEigenvalues()[mode];
-        }
+struct IntervalData {
+    std::vector<CMatrix> lift;        // one per record
+    std::vector<Interval> intervals;
+};
+
+IntervalData intervalData(const KoopmanModel& model, const std::vector<Controlled>& datasets) {
+    if (datasets.empty()) throw std::invalid_argument("control regression ensemble is empty");
+    IntervalData result;
+    for (const auto& data : datasets) {
+        validateControlled(model, data);
+        result.lift.push_back(lifts(model, data.states, data.samples));
+        for (std::size_t k = 0; k + 1 < data.samples; ++k)
+            result.intervals.push_back({data.time[k + 1] - data.time[k], result.lift.size() - 1, k});
     }
-    return {std::move(active), std::move(input), std::move(residual)};
-}
-
-ResidualData residualData(const KoopmanModel& model,
-                          const std::vector<Controlled>& datasets) {
-    if(datasets.empty())throw std::invalid_argument("control regression ensemble is empty");
-    std::size_t rows=0;for(const auto& data:datasets)rows+=data.samples-2;
-    ResidualData result{CMatrix(rows,model.liftedDimension()),
-        CMatrix(rows,model.inputDimension()),CMatrix(rows,model.liftedDimension())};
-    std::size_t offset=0;
-    for(const auto& data:datasets){const auto block=residualData(model,data);
-        for(std::size_t row=0;row<block.lift.rows;++row) {
-            for(std::size_t column=0;column<block.lift.columns;++column)
-                result.lift(offset+row,column)=block.lift(row,column);
-            for(std::size_t column=0;column<block.input.columns;++column)
-                result.input(offset+row,column)=block.input(row,column);
-            for(std::size_t column=0;column<block.residual.columns;++column)
-                result.residual(offset+row,column)=block.residual(row,column);
-        }
-        offset+=block.lift.rows;}
     return result;
 }
+
+Complex forcingWeight(Complex rate, double h) {
+    const auto phi = heldInputKernel(rate, 0.0, h);
+    if (!(std::abs(phi) > 1e-12 * h))
+        throw std::invalid_argument("a held input does not move this mode over one sample (aliased sample time)");
+    return phi;
+}
+
+// The residual diagnostics of a fit solved mode by mode.
+struct FitTally {
+    std::size_t rows{}, columns{}, rank{std::numeric_limits<std::size_t>::max()}, targets{};
+    double condition{}, residual{}, energy{};
+    void add(const CMatrix& design, const CMatrix& target, const CMatrix& predicted) {
+        const auto one = diagnostics("", design, target, predicted);
+        rows = design.rows; columns = design.columns;
+        rank = std::min(rank, one.rank); condition = std::max(condition, one.conditionNumber);
+        for (std::size_t i = 0; i < target.values.size(); ++i) {
+            residual += std::norm(predicted.values[i] - target.values[i]);
+            energy += std::norm(target.values[i]);
+        }
+        targets += target.values.size();
+    }
+    ControlRegressionDiagnostics result(const char* method) const {
+        return {method, rows, columns, rank, condition, std::sqrt(residual / double(std::max<std::size_t>(1, targets))),
+                std::sqrt(residual) / std::max(std::sqrt(energy), std::numeric_limits<double>::min())};
+    }
+};
 
 double uniformStep(const Controlled& data) {
     const double step=data.time[1]-data.time[0];
@@ -220,72 +238,33 @@ double uniformStep(const Controlled& data) {
     return step;
 }
 
-bool realMode(std::complex<double> value) {
-    return std::abs(value.imag())<=1.0e-12;
-}
-
-std::pair<RMatrix,RMatrix> heldKoopmanPair(const KoopmanModel& model,double step) {
-    const std::size_t dimension=model.splitDimension();
-    RMatrix transition(dimension,dimension),integral(dimension,dimension);
-    std::size_t row=0;
-    for(const auto value:model.continuousEigenvalues()){
-        const double a=value.real(),b=value.imag();
-        if(realMode(value)){
-            const double discrete=std::exp(a*step);
-            transition(row,row)=discrete;
-            integral(row,row)=std::abs(a)>1.0e-14?(discrete-1.0)/a:step;
-            ++row;continue;
-        }
-        const double scale=std::exp(a*step),angle=b*step;
-        const double cosine=scale*std::cos(angle),sine=scale*std::sin(angle);
-        transition(row,row)=cosine;transition(row,row+1)=-sine;
-        transition(row+1,row)=sine;transition(row+1,row+1)=cosine;
-        const double denominator=a*a+b*b;
-        double cosineIntegral=step,sineIntegral=0.0;
-        if(denominator>1.0e-28){
-            cosineIntegral=(scale*(a*std::cos(angle)+b*std::sin(angle))-a)/denominator;
-            sineIntegral=(scale*(a*std::sin(angle)-b*std::cos(angle))+b)/denominator;
-        }
-        integral(row,row)=cosineIntegral;integral(row,row+1)=-sineIntegral;
-        integral(row+1,row)=sineIntegral;integral(row+1,row+1)=cosineIntegral;
-        row+=2;
-    }
-    return {std::move(transition),std::move(integral)};
-}
-
-RMatrix splitReconstruction(const KoopmanModel& model,
-                            const KoopmanModes& reconstruction) {
+// The readout over the split modes, Re(offset + sum c z): a conjugate pair's two columns of C act on one
+// oscillator, c = C_mode + conj(ratio C_partner).
+CMatrix splitReadout(const KoopmanModel& model, const KoopmanModes& reconstruction) {
     if(reconstruction.modes!=model.liftedDimension()
-        ||reconstruction.matrix.size()!=reconstruction.outputs*reconstruction.modes)
+        ||reconstruction.matrix.size()!=reconstruction.outputs*reconstruction.modes
+        ||(!reconstruction.offset.empty()&&reconstruction.offset.size()!=reconstruction.outputs))
         throw std::invalid_argument("multistep reconstruction does not match KROM");
-    RMatrix result(reconstruction.outputs,model.splitDimension());
-    std::size_t split=0;
-    for(std::size_t mode=0;mode<model.liftedDimension();++mode){
-        for(std::size_t output=0;output<reconstruction.outputs;++output){
-            const auto coefficient=reconstruction.matrix[output*reconstruction.modes+mode];
-            result(output,split)=realMode(model.continuousEigenvalues()[mode])
-                ?coefficient.real():2.0*coefficient.real();
-            if(!realMode(model.continuousEigenvalues()[mode]))
-                result(output,split+1)=-2.0*coefficient.imag();
+    CMatrix result(reconstruction.outputs,model.splitModes().size());
+    for(std::size_t output=0;output<reconstruction.outputs;++output)
+        for(std::size_t j=0;j<model.splitModes().size();++j) {
+            const auto& block=model.splitModes()[j];
+            const auto at=[&](std::size_t mode){return reconstruction.matrix[output*reconstruction.modes+mode];};
+            auto c=at(block.mode);
+            if(block.partner)c+=std::conj(block.ratio*at(*block.partner));
+            result(output,j)=block.real?Complex((c*block.phase).real()):c;
         }
-        split+=realMode(model.continuousEigenvalues()[mode])?1:2;
-    }
     return result;
-}
-
-double intervalInput(const Controlled& data,std::size_t interval,
-                     std::size_t input) {
-    return data.inputs[interval*data.inputDimension+input];
 }
 
 }  // namespace
 
 ConstantControlFit fitConstantExactControlMap(const KoopmanModel& model,
                                                const std::vector<double>& states,
-                                               std::size_t samples) {
+                                               std::size_t samples, double ridge) {
     validateStates(model, states, samples); const CMatrix target = exactMaps(model, states, samples);
     CMatrix design(samples,1);std::fill(design.values.begin(),design.values.end(),1.0);
-    const CMatrix coefficient=ridgeSolve(design,target,0.0);
+    const CMatrix coefficient=ridgeSolve(design,target,ridge);
     ConstantControlMap map{{}, model.liftedDimension(), model.inputDimension(), "pointwise exact-map mean"};
     map.matrix=coefficient.values;
     return {std::move(map), diagnostics("pointwise-constant-exact-map/v1",
@@ -307,17 +286,30 @@ ConstantControlFit fitConstantControlResidual(const KoopmanModel& model,
 }
 
 ConstantControlFit fitConstantControlResidual(const KoopmanModel& model,
-    const std::vector<TimeSeriesRecord>& data,double ridge) {
-    const auto source = residualData(model, controlled(data));
-    const CMatrix coefficient = ridgeSolve(source.input, source.residual, ridge);
-    ConstantControlMap map{{}, model.liftedDimension(), model.inputDimension(), "continuous controlled residual"};
-    map.matrix.resize(model.liftedDimension() * model.inputDimension());
-    for (std::size_t mode = 0; mode < model.liftedDimension(); ++mode)
-        for (std::size_t input = 0; input < model.inputDimension(); ++input)
-            map.matrix[mode * model.inputDimension() + input] =
-                coefficient(input,mode);
-    return {std::move(map), diagnostics("continuous-constant-lifted-residual/v1", source.input,
-        source.residual,product(source.input,coefficient))};
+    const std::vector<TimeSeriesRecord>& records,double ridge,const std::vector<InputBetweenSamples>& between) {
+    const auto datasets = controlled(records, between);
+    const auto data = intervalData(model, datasets);
+    const std::size_t modes = model.liftedDimension(), inputs = model.inputDimension(), rows = data.intervals.size();
+    ConstantControlMap map{{}, modes, inputs, "continuous controlled residual"};
+    FitTally tally;
+    for (std::size_t mode = 0; mode < modes; ++mode) {
+        const auto rate = model.continuousEigenvalues()[mode];
+        CMatrix design(rows, inputs), target(rows, 1);
+        for (std::size_t r = 0; r < rows; ++r) {
+            const auto& interval = data.intervals[r];
+            const auto& lift = data.lift[interval.record];
+            const auto& record = datasets[interval.record];
+            const auto phi = forcingWeight(rate, interval.h);
+            target(r, 0) = (lift(interval.sample + 1, mode) - std::exp(rate * interval.h) * lift(interval.sample, mode)) / phi;
+            const auto ramp = record.linear ? heldInputKernel(rate, 0.0, interval.h, 1) / phi : Complex{};
+            for (std::size_t input = 0; input < inputs; ++input)
+                design(r, input) = record.start(interval.sample, input) + ramp * record.change(interval.sample, input);
+        }
+        const CMatrix coefficient = ridgeSolve(design, target, ridge);
+        map.matrix.insert(map.matrix.end(), coefficient.values.begin(), coefficient.values.end());
+        tally.add(design, target, product(design, coefficient));
+    }
+    return {std::move(map), tally.result("held-input-constant-lifted-residual/v2")};
 }
 
 ConstantControlFit fitConstantControlMultistepOutput(
@@ -331,8 +323,8 @@ ConstantControlFit fitConstantControlMultistepOutput(
 ConstantControlFit fitConstantControlMultistepOutput(
     const KoopmanModel& model,const std::vector<TimeSeriesRecord>& records,
     const Observable& observable,const KoopmanModes& reconstruction,
-    double ridge) {
-    const auto datasets = controlled(records);
+    double ridge,const std::vector<InputBetweenSamples>& between) {
+    const auto datasets = controlled(records, between);
     if(datasets.empty())throw std::invalid_argument("multistep regression ensemble is empty");
     for(const auto& data:datasets)validateControlled(model,data);
     if(observable.stateDimension()!=model.stateDimension()
@@ -342,68 +334,63 @@ ConstantControlFit fitConstantControlMultistepOutput(
     for(const auto& data:datasets)if(std::abs(uniformStep(data)-step)
         >1.0e-10*std::max(1.0,std::abs(step)))
         throw std::invalid_argument("multistep trajectories must share one sample time");
-    const auto dynamics=heldKoopmanPair(model,step);
-    const RMatrix C=splitReconstruction(model,reconstruction);
-    const std::size_t lifted=model.splitDimension(),inputs=model.inputDimension();
-    std::size_t rows=0;for(const auto& data:datasets)
-        rows+=(data.samples-1)*reconstruction.outputs;
+    const CMatrix C=splitReadout(model,reconstruction);
+    const auto& blocks=model.splitModes();
+    const std::size_t lifted=model.splitDimension(),inputs=model.inputDimension(),outputs=reconstruction.outputs;
+    std::vector<Complex> transition,integral,ramp;  // per split mode
+    for(const auto& block:blocks) {
+        const auto rate=model.continuousEigenvalues()[block.mode];
+        transition.push_back(std::exp(rate*step));
+        integral.push_back(forcingWeight(rate,step));
+        ramp.push_back(heldInputKernel(rate,0.0,step,1)/integral.back());
+    }
+    std::size_t rows=0;for(const auto& data:datasets)rows+=(data.samples-1)*outputs;
     CMatrix design(rows,lifted*inputs),target(rows,1);
     std::size_t outputRow=0;
-    for(const auto& data:datasets){
+    for(const auto& data:datasets) {
         const auto observed=observable.evaluateRealBatch(data.states,data.samples);
-        std::vector<RMatrix> response;
-        response.reserve(inputs);
-        for(std::size_t input=0;input<inputs;++input)
-            response.emplace_back(reconstruction.outputs,lifted);
-        auto freeState=model.evaluateSplit(data.states.data());
-        for(std::size_t sample=1;sample<data.samples;++sample){
-            for(std::size_t input=0;input<inputs;++input) {
-                response[input]=product(response[input],dynamics.first);
-                const double held=intervalInput(data,sample-1,input);
-                for(std::size_t index=0;index<response[input].values.size();++index)
-                    response[input].values[index]+=C.values[index]*held;
-            }
-            std::vector<double> nextState(lifted);
-            for(std::size_t row=0;row<lifted;++row)
-                for(std::size_t column=0;column<lifted;++column)
-                    nextState[row]+=dynamics.first(row,column)*freeState[column];
-            freeState=std::move(nextState);
-            std::vector<double> freeOutput(reconstruction.outputs);
-            for(std::size_t output=0;output<reconstruction.outputs;++output)
-                for(std::size_t state=0;state<lifted;++state)
-                    freeOutput[output]+=C(output,state)*freeState[state];
-            for(std::size_t output=0;output<reconstruction.outputs;++output,++outputRow){
+        const auto psi=model.evaluate(data.states.data());
+        std::vector<Complex> free,response(blocks.size()*inputs);  // z without input; z per unit B_d
+        for(const auto& block:blocks)free.push_back(block.real?Complex((std::conj(block.phase)*psi[block.mode]).real()):psi[block.mode]);
+        for(std::size_t sample=1;sample<data.samples;++sample) {
+            for(std::size_t j=0;j<blocks.size();++j) {
+                free[j]*=transition[j];
                 for(std::size_t input=0;input<inputs;++input)
-                    for(std::size_t state=0;state<lifted;++state)
-                        design(outputRow,input*lifted+state)=response[input](output,state);
-                target(outputRow,0)=observed[sample*reconstruction.outputs+output]
-                    -freeOutput[output];
+                    response[j*inputs+input]=transition[j]*response[j*inputs+input]
+                        +data.start(sample-1,input)+ramp[j]*data.change(sample-1,input);
+            }
+            for(std::size_t output=0;output<outputs;++output,++outputRow) {
+                double value=reconstruction.offset.empty()?0.0:reconstruction.offset[output];
+                for(std::size_t j=0;j<blocks.size();++j) {
+                    value+=(C(output,j)*free[j]).real();
+                    const auto column=blocks[j].coordinate;
+                    for(std::size_t input=0;input<inputs;++input) {
+                        const auto weight=C(output,j)*response[j*inputs+input];
+                        design(outputRow,input*lifted+column)=weight.real();
+                        if(!blocks[j].real)design(outputRow,input*lifted+column+1)=-weight.imag();
+                    }
+                }
+                target(outputRow,0)=observed[sample*outputs+output]-value;
             }
         }
     }
     const CMatrix coefficient=ridgeSolve(design,target,ridge);
-    RMatrix discrete(lifted,inputs);
-    for(std::size_t input=0;input<inputs;++input)
-        for(std::size_t state=0;state<lifted;++state)
-            discrete(state,input)=coefficient(input*lifted+state,0).real();
-    numerics::LeastSquaresOptions solveOptions;
-    solveOptions.method=numerics::LeastSquaresMethod::divideAndConquerSvd;
-    const RMatrix continuous{numerics::solveLeastSquares(
-        dynamics.second.values,lifted,lifted,discrete.values,inputs,solveOptions),
-        lifted,inputs};
     ConstantControlMap map{{},model.liftedDimension(),inputs,
         "Korda-Mezic multistep observable-output regression",{},step};
-    std::size_t split=0;
-    for(const auto value:model.continuousEigenvalues()){
-        for(std::size_t input=0;input<inputs;++input){
-            map.matrix.push_back({continuous(split,input),
-                realMode(value)?0.0:continuous(split+1,input)});
-            map.discreteMatrix.push_back({discrete(split,input),
-                realMode(value)?0.0:discrete(split+1,input)});
-        }
-        split+=realMode(value)?1:2;
+    map.matrix.resize(model.liftedDimension()*inputs);
+    map.discreteMatrix.resize(model.liftedDimension()*inputs);
+    for(std::size_t j=0;j<blocks.size();++j)for(std::size_t input=0;input<inputs;++input) {
+        const auto column=input*lifted+blocks[j].coordinate;
+        const Complex discrete(coefficient(column,0).real(),blocks[j].real?0.0:coefficient(column+1,0).real());
+        const auto continuous=discrete/integral[j];
+        const auto phase=blocks[j].real?blocks[j].phase:Complex(1.0);
+        map.discreteMatrix[blocks[j].mode*inputs+input]=phase*discrete;
+        map.matrix[blocks[j].mode*inputs+input]=phase*continuous;
+        if(!blocks[j].partner)continue;
+        map.discreteMatrix[*blocks[j].partner*inputs+input]=blocks[j].ratio*std::conj(discrete);
+        map.matrix[*blocks[j].partner*inputs+input]=blocks[j].ratio*std::conj(continuous);
     }
-    return {std::move(map),diagnostics("korda-mezic-multistep-output/v1",
+    return {std::move(map),diagnostics("korda-mezic-multistep-output/v2",
         design,target,product(design,coefficient))};
 }
 
@@ -415,98 +402,57 @@ BilinearControlFit fitBilinearControlResidual(const KoopmanModel& model,
 }
 
 BilinearControlFit fitBilinearControlResidual(const KoopmanModel& model,
-    const std::vector<TimeSeriesRecord>& data,double ridge,bool conjugateComplete) {
-    const auto source = residualData(model, controlled(data)); const std::size_t modes = model.liftedDimension();
-    const std::size_t inputs=model.inputDimension();
-    CMatrix features(source.lift.rows,
-        inputs*(modes*(conjugateComplete?2:1)+1));
-    std::size_t column = 0;
-    for (std::size_t input = 0; input < inputs; ++input) {
-        for (std::size_t mode = 0; mode < modes; ++mode)
-        {
-            for(std::size_t row=0;row<features.rows;++row)
-                features(row,column)=source.input(row,input)*source.lift(row,mode);
-            ++column;
-        }
-        if (conjugateComplete) for (std::size_t mode = 0; mode < modes; ++mode)
-        {
-            for(std::size_t row=0;row<features.rows;++row)
-                features(row,column)=source.input(row,input)*std::conj(source.lift(row,mode));
-            ++column;
-        }
-        for(std::size_t row=0;row<features.rows;++row)
-            features(row,column)=source.input(row,input);
-        ++column;
-    }
-    const CMatrix coefficient = ridgeSolve(features, source.residual, ridge);
+    const std::vector<TimeSeriesRecord>& records,double ridge,bool conjugateComplete,
+    const std::vector<InputBetweenSamples>& between) {
+    const auto datasets = controlled(records, between);
+    const auto data = intervalData(model, datasets);
+    const std::size_t modes = model.liftedDimension(), inputs = model.inputDimension(), rows = data.intervals.size();
+    const std::size_t block = modes * (conjugateComplete ? 2 : 1) + 1;
+    const auto& rates = model.continuousEigenvalues();
     BilinearControlMap map{{}, {}, {}, modes, inputs, "continuous controlled residual"};
     map.operators.resize(inputs * modes * modes); map.offsets.resize(modes * inputs);
     if (conjugateComplete) map.conjugateOperators.resize(map.operators.size());
-    column = 0;
-    for (std::size_t input = 0; input < inputs; ++input) {
-        for (std::size_t predictor = 0; predictor < modes; ++predictor, ++column)
-            for (std::size_t row = 0; row < modes; ++row)
-                map.operators[(input * modes + row) * modes + predictor] =
-                    coefficient(column,row);
-        if (conjugateComplete) for (std::size_t predictor = 0; predictor < modes; ++predictor, ++column)
-            for (std::size_t row = 0; row < modes; ++row)
-                map.conjugateOperators[(input * modes + row) * modes + predictor] =
-                    coefficient(column,row);
-        for (std::size_t row = 0; row < modes; ++row)
-                map.offsets[row * inputs + input] =
-                coefficient(column,row);
-        ++column;
-    }
-    return {std::move(map), diagnostics("continuous-bilinear-lifted-residual/v1", features,
-        source.residual,product(features,coefficient))};
-}
-
-ControlMapErrorGrid evaluateControlMapError2D(
-    const KoopmanModel& model, const std::string& approximation,
-    double axis0Minimum, double axis0Maximum, double axis1Minimum, double axis1Maximum,
-    std::size_t columns, std::size_t rows, const std::vector<double>& fixedState, double relativeFloor) {
-    if (model.stateDimension() < 2 || columns < 2 || rows < 2
-        || !(axis0Minimum < axis0Maximum) || !(axis1Minimum < axis1Maximum))
-        throw std::invalid_argument("invalid two-dimensional control-map error grid");
-    std::vector<double> state = fixedState;
-    if (state.empty()) state = createSystem(model.systemConfiguration())->initialState();
-    if (state.size() != model.stateDimension()) throw std::invalid_argument("fixed grid state dimension mismatch");
-    ControlMapErrorGrid result; result.columns = columns; result.rows = rows;
-    result.axis0.resize(columns); result.axis1.resize(rows);
-    result.absoluteError.resize(rows * columns); result.relativeError.resize(rows * columns);
-    for (std::size_t column = 0; column < columns; ++column)
-        result.axis0[column] = axis0Minimum + (axis0Maximum-axis0Minimum)*column/(columns-1);
-    for (std::size_t row = 0; row < rows; ++row)
-        result.axis1[row] = axis1Minimum + (axis1Maximum-axis1Minimum)*row/(rows-1);
-    double absoluteSum = 0.0, relativeSum = 0.0;
-    for (std::size_t row = 0; row < rows; ++row) for (std::size_t column = 0; column < columns; ++column) {
-        state[0] = result.axis0[column]; state[1] = result.axis1[row];
-        const auto exact = model.controlMap(state.data(), "exact");
-        const auto fitted = model.controlMap(state.data(), approximation);
-        double exactNorm = 0.0, errorNorm = 0.0;
-        for (std::size_t index = 0; index < exact.size(); ++index) {
-            exactNorm += std::norm(exact[index]); errorNorm += std::norm(fitted[index] - exact[index]);
+    FitTally tally;
+    for (std::size_t mode = 0; mode < modes; ++mode) {
+        CMatrix features(rows, inputs * block), target(rows, 1);
+        for (std::size_t r = 0; r < rows; ++r) {
+            const auto& interval = data.intervals[r];
+            const auto& lift = data.lift[interval.record];
+            const auto& record = datasets[interval.record];
+            const auto k = interval.sample;
+            const auto phi = forcingWeight(rates[mode], interval.h);
+            target(r, 0) = (lift(k + 1, mode) - std::exp(rates[mode] * interval.h) * lift(k, mode)) / phi;
+            // The integral of u(s) times a factor running from p0 to p1 in the frame of `rate`.
+            const auto term = [&](Complex rate, Complex p0, Complex p1, std::size_t input) {
+                const auto dp = std::exp(-rate * interval.h) * p1 - p0;
+                const double u = record.start(k, input), du = record.change(k, input);
+                auto value = p0 * u * heldInputKernel(rates[mode], rate, interval.h)
+                    + (p0 * du + dp * u) * heldInputKernel(rates[mode], rate, interval.h, 1);
+                if (du != 0.0) value += dp * du * heldInputKernel(rates[mode], rate, interval.h, 2);
+                return value / phi;
+            };
+            for (std::size_t input = 0; input < inputs; ++input) {
+                auto* row = &features(r, input * block);
+                for (std::size_t i = 0; i < modes; ++i) {
+                    row[i] = term(rates[i], lift(k, i), lift(k + 1, i), input);
+                    if (conjugateComplete)
+                        row[modes + i] = term(std::conj(rates[i]), std::conj(lift(k, i)), std::conj(lift(k + 1, i)), input);
+                }
+                row[block - 1] = term(0.0, 1.0, 1.0, input);
+            }
         }
-        const double absolute = std::sqrt(errorNorm);
-        const double relative = absolute / std::max({std::sqrt(exactNorm), relativeFloor,
-                                                     std::numeric_limits<double>::min()});
-        const auto at = row * columns + column; result.absoluteError[at] = absolute;
-        result.relativeError[at] = relative; absoluteSum += absolute; relativeSum += relative;
-        result.absoluteMaximum = std::max(result.absoluteMaximum, absolute);
-        result.relativeMaximum = std::max(result.relativeMaximum, relative);
+        const CMatrix coefficient = ridgeSolve(features, target, ridge);
+        for (std::size_t input = 0; input < inputs; ++input) {
+            for (std::size_t i = 0; i < modes; ++i) {
+                map.operators[(input * modes + mode) * modes + i] = coefficient(input * block + i, 0);
+                if (conjugateComplete)
+                    map.conjugateOperators[(input * modes + mode) * modes + i] = coefficient(input * block + modes + i, 0);
+            }
+            map.offsets[mode * inputs + input] = coefficient(input * block + block - 1, 0);
+        }
+        tally.add(features, target, product(features, coefficient));
     }
-    result.absoluteMean = absoluteSum / (rows * columns);
-    result.relativeMean = relativeSum / (rows * columns);
-    const auto percentile = [](std::vector<double> values, double q) {
-        std::sort(values.begin(), values.end());
-        const auto rank = static_cast<std::size_t>(std::ceil(q * double(values.size())));
-        return values[std::min(values.size() - 1, rank ? rank - 1 : 0)];
-    };
-    result.absoluteMedian = percentile(result.absoluteError, 0.5);
-    result.absoluteP95 = percentile(result.absoluteError, 0.95);
-    result.relativeMedian = percentile(result.relativeError, 0.5);
-    result.relativeP95 = percentile(result.relativeError, 0.95);
-    return result;
+    return {std::move(map), tally.result("held-input-bilinear-lifted-residual/v2")};
 }
 
 }  // namespace dynsyslab::core

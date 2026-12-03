@@ -1,6 +1,7 @@
 #include "KlqeProcessCovariance.hpp"
+#include "PostprocessInternal.hpp"
 
-#include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/numerics/MatrixFunctions.hpp>
 
@@ -20,21 +21,14 @@ std::vector<double> numbers(const json::Value& v) {
     return out;
 }
 
-std::vector<double> plain(const json::Value& v, std::size_t n) {  // scalar, diagonal or square
-    auto values = numbers(v);
-    if (values.size() == n * n) return values;
-    std::vector<double> m(n * n, 0.0);
-    if (!values.empty() && values.size() != n)
-        throw std::invalid_argument("process covariance must be scalar, diagonal, square or a records object");
-    for (std::size_t k = 0; k < n; ++k) m[k * n + k] = values.empty() ? v.number(1) : values[k];
-    return m;
-}
-
 std::vector<double> constantMap(const core::KoopmanModel& model, const std::string& representation) {
     if (representation.empty() || representation == "none")
         throw std::invalid_argument("residual or input-direction process covariance needs the estimator's control_representation");
-    const std::vector<double> origin(model.stateDimension(), 1.0);
-    return model.controlMapSplit(origin.data(), representation);  // constant maps ignore the state
+    const auto found = model.controlMaps().find(representation);
+    const auto* constant = found == model.controlMaps().end() ? nullptr : std::get_if<core::ConstantControlMap>(&found->second);
+    if (!constant) throw std::invalid_argument("residual or input-direction process covariance needs a stored constant input map, not "
+                                               + representation);
+    return model.realControlMap(constant->matrix);
 }
 
 // W = E[r r^T] / h from the K-ROM's one-step prediction residual on recorded trajectories.
@@ -53,13 +47,13 @@ std::vector<double> residualCovariance(const json::Value& spec, const core::Koop
     json::Value::Array records;
     for (const auto& item : spec.at("from_records").array()) {
         const auto path = item.string();
-        const auto record = core::readNpz(core::wide(path));
-        const auto t = record.at("time").doubles(), x = record.at("values").doubles();
+        const auto record = postprocess_detail::loadSource(core::wide(path));  // in the K-ROM's units
+        const auto &t = record.time(), &x = record.values();
         if (t.size() < 3 || x.size() != t.size() * d) throw std::invalid_argument("record state history does not match the K-ROM: " + path);
         std::vector<double> u(t.size(), 0.0);
-        if (record.contains("control_values")) {
-            u = record.at("control_values").doubles();
-            if (u.size() != t.size()) throw std::invalid_argument("record needs one scalar control per output sample: " + path);
+        if (!record.inputs().empty()) {
+            if (record.inputDimension() != 1) throw std::invalid_argument("record needs one scalar control: " + path);
+            std::copy(record.inputs().begin(), record.inputs().end(), u.begin());
         }
         const double dt = t[1] - t[0];
         const double h = spec.at("residual_horizon").number(dt);
@@ -100,7 +94,8 @@ std::vector<double> residualCovariance(const json::Value& spec, const core::Koop
             W[i * n + j] += lam * eig.eigenvectors[i * n + k] * eig.eigenvectors[j * n + k];
     }
     const double add = spec.at("add").number(0.0);
-    for (std::size_t k = 0; k < n; ++k) W[k * n + k] += add;
+    const auto added = core::splitCovariance(model, {}, add, "process covariance add");
+    for (std::size_t k = 0; k < n * n; ++k) W[k] += added[k];
     evidence["source"] = "k-rom one-step prediction residual";
     evidence["records"] = records; evidence["residual_horizon"] = horizonUsed; evidence["samples"] = double(count);
     evidence["scale"] = scale; evidence["add"] = add; evidence["eigenvalues"] = spectrum;
@@ -117,7 +112,7 @@ KlqeProcessCovariance klqeProcessCovariance(const json::Value& spec, const core:
     json::Value::Object evidence;
     if (std::holds_alternative<json::Value::Object>(source.storage()))
         out.matrix = residualCovariance(source, model, representation, evidence);
-    else out.matrix = plain(source, n);
+    else out.matrix = core::splitCovariance(model, numbers(source), source.number(1), "process covariance");
     const double q2 = spec.at("process_covariance_input_weight").number(0.0);
     if (!(q2 >= 0) || !std::isfinite(q2)) throw std::invalid_argument("process_covariance_input_weight must be nonnegative");
     if (q2 > 0) {

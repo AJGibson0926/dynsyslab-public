@@ -22,6 +22,7 @@
 #include <complex>
 #include <cstddef>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -79,6 +80,8 @@ private:
     std::size_t dimension_{};
     std::vector<DictionaryTerm> terms_;
     std::optional<PolynomialDictionary> table_;
+    struct Partials { std::once_flag once; std::vector<std::vector<AnalyticExpression>> terms; };
+    std::shared_ptr<Partials> partials_{std::make_shared<Partials>()};  // derivatives of expression terms, on first use
 };
 
 }  // namespace dynsyslab::core

@@ -66,6 +66,8 @@ struct FeatureReadout {
 struct KoopmanCompression {
     SpectralDictionary dictionary;
     std::string method, assumptions, coordinateContract{"measured"};
+    // false: the krom's eigenpairs were fixed by the caller and are not the eigenpairs of this operator.
+    bool operatorOfPairs{true};
     double sampleInterval{};
     std::size_t rank{}, samples{};
     std::vector<double> basis;   // dictionary features x retained rank; the X basis is W-orthonormal

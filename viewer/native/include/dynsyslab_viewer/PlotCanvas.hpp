@@ -18,7 +18,7 @@ namespace dsl {
 
 constexpr UINT kPlotPageChangedMessage = WM_APP + 45;
 constexpr UINT kPlotCompositionChangedMessage = WM_APP + 46;
-constexpr UINT kPlotKromChangedMessage = WM_APP + 47;
+constexpr UINT kPlotSettingsChangedMessage = WM_APP + 47;  // the payload's K-ROM or Fourier settings
 
 struct AxisPanelState {
     std::wstring title;
@@ -76,6 +76,8 @@ public:
     const Payload* payloadIdentity() const { return payload_.get(); }
     std::string complexDisplay() const { return payload_ ? payload_->complexDisplay : ""; }
     void setComplexDisplay(const std::string& display);
+    std::optional<FourierView> fourier() const { return payload_ ? payload_->fourier : std::nullopt; }
+    void setFourier(FourierView settings);  // asks for the view again, with these windows
     void selectKromModes(std::vector<std::size_t> modes);
     void selectAllKromModes(bool all);
     bool composed() const { return composed_; }
@@ -87,7 +89,11 @@ public:
 
 private:
     HWND window_ = nullptr;
-    const theme::Fonts* fonts_ = nullptr;
+    const theme::Fonts* fonts_ = nullptr;      // the fonts drawn with: the payload's own, else the canvas's
+    const theme::Fonts* baseFonts_ = nullptr;  // the fonts given to create()
+    std::unique_ptr<theme::Fonts> payloadFonts_;
+    double payloadFontScale_ = 0;
+    void selectFonts();
     std::shared_ptr<Payload> payload_;
     std::wstring messageTitle_ = L"Select a scientific object";
     std::wstring messageDetail_ = L"Viewer loads only the plot data you request.";

@@ -1,0 +1,218 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "cubic_bifurcation",
+ "description": "Known Koopman eigenfunctions and spectral sets of the cubic unfolding x' = p(x) = epsilon + mu x + quadratic x^2 + cubic x^3, as data. In one dimension psi = exp(lambda T(x)), T' = 1/p, and the partial fractions of 1/p give every hyperbolic equilibrium's principal eigenfunction in closed form: a product of powers of |x - r_j| when p has three simple real roots, and (x - r)/sqrt(Q) times an arctangent exponential when it has one (Q the quadratic factor). The degenerate default x' = cubic x^3 has the flat eigenfunctions exp(lambda/(-2 cubic x^2)).",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597), sections 5-6: eigenfunctions as exp(lambda t) along a transversal time function, eigenvalues of attracting equilibria in C0 and L2",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin; smooth eigenfunctions are polynomials in them)",
+  "kuznetsov": "Kuznetsov (2004), Elements of Applied Bifurcation Theory, 3rd ed., Springer, sections 3.2, 7.2 and 8.2 (fold, pitchfork and cusp normal forms)",
+  "strogatz": "Strogatz (2015), Nonlinear Dynamics and Chaos, 2nd ed., sections 2.3 and 3.4-3.6 (scalar flows, pitchfork and imperfect bifurcations)",
+  "dlmf": "NIST DLMF 1.11 (zeros and discriminant of a cubic)"
+ },
+ "definitions": [
+  ["Delta", "18*cubic*quadratic*mu*epsilon - 4*quadratic^3*epsilon + quadratic^2*mu^2 - 4*cubic*mu^3 - 27*cubic^2*epsilon^2"]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "principal_upper",
+   "title": "Principal eigenfunction of the largest equilibrium r_1 (exact)",
+   "kind": "exact",
+   "definitions": [
+    ["r1", "polyroot(0, cubic, quadratic, mu, epsilon)"],
+    ["r2", "polyroot(1, cubic, quadratic, mu, epsilon)"],
+    ["r3", "polyroot(2, cubic, quadratic, mu, epsilon)"],
+    ["l1", "3*cubic*r1^2 + 2*quadratic*r1 + mu"],
+    ["l2", "3*cubic*r2^2 + 2*quadratic*r2 + mu"],
+    ["l3", "3*cubic*r3^2 + 2*quadratic*r3 + mu"]
+   ],
+   "psi": "(state - r1)*abs(state - r2)^(l1/l2)*abs(state - r3)^(l1/l3)",
+   "eigenvalue": "l1",
+   "conditions": "Unforced, cubic != 0 and three simple real equilibria r_1 > r_2 > r_3 (discriminant Delta > 0); lambda_j = p'(r_j). The identity holds for x != r_2, r_3; psi is analytic on the invariant interval (r_2, infinity) containing r_1 (its basin when cubic < 0, where lambda_1 < 0). Linear part at r_1: (x - r_1) |r_1 - r_2|^(l1/l2) |r_1 - r_3|^(l1/l3).",
+   "derivation": "1/p = sum_j 1/(p'(r_j)(x - r_j)), so T = int dx/p = sum_j ln|x - r_j|/lambda_j and exp(lambda_1 T) = prod_j |x - r_j|^(lambda_1/lambda_j); the j = 1 factor is taken signed, (x - r_1), to make it analytic through r_1. Check: d/dt ln|psi| = lambda_1 p sum_j 1/(lambda_j (x - r_j)) = lambda_1.",
+   "references": ["mezic", "kvalheim", "kuznetsov", "dlmf"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["Delta", "cubic^2"]}
+  },
+  {
+   "id": "principal_middle",
+   "title": "Principal eigenfunction of the middle equilibrium r_2 (exact)",
+   "kind": "exact",
+   "definitions": [
+    ["r1", "polyroot(0, cubic, quadratic, mu, epsilon)"],
+    ["r2", "polyroot(1, cubic, quadratic, mu, epsilon)"],
+    ["r3", "polyroot(2, cubic, quadratic, mu, epsilon)"],
+    ["l1", "3*cubic*r1^2 + 2*quadratic*r1 + mu"],
+    ["l2", "3*cubic*r2^2 + 2*quadratic*r2 + mu"],
+    ["l3", "3*cubic*r3^2 + 2*quadratic*r3 + mu"]
+   ],
+   "psi": "(state - r2)*abs(state - r1)^(l2/l1)*abs(state - r3)^(l2/l3)",
+   "eigenvalue": "l2",
+   "conditions": "Unforced, cubic != 0, Delta > 0. Identity for x != r_1, r_3; analytic on (r_3, r_1), the middle equilibrium's backward-time basin when cubic < 0 (lambda_2 > 0, a repeller) or its basin when cubic > 0.",
+   "derivation": "As principal_upper with the roles of r_1 and r_2 exchanged: exp(lambda_2 T) with the r_2 factor signed.",
+   "references": ["mezic", "kvalheim", "kuznetsov"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["Delta", "cubic^2"]}
+  },
+  {
+   "id": "principal_lower",
+   "title": "Principal eigenfunction of the smallest equilibrium r_3 (exact)",
+   "kind": "exact",
+   "definitions": [
+    ["r1", "polyroot(0, cubic, quadratic, mu, epsilon)"],
+    ["r2", "polyroot(1, cubic, quadratic, mu, epsilon)"],
+    ["r3", "polyroot(2, cubic, quadratic, mu, epsilon)"],
+    ["l1", "3*cubic*r1^2 + 2*quadratic*r1 + mu"],
+    ["l2", "3*cubic*r2^2 + 2*quadratic*r2 + mu"],
+    ["l3", "3*cubic*r3^2 + 2*quadratic*r3 + mu"]
+   ],
+   "psi": "(state - r3)*abs(state - r1)^(l3/l1)*abs(state - r2)^(l3/l2)",
+   "eigenvalue": "l3",
+   "conditions": "Unforced, cubic != 0, Delta > 0. Identity for x != r_1, r_2; analytic on (-infinity, r_2), the basin of r_3 when cubic < 0.",
+   "derivation": "As principal_upper: exp(lambda_3 T) with the r_3 factor signed.",
+   "references": ["mezic", "kvalheim", "kuznetsov"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["Delta", "cubic^2"]}
+  },
+  {
+   "id": "principal_single",
+   "title": "Principal eigenfunction of the only equilibrium (exact)",
+   "kind": "exact",
+   "definitions": [
+    ["r", "polyroot(0, cubic, quadratic, mu, epsilon)"],
+    ["B", "quadratic/cubic + r"],
+    ["C", "mu/cubic + r*B"],
+    ["w", "sqrt(C - B^2/4)"]
+   ],
+   "psi": "(state - r)/sqrt(state^2 + B*state + C)*exp(-(r + B/2)/w*atan((state + B/2)/w))",
+   "eigenvalue": "3*cubic*r^2 + 2*quadratic*r + mu",
+   "conditions": "Unforced, cubic != 0 and one real equilibrium r (Delta < 0): p = cubic (x - r) Q(x), Q = x^2 + B x + C > 0, lambda = p'(r) = cubic Q(r). Exact and analytic on the whole line; for cubic < 0 the equilibrium is globally attracting (x -> +-infinity in finite backward time). Includes the supercritical pitchfork side mu < 0 (epsilon = quadratic = 0, cubic < 0), where psi = x/sqrt(x^2 + mu/cubic), lambda = mu.",
+   "derivation": "Partial fractions 1/p = (1/lambda)[1/(x - r) - (x + B + r)/Q]; integrating, T = (1/lambda)[ln|x - r| - (1/2) ln Q - ((r + B/2)/w) atan((x + B/2)/w)], w^2 = C - B^2/4 > 0, and psi = exp(lambda T) with the |x - r| factor signed. B and C from deflating p by (x - r).",
+   "references": ["mezic", "kvalheim", "strogatz"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-Delta", "cubic^2"]}
+  },
+  {
+   "id": "degenerate_flat",
+   "title": "Flat eigenfunction of x' = cubic x^3 (default)",
+   "kind": "exact",
+   "psi": "exp(1/(2*cubic*state^2))",
+   "eigenvalue": "-1",
+   "conditions": "Unforced, epsilon = mu = quadratic = 0 and cubic < 0 (the default x' = -x^3): the origin is attracting but not hyperbolic. Identity for x != 0; psi extends to x = 0 by 0 with all derivatives 0 (C-infinity, flat, no linear part). The representative lambda = -1 of the family exp(lambda T), T = -1/(2 cubic x^2), which has every Re lambda < 0 (regions degenerate_c0).",
+   "derivation": "T = int dx/(cubic x^3) = -1/(2 cubic x^2) has T' = 1, so exp(lambda T) has eigenvalue lambda; T -> +infinity at 0 when cubic < 0, so it tends to 0 there exactly when Re lambda < 0.",
+   "references": ["mezic", "strogatz"],
+   "requires": {"zero": ["driver_amplitude", "epsilon", "mu", "quadratic"], "positive": ["-cubic"]}
+  }
+ ],
+ "regions": [
+  {
+   "id": "attractor_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "function_space": "continuous functions on a compact forward-invariant interval around an attracting simple equilibrium (r_1, r_3 or the single r)",
+   "multiplicity": "2 (one function on each side of the equilibrium); 1 at 0",
+   "description": "Re lambda < 0, and 0: every such point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "0"], "imag": [null, null], "open": [true, true, true, true]},
+    {"real": ["0", "0"], "imag": ["0", "0"], "open": [false, false, false, false]}
+   ],
+   "conditions": "Unforced, cubic < 0 and every equilibrium simple (Delta != 0): the largest equilibrium is attracting (and r_3 too when Delta > 0).",
+   "derivation": "With psi the equilibrium's principal eigenfunction (eigenvalue l < 0), c_+- |psi|^(lambda/l) on either side is continuous at the equilibrium exactly when Re lambda < 0; for Re lambda >= 0, lambda != 0, boundedness along orbits converging to the equilibrium forces phi = 0.",
+   "references": ["mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-cubic", "Delta^2"]}
+  },
+  {
+   "id": "upper_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -p'(r_1)/2",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant interval around r_1",
+   "multiplicity": "2",
+   "description": "Re lambda < -lambda_1/2: every point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "r1 = polyroot(0, cubic, quadratic, mu, epsilon); -(3*cubic*r1^2 + 2*quadratic*r1 + mu)/2"], "imag": [null, null], "open": [true, true, true, true]}
+   ],
+   "conditions": "Unforced, cubic < 0, Delta > 0.",
+   "derivation": "|x - r_1|^(lambda/lambda_1) is square integrable at r_1 when 2 Re lambda/lambda_1 > -1, i.e. Re lambda < -lambda_1/2 = -trace(Df(r_1))/2.",
+   "references": ["mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-cubic", "Delta"]}
+  },
+  {
+   "id": "lower_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -p'(r_3)/2",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant interval around r_3",
+   "multiplicity": "2",
+   "description": "Re lambda < -lambda_3/2: every point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "r3 = polyroot(2, cubic, quadratic, mu, epsilon); -(3*cubic*r3^2 + 2*quadratic*r3 + mu)/2"], "imag": [null, null], "open": [true, true, true, true]}
+   ],
+   "conditions": "Unforced, cubic < 0, Delta > 0.",
+   "derivation": "As upper_l2 at r_3.",
+   "references": ["mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-cubic", "Delta"]}
+  },
+  {
+   "id": "single_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -p'(r)/2",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant interval around the only equilibrium r",
+   "multiplicity": "2",
+   "description": "Re lambda < -lambda/2: every point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "r = polyroot(0, cubic, quadratic, mu, epsilon); -(3*cubic*r^2 + 2*quadratic*r + mu)/2"], "imag": [null, null], "open": [true, true, true, true]}
+   ],
+   "conditions": "Unforced, cubic < 0, Delta < 0.",
+   "derivation": "As upper_l2 at the single equilibrium.",
+   "references": ["mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-cubic", "-Delta"]}
+  },
+  {
+   "id": "degenerate_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (x' = cubic x^3)",
+   "function_space": "continuous functions on [-delta, delta]",
+   "multiplicity": "2 (one function on each side of 0); 1 at 0",
+   "description": "Re lambda < 0, and 0: every such point is an eigenvalue (the eigenfunctions are C-infinity, flat at 0)",
+   "pieces": [
+    {"real": [null, "0"], "imag": [null, null], "open": [true, true, true, true]},
+    {"real": ["0", "0"], "imag": ["0", "0"], "open": [false, false, false, false]}
+   ],
+   "conditions": "Unforced, epsilon = mu = quadratic = 0, cubic < 0.",
+   "derivation": "c_+- exp(lambda T), T = -1/(2 cubic x^2), on either side tend to 0 with every derivative at x = 0 exactly when Re lambda < 0 (degenerate_flat is lambda = -1).",
+   "references": ["mezic"],
+   "requires": {"zero": ["driver_amplitude", "epsilon", "mu", "quadratic"], "positive": ["-cubic"]}
+  }
+ ],
+ "lattices": [
+  {
+   "id": "upper_lattice",
+   "generators": ["principal_upper"],
+   "space_label": "C^{\\omega}",
+   "function_space": "analytic functions on (r_2, infinity), the basin of r_1",
+   "conditions": "Unforced, cubic < 0, Delta > 0.",
+   "derivation": "Powers psi^n have eigenvalues n lambda_1; the smooth eigenfunctions near r_1 are exactly c psi^n.",
+   "references": ["kvalheim", "mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-cubic", "Delta"]}
+  },
+  {
+   "id": "lower_lattice",
+   "generators": ["principal_lower"],
+   "space_label": "C^{\\omega}",
+   "function_space": "analytic functions on (-infinity, r_2), the basin of r_3",
+   "conditions": "Unforced, cubic < 0, Delta > 0.",
+   "derivation": "Powers psi^n have eigenvalues n lambda_3.",
+   "references": ["kvalheim", "mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-cubic", "Delta"]}
+  },
+  {
+   "id": "single_lattice",
+   "generators": ["principal_single"],
+   "space_label": "C^{\\omega}",
+   "function_space": "analytic functions on the real line (the global basin)",
+   "conditions": "Unforced, cubic < 0, Delta < 0.",
+   "derivation": "Powers psi^n have eigenvalues n lambda.",
+   "references": ["kvalheim", "mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-cubic", "-Delta"]}
+  }
+ ]
+}

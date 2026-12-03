@@ -24,4 +24,5 @@ DynamicalKnowledge rpeDynamicalKnowledge(const SystemConfiguration &configuratio
 // see: parameters, dimensionless groups and the driver.
 std::vector<EigenfunctionEntry> catalogEigenfunctions(const SystemDescriptor& descriptor, const SystemConfiguration& configuration);
 std::map<std::string, double> catalogConstants(const SystemConfiguration& configuration);
+std::vector<SpectralSetEntry> catalogSpectralSets(const SystemDescriptor& descriptor, const SystemConfiguration& configuration);
 } // namespace dynsyslab::core::detail

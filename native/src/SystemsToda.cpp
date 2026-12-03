@@ -11,6 +11,7 @@ std::unique_ptr<ODESystem> makeTodaSystem(const SystemConfiguration& requested) 
     auto c=requested;if(c.preset.empty())c.preset="periodic";
     if(c.preset!="periodic"&&c.preset!="open")throw std::invalid_argument("Toda preset must be periodic or open");
     const bool periodic=c.preset=="periodic";
+    c.dimensionlessGroups["periodic"]=periodic?1.0:0.0;  // the catalogue's closing-bond switch
     const auto n=resolvedIntegerParameter(c,"sites",3),d=2*n;
     const double alpha=resolvedParameter(c,"alpha",1),damping=resolvedParameter(c,"damping",0);
     const double gain=resolvedParameter(c,"input_gain",1);

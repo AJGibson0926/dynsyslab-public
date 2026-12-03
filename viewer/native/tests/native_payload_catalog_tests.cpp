@@ -238,6 +238,41 @@ void metadataDrivenCatalogRelations() {
     std::filesystem::remove_all(root,ignored);
 }
 
+void declaredKinds() {
+    const auto root=std::filesystem::temp_directory_path()/"dynsyslab-declared-kinds";
+    std::error_code ignored;std::filesystem::remove_all(root,ignored);
+    const auto archiveRoot=root/"archives";std::filesystem::create_directories(archiveRoot/"objects");
+    const auto write=[&](const char* name,const char* label,const char* metadata,bool trajectory){
+        dynsyslab::core::NpzRecord record;
+        record.arrays["time"]=dynsyslab::core::NpyArray::fromDoubles({2},{0.0,1.0});
+        record.arrays[trajectory?"values":"score"]=dynsyslab::core::NpyArray::fromDoubles({2,1},{0.0,1.0});
+        record.arrays["metadata_json"]=dynsyslab::core::NpyArray::fromString(
+            std::string("{\"label\":\"")+label+"\""+metadata+"}");
+        dynsyslab::core::writeNpzAtomic(archiveRoot/"objects"/name,record);
+    };
+    write("koopman-svd-series.npz","series",R"(,"data_object":{"schema":"dynsyslab.data-object/v1","kind":"time_series"})",true);
+    write("krom-control-score.npz","report",R"(,"method":"control_score","data_object":{"schema":"dynsyslab.data-object/v1","kind":"report"})",false);
+    write("hdmd-solution.npz","solution",R"(,"schema":"dynsyslab.solution/v1")",true);
+    write("old-koopman-run.npz","legacy","",true);
+    const auto check=[&](const dsl::Catalog& catalog){
+        const auto item=[&](const std::string& label)->const dsl::CatalogItem& {
+            for(const auto& entry:catalog.items)if(entry.label==label)return entry;
+            throw std::runtime_error("declared archive is missing");
+        };
+        require(item("series").kind=="trajectory" && item("series").views.front()=="data_overview","declared time series");
+        require(item("solution").kind=="trajectory","declared solution schema");
+        require(item("report").kind=="report" && item("report").views==std::vector<std::string>{"archive_arrays"},
+            "a report without a view of its own lists its arrays");
+        require(item("legacy").kind=="krom","an archive that declares nothing is classified by its name");
+        const auto payload=dsl::buildNativePayload(std::filesystem::u8path(item("report").source),"archive_arrays");
+        require(!payload.figures.empty(),"report view");
+    };
+    check(dsl::Catalog::scan(root,archiveRoot));
+    (void)dynsyslab::core::reconcileArchiveIndex(archiveRoot);
+    check(dsl::Catalog::indexed(root,archiveRoot));
+    std::filesystem::remove_all(root,ignored);
+}
+
 void pdeFieldView() {
     const auto path = std::filesystem::temp_directory_path()
         / "dynsyslab-native-pde-field-test.npz";
@@ -267,7 +302,7 @@ void pdeFieldView() {
 
 int main() {
     try {
-        latticeView(); decompositionViews(); freeCampaignCatalog(); metadataDrivenCatalogRelations(); pdeFieldView();
+        latticeView(); decompositionViews(); freeCampaignCatalog(); metadataDrivenCatalogRelations(); declaredKinds(); pdeFieldView();
         std::cout << "dynsyslab_native_payload_catalog_tests: PASS\n";
         return 0;
     } catch (const std::exception& error) {

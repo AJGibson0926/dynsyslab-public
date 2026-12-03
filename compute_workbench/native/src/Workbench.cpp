@@ -10,6 +10,7 @@
 #include "dynsyslab_viewer/RuntimePaths.hpp"
 #include "dynsyslab_viewer/StartupDiagnostics.hpp"
 #include "dynsyslab_resource.h"
+#include "AssistantWindow.hpp"
 
 #include <commdlg.h>
 #include <commctrl.h>
@@ -27,7 +28,7 @@ namespace {
 constexpr wchar_t kClassName[] = L"DynSysLabComputeWorkbench";
 constexpr int kNavigationId=5001, kSearchId=5002, kRefreshId=5003;
 constexpr int kSolverTabId=5004, kPostTabId=5005, kViewerId=5006;
-constexpr int kHelpId=5007;
+constexpr int kHelpId=5007, kAssistantId=5022;
 constexpr int kSaveJobId=5008, kOpenJobId=5009;
 constexpr int kQueueId=5010;
 constexpr int kArchiveToolsId=5011;
@@ -88,7 +89,7 @@ bool Workbench::registerClass(HINSTANCE instance) {
         IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_DEFAULTCOLOR));
     type.hbrBackground=CreateSolidBrush(dsl::theme::background); type.lpszClassName=kClassName;
     return (RegisterClassExW(&type)||GetLastError()==ERROR_CLASS_ALREADY_EXISTS) &&
-        dsl::InspectorPane::registerClass(instance) && dsl::PlotCanvas::registerClass(instance);
+        dsl::InspectorPane::registerClass(instance) && dsl::PlotCanvas::registerClass(instance) && registerAssistantClasses(instance);
 }
 
 int Workbench::run(HINSTANCE instance,int) {
@@ -111,6 +112,7 @@ bool Workbench::createChildren() {
     solverTab_=button(window_,kSolverTabId,L"Solver",fonts_.heading);
     postTab_=button(window_,kPostTabId,L"Post-processor",fonts_.heading);
     viewer_=button(window_,kViewerId,L"Open Viewer",fonts_.body);
+    assistant_=button(window_,kAssistantId,L"Assistant",fonts_.body);   // the DynSysLab Agent in a chat window (AssistantWindow.hpp)
     stageSystem_=button(window_,kStageSystemId,L"1  System",fonts_.body);
     stageInitialConditions_=button(window_,kStageInitialConditionsId,L"2  ICs",fonts_.body);
     stageControl_=button(window_,kStageControlId,L"3  Control",fonts_.body);
@@ -458,6 +460,7 @@ LRESULT Workbench::message(UINT messageValue,WPARAM wparam,LPARAM lparam) {
         if(id==kSearchId&&note==EN_CHANGE){navigation_.setFilter(windowText(search_));return 0;}
         if(id==kRefreshId){refreshCatalog();return 0;} if(id==kSolverTabId){setTab(true);return 0;}
         if(id==kPostTabId){setTab(false);return 0;} if(id==kViewerId){openViewer();return 0;}
+        if(id==kAssistantId){showAssistant(GetModuleHandleW(nullptr));return 0;}
         if(id==kSaveJobId){saveJobDefinition();return 0;}if(id==kOpenJobId){openJobDefinition();return 0;}
         if(id==kQueueId){openQueue();return 0;}
         if(id==kArchiveToolsId){openArchiveTools();return 0;}

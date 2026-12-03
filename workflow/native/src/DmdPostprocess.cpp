@@ -1,11 +1,10 @@
-#include <optional>
-#include <dynsyslab/core/SpectrumArchive.hpp>
-#include <dynsyslab/numerics/LeastSquares.hpp>
-#include "ExpansionArchive.hpp"
+#include "OperatorFitSupport.hpp"
 #include "PostprocessInternal.hpp"
 #include "TimeSeriesSource.hpp"
 
+#include <dynsyslab/core/ExpansionDictionary.hpp>
 #include <dynsyslab/core/Extension.hpp>
+#include <dynsyslab/core/FunctionExpansion.hpp>
 #include <dynsyslab/core/Spectral.hpp>
 #include <dynsyslab/core/Text.hpp>
 
@@ -13,57 +12,47 @@
 
 namespace dynsyslab::workflow::postprocess_detail {
 
+// DMD (Schmid, J. Fluid Mech. 656, 2010; Tu et al., J. Comput. Dyn. 1, 2014) publishes a krom: its
+// eigenfunctions psi = W^-1 U^T x as an expansion in the coordinates, their one-step residuals, and the
+// readout of every column, x ~ U W psi(x). The modes (setting "exact") and the operator are properties.
 std::filesystem::path runDmd(
     const SourceData& source, const json::Value& settings,
     const std::filesystem::path& root, const std::string& label) {
-    dynsyslab::core::DMDOptions options;
-    options.rank = static_cast<std::size_t>(settings.at("rank").number());
-    options.singularValueTolerance = settings.at("svd_tolerance").number();
+    namespace c = dynsyslab::core;
+    c::DMDOptions options;
+    options.rank = countSetting(settings, "rank", 0);
+    options.singularValueTolerance = settings.at("svd_tolerance").number(0.0);
     options.exactModes = settings.at("exact").boolean(true);
-    const auto result = dynsyslab::core::dynamicModeDecomposition(
+    const auto result = c::dynamicModeDecomposition(
         source.values(), source.samples(), source.dimension(), uniformDeltaTime(source), options);
-    dynsyslab::core::NpzRecord archive;
-    dynsyslab::core::writeSpectrumArrays(archive, result.spectrum);
-    archive.arrays["modes"] = dynsyslab::core::NpyArray::fromComplex(
-        {source.dimension(), result.rank}, result.modes);
-    archive.arrays["eigenfunction_values"] = dynsyslab::core::NpyArray::fromComplex(
-        {source.samples(), result.rank}, result.coordinates);
-    archive.arrays["operator"] = dynsyslab::core::NpyArray::fromComplex(
-        {result.rank, result.rank}, result.operatorMatrix);
+    const std::size_t n = source.dimension(), r = result.rank;
+    c::PolynomialDictionary linear;
+    linear.coordinateDimension = n;
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = 0; j < n; ++j) linear.exponents.push_back(i == j ? 1 : 0);
+    c::FunctionDomain domain;
+    domain.dimension = n;
+    if (const auto identified = recordDomain(source)) domain = *identified;
+    c::EigenfunctionSamples samples;
+    samples.modes = r;
+    samples.values = result.coordinates;
+    samples.time = source.time();
+    for (std::size_t k = 0; k < source.samples(); ++k) samples.sampleIndices.push_back(k);
+    c::DataOrigin origin{"dmd", settings, {dataReference(source.path, "time_series")}};
+    auto spectrum = result.spectrum;
+    spectrum.withOrigin(origin);
+    c::KoopmanModel krom(std::move(spectrum), std::move(samples), std::move(origin),
+        {std::make_shared<const c::FunctionExpansion>(std::move(linear), result.eigenfunctionCoefficients, std::move(domain))});
+    setOneStepResiduals(krom, result.pairResiduals);
+    setColumnReadouts(krom, source, result.projectedModes);
+    std::map<std::string, c::NpyArray> arrays;
+    arrays["modes"] = c::NpyArray::fromComplex({n, r}, result.modes);
+    arrays["operator"] = c::NpyArray::fromComplex({r, r}, result.operatorMatrix);
     const auto meta = metadata(source, "dmd", label,
-            "\"eigenvalue_domain\":\"discrete-time\",\"delta_t\":"
-            + std::to_string(result.deltaTime) + ",\"rank\":"
-            + std::to_string(result.rank));
-    archive.arrays["metadata_json"] = dynsyslab::core::NpyArray::fromString(meta);
-    {   // psi = Phi^+ x: the eigenfunctions as a linear expansion in the state coordinates.
-        const std::size_t n = source.dimension(), r = result.rank;
-        std::vector<std::complex<double>> identity(n * n);
-        for (std::size_t i = 0; i < n; ++i) identity[i * n + i] = 1.0;
-        numerics::LeastSquaresOptions solve;
-        solve.method = numerics::LeastSquaresMethod::divideAndConquerSvd;
-        const auto inverse = numerics::solveLeastSquares(result.modes, n, r, identity, n, solve);  // r x n
-        dynsyslab::core::PolynomialDictionary linear;
-        linear.coordinateDimension = n;
-        for (std::size_t i = 0; i < n; ++i)
-            for (std::size_t j = 0; j < n; ++j) linear.exponents.push_back(i == j ? 1 : 0);
-        std::optional<dynsyslab::core::SystemConfiguration> system;
-        try { system = systemConfiguration(source); } catch (const std::exception&) {}
-        std::string reason;
-        try {
-            dynsyslab::core::EigenfunctionFitResult bank{dynsyslab::core::FunctionExpansion(std::move(linear), inverse, snapshotDomain(source.metadataJson, n, system)), result.spectrum, {}};
-            // DMD (Schmid, J. Fluid Mech. 656, 2010; Tu et al., J. Comput. Dyn. 1, 2014) publishes its
-            // eigenfunctions as a data object: psi = Phi^+ x as an expansion; modes and operator are properties.
-            const dynsyslab::core::DataOrigin origin{"dmd", settings, {dataReference(source.path, "time_series")}};
-            if (writeExpansionKrom(archive, bank, origin, source.time(), result.coordinates,
-                                   source.record.channels, meta, reason))
-                return publishObject(root, source, dynsyslab::core::object_kind::krom, "koopman-dmd", std::move(archive));
-        } catch (const std::exception& error) {
-            reason = error.what();
-        }
-        // No K-ROM (psi = Phi^+ x could not be formed): the spectrum, modes and operator as a report.
-        archive.arrays["expansion_contract_skipped"] = dynsyslab::core::NpyArray::fromString(reason);
-    }
-    return publishObject(root, source, dynsyslab::core::object_kind::report, "koopman-dmd", std::move(archive));
+        "\"eigenvalue_domain\":\"discrete-time\",\"delta_t\":" + jsonNumber(result.deltaTime)
+        + ",\"rank\":" + std::to_string(r));
+    return publishKrom(root, source, krom, "koopman-dmd", withTrainingReferences(meta, {source}), std::move(arrays),
+                       source.record.channels);
 }
 
 std::filesystem::path runExtensionPostprocess(

@@ -7,9 +7,11 @@
 //    (integral form), so psi itself carries e' but psi is never differentiated numerically.
 // Nothing here is used online: the echo-only KLQE measures y = e alone.
 #include "ModeSelectionInternal.hpp"
+#include "HeldInputRecords.hpp"
 #include "KromDatasetSupport.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/HeldInputKernel.hpp>
 #include <dynsyslab/core/System.hpp>
 
 #include <algorithm>
@@ -56,7 +58,7 @@ std::vector<Record> loadRecords(const c::KoopmanModel& model, const std::vector<
         const auto source = loadSource(path);
         const auto raw = c::readNpz(path);
         Record r; r.path = path.generic_u8string();
-        r.forced = datasetDynamics(source) == "forced" || !source.inputs().empty();
+        r.forced = datasetDynamics(source) == "forced";  // a recorded input of zeros is a free run
         r.readout = readoutMode == "list" ? readoutIndex[records.size()]
             : readoutMode == "all" || (readoutMode == "forced") == r.forced;
         if (r.forced && source.inputDimension() != 1)
@@ -95,6 +97,15 @@ std::vector<Record> loadRecords(const c::KoopmanModel& model, const std::vector<
             settings.at("sample_stride").number(std::ceil(double(kept) / maxSamples))));
         const std::size_t inputRows = source.inputDimension() ? source.inputs().size() / source.inputDimension() : 0;
         r.stateDimension = d; r.modes = model.liftedDimension();
+        if (r.forced) {
+            const bool linear = inputBetween(source, uniformDeltaTime(source)) == c::InputBetweenSamples::linear;
+            r.fineTime = source.time();
+            for (std::size_t k = 0; k < source.samples(); ++k) {
+                const double u = k < inputRows ? source.inputs()[k] : 0.0;
+                r.fineInput.push_back(u);
+                r.fineEnd.push_back(linear && k + 1 < inputRows ? source.inputs()[k + 1] : u);
+            }
+        }
         std::size_t seen = 0;
         for (std::size_t k = 0; k < source.samples(); ++k) {
             if (source.time()[k] < t0 || source.time()[k] > t1) continue;
@@ -105,7 +116,7 @@ std::vector<Record> loadRecords(const c::KoopmanModel& model, const std::vector<
             r.time.push_back(source.time()[k]);
             r.echo.push_back(coordinatePool ? source.values()[k * source.dimension() + echoColumn] : echo->evaluateReal(state).front());
             r.states.insert(r.states.end(), state, state + d);
-            r.input.push_back(k < inputRows ? source.inputs()[k] : 0.0);
+            r.fineIndex.push_back(k);
             r.psi.insert(r.psi.end(), psi.begin(), psi.end());
         }
         r.samples = r.time.size();
@@ -157,9 +168,19 @@ std::vector<Unit> buildUnits(const c::KoopmanModel& model, const std::vector<Rec
             for (std::size_t i = 0; i + H < r.samples; i += step) {
                 const Complex delta = psi(i + H) - flow * psi(i);
                 if (r.forced) {
+                    // int e^{lambda (h - s)} u over every recorded interval of the window, whatever the thinning.
                     Complex g = 0;
-                    for (std::size_t k = 0; k < H; ++k)
-                        g += std::exp(u.lambda * (h - (double(k) + 0.5) * r.dt)) * r.input[i + k] * r.dt;
+                    const double end = r.fineTime[r.fineIndex[i + H]];
+                    double fineStep = -1; Complex weight, ramp;
+                    for (std::size_t k = r.fineIndex[i]; k < r.fineIndex[i + H]; ++k) {
+                        const double dt = r.fineTime[k + 1] - r.fineTime[k];
+                        if (!(std::abs(dt - fineStep) <= 1e-12 * dt)) {
+                            fineStep = dt;
+                            weight = c::heldInputKernel(u.lambda, 0.0, dt); ramp = c::heldInputKernel(u.lambda, 0.0, dt, 1);
+                        }
+                        g += std::exp(u.lambda * (end - r.fineTime[k + 1]))
+                            * (weight * r.fineInput[k] + ramp * (r.fineEnd[k] - r.fineInput[k]));
+                    }
                     numerator += delta * std::conj(g); gain += std::norm(g);
                     forcedEnergy += std::norm(delta); forcedRows.emplace_back(delta, g);
                 } else {

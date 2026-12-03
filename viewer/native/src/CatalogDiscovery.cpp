@@ -46,14 +46,17 @@ Catalog baseCatalog(const std::filesystem::path& projectRoot) {
     Catalog result;
     result.projectName = "DynSysLab";
     result.projectRoot = projectRoot.generic_u8string();
-    result.viewLabels = {{"open", "Open"}, {"data_overview", "Data overview"},
-        {"koopman_spectrum", "Spectrum"}, {"mode_weights", "Mode weights"}, {"spectral_measures", "Spectral measures"}, {"time", "Time series"},
+    result.viewLabels = {{"data_overview", "Data overview"}, {"archive_arrays", "Arrays and metrics"},
+        {"document", "Document"}, {"parameter", "By orbit parameter"},
+        {"koopman_spectrum", "Spectrum"}, {"spectrum", "Spectrum: pairs, lattices, regions"}, {"mode_weights", "Mode weights"}, {"spectral_measures", "Spectral measures"}, {"time", "Time series"},
         {"krom_dashboard", "KROM dashboard"}, {"phase", "Phase space"},
         {"field", "Space-time field"}, {"three_d", "Three-state view"},
         {"fourier", "Frequency spectra"},
         {"control_fourier", "Control frequency spectra"},
         {"estimator", "Estimator measurement"},
-        {"time_frequency", "Time + frequency"},
+        {"spectrogram", "Spectrogram"},
+        {"control_spectrogram", "Control spectrogram"},
+        {"time_frequency", "Time-frequency (moving window)"},
         {"ensemble_time", "Ensemble time series"},
         {"ensemble_phase", "Ensemble phase space"},
         {"ensemble_control", "Ensemble controls"},
@@ -79,20 +82,41 @@ Catalog baseCatalog(const std::filesystem::path& projectRoot) {
         {"eigenvalue_optimization", "Eigenvalue optimization"},
         {"krom_control_campaign", "KROM control campaign"},
         {"sindy_dynamics", "SINDy dynamics"}, {"sindy_dynamics_transient", "SINDy dynamics (transient)"},
-        {"bifurcation", "Bifurcation diagram"}, {"observable_spectrum_comparison", "Observable spectra"},
+        {"bifurcation", "Bifurcation diagram"}, {"comparison_grid", "Comparison grid"}, {"observable_spectrum_comparison", "Observable spectra"},
         {"observable_workspace", "Observable workspace"}};
     return result;
 }
 
-bool operationalOrDraft(const std::filesystem::path& path,
-                        const std::filesystem::path& archiveRoot) {
+bool operational(const std::filesystem::path& path, const std::filesystem::path& archiveRoot) {
     const auto relative = path.lexically_relative(archiveRoot);
-    if (!relative.empty() && *relative.begin() == L"job_manager") return true;
-    if (lower(path.extension().u8string()) != ".json") return false;
-    try {
-        return json::load(path.wstring()).at("schema").string()
-            == "dynsyslab.compute-job/v1";
-    } catch (...) { return false; }
+    return !relative.empty() && *relative.begin() == L"job_manager";
+}
+
+std::string hashed(const std::string& key) {  // FNV-1a
+    std::uint64_t hash = 1469598103934665603ull;
+    for (const unsigned char value : key) { hash ^= value; hash *= 1099511628211ull; }
+    std::ostringstream result;
+    result << std::hex << std::setw(16) << std::setfill('0') << hash;
+    return result.str();
+}
+
+// Names, sizes and times of the manifests the hierarchy is read from: the archive index generation
+// does not change when one is edited, so a stored catalog also records this.
+std::string manifestFingerprint(const std::filesystem::path& archiveRoot) {
+    std::set<std::string> entries;
+    for (const auto* folder : {L"hierarchies", L"campaigns"}) {
+        std::error_code error;
+        for (std::filesystem::recursive_directory_iterator entry(archiveRoot / folder,
+                 std::filesystem::directory_options::skip_permission_denied, error), end; !error && entry != end; entry.increment(error)) {
+            std::error_code ignored;
+            if (!entry->is_regular_file(ignored) || entry->path().extension() != L".json") continue;
+            entries.insert(entry->path().generic_u8string() + '|' + std::to_string(entry->file_size(ignored)) + '|'
+                + std::to_string(entry->last_write_time(ignored).time_since_epoch().count()));
+        }
+    }
+    std::string key;
+    for (const auto& entry : entries) key += entry + '\n';
+    return hashed(key);
 }
 
 std::string stableIdentifier(const std::filesystem::path& root,
@@ -102,11 +126,7 @@ std::string stableIdentifier(const std::filesystem::path& root,
     const auto relative = absolutePath.lexically_relative(absoluteRoot);
     const std::string key = lower(relative.empty() || *relative.begin() == L".."
         ? absolutePath.generic_u8string() : relative.generic_u8string());
-    std::uint64_t hash = 1469598103934665603ull;
-    for (const unsigned char value : key) { hash ^= value; hash *= 1099511628211ull; }
-    std::ostringstream result;
-    result << std::hex << std::setw(16) << std::setfill('0') << hash;
-    return result.str();
+    return hashed(key);
 }
 
 std::string systemFromPath(const std::filesystem::path& path) {
@@ -139,14 +159,9 @@ CatalogItem scannedItem(const std::filesystem::path& root,
     const auto key = lower(item.label);
     item.kind = "trajectory"; item.category = "Training data";
     item.subtitle = "Native archive"; item.views = {"data_overview"};
-    if (extension == ".html" || extension == ".pdf") {
-        item.kind = "report"; item.category = "Reports";
-        item.subtitle = extension == ".pdf" ? "PDF Viewer artifact" : "HTML Viewer artifact";
-        item.views = {"open"};
-    } else if (extension == ".json") {
-        item.kind = "operation_record"; item.category = "Operations";
-        item.subtitle = "JSON job, campaign, or provenance record"; item.views = {"open"};
-    } else if (key.find("observability") != std::string::npos) {
+    // Legacy archives declare no kind: guess it from the name. A declared kind replaces the guess
+    // (enrichArchiveCatalogItem).
+    if (key.find("observability") != std::string::npos) {
         item.kind = "observability"; item.category = "Estimation";
         item.views = {"observability"};
     } else if (key.find("pca") != std::string::npos ||
@@ -193,11 +208,10 @@ Catalog Catalog::scan(const std::filesystem::path& projectRoot,
     auto scan = [&](const std::filesystem::path& base, bool recursive) {
         if (!std::filesystem::is_directory(base)) return;
         auto accept = [&](const std::filesystem::directory_entry& entry) {
-            if (!entry.is_regular_file() ||
-                (base == archiveRoot && operationalOrDraft(entry.path(), archiveRoot)) ||
+            if (!entry.is_regular_file() || lower(entry.path().extension().u8string()) != ".npz" ||
+                (base == archiveRoot && operational(entry.path(), archiveRoot)) ||
                 hierarchySources.count(normalizedSource(entry.path()))) return;
-            if (lower(entry.path().extension().u8string()) == ".npz")
-                result.items.push_back(scannedItem(projectRoot, entry.path()));
+            result.items.push_back(scannedItem(projectRoot, entry.path()));
         };
         if (recursive)
             for (const auto& entry : std::filesystem::recursive_directory_iterator(
@@ -217,16 +231,18 @@ Catalog Catalog::scan(const std::filesystem::path& projectRoot,
 
 Catalog Catalog::indexed(const std::filesystem::path& projectRoot,
                          const std::filesystem::path& archiveRoot) {
-    constexpr std::uint32_t snapshotVersion = 12;  // 12: indexed child kroms, spectral_measures; 11: index summary v5; 10: observable series; 9: animation, domain fields
+    constexpr std::uint32_t snapshotVersion = 15;  // 15: spectrograms; 14: declared kinds, manifest fingerprint; 13: comparison grids; 12: indexed child kroms, spectral_measures; 11: index summary v5; 10: observable series; 9: animation, domain fields
     constexpr const char* consumer = "dynsyslab.viewer.native";
     if (!std::filesystem::is_regular_file(
             dynsyslab::core::archiveIndexPath(archiveRoot)))
         (void)dynsyslab::core::reconcileArchiveIndex(archiveRoot);
+    const auto fingerprint = manifestFingerprint(archiveRoot);
     if (const auto snapshot = dynsyslab::core::loadArchiveCatalogSnapshot(
             archiveRoot, consumer, snapshotVersion)) {
         try {
             auto cached = Catalog::fromJson(*snapshot);
-            if (std::filesystem::absolute(std::filesystem::u8path(cached.projectRoot))
+            if (cached.sourceFingerprint == fingerprint &&
+                std::filesystem::absolute(std::filesystem::u8path(cached.projectRoot))
                     .lexically_normal() ==
                 std::filesystem::absolute(projectRoot).lexically_normal()) return cached;
         } catch (...) {}
@@ -235,6 +251,7 @@ Catalog Catalog::indexed(const std::filesystem::path& projectRoot,
     const auto entries = dynsyslab::core::loadArchiveIndex(archiveRoot);
     if (entries.empty()) return {};
     auto result = baseCatalog(projectRoot);
+    result.sourceFingerprint = fingerprint;
     std::set<std::string> hierarchySources;
     appendHierarchyCatalog(result, projectRoot, archiveRoot, hierarchySources, &entries);
     for (const auto& entry : entries) {

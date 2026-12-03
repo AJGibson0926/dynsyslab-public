@@ -43,8 +43,22 @@ bool insideWindow(const json::Value& window, const SourceData& s, std::size_t k)
 }
 }  // namespace
 
+c::InputBetweenSamples inputBetween(const SourceData& source, double dt) {
+    if (source.record.inputsOnIntervals || source.metadataJson.empty()) return c::InputBetweenSamples::held;
+    const auto meta = json::parse(source.metadataJson);
+    const auto evaluation = meta.at("control_evaluation").string();
+    if (evaluation.empty()) return c::InputBetweenSamples::held;
+    if (evaluation != "sampled") return c::InputBetweenSamples::linear;
+    const double clock = meta.at("control_sample_time").number(dt), ratio = clock / dt, whole = std::round(ratio);
+    if (!(clock > 0.0) || whole < 1.0 || std::abs(ratio - whole) > 1e-6)
+        throw std::invalid_argument("the record's input changes between its samples (its control clock is not a whole multiple of "
+                                    "the record step): " + source.path.generic_u8string());
+    return c::InputBetweenSamples::held;
+}
+
 HeldInputRecords heldInputRecords(const c::KoopmanModel& model, const c::FrozenHistoryTransform* transform,
-    const std::vector<std::filesystem::path>& sources, const json::Value& settings, bool strictHold) {
+    const std::vector<std::filesystem::path>& sources, const json::Value& settings, bool strictHold,
+    std::size_t memoryLags) {
     const bool history = model.coordinates().computableFromMeasurements();
     if (history && !transform) throw std::invalid_argument("causal-history held-input pairs need the frozen transform");
     const bool external = !history && model.requiresExternalCoordinates();
@@ -96,7 +110,11 @@ HeldInputRecords heldInputRecords(const c::KoopmanModel& model, const c::FrozenH
                 const double u = previousIndex < inputRows ? source.inputs()[previousIndex] : 0.0;
                 const bool changed = hold == Hold::ifUnchanged && k < inputRows && source.inputs()[k] != u;
                 if (changed) ++out.droppedAtInputChange;
-                else if (std::isfinite(u)) out.rows.push_back({*previous, *psi, u});
+                else if (std::isfinite(u) && previousIndex >= memoryLags && previousIndex - memoryLags < inputRows) {
+                    std::vector<double> past(memoryLags);
+                    for (std::size_t l = 1; l <= memoryLags; ++l) past[l - 1] = source.inputs()[previousIndex - l];
+                    out.rows.push_back({*previous, *psi, u, std::move(past)});
+                }
             }
             previous = std::move(psi);
             previousIndex = k;

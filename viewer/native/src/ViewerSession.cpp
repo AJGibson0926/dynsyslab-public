@@ -1,3 +1,4 @@
+#include "SpectrumView.hpp"
 #include "dynsyslab_viewer/ViewerSession.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "dynsyslab_viewer/ComparisonPayload.hpp"
@@ -99,8 +100,6 @@ std::vector<std::string> ViewerSession::routes() const {
 }
 
 namespace {
-std::string panelLabel(const Figure& figure) { return figure.title.empty() ? figure.yLabel : figure.title; }
-
 std::string listed(const std::vector<std::string>& values) {
     std::string result;
     for (const auto& value : values) result += (result.empty() ? "" : ", ") + value;
@@ -112,12 +111,17 @@ void keepPanel(Payload& payload, const std::string& panel) {
     std::vector<Figure> kept;
     std::vector<std::string> available;
     for (auto& figure : payload.figures) {
-        available.push_back(panelLabel(figure));
-        if (folded(panelLabel(figure)) == folded(panel)) kept.push_back(std::move(figure));
+        available.push_back(panelName(figure));
+        if (folded(panelName(figure)) == folded(panel)) kept.push_back(std::move(figure));
     }
     if (kept.empty())
         throw std::runtime_error("Panel \"" + panel + "\" is not in this view; its panels are: " + listed(available));
-    for (std::size_t i = 0; i < kept.size(); ++i) { kept[i].dashboardPage = static_cast<int>(i / 2); kept[i].gridSpan = 2; }
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        kept[i].dashboardPage = static_cast<int>(i / 2); kept[i].gridSpan = 2;
+        kept[i].gridRow = kept[i].gridColumn = -1;
+        if (kept[i].title.empty()) kept[i].title = kept[i].identity;
+    }
+    if (payload.layout == "grid") payload.layout.clear();
     payload.figures = std::move(kept);
     payload.pageLabels.clear();
 }
@@ -183,6 +187,10 @@ Payload ViewerSession::workspace(const ViewRequest& request) const {
         convert(payload);
         return payload;
     }
+    if (request.view == "spectrum") {   // any archive's Spectrum, wherever it came from
+        if (items.size() > 1) throw std::runtime_error("The spectrum view shows one spectrum");
+        return buildSpectrumPayload(backend_.resolveSource(selected()), request.krom);
+    }
     if (selected().kind == "krom" && !request.window.active() && request.panel.empty()
         && (request.view.empty() || request.view == "koopman_spectrum" || request.view == "krom_dashboard")) {
         auto payload = buildKromWorkspace(backend_.resolveSource(selected()), request.krom);
@@ -198,7 +206,7 @@ Payload ViewerSession::workspace(const ViewRequest& request) const {
         if (!item.views.empty() && std::find(item.views.begin(), item.views.end(), route) == item.views.end()
             && std::find(offered.begin(), offered.end(), route) == offered.end())
             throw std::runtime_error("View is not available for " + item.label + ": " + route);
-        auto payload = backend_.loadPayload(item, route, request.window);
+        auto payload = backend_.loadPayload(item, route, request.window, request.fourier);
         keepPanel(payload, panel);
         convert(payload);
         entries.push_back({request.labels.empty() ? item.label : request.labels[k], std::move(payload),

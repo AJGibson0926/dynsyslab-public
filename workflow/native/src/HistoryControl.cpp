@@ -67,6 +67,63 @@ dynsyslab::core::ScalarControlLaw historyExactControlLaw(
     };
 }
 
+HistoryExactParts historyExactParts(std::shared_ptr<const c::KoopmanLQRController> controller, std::shared_ptr<const c::KoopmanModel> model,
+                                    c::FrozenHistoryTransform transform, c::Observable measurement, std::shared_ptr<const c::ODESystem> system) {
+    auto weights = newestSampleWeights(transform);
+    const auto states = system->descriptor().stateDimension;
+    auto shared = std::make_shared<const c::Observable>(std::move(measurement));
+    const auto map = [=](const double* q, const double* x) {   // as historyExactControlLaw
+        const auto jacobian = shared->jacobian(x);
+        const auto input = system->inputMatrix(x);
+        double lgy = 0.0;
+        for (std::size_t axis = 0; axis < states; ++axis) lgy += jacobian[axis].real() * input[axis];
+        std::vector<double> sensitivity(weights.size());
+        for (std::size_t k = 0; k < weights.size(); ++k) sensitivity[k] = weights[k] * lgy;
+        return model->controlMapFromCoordinateSensitivity(q, sensitivity);
+    };
+    HistoryExactParts parts;
+    parts.law = [=](double time, const double* q, const double* x) {
+        return controller->valueFromLiftedWithMap(time, model->evaluateCoordinates(q), map(q, x)).front();
+    };
+    parts.inputMap = [=](const double* q, const double* x) { return map(q, x).at(0); };
+    return parts;
+}
+
+dynsyslab::core::ScalarControlLaw historyMemoryControlLaw(
+    std::shared_ptr<const c::KoopmanLQRController> controller, std::shared_ptr<const c::KoopmanModel> model,
+    c::FrozenHistoryTransform transform, c::Observable measurement, std::vector<std::complex<double>> memory,
+    std::size_t count, double warmupInput) {
+    if (!count || !std::isfinite(warmupInput) || measurement.outputDimension() != 1)
+        throw std::invalid_argument("History control requires scalar measurements and a finite warmup input");
+    if (model->inputDimension() != 1) throw std::invalid_argument("input memory supports one scalar input");
+    const std::size_t modes = model->liftedDimension();
+    if (memory.empty() || memory.size() % modes) throw std::invalid_argument("input memory does not match the KROM's modes");
+    const std::size_t lags = memory.size() / modes;
+    struct Stream { c::CausalHistoryProjector projector; std::vector<double> past; std::size_t head{}; };
+    auto streams = std::make_shared<std::vector<Stream>>();
+    streams->reserve(count);
+    for (std::size_t j = 0; j < count; ++j) streams->push_back({c::CausalHistoryProjector(transform), std::vector<double>(lags, 0.0), 0});
+    auto kernel = std::make_shared<const std::vector<std::complex<double>>>(std::move(memory));
+    return [=, measurement = std::move(measurement)](std::size_t stream, double time, const double* state) {
+        auto& s = streams->at(stream);
+        const auto measured = measurement.evaluateReal(state);
+        const auto q = s.projector.push(time, measured.front());
+        double u = warmupInput;
+        if (q) {
+            auto lifted = model->evaluateCoordinates(q->data());
+            for (std::size_t j = 0; j < modes; ++j) {
+                std::complex<double> sum = 0.0;
+                for (std::size_t l = 1; l <= lags; ++l) sum += (*kernel)[j * lags + l - 1] * s.past[(s.head + l - 1) % lags];
+                lifted[j] -= sum;
+            }
+            u = controller->valueFromLifted(time, lifted).front();
+        }
+        s.head = (s.head + lags - 1) % lags;  // u becomes u_{k-1} for the next sample
+        s.past[s.head] = u;
+        return u;
+    };
+}
+
 dynsyslab::core::StateTargetFunction historyCoordinateTarget(
     c::StateTargetFunction stateTarget, c::FrozenHistoryTransform transform, c::Observable measurement) {
     if (!stateTarget) throw std::invalid_argument("History-coordinate target needs a state target");

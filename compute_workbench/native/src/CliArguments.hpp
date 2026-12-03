@@ -2,6 +2,7 @@
 // Command-line options of dynsyslab_cli: one parsed record, filled by arguments().
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -34,6 +35,8 @@ struct Arguments {
     bool allowUnknownRecords{};
     std::size_t fourierComponent{};
     std::string fourierWindow{"hann"};
+    std::optional<double> fourierWindowLength, fourierAt;  // time units of the archive
+    double fourierOverlap{0.75};
     bool fourierRemoveMean{true};
     bool fourierOneSided{true};
     std::vector<std::pair<std::string, std::string>> params, sets;

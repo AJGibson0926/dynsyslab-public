@@ -4,6 +4,7 @@
 #include <dynsyslab/core/ScientificCompatibility.hpp>
 
 #include <dynsyslab/numerics/Control.hpp>
+#include <dynsyslab/numerics/LeastSquares.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -64,8 +65,107 @@ std::vector<double> KoopmanLQRController::valueFromLiftedWithMap(double time,
 
 std::vector<double> KoopmanLQRController::value(
     double time,const double* modelState) const {
-    const auto lifted=model_->evaluateSplit(modelState);
-    return feedback(time,lifted,model_->controlMapSplit(modelState,representation_));
+    if(!twist_) {
+        const auto lifted=model_->evaluateSplit(modelState);
+        return feedback(time,lifted,model_->controlMapSplit(modelState,representation_));
+    }
+    auto psi=model_->evaluate(modelState),B=model_->controlMap(modelState,representation_);
+    const auto c=twistAt(modelState);
+    const auto m=model_->inputDimension();
+    std::vector<std::complex<double>> rates=model_->continuousEigenvalues();
+    for(std::size_t j=0;j<psi.size();++j) {
+        const bool conjugate=rates[j].imag()<0;
+        const auto of=[&](std::complex<double> v){return conjugate?std::conj(v):v;};
+        for(std::size_t a=0;a<m;++a)B[j*m+a]=(B[j*m+a]-psi[j]*of(c.input[a])/of(c.value))/of(c.value);
+        psi[j]/=of(c.value);
+        rates[j]-=of(c.drift)/of(c.value);
+    }
+    const auto generator=model_->splitDiagonal(rates);
+    return feedback(time,model_->splitValues(psi),model_->realControlMap(B),&generator);
+}
+
+void KoopmanLQRController::setFeedforward(bool on) {
+    if(on&&certified_)throw std::invalid_argument("KLQR feedforward cannot be added to a certified gain");
+    if(on&&(targetSpace_!=KoopmanTargetSpace::dynamicalState||!target_))
+        throw std::invalid_argument("KLQR feedforward needs a dynamical-state target");
+    if(on&&representation_=="external")throw std::invalid_argument("KLQR feedforward needs an input map of the K-ROM");
+    feedforward_=on;
+}
+
+void KoopmanLQRController::setLoopRate(double low,double high) {
+    if(certified_)throw std::invalid_argument("KLQR loop_rate cannot be added to a certified gain");
+    if(!(low>=0.0)||!(high>=low)||!(high>0.0)||!std::isfinite(high))
+        throw std::invalid_argument("KLQR loop_rate must be positive, or [low, high] with 0 <= low <= high");
+    loopRate_=std::make_pair(low,high);
+    last_={};cachedInputMap_.clear();
+}
+
+std::vector<double> KoopmanLQRController::inputPenaltyFor(const std::vector<double>& B) const {
+    if(!loopRate_)return inputPenalty_;
+    const auto n=model_->splitDimension(),m=model_->inputDimension();
+    std::vector<double> product(m*m);  // B' Q B
+    for(std::size_t i=0;i<n;++i)for(std::size_t j=0;j<n;++j)
+        for(std::size_t a=0;a<m;++a)for(std::size_t b=0;b<m;++b)
+            product[a*m+b]+=B[i*m+a]*statePenalty_[i*n+j]*B[j*m+b];
+    const auto scaled=numerics::solveLeastSquares(inputPenalty_,m,m,product,m);
+    double square=0;
+    for(std::size_t a=0;a<m;++a)square+=scaled[a*m+a];
+    const double rate=std::sqrt(std::max(square,0.0)),wanted=std::clamp(rate,loopRate_->first,loopRate_->second);
+    if(wanted==rate)return inputPenalty_;
+    if(!(rate>0.0)||!std::isfinite(rate))throw std::runtime_error("KLQR loop_rate: the input does not act on the weighted coordinates here");
+    auto R=inputPenalty_;
+    for(double& v:R)v*=(rate/wanted)*(rate/wanted);
+    return R;
+}
+
+void KoopmanLQRController::setTwist(KoopmanTwist twist) {
+    if(certified_||integral_||pid_||reduction_)
+        throw std::invalid_argument("KLQR twist cannot be combined with a certified gain, integral action, PID or balanced_truncation");
+    if(representation_!="exact")throw std::invalid_argument("KLQR twist needs control_representation exact");
+    if(targetSpace_==KoopmanTargetSpace::observableCoordinates||targetSpace_==KoopmanTargetSpace::realLiftedValues)
+        throw std::invalid_argument("KLQR twist needs a dynamical-state target");
+    const auto rates=model_->continuousEigenvalues();
+    if(model_->splitDimension()!=2||rates.empty()||rates[0].imag()==0)
+        throw std::invalid_argument("KLQR twist applies to one conjugate pair");
+    if(!twist.plant||!twist.factor||twist.factor->stateDimension()!=model_->stateDimension()
+        ||twist.real>=twist.factor->outputDimension()||twist.imag>=twist.factor->outputDimension())
+        throw std::invalid_argument("KLQR twist must be a function of the state");
+    twist_=std::move(twist);
+    last_={};cachedInputMap_.clear();
+}
+
+KoopmanLQRController::TwistAt KoopmanLQRController::twistAt(const double* x) const {
+    const auto n=twist_->factor->stateDimension(),m=model_->inputDimension();
+    const auto values=twist_->factor->evaluate(x),J=twist_->factor->jacobian(x);
+    TwistAt out;
+    out.value={values[twist_->real].real(),values[twist_->imag].real()};
+    if(!(std::abs(out.value)>0))throw std::runtime_error("KLQR twist vanishes at this state");
+    std::vector<double> f(n);
+    twist_->plant->rhsWithInput(0.0,x,0.0,f.data());
+    const auto G=model_->additiveInputMatrix().empty()?twist_->plant->inputMatrix(x):model_->additiveInputMatrix();
+    out.input.assign(m,0.0);
+    for(std::size_t i=0;i<n;++i) {
+        const std::complex<double> d(J[twist_->real*n+i].real(),J[twist_->imag*n+i].real());
+        out.drift+=d*f[i];
+        for(std::size_t a=0;a<m;++a)out.input[a]+=d*G[i*m+a];
+    }
+    return out;
+}
+
+std::vector<double> KoopmanLQRController::feedforwardInput(double time) const {
+    const auto x=target_(time);
+    const auto n=model_->stateDimension(),r=model_->splitDimension(),m=model_->inputDimension();
+    const double h=1e-5*std::max(1.0,std::abs(time));
+    const double from=time>=h?time-h:time;  // a target may not be defined before its start
+    const auto high=target_(time+h),low=target_(from);
+    const auto psi=model_->evaluateSplit(x.data()),J=model_->stateJacobianSplit(x.data());
+    const auto B=model_->controlMapSplit(x.data(),representation_),A=model_->generatorSplit();
+    std::vector<double> wanted(r);
+    for(std::size_t i=0;i<r;++i) {
+        for(std::size_t a=0;a<n;++a)wanted[i]+=J[i*n+a]*(high[a]-low[a])/(time+h-from);
+        for(std::size_t j=0;j<r;++j)wanted[i]-=A[i*r+j]*psi[j];
+    }
+    return numerics::solveLeastSquares(B,r,m,wanted,1);
 }
 
 std::vector<double> KoopmanLQRController::valueFromCoordinates(double time,const double* q) const {
@@ -73,6 +173,7 @@ std::vector<double> KoopmanLQRController::valueFromCoordinates(double time,const
 }
 std::vector<double> KoopmanLQRController::valueFromLifted(double time,
     const std::vector<std::complex<double>>& values) const {
+    if(twist_)throw std::invalid_argument("KLQR twist needs the state, not lifted values");
     const auto lifted=model_->splitValues(values);
     return feedback(time,lifted,model_->realControlMap(model_->controlMapFromLifted(values,representation_)));
 }
@@ -145,8 +246,16 @@ void KoopmanLQRController::setPIDCorrection(KoopmanPIDCorrection c) {
 }
 
 std::vector<double> KoopmanLQRController::feedback(double time,const std::vector<double>& lifted,
-    const std::vector<double>& inputMap) const {
-    const auto reference=referenceValues(*model_,target_,targetSpace_,time);
+    const std::vector<double>& inputMap,const std::vector<double>* generator) const {
+    auto reference=referenceValues(*model_,target_,targetSpace_,time);
+    if(twist_&&target_) {
+        const auto x=target_(time);
+        auto psi=model_->evaluate(x.data());
+        const auto c=twistAt(x.data()).value;
+        const auto& rates=model_->continuousEigenvalues();
+        for(std::size_t j=0;j<psi.size();++j)psi[j]/=rates[j].imag()<0?std::conj(c):c;
+        reference=model_->splitValues(psi);
+    }
     if(certified_) {
         // u = u* + K (z - z*). A target that moves away from z* leaves the certificate.
         const auto& c=*certified_;
@@ -164,7 +273,7 @@ std::vector<double> KoopmanLQRController::feedback(double time,const std::vector
     // Compare B as well as its representation: a mutable alias to the model may
     // replace a constant map after construction. Never reuse a stale gain.
     if(!constant||last_.gain.empty()||cachedInputMap_!=inputMap) {
-        solveGain(inputMap);
+        solveGain(inputMap,generator);
         cachedInputMap_=constant?inputMap:std::vector<double>{};
         ++gainSolveCount_;
     }
@@ -174,6 +283,10 @@ std::vector<double> KoopmanLQRController::feedback(double time,const std::vector
         for(std::size_t state=0;state<lifted.size();++state)
             result[input]-=last_.gain[input*columns+state]
                 *(lifted[state]-reference[state]);
+    if(feedforward_) {
+        const auto u=feedforwardInput(time);
+        for(std::size_t input=0;input<result.size();++input)result[input]+=u[input];
+    }
     if(integral_||pid_) {
         const auto target=target_(time);
         if(integral_) {
@@ -205,6 +318,8 @@ std::vector<double> KoopmanLQRController::feedback(double time,const std::vector
 
 void KoopmanLQRController::setCertifiedFeedback(CertifiedKoopmanFeedback feedback) {
     const auto n=model_->splitDimension(),m=model_->inputDimension();
+    if(feedforward_||twist_||loopRate_)
+        throw std::invalid_argument("A certified gain cannot be combined with feedforward, a twist or loop_rate");
     if(integral_||pid_||reduction_)
         throw std::invalid_argument("A certified gain cannot be combined with integral action, PID or balanced_truncation");
     if(feedback.gain.size()!=m*n||feedback.targetLifted.size()!=n||feedback.targetInput.size()!=m
@@ -224,22 +339,23 @@ void KoopmanLQRController::setBalancedReduction(BalancedReductionOptions options
     last_={};cachedInputMap_.clear();
 }
 
-void KoopmanLQRController::solveGain(const std::vector<double>& inputMap) const {
+void KoopmanLQRController::solveGain(const std::vector<double>& inputMap,const std::vector<double>* generator) const {
     const auto n=model_->splitDimension(),m=model_->inputDimension();
+    const auto R=inputPenaltyFor(inputMap);
     if(integral_) {
         const auto p=integral_->channel.targetComponents.size();
         last_=solveContinuousLQI(model_->generatorSplit(),inputMap,integral_->channel.outputMatrix,
-            statePenalty_,integral_->penalty,inputPenalty_,n,m,p);
+            statePenalty_,integral_->penalty,R,n,m,p);
         return;
     }
     if(!reduction_) {
-        last_=solveContinuousLQR(model_->generatorSplit(),inputMap,statePenalty_,inputPenalty_,n,m);
+        last_=solveContinuousLQR(generator?*generator:model_->generatorSplit(),inputMap,statePenalty_,R,n,m);
         return;
     }
     std::vector<double> identity(n*n,0.0);
     for(std::size_t i=0;i<n;++i)identity[i*n+i]=1.0;
     const auto plant=makeStateSpace(model_->generatorSplit(),inputMap,identity,{},n,m,n);
-    auto reduced=designReducedLQR(plant,*reduction_,statePenalty_,inputPenalty_);
+    auto reduced=designReducedLQR(plant,*reduction_,statePenalty_,R);
     if(!reduced.liftedClosedLoopStable)
         throw std::runtime_error("balanced_truncation: the order-"+std::to_string(reduced.reduction.order)
             +" KLQR gain does not stabilize the full KROM; raise balanced_truncation.order");

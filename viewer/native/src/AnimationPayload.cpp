@@ -28,8 +28,7 @@ Payload buildAnimationPayload(const std::filesystem::path& source, const c::NpzR
         const auto path = std::filesystem::u8path(spec.at("source").string());
         const auto view = spec.at("view").string();
         if (view == "animation") throw std::invalid_argument("an animation panel cannot itself be an animation");
-        const auto archive = c::readNpz(path);
-        panels.push_back(buildNativePayload(path, view, archive, c::json::parse(archive.metadataJson())));
+        panels.push_back(buildNativePayload(path, view));  // a child krom is drawn composed with its parents
         const auto label = spec.at("label").string();
         if (!label.empty())
             for (auto& f : panels.back().figures) f.title = label + " — " + f.title;

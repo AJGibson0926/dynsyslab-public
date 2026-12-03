@@ -1,4 +1,5 @@
 #include "KoopmanSpectralInternal.hpp"
+#include <dynsyslab/core/Eigenpair.hpp>
 namespace dynsyslab::core {
 namespace {
 void validateReplicates(const KoopmanSnapshotPairs& data) {
@@ -23,6 +24,12 @@ KoopmanModel fitStochasticKoopmanSpectral(const KoopmanSnapshotPairs& data,const
     model.setCompression(std::move(compression));
     auto weightedData=data;weightedData.weights=w;
     auto diagnostics=model.spectralDiagnostics();diagnostics.stochastic=stochasticKoopmanResiduals(model,weightedData);
+    // The pairs are those of the expectation operator: their residual is the sample-mean one. The
+    // regression's own residual is pathwise (it contains the innovation variance) and is the diagnostics' total.
+    auto spectrum=model.spectrum();
+    spectrum.setResiduals(diagnostics.stochastic.sampleMean,residual_definition::oneStepMean,
+                          residual_scope::empiricalTraining);
+    model.setSpectralEvidence(spectrum);
     model.setSpectralDiagnostics(std::move(diagnostics));
     return model;
 }

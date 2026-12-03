@@ -15,6 +15,7 @@ struct ViewRequest {
     std::vector<std::string> labels, colors;
     TimeWindow window;
     KromWorkspaceOptions krom;
+    FourierView fourier;
 };
 
 // Background navigation uses the same full catalog, optional explicit Mask,
@@ -53,10 +54,11 @@ json::Value inspectPlot(const Payload& payload, bool includeSamples = false);
 struct PlotRenderOptions {
     int width = 1100, height = 760, page = 0;
     std::optional<std::size_t> figure;
-    bool toolbar = true;
+    std::optional<bool> toolbar;  // default: shown, except above a comparison grid
     int scrollY = 0;
     int benchmarkScrollSteps = 0;
-    double fontScale = defaultPlotFontScale;  // 0.5..4: scales every plot font (and the font-derived margins)
+    // 0.5..4: scales every plot font (and the font-derived margins); default: the payload's.
+    std::optional<double> fontScale;
     // Fixed axis ranges for every panel on the page. A missing range is fitted to the
     // data (the ordinate to the samples inside the abscissa range).
     std::optional<std::pair<double, double>> xRange, yRange;

@@ -56,11 +56,14 @@ json::Value tools() {
         tool("validate_job", "Validate a compute job.", job()),
         tool("plan_job", "Show the stages a compute job or experiment would run.", job()),
         tool("run_job", "Run a compute job or experiment; returns its archives as JSON.", job()),
-        tool("fourier", "Fourier spectrum of one state of a trajectory archive.",
-             schema({{"archive", text("Trajectory .npz archive")}, {"component", Object{{"type", "integer"}}}}, {"archive"})),
+        tool("fourier", "Fourier spectrum of one state of a trajectory archive; with window_length (time units) its "
+             "windowed Fourier transform, with at the window centred there only.",
+             schema({{"archive", text("Trajectory .npz archive")}, {"component", Object{{"type", "integer"}}},
+                     {"window_length", Object{{"type", "number"}}}, {"overlap", Object{{"type", "number"}}},
+                     {"at", Object{{"type", "number"}}}}, {"archive"})),
         tool("render_figure", "Render a Viewer figure of an archive to PNG and return the image.",
              schema({{"archive", text("Archive .npz in the archive folder")},
-                     {"view", text("Viewer route: time, phase, fourier, control_fourier, estimator, ...")},
+                     {"view", text("Viewer route: time, phase, fourier, spectrogram, time_frequency, estimator, ...")},
                      {"output", text("PNG path (default: next to the archive folder in viewer_outputs)")}}, {"archive", "view"})),
     };
 }
@@ -127,8 +130,13 @@ json::Value callTool(const std::string& name, const json::Value& args) {
     if (name == "validate_job") return jobCommand("validate", args);
     if (name == "plan_job") return jobCommand("plan", args);
     if (name == "run_job") return jobCommand("run", args);
-    if (name == "fourier") return cli({L"fourier", w(args.at("archive").string()),
-        L"--component", std::to_wstring(static_cast<long long>(args.at("component").number(0)))});
+    if (name == "fourier") {
+        std::vector<std::wstring> argv{L"fourier", w(args.at("archive").string()),
+            L"--component", std::to_wstring(static_cast<long long>(args.at("component").number(0)))};
+        for (const auto& [key, flag] : {std::pair{"window_length", L"--window-length"}, {"overlap", L"--overlap"}, {"at", L"--at"}})
+            if (!args.at(key).isNull()) argv.insert(argv.end(), {flag, std::to_wstring(args.at(key).number())});
+        return cli(argv);
+    }
     if (name == "render_figure") return renderFigure(args);
     return result("unknown tool: " + name, true);
 }

@@ -8,9 +8,12 @@
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/Estimation.hpp>
+#include <dynsyslab/core/EstimationRuntime.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/ReducedOrderEstimation.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/System.hpp>
+#include <dynsyslab/numerics/MatrixFunctions.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -34,12 +37,40 @@ std::string escaped(const std::string& value) {
 }
 
 
+std::vector<double> numbers(const json::Value& values) {
+    std::vector<double> result;
+    for (const auto& value:values.array()) result.push_back(value.number());
+    return result;
+}
+
 std::vector<double> diagonal(std::size_t size,double scalar,const json::Value& values) {
     std::vector<double> result(size*size,0.0);
     if (!values.array().empty()) {
         if (values.array().size()!=size) throw std::invalid_argument("covariance diagonal has wrong size");
         for (std::size_t i=0;i<size;++i) result[i*size+i]=values.array()[i].number();
     } else for (std::size_t i=0;i<size;++i) result[i*size+i]=scalar;
+    return result;
+}
+
+// The input applied on each of the record's intervals, in the K-ROM's units (interval x input): u_k held,
+// or, when the solver evaluated its command continuously, the mean of the interval's ends. Empty when the
+// record carries no input or only zeros.
+std::vector<double> intervalInputs(const std::filesystem::path& path,const postprocess_detail::SourceData& observed) {
+    if(observed.inputs().empty())return {};
+    auto source=observed;
+    const auto archive=dynsyslab::core::readNpz(path);
+    // The measured-array route keeps the archive's input units; the record's own loader rescales them.
+    if(archive.contains("values")||archive.contains("states"))source=postprocess_detail::loadSource(path);
+    if(source.samples()!=observed.samples())throw std::invalid_argument("klqe: the record's inputs and measurements differ in samples");
+    const auto& u=source.inputs();
+    if(std::all_of(u.begin(),u.end(),[](double v){return v==0.0;}))return {};
+    const auto meta=source.metadataJson.empty()?json::Value{}:json::parse(source.metadataJson);
+    const auto evaluation=meta.at("control_evaluation").string();
+    const bool linear=!source.record.inputsOnIntervals&&!evaluation.empty()&&evaluation!="sampled";
+    const std::size_t m=source.inputDimension(),intervals=observed.samples()-1;
+    std::vector<double> result(intervals*m);
+    for(std::size_t k=0;k<intervals;++k)for(std::size_t a=0;a<m;++a)
+        result[k*m+a]=linear?0.5*(u[k*m+a]+u[(k+1)*m+a]):u[k*m+a];
     return result;
 }
 
@@ -100,7 +131,7 @@ std::filesystem::path runEstimationPostprocess(
     const std::string& method,const std::filesystem::path& sourcePath,
     const json::Value& settings,const std::filesystem::path& root,const std::string& label) {
     const auto source=dynsyslab::core::readNpz(sourcePath);
-    const std::string measurement=settings.at("measurement").string("echo");
+    const std::string measurement=postprocess_detail::requiredText(settings,"measurement",method);
     const auto arrayName=settings.at("measurement_array").string(
         source.contains("measurement_values")?"measurement_values":measurement);
     const auto observed=postprocess_detail::loadObservationSource(sourcePath,arrayName,measurement);
@@ -123,14 +154,22 @@ std::filesystem::path runEstimationPostprocess(
         throw std::invalid_argument("requested KROM reconstruction map is unavailable");
     const std::size_t p=model.reconstruction(measurement).outputs;
     if(observed.dimension()!=p)throw std::invalid_argument("Measurement components differ from the KROM reconstruction");
-    const auto Q=diagonal(n,settings.at("process_variance").number(1.0),
-                          settings.at("process_diagonal"));
+    const auto Q=dynsyslab::core::splitCovariance(model,numbers(settings.at("process_diagonal")),
+        settings.at("process_variance").number(1.0),"process covariance");
     const auto R=diagonal(p,settings.at("measurement_variance").number(1.0e-4),
                           settings.at("measurement_diagonal"));
-    auto design=dynsyslab::core::designKoopmanLQEFromMeasurements(
+    // Observability is a property of (A, C): a pair that is not detectable is analysed without an estimator.
+    const auto generator=model.generatorSplit();
+    const auto measurementMatrix=dynsyslab::core::reconstructionSplitMatrix(model,model.reconstruction(measurement));
+    const bool detectable=dynsyslab::numerics::isDetectable(generator,measurementMatrix,n,p);
+    const bool estimator=method=="klqe"||detectable;
+    dynsyslab::core::KoopmanLQEDesign design;
+    design.generator=generator;design.measurementMatrix=measurementMatrix;
+    design.solution.detectable=detectable;
+    if(estimator)design=dynsyslab::core::designKoopmanLQEFromMeasurements(
         model,measurement,Q,R,stateName,settings.at("require_detectable").boolean(true));
     std::string reductionJson;
-    if(const auto reduction=parseBalancedTruncation(settings.at("balanced_truncation")))
+    if(const auto reduction=parseBalancedTruncation(settings.at("balanced_truncation"));reduction&&estimator)
         reductionJson=",\"balanced_truncation\":"+json::dump(balancedTruncationEvidence(
             dynsyslab::core::reduceKoopmanLQEDesign(design,*reduction,Q,R).reduction));
     const auto observability=dynsyslab::core::analyzeObservability(
@@ -151,12 +190,14 @@ std::filesystem::path runEstimationPostprocess(
         output.arrays["mode_participation"]=dynsyslab::core::NpyArray::fromDoubles(
             {groups.size(),n},dynsyslab::core::observabilityModeParticipation(observability,groups));
     }
-    output.arrays["estimator_gain"]=dynsyslab::core::NpyArray::fromDoubles(
-        {n,p},design.solution.gain);
-    output.arrays["estimator_covariance"]=dynsyslab::core::NpyArray::fromDoubles(
-        {n,n},design.solution.covariance);
-    output.arrays["observer_poles"]=dynsyslab::core::NpyArray::fromComplex(
-        {n},design.solution.observerPoles);
+    if(estimator) {
+        output.arrays["estimator_gain"]=dynsyslab::core::NpyArray::fromDoubles(
+            {n,p},design.solution.gain);
+        output.arrays["estimator_covariance"]=dynsyslab::core::NpyArray::fromDoubles(
+            {n,n},design.solution.covariance);
+        output.arrays["observer_poles"]=dynsyslab::core::NpyArray::fromComplex(
+            {n},design.solution.observerPoles);
+    }
     output.arrays["measurement_matrix"]=dynsyslab::core::NpyArray::fromDoubles(
         {p,n},design.measurementMatrix);
     if(design.outputDimension)output.arrays["state_reconstruction_matrix"]=dynsyslab::core::NpyArray::fromDoubles(
@@ -194,7 +235,8 @@ std::filesystem::path runEstimationPostprocess(
         const auto initialMode=settings.at("initial_estimate").string();
         if(!initialMode.empty()&&initialMode!="zero"&&initialMode!="truth")
             throw std::invalid_argument("initial_estimate must be zero or truth");
-        for(const auto& value:settings.at("initial_lifted_values").array())initial.push_back(value.number());
+        initial=numbers(settings.at("initial_lifted_values"));
+        if(!initial.empty())initial=dynsyslab::core::splitCoordinates(model,std::move(initial),"initial_lifted_values");
         if(initialMode=="zero")initial.assign(n,0.0);
         if(initial.empty()&&!settings.at("initial_state").isNull()) {
             std::vector<double> state;for(const auto& value:settings.at("initial_state").array())state.push_back(value.number());
@@ -241,8 +283,26 @@ std::filesystem::path runEstimationPostprocess(
             }
         }
         truth=std::move(selectedTruth);
-        const auto run=dynsyslab::core::runKoopmanLQEFromLifted(
-            model,design,time,measurements,initial,truth);
+        // A record driven by an input is estimated with the stored map that says how it acts.
+        const auto inputs=intervalInputs(sourcePath,observed);
+        const auto controlMap=settings.at("control_map").string();
+        if(!inputs.empty()&&controlMap.empty())
+            throw std::invalid_argument("klqe: the record carries an input; name the K-ROM's input map in \"control_map\", "
+                                        "or \"none\" to estimate it as if it were free");
+        std::vector<double> held;  // per kept row after the first: the input since the previous kept row
+        if(!inputs.empty()&&controlMap!="none") {
+            const std::size_t m=inputs.size()/(observed.samples()-1);
+            if(m!=model.inputDimension())throw std::invalid_argument("klqe: the record's inputs differ from the K-ROM's");
+            for(std::size_t i=1;i<rows.size();++i) {
+                for(std::size_t k=rows[i-1]+1;k<rows[i];++k)for(std::size_t a=0;a<m;++a)
+                    if(inputs[k*m+a]!=inputs[rows[i-1]*m+a])
+                        throw std::invalid_argument("klqe: the input changes between the kept samples; use sample_stride 1");
+                held.insert(held.end(),inputs.begin()+rows[i-1]*m,inputs.begin()+(rows[i-1]+1)*m);
+            }
+        }
+        const auto run=held.empty()
+            ?dynsyslab::core::runKoopmanLQEFromLifted(model,design,time,measurements,initial,truth)
+            :dynsyslab::core::runKoopmanLQEWithInput(model,design,controlMap,time,measurements,held,initial,truth);
         output.arrays["time"]=dynsyslab::core::NpyArray::fromDoubles({run.samples},run.time);
         output.arrays["values"]=dynsyslab::core::NpyArray::fromDoubles(
             {run.samples,run.stateDimension?run.stateDimension:run.liftedDimension},
@@ -273,11 +333,14 @@ std::filesystem::path runEstimationPostprocess(
         output.arrays["innovation_rmse"]=dynsyslab::core::NpyArray::fromDoubles(
             {run.measurementDimension},run.innovationRmse);
         details+=",\"integration\":\"exact-zero-order-held-measurement\"";
+        details+=",\"input_model\":"+json::dump(json::Value(held.empty()?"none":controlMap));
+        details+=std::string(",\"recorded_input\":")+(inputs.empty()?"false":"true");
         details+=",\"value_space\":\""+std::string(run.stateDimension?"reconstructed-output":"real-lifted")+"\"";
     }
     output.arrays["metadata_json"]=dynsyslab::core::NpyArray::fromString(
         postprocess_detail::metadata(observed,method,label,details));
-    return postprocess_detail::publishObject(root,observed,dynsyslab::core::object_kind::timeSeries,method,std::move(output));
+    return postprocess_detail::publishObject(root,observed,method=="klqe"?dynsyslab::core::object_kind::timeSeries
+        :dynsyslab::core::object_kind::report,method,std::move(output));
 }
 
 }  // namespace dynsyslab::workflow

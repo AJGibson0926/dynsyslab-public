@@ -1,4 +1,6 @@
 #pragma once
+// Delay (Hankel) matrices of time series (Takens, 1981; Broomhead & King, Physica D 20, 1986; Arbabi & Mezic, SIAM J.
+// Appl. Dyn. Syst. 16, 2017).
 #include <cstddef>
 #include <string>
 #include <dynsyslab/core/Json.hpp>

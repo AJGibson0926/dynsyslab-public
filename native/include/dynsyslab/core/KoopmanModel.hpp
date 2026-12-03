@@ -35,6 +35,11 @@ struct ConstantControlMap {
     std::vector<std::complex<double>> discreteMatrix;
     double sampleTime{};
     std::string modelIdentity;
+    // Causal-history K-ROMs (input_map "input_memory"): the eigenfunctions read from a window of past
+    // measurements miss the effect of the inputs inside that window. inputMemory[j * L + l - 1] = F_jl is the
+    // part of psihat_j at step k due to a unit held input at step k - l (l = 1..L, discrete, on sampleTime):
+    // psihat_k = psi_k + sum_l F_l u_{k-l}. Empty for maps without memory.
+    std::vector<std::complex<double>> inputMemory;
 };
 
 struct BilinearControlMap {
@@ -153,6 +158,12 @@ public:
     // The interpolation, and switching its interpolant in place (sweeps). The domain and points stay.
     [[nodiscard]] const FunctionInterpolation& interpolation() const;
     void setInterpolationMethod(InterpolationMethod method, std::size_t neighbors);
+    // psi_j -> factors[j] psi_j throughout: every representation, the samples, C / factor and factor B.
+    // The model then owns all of them.
+    void scaleModes(const std::vector<std::complex<double>>& factors);
+    // Removes every stored input map (they describe other eigenfunctions) and returns their names; a model
+    // that inherited any is then written whole.
+    std::vector<std::string> dropInputMaps();
     // Attaches a physical system to a model built from data (its catalog binds the domains).
     void bindSystem(SystemConfiguration system);
     [[nodiscard]] const Spectrum& spectrum() const noexcept;
@@ -181,7 +192,27 @@ public:
     [[nodiscard]] std::size_t stateDimension() const;
     [[nodiscard]] std::size_t coordinateDimension() const noexcept;
     [[nodiscard]] std::size_t liftedDimension() const noexcept;
-    [[nodiscard]] std::size_t splitDimension() const noexcept;
+    // Real split coordinates: Re psi for a real mode, (Re psi, Im psi) for a complex one. A conjugate
+    // pair, psi_partner = ratio conj(psi_mode), is one oscillator and owns the two coordinates of its
+    // first mode. Pairs are recognized on the evaluated representation (KoopmanModelSplit.cpp); a mode
+    // whose partner is another function keeps coordinates of its own.
+    struct SplitMode {
+        std::size_t mode{};
+        std::optional<std::size_t> partner;
+        std::complex<double> ratio{1.0, 0.0};
+        bool real{};
+        // A real eigenvalue's eigenfunction is real up to a constant phase, psi = phase z with z real.
+        std::complex<double> phase{1.0, 0.0};
+        std::size_t coordinate{};  // its first split coordinate
+    };
+    [[nodiscard]] const std::vector<SplitMode>& splitModes() const noexcept { return splitModes_; }
+    [[nodiscard]] std::size_t splitDimension() const noexcept { return splitDimension_; }
+    // The real block diagonal, over the split coordinates, of one complex factor per mode.
+    [[nodiscard]] std::vector<double> splitDiagonal(const std::vector<std::complex<double>>& perMode) const;
+    // The layout of archives and settings written before pairs shared coordinates: one or two coordinates
+    // per stored mode, z_stored = storedSplitExpansion() z (stored x split, row-major; KoopmanSplit.hpp).
+    [[nodiscard]] std::size_t storedSplitDimension() const noexcept;
+    [[nodiscard]] std::vector<double> storedSplitExpansion() const;
     [[nodiscard]] std::size_t inputDimension() const;
     // Additive-state actuation xdot = f(x) + B u (B row-major n x m): replaces the bound
     // system's input matrix in inputDimension() and the exact map grad psi(x) B, so KLQR and
@@ -286,6 +317,9 @@ public:
 private:
     void attachPhysicalSystem(SystemConfiguration system);
     bool isRealMode(std::size_t mode) const noexcept;
+    void pairModes();  // splitModes_ of the evaluated representation
+    std::vector<SplitMode> splitModes_;
+    std::size_t splitDimension_{};
     std::optional<FunctionExpansion> polynomial_;
     std::optional<Spectrum> spectrum_;
     EigenfunctionFitDiagnostics fitDiagnostics_;

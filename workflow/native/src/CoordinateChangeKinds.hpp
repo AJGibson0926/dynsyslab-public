@@ -32,8 +32,8 @@ struct FittedHistory {
 FittedHistory fitHistoryCoordinates(const SourceData& source, const json::Value& settings,
                                     const std::filesystem::path& root, const std::string& label);
 
-// Physical states at each output time, when the source is a physical record
-// and every output time is one of its samples. Lets downstream methods that
+// Physical states at each output time, when the source is a physical record (or a measured array of one, or
+// carries source_states) and every output time is one of its samples. Lets downstream methods that
 // need the physical state (H-DMD reconstruction, interpolated eigenfunctions)
 // work from a coordinate archive.
 std::optional<std::vector<double>> alignedSourceStates(const SourceData& source,
@@ -47,14 +47,23 @@ namespace dynsyslab::workflow::postprocess_detail {
 // Jacobian. Any other input is returned unchanged.
 struct ResolvedCoordinateInput { SourceData source; json::Value settings; };
 ResolvedCoordinateInput analyticCoordinateInput(const SourceData& given, const json::Value& settings);
+// The coordinate observable a fit's settings name: coordinate_expression, coordinate_observables,
+// a coordinate preset or catalog name in coordinate_observable, else the state.
+dynsyslab::core::Observable coordinateObservable(const json::Value& settings, const dynsyslab::core::ObservableCatalog& catalog);
+// The domain of functions fitted on a coordinate record whose coordinates are data (history or other
+// measured coordinates): no state map; a history provider's frozen transform is the measurement map.
+// Names are xi_k for history coordinates, q_k otherwise.
+dynsyslab::core::FunctionDomain coordinateRecordDomain(const SourceData& source);
 } // namespace dynsyslab::workflow::postprocess_detail
 
 namespace dynsyslab::workflow::postprocess_detail {
 // kind "columns": keep a subset of an earlier coordinate archive's columns
 // ("columns": indices or names), with their stored derivatives, labels and the
 // provenance of the coordinates they came from (e.g. (xi_1, xi_2) of xi_1..xi_4).
+// `exactRates` are the source's own derivatives (a physical record with system_derivatives).
 dynsyslab::core::CoordinateSeries selectedColumns(const SourceData& source, const json::Value& settings,
-                                                  const json::Value& original, json::Value& meta);
+                                                  const json::Value& original, json::Value& meta,
+                                                  const dynsyslab::core::TimeSeries* exactRates = nullptr);
 } // namespace dynsyslab::workflow::postprocess_detail
 
 namespace dynsyslab::workflow::postprocess_detail {
@@ -68,4 +77,10 @@ namespace dynsyslab::workflow::postprocess_detail {
 // kind "delay_taps": delay coordinates at physical-time lags, linear or as quintic delay jets
 // (CoordinateDelayTaps.cpp, core/DelaySampling.hpp).
 dynsyslab::core::CoordinateSeries delayTapCoordinates(const SourceData& source, const json::Value& settings, json::Value& meta);
+} // namespace dynsyslab::workflow::postprocess_detail
+
+namespace dynsyslab::workflow::postprocess_detail {
+// kind "measured_derivatives" (CoordinateMeasuredDerivatives.cpp): measured channels and their differentiated rates.
+dynsyslab::core::CoordinateSeries measuredDerivativeCoordinates(const SourceData& source, const json::Value& settings,
+                                                                json::Value& meta, bool physicalSource);
 } // namespace dynsyslab::workflow::postprocess_detail

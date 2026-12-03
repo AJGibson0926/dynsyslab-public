@@ -10,11 +10,11 @@
 #include <dynsyslab/workflow/DataPack.hpp>
 #include <dynsyslab/workflow/Plan.hpp>
 
+#include "PipelineFingerprint.hpp"
 #include "WorkflowSupport.hpp"
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
 #include <fstream>
 #include <regex>
 #include <sstream>
@@ -179,9 +179,23 @@ bool cleanupEnabled(const json::Value& job) {
     return runtime.isNull() ? job.at("cleanup").at("enabled").boolean(false) : runtime.boolean();
 }
 
-std::string leafFolder(std::size_t index) {
-    char name[16]; std::snprintf(name, sizeof(name), "L%04zu", index + 1);
-    return name;
+// What a job's result depends on: its text, the files it names, its dependencies, and the program
+// ("runtime": {"reuse_across_builds": true} leaves the program out).
+std::map<std::string, std::string> leafIdentities(const JobGroupGraph& graph, bool acrossBuilds) {
+    std::map<std::string, std::string> out;
+    for (const auto& leaf : graph.leaves) {
+        std::string text = json::dump(leaf.job);
+        text += detail::inputFilesState(leaf.job);
+        for (const auto& id : leaf.dependencies) text += "|" + out[id];
+        if (!acrossBuilds) text += "|" + detail::pipelineFingerprint();
+        out[leaf.id] = core::sha256Text(text);
+    }
+    return out;
+}
+
+// Named by the job and its identity, so editing a group never reuses another job's folder.
+std::string leafFolder(const std::string& id, const std::string& identity) {
+    return core::sha256Text(id + "|" + identity).substr(0, 12);
 }
 
 }  // namespace
@@ -249,7 +263,20 @@ RunResult executeJobGroup(const json::Value& job, const std::filesystem::path& a
         for (const auto& id : leaf.dependencies) ++consumers[id];
         if (leaf.keep) keptLeaves.insert(leaf.id);
     }
-    std::map<std::string, std::string> identities;
+    const auto identities = leafIdentities(graph, job.at("runtime").at("reuse_across_builds").boolean(false));
+    // Resume: a finished job with the same identity is kept. Its files may already have been cleaned;
+    // it runs again only if a job that will run needs them, or if they should still be there.
+    std::set<std::string> rerun;
+    for (auto leaf = graph.leaves.rbegin(); leaf != graph.leaves.rend(); ++leaf) {
+        const auto& before = previous.at("jobs").at(leaf->id);
+        bool present = true;
+        for (const auto& item : before.at("archives").array())
+            present = present && std::filesystem::is_regular_file(core::extendedLengthPath(std::filesystem::u8path(item.string())));
+        const bool needed = std::any_of(graph.leaves.begin(), graph.leaves.end(), [&](const JobGroupLeaf& other) {
+            return rerun.count(other.id) && other.dependencies.count(leaf->id); });
+        if (before.at("status").string() != "complete" || before.at("identity").string() != identities.at(leaf->id)
+            || (!present && (needed || leaf->keep || !before.at("deleted").boolean(false)))) rerun.insert(leaf->id);
+    }
     std::map<std::string, Finished> done;
     std::set<std::string> unavailable;  // failed or blocked
     json::Value::Object entries;
@@ -305,10 +332,6 @@ RunResult executeJobGroup(const json::Value& job, const std::filesystem::path& a
         const auto& leaf = graph.leaves[index];
         detail::atomicProgress(progressPath, double(index) / double(graph.leaves.size()), index,
                                graph.leaves.size(), "Running job " + leaf.id);
-        std::string identityText = json::dump(leaf.job);
-        for (const auto& id : leaf.dependencies) identityText += "|" + identities[id];
-        identities[leaf.id] = core::sha256Text(identityText);
-
         const auto blocker = std::find_if(leaf.dependencies.begin(), leaf.dependencies.end(),
             [&](const std::string& id) { return unavailable.count(id) > 0; });
         if (blocker != leaf.dependencies.end()) {
@@ -318,38 +341,21 @@ RunResult executeJobGroup(const json::Value& job, const std::filesystem::path& a
             publish("running");
             continue;
         }
-        // Resume: a finished job with the same identity is kept. Its files may already have been
-        // cleaned; they are recomputed only if a job still to run needs them.
         const auto& before = previous.at("jobs").at(leaf.id);
-        bool reused = before.at("status").string() == "complete"
-            && before.at("identity").string() == identities[leaf.id];
-        if (reused) {
+        if (!rerun.count(leaf.id)) {
             Finished finished;
-            bool present = true;
-            for (const auto& item : before.at("archives").array()) {
-                finished.archives.push_back(std::filesystem::u8path(item.string()));
-                present = present && std::filesystem::is_regular_file(core::extendedLengthPath(finished.archives.back()));
-            }
+            for (const auto& item : before.at("archives").array()) finished.archives.push_back(std::filesystem::u8path(item.string()));
             for (const auto& item : before.at("methods").array()) finished.methods.push_back(item.string());
-            bool neededLater = false;
-            for (std::size_t later = index + 1; later < graph.leaves.size() && !neededLater; ++later) {
-                const auto& other = graph.leaves[later];
-                if (!other.dependencies.count(leaf.id)) continue;
-                const auto& state = previous.at("jobs").at(other.id);
-                neededLater = state.at("status").string() != "complete";
-            }
-            if (present || !neededLater) {
-                entries[leaf.id] = before;
-                entries[leaf.id].at("reused") = json::Value(true);
-                recordLineage(leaf.id, finished.archives);
-                done[leaf.id] = std::move(finished);
-                for (const auto& id : leaf.dependencies) --consumers[id];
-                sweep();
-                publish("running");
-                continue;
-            }
+            entries[leaf.id] = before;
+            entries[leaf.id].at("reused") = json::Value(true);
+            recordLineage(leaf.id, finished.archives);
+            done[leaf.id] = std::move(finished);
+            for (const auto& id : leaf.dependencies) --consumers[id];
+            sweep();
+            publish("running");
+            continue;
         }
-        const auto folder = leafRoot / core::wide(leafFolder(index));
+        const auto folder = leafRoot / core::wide(leafFolder(leaf.id, identities.at(leaf.id)));
         std::error_code ignored;
         std::filesystem::remove_all(core::extendedLengthPath(folder), ignored);  // a partial earlier attempt
         const double available = freeBytes(root);
@@ -361,7 +367,8 @@ RunResult executeJobGroup(const json::Value& job, const std::filesystem::path& a
         const auto started = std::chrono::steady_clock::now();
         json::Value::Object entry{{"status", json::Value("complete")},
                                   {"file", json::Value(leaf.file.generic_u8string())},
-                                  {"identity", json::Value(identities[leaf.id])},
+                                  {"identity", json::Value(identities.at(leaf.id))},
+                                  {"pipeline", json::Value(detail::pipelineFingerprint())},
                                   {"folder", json::Value(folder.generic_u8string())}};
         try {
             json::Value::Object resolutions;
@@ -423,6 +430,12 @@ RunResult executeJobGroup(const json::Value& job, const std::filesystem::path& a
             continue;
         }
         recordLineage(leaf.id, done[leaf.id].archives);
+        // This job's superseded result (an earlier identity) goes, unless another job also records the folder.
+        const auto stale = before.at("folder").string();
+        if (!stale.empty() && stale != folder.generic_u8string()
+            && std::none_of(previous.at("jobs").object().begin(), previous.at("jobs").object().end(),
+                            [&](const auto& item) { return item.first != leaf.id && item.second.at("folder").string() == stale; }))
+            std::filesystem::remove_all(core::extendedLengthPath(std::filesystem::u8path(stale)), ignored);
         for (const auto& id : leaf.dependencies) --consumers[id];
         sweep();
         publish("running");

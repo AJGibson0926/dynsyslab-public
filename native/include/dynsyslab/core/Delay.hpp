@@ -1,4 +1,6 @@
 #pragma once
+// Delay differential equations by the method of steps (Bellen & Zennaro, Numerical Methods for Delay Differential
+// Equations, 2003); the Mackey-Glass model (Mackey & Glass, Science 197, 1977).
 
 #include <dynsyslab/core/Execution.hpp>
 #include <dynsyslab/core/System.hpp>

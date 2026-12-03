@@ -36,7 +36,7 @@ struct DmdControlResult {
     std::vector<std::complex<double>> eigenfunctionCoefficients; // rank x dimension
     std::vector<std::complex<double>> modalInputMatrix; // rank x inputDimension
     // Export linear polynomials to the shared eigenfunction representation.
-    // Uses principal log(mu)/dt; rejects zero multipliers/defective eigenbases.
+    // The spectrum keeps the multipliers (a zero one has no continuous rate); rejects defective eigenbases.
     [[nodiscard]] EigenfunctionFitResult eigenfunctionSet() const;
 };
 

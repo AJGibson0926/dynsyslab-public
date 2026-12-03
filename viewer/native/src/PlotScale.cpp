@@ -21,7 +21,8 @@ std::string ValueScale::name() const {
     return kind == ValueScaleKind::linear ? "linear" : kind == ValueScaleKind::logarithmic ? "log" : "symlog";
 }
 bool scalesColorValues(const Figure& figure) {
-    return figure.kind == "observable_heatmap" || figure.kind == "krom_heatmap" || figure.kind == "domain_field";
+    return figure.kind == "observable_heatmap" || figure.kind == "krom_heatmap" || figure.kind == "domain_field"
+        || figure.kind == "spectrogram" || figure.kind == "control_spectrogram";
 }
 bool supportsValueScale(const Figure& figure) {
     if (scalesColorValues(figure))
@@ -52,11 +53,15 @@ ValueScale resolveValueScale(const Figure& figure) {
             if (i % stride == 0 && value != 0) magnitudes.push_back(std::abs(value));
         }
     }
+    if (figure.ordinateLimits && !scalesColorValues(figure)) {  // a shared ordinate: every panel of the row resolves the same scale
+        nonpositive = nonpositive || figure.ordinateLimits->first <= 0;
+        maximum = std::max({maximum, std::abs(figure.ordinateLimits->first), std::abs(figure.ordinateLimits->second)});
+    }
     if (magnitudes.empty()) return {ValueScaleKind::linear,1,"No nonzero finite values"};
     std::sort(magnitudes.begin(),magnitudes.end());
     const auto low = magnitudes[(magnitudes.size()-1)*5/100];
     const auto high = magnitudes[(magnitudes.size()-1)*95/100];
-    const auto threshold = std::max(low,maximum*1e-6);
+    const auto threshold = figure.ordinateLimits && maximum > 0 ? maximum*1e-3 : std::max(low,maximum*1e-6);
     if (figure.valueScale == "symlog") return {ValueScaleKind::symmetric_log,threshold,"Manual symmetric log scale"};
     if (figure.valueScale == "log")
         return nonpositive ? ValueScale{ValueScaleKind::symmetric_log,threshold,"Log uses symmetric log to retain zero and negative values"}

@@ -11,6 +11,7 @@
 #include "CoordinateChangeKinds.hpp"
 #include "ObjectPublishing.hpp"
 #include "SampledDomain.hpp"
+#include "SindyCalibration.hpp"
 #include "SindyTraining.hpp"
 #include "DictionaryTerms.hpp"
 #include "TimeSeriesSource.hpp"
@@ -39,8 +40,9 @@ using Complex = std::complex<double>;
 struct Given {
     enum class Kind { eigenvalues, spectrum, krom, data } kind = Kind::data;
     std::filesystem::path path;            // the object read
+    bool named = false;                    // by the settings; else the preceding stage published it
     std::vector<Complex> rates;            // eigenvalues/spectrum
-    std::vector<std::size_t> modes;        // eigenfunctions/krom: which of the object's modes
+    std::optional<c::Spectrum> spectrum;   // spectrum: the object read, with its domain, interval and branches
 };
 
 std::vector<std::size_t> indexList(const json::Value& values, const char* what) {
@@ -53,9 +55,24 @@ std::vector<std::size_t> indexList(const json::Value& values, const char* what) 
     return out;
 }
 
-Given resolveGiven(const json::Value& settings, const std::filesystem::path& preceding, double dt) {
+std::vector<std::size_t> selectModes(const json::Value& settings, std::size_t count) {
+    std::vector<std::size_t> out;
+    if (!settings.at("modes").isNull()) out = indexList(settings.at("modes"), "SINDy modes");
+    else for (std::size_t j = 0; j < count; ++j) out.push_back(j);
+    if (out.empty()) throw std::invalid_argument("SINDy modes is empty");
+    for (const auto mode : out) if (mode >= count) throw std::invalid_argument("SINDy mode index out of range");
+    return out;
+}
+
+Given resolveGiven(const json::Value& settings, const std::filesystem::path& preceding) {
     Given given;
     const auto& eigenvalues = settings.at("eigenvalues");
+    std::size_t named = 0;
+    for (const char* key : {"krom", "eigenfunctions", "spectrum_archive"}) named += settings.at(key).string().empty() ? 0 : 1;
+    if (named + (eigenvalues.isNull() ? 0 : 1) > 1)
+        throw std::invalid_argument("give SINDy one of eigenvalues, krom, eigenfunctions and spectrum_archive");
+    if (!settings.at("modes").isNull() && (!eigenvalues.isNull() || (!named && preceding.empty())))
+        throw std::invalid_argument("SINDy modes selects modes of a krom or spectrum");
     if (std::holds_alternative<std::string>(eigenvalues.storage())) {
         if (eigenvalues.string() != "from_data") throw std::invalid_argument("SINDy eigenvalues must be a list or \"from_data\"");
         return given;
@@ -69,16 +86,19 @@ Given resolveGiven(const json::Value& settings, const std::filesystem::path& pre
         if (given.rates.empty()) throw std::invalid_argument("SINDy eigenvalues is empty");
         return given;
     }
-    const auto named = [&](const char* key) { return settings.at(key).string(); };
-    const std::string path = !named("krom").empty() ? named("krom") : !named("eigenfunctions").empty() ? named("eigenfunctions")
-                           : !named("spectrum_archive").empty() ? named("spectrum_archive") : preceding.u8string();
+    std::string path = preceding.u8string();
+    for (const char* key : {"krom", "eigenfunctions", "spectrum_archive"})
+        if (!settings.at(key).string().empty()) path = settings.at(key).string();
     if (path.empty()) return given;  // from data
     given.path = std::filesystem::u8path(path);
+    given.named = named > 0;
     const auto archive = c::readNpz(given.path);
     if (c::isKrom(archive)) { given.kind = Given::Kind::krom; return given; }  // its spectrum and eigenfunctions
     given.kind = Given::Kind::spectrum;  // any archive with eigenvalues
-    given.rates = c::readSpectrumArrays(archive).continuousRates();
-    (void)dt;
+    given.spectrum = c::readSpectrumArrays(archive);
+    if (!settings.at("modes").isNull())
+        given.spectrum = given.spectrum->extract(selectModes(settings, given.spectrum->size()));
+    given.rates = given.spectrum->continuousRates();
     return given;
 }
 
@@ -91,86 +111,16 @@ const char* kindName(Given::Kind kind) {
     }
 }
 
-std::vector<std::size_t> selectModes(const json::Value& settings, std::size_t count, std::vector<std::size_t> given) {
-    if (!settings.at("modes").isNull()) given = indexList(settings.at("modes"), "SINDy modes");
-    if (given.empty()) { given.resize(count); for (std::size_t j = 0; j < count; ++j) given[j] = j; }
-    for (const auto mode : given) if (mode >= count) throw std::invalid_argument("SINDy mode index out of range");
-    return given;
-}
-
-// p_j at the given dynamical states (rows x modes), through the fit's coordinates.
-std::vector<Complex> polynomialValues(const c::EigenfunctionFitResult& result, const c::Observable& coordinates,
-                                      const std::vector<double>& states, std::size_t rows) {
-    const auto q = coordinates.evaluateRealBatch(states, rows);
-    const std::size_t m = result.spectrum.size(), d = coordinates.outputDimension();
-    std::vector<Complex> out;
-    out.reserve(rows * m);
-    for (std::size_t k = 0; k < rows; ++k) {
-        const auto values = result.functions.evaluate(q.data() + k * d);
-        out.insert(out.end(), values.begin(), values.end());
+// The records' common step, 0 when they have none.
+double commonStep(const SourceData& source) {
+    double dt = 0.0;
+    for (std::size_t k = 1; k < source.samples(); ++k) {
+        const double step = source.time()[k] - source.time()[k - 1];
+        if (k == 1) dt = step;
+        else if (std::abs(step - dt) > 1e-7 * std::abs(dt)) return 0.0;
     }
-    return out;
+    return dt;
 }
-
-// Multiplies each mode's coefficients by its factor. The generator residual and its maximum are linear
-// in psi, so they scale by |factor| and keep describing the published eigenfunction.
-void scaleModes(c::EigenfunctionFitResult& result, const std::vector<Complex>& factors) {
-    auto coefficients = result.functions.coefficients();
-    const std::size_t features = result.functions.dictionary().size();
-    for (std::size_t j = 0; j < factors.size(); ++j) {
-        for (std::size_t f = 0; f < features; ++f) coefficients[j * features + f] *= factors[j];
-        if (auto residual = result.spectrum.residual(j)) {
-            residual->value *= std::abs(factors[j]);
-            result.spectrum.setResidual(j, std::move(residual));
-        }
-        if (j < result.diagnostics.residualMaximum.size()) result.diagnostics.residualMaximum[j] *= std::abs(factors[j]);
-    }
-    result.functions = c::FunctionExpansion(result.functions.dictionaryHandle(), std::move(coefficients),
-                                            result.functions.coordinates(), result.functions.outputNames());
-}
-
-// Calibration against reference values psi (rows x modes): c_j = p_j^H psi_j / p_j^H p_j, and the
-// agreement ||c_j p_j - psi_j|| / ||psi_j|| after it. Without references, or for a mode whose
-// polynomial disagrees with its references beyond `tolerance` (the references then describe another
-// function, so their factor is arbitrary): unit RMS over the normalization rows q and a real positive
-// value at the first of them (a convention; eigenfunctions are defined up to a factor). `apply` false
-// keeps every factor at 1 (an anchored fit is already on its references).
-struct Calibration { std::vector<Complex> scale; std::vector<double> mismatch; std::vector<bool> referenced; };
-Calibration calibrate(c::EigenfunctionFitResult& result, const std::vector<Complex>& p, const std::vector<Complex>* psi,
-                      std::size_t rows, const std::vector<Complex>& q, std::size_t normalizationRows,
-                      double tolerance, bool apply) {
-    const std::size_t m = result.spectrum.size();
-    Calibration out{std::vector<Complex>(m, 1.0), std::vector<double>(m, 0.0), std::vector<bool>(m, false)};
-    for (std::size_t j = 0; j < m; ++j) {
-        Complex cross{}; double pp = 0, refNorm = 0;
-        if (psi)
-            for (std::size_t k = 0; k < rows; ++k) {
-                const auto pk = p[k * m + j];
-                pp += std::norm(pk);
-                cross += std::conj(pk) * (*psi)[k * m + j]; refNorm += std::norm((*psi)[k * m + j]);
-            }
-        Complex factor = 1.0;
-        if (psi && pp > 0) {
-            factor = cross / pp;
-            if (refNorm > 0) {
-                double error = 0;
-                for (std::size_t k = 0; k < rows; ++k) error += std::norm(factor * p[k * m + j] - (*psi)[k * m + j]);
-                out.mismatch[j] = std::sqrt(error / refNorm);
-            }
-            out.referenced[j] = out.mismatch[j] <= tolerance;
-        }
-        if (!out.referenced[j]) {
-            double qq = 0;
-            for (std::size_t k = 0; k < normalizationRows; ++k) qq += std::norm(q[k * m + j]);
-            factor = qq > 0 ? std::polar(1.0 / std::sqrt(qq / double(normalizationRows)), -std::arg(q[j])) : Complex(1.0);
-        }
-        out.scale[j] = apply ? factor : Complex(1.0);
-    }
-    scaleModes(result, out.scale);
-    return out;
-}
-
-std::vector<double> realParts(const std::vector<Complex>& values) { std::vector<double> out; for (auto v : values) out.push_back(v.real()); return out; }
 
 }  // namespace
 
@@ -182,7 +132,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     const auto& settings = input.settings;
     const auto selectedRows = sindyRows(fullSource, settings);
     const auto& source = selectedRows;
-    const double dt = uniformDeltaTime(source);
+    const double dt = commonStep(fullSource);  // 0: no common step, so the eigenvalues stay continuous rates
     c::KoopmanSINDyOptions options;
     options.polynomialDegree = static_cast<std::size_t>(settings.at("polynomial_degree").number(4));
     options.threshold = settings.at("threshold").number(0.05);
@@ -193,7 +143,13 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     const bool trainingValues = settings.at("compute_training_values").boolean(false);
     const auto nullspace = settings.at("nullspace_solver").string("gram");
     if (nullspace != "gram" && nullspace != "svd") throw std::invalid_argument("SINDy nullspace_solver must be gram or svd");
-    options.gramNullspace = nullspace == "gram";
+    // Both names select the one QR/SVD solver (SindyLibrary.hpp).
+    if (!settings.at("center").isNull()) {  // the point the polynomial library is written about
+        const auto& value = settings.at("center");
+        if (std::holds_alternative<std::string>(value.storage())) {
+            if (value.string() != "mean") throw std::invalid_argument("SINDy center must be \"mean\" or a list of coordinates");
+        } else for (const auto& item : value.array()) options.center.push_back(item.number());
+    }
     // Options of the fit itself (core/SINDy.hpp KoopmanSINDyOptions).
     if (!settings.at("rescale").isNull()) {
         if (std::holds_alternative<double>(settings.at("rescale").storage())) options.rescale = {settings.at("rescale").number()};
@@ -202,32 +158,44 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     options.sparsification = settings.at("sparsification_policy").string("iterative-relative");
     options.directionalDerivative = settings.at("directional_derivative").string("analytic");
     options.directionalStep = settings.at("directional_step").number(1e-6);
-    auto given = resolveGiven(settings, spectrumPath, dt);
+    auto given = resolveGiven(settings, spectrumPath);
     const auto sourceMetadata = source.metadataJson.empty() ? json::Value{} : json::parse(source.metadataJson);
     if (sourceMetadata.at("value_space").string() == "history-coordinates" || settings.at("input_space").string() == "coordinates") {
         if (given.kind == Given::Kind::krom)  // coordinate SINDy reads a spectrum
-            given.rates = c::loadKoopmanModel(given.path).spectrum().continuousRates();
+        {
+            const auto model = c::loadKoopmanModel(given.path);
+            given.spectrum = model.spectrum().extract(selectModes(settings, model.liftedDimension()));
+            given.rates = given.spectrum->continuousRates();
+        }
         if (given.rates.empty()) throw std::invalid_argument("coordinate SINDy needs eigenvalues, a spectrum or eigenfunctions");
-        return runCoordinateSindy(source, settings, given.path, given.rates, options, root, label);
+        return runCoordinateSindy(source, settings, given.path, given.rates, given.spectrum, options, root, label);
     }
+    if (!isStateRecord(source) && settings.at("domain").isNull() && settings.at("domain_points").isNull())
+        throw std::invalid_argument("SINDy reads states here, and " + source.path.filename().u8string() + " holds coordinates or "
+            "measurements; give \"input_space\": \"coordinates\" to fit functions of its columns");
+    for (const char* key : {"derivative_array", "input_dimension"})
+        if (!settings.at(key).isNull())
+            throw std::invalid_argument(std::string("SINDy ") + key + " is for coordinate records (input_space coordinates)");
+    // The system's vector field and observables are written in integration coordinates.
+    if (settings.at("analysis_coordinates").string() == "archive" && loadSource(givenSource.path).values() != givenSource.values())
+        throw std::invalid_argument("SINDy on states uses the system, which is written in integration coordinates; "
+                                    "analysis_coordinates archive gives other units here");
     const bool includeInputTerms = settings.at("include_input_terms").boolean(true);
     const auto gammaMethod = settings.at("gamma_method").string("system_rhs");
     if (gammaMethod != "system_rhs" && gammaMethod != "finite_difference")
         throw std::invalid_argument("SINDy gamma_method must be system_rhs or finite_difference");
     // One trajectory, several pooled with their boundaries kept, or a state-space domain (SindyTraining.hpp).
-    const auto training = sindyTraining(source, settings, gammaMethod == "system_rhs", includeInputTerms);
+    auto training = sindyTraining(source, settings, gammaMethod == "system_rhs", includeInputTerms);
+    if (!settings.at("derivative").isNull()) {
+        if (gammaMethod == "system_rhs") throw std::invalid_argument("SINDy derivative goes with gamma_method finite_difference");
+        training.velocities = trajectoryRates(training.states, training.time, training.dimension, training.segments,
+                                              settings.at("derivative"));
+    }
     const auto& velocities = training.velocities;
     if (!training.oneTrajectory()) options.segments = training.segments;
     auto system = c::createSystem(systemConfiguration(source));
     const auto catalog = system->observableCatalog();
-    std::vector<std::string> coordinateNames;
-    for (const auto& value : settings.at("coordinate_observables").array()) coordinateNames.push_back(value.string());
-    const std::string coordinateName = settings.at("coordinate_observable").string();
-    c::Observable coordinates = !settings.at("coordinate_expression").isNull()
-        ? c::Observable::fromExpressionDefinition(settings.at("coordinate_expression"))
-        : !coordinateNames.empty() ? catalog.coordinates(coordinateNames, "requested_coordinates")
-        : (!coordinateName.empty() && catalog.coordinatePresets().count(coordinateName)
-            ? catalog.coordinatePreset(coordinateName) : catalog.at(coordinateName.empty() ? "state" : coordinateName));
+    c::Observable coordinates = coordinateObservable(settings, catalog);
     // A dictionary other than the polynomial library, on the fit's coordinates.
     options.dictionary = jobDictionary(settings.at("dictionary"), coordinates.outputDimension(), coordinates.descriptor().outputNames);
 
@@ -236,6 +204,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     std::optional<c::KoopmanModel> base;  // a krom: the SINDy krom is its child (its modes, one more representation)
     std::vector<std::size_t> modes;
     SampleStates anchors;
+    std::vector<Complex> anchorValues;  // the eigenfunctions' values there (rows x modes)
     if (given.kind == Given::Kind::data) {
         // Kaiser, Kutz & Brunton (2021), Algorithm 1 (SINDy.hpp): eigenvalues from the library generator.
         c::KoopmanSINDyEigenvalueOptions estimate;
@@ -257,14 +226,26 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
                           {"initial", initial}, {"validation_error", errors}, {"validation_tolerance", estimate.validationTolerance}};
     } else if (given.kind == Given::Kind::krom) {
         const auto all = c::loadKoopmanModel(given.path);
-        modes = selectModes(settings, all.liftedDimension(), given.modes);
+        modes = selectModes(settings, all.liftedDimension());
         base.emplace(all.extract(modes));
         given.rates = base->spectrum().continuousRates();
-        anchors = trainingStates(*base);  // the dynamical states at the eigenfunctions' samples
-        if (anchors.dimension != training.dimension)
-            throw std::invalid_argument("the eigenfunctions' samples are not states of this training series");
+        if (base->samples().samples()) {
+            anchors = trainingStates(*base);  // the dynamical states at the eigenfunctions' samples
+            anchorValues = base->samples().values;
+        } else if (base->hasPhysicalSystem() && !base->requiresExternalCoordinates()) {
+            // Eigenfunctions without samples: their values at the training states.
+            anchors.dimension = training.dimension;
+            anchors.values = training.states;
+            for (std::size_t k = 0; k < training.samples; ++k) {
+                const auto values = base->evaluate(training.states.data() + k * training.dimension);
+                anchorValues.insert(anchorValues.end(), values.begin(), values.end());
+            }
+        }
+        if (!anchorValues.empty() && anchors.dimension != training.dimension)
+            throw std::invalid_argument("the eigenfunctions' samples are not states of this training series; "
+                                        "give \"eigenvalues\" to fit new eigenfunctions instead");
         for (const auto& name : base->representationNames())
-            if (name == "polynomial" && !settings.at("refit").boolean(false))
+            if (name == "polynomial" && given.named && !settings.at("refit").boolean(false))
                 throw std::invalid_argument("these eigenfunctions already have a polynomial representation; give \"refit\": true to fit another object");
     }
     const auto& continuous = given.rates;
@@ -277,10 +258,11 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     const auto fitMode = settings.at("fit").string("nullspace");
     if (fitMode != "anchored" && fitMode != "nullspace") throw std::invalid_argument("SINDy fit must be anchored or nullspace");
     if (fitMode == "anchored" && !reference) throw std::invalid_argument("an anchored SINDy fit needs eigenfunctions to anchor to");
-    const std::size_t anchorRows = reference ? base->samples().samples() : 0;
+    const std::size_t anchorRows = reference ? anchorValues.size() / continuous.size() : 0;
     if (fitMode == "anchored") {
+        if (!anchorRows) throw std::invalid_argument("an anchored SINDy fit needs the eigenfunctions' values");
         options.anchorStates = &anchors.values;
-        options.anchorValues = &base->samples().values;
+        options.anchorValues = &anchorValues;
         options.anchorWeight = settings.at("anchor_weight").number(1.0);
     }
     auto result = c::fitKoopmanEigenfunctionsInCoordinates(training.states, training.samples, training.dimension, training.time,
@@ -296,25 +278,31 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
             rows.insert(rows.end(), training.states.begin() + k * training.dimension, training.states.begin() + (k + 1) * training.dimension);
         const std::size_t count = rows.size() / training.dimension;
         const auto q = polynomialValues(result, coordinates, rows, count);
-        if (reference) {
+        if (anchorRows) {
             const auto p = polynomialValues(result, coordinates, anchors.values, anchorRows);
-            calibration = calibrate(result, p, &base->samples().values, anchorRows, q, count, tolerance, fitMode == "nullspace");
+            calibration = calibrate(result, p, &anchorValues, anchorRows, q, count, tolerance, fitMode == "nullspace");
         } else {
             calibration = calibrate(result, {}, nullptr, 0, q, count, tolerance, true);
         }
     }
     json::Value::Array flagged, calibrationKinds;
     for (std::size_t j = 0; j < calibration.mismatch.size(); ++j) {
-        if (reference && calibration.mismatch[j] > tolerance) flagged.emplace_back(double(j));
-        calibrationKinds.emplace_back(calibration.referenced[j] ? "reference" : "normalized");
+        if (reference && !calibration.referenced[j]) flagged.emplace_back(double(j));
+        calibrationKinds.emplace_back(fitMode == "anchored" ? "anchored" : calibration.referenced[j] ? "reference" : "normalized");
     }
+    // The krom's C and B belong to its eigenfunctions: they carry over only where every polynomial agrees.
+    const bool sameFunctions = reference && flagged.empty();
 
     c::NpzRecord archive;
     c::DataOrigin origin{"sindy", settings, {dataReference(fullSource.path, "time_series")}};
+    for (std::size_t k = 1; k < training.sources.size(); ++k) origin.inputs.push_back(dataReference(training.sources[k], "time_series"));
     if (!given.path.empty()) origin.inputs.push_back(dataReference(given.path, reference ? "krom" : "spectrum"));
     std::shared_ptr<const c::FunctionRepresentation> polynomial = std::make_shared<const c::FunctionExpansion>(result.functions);
     const bool makeDefault = settings.at("make_default").boolean(true);
     std::optional<c::KoopmanModel> krom;
+    json::Value::Array droppedMaps;
+    if (trainingValues && !training.oneTrajectory())
+        throw std::invalid_argument("SINDy compute_training_values needs one trajectory");
     if (reference) {  // the same eigenfunctions, one more representation; the base's by reference (its parent)
         krom.emplace(std::move(*base));
         const auto names = krom->representationNames();
@@ -324,14 +312,15 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
         } else {
             krom->addRepresentation(polynomial, makeDefault);
         }
-        krom->setOrigin(origin);
+        // The origin locates the samples' series: the parent's stays while its samples do.
+        if (!krom->samples().samples()) krom->setOrigin(origin);
+        if (makeDefault && !sameFunctions)
+            for (const auto& name : krom->dropInputMaps()) droppedMaps.emplace_back(name);
         // The pairs' residuals describe the evaluated eigenfunction: with the polynomial evaluated they
         // are this fit's generator residuals; with make_default false the parent's stay.
         if (makeDefault)
             for (std::size_t j = 0; j < krom->liftedDimension(); ++j) krom->setResidual(j, result.spectrum.residual(j));
     } else {
-        std::vector<Complex> discrete;
-        for (const auto value : continuous) discrete.push_back(std::exp(value * dt));
         c::EigenfunctionSamples samples;
         samples.modes = continuous.size();
         if (trainingValues && training.oneTrajectory()) {  // the calibrated eigenfunctions at the training rows
@@ -342,12 +331,17 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
                 samples.time.push_back(source.time()[k]);
             }
         }
-        auto spectrum = c::Spectrum::fromDiscrete(discrete, continuous, dt, origin);
+        // A given spectrum keeps its domain, interval and branches; else rates with the record's step.
+        std::vector<Complex> discrete;
+        for (const auto value : continuous) discrete.push_back(std::exp(value * dt));
+        auto spectrum = given.spectrum ? *given.spectrum
+            : dt > 0 ? c::Spectrum::fromDiscrete(discrete, continuous, dt, origin) : c::Spectrum::fromContinuousRates(continuous);
         spectrum.adoptEvidence(result.spectrum);  // the pairs' generator residuals
         krom.emplace(std::move(spectrum), samples, origin,
                      std::vector<std::shared_ptr<const c::FunctionRepresentation>>{polynomial});
         krom->bindSystem(systemConfiguration(source));
-        archive.arrays["sample_interval"] = c::NpyArray::fromDoubles({1}, {dt});
+        if (krom->spectrum().sampleInterval() > 0)
+            archive.arrays["sample_interval"] = c::NpyArray::fromDoubles({1}, {krom->spectrum().sampleInterval()});
     }
     const std::size_t m = continuous.size();
     archive.arrays["training_residual_maximum"] = c::NpyArray::fromDoubles({m}, result.diagnostics.residualMaximum);
@@ -377,7 +371,18 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     const bool skipReconstruction = settings.at("reconstruction").string() == "none";
     if (skipReconstruction && !reconstructionNames.empty())
         throw std::invalid_argument("reconstruction \"none\" conflicts with reconstruction_observables");
-    if (reconstructionNames.empty() && !skipReconstruction) reconstructionNames.push_back("state");
+    // With make_default false the krom still evaluates its own eigenfunctions, whose readouts stay.
+    if (reconstructionNames.empty() && !skipReconstruction && !(reference && !makeDefault && krom->hasReconstruction("state")))
+        reconstructionNames.push_back("state");
+    // Readouts of eigenfunctions the polynomial does not reproduce describe other functions: refit them.
+    json::Value::Array keptReadouts;
+    if (reference && makeDefault && !sameFunctions)
+        for (const auto& [name, readout] : krom->reconstructions()) {
+            (void)readout;
+            if (std::find(reconstructionNames.begin(), reconstructionNames.end(), name) != reconstructionNames.end()) continue;
+            if (catalog.contains(name) && !skipReconstruction) reconstructionNames.push_back(name);
+            else keptReadouts.emplace_back(name);
+        }
     // Readout transfer: given a krom, its readouts C apply to these same eigenfunctions once their scale
     // and phase are calibrated to its values (eigenfunctions are defined up to a factor; the anchored
     // calibration fixes it). The transfer is accepted when every mode agrees with its reference within
@@ -385,10 +390,10 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     json::Value transferRecord;
     const auto& transferSetting = settings.at("readout_transfer");
     if (reference && (transferSetting.boolean(false) || std::holds_alternative<json::Value::Object>(transferSetting.storage()))) {
-        const double tolerance = transferSetting.at("tolerance").number(0.2);
+        const double transferTolerance = transferSetting.at("tolerance").number(0.2);
         double worst = 0;
         for (const double value : calibration.mismatch) worst = std::max(worst, value);
-        const bool passed = std::isfinite(worst) && worst <= tolerance;
+        const bool passed = sameFunctions && std::isfinite(worst) && worst <= transferTolerance;
         json::Value::Array transferred, refitted;
         for (const auto& [name, readout] : krom->reconstructions()) {
             (void)readout;
@@ -400,20 +405,20 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
             reconstructionNames.erase(std::remove_if(reconstructionNames.begin(), reconstructionNames.end(),
                 [&](const std::string& name) { return krom->hasReconstruction(name); }), reconstructionNames.end());
         transferRecord = json::Value::Object{{"method", "eigenfunction-scale-aligned C transfer"}, {"passed", passed},
-            {"tolerance", tolerance}, {"maximum_relative_alignment_residual", worst},
+            {"tolerance", transferTolerance}, {"maximum_relative_alignment_residual", worst},
             {"transferred", transferred}, {"refitted", refitted}};
     }
-    for (const auto& name : reconstructionNames)  // C of each named observable, fitted on the polynomial
-        krom->setReconstruction(name, c::fitObservableReconstruction(fittedModel, training.states, training.samples, catalog.at(name),
+    for (const auto& name : reconstructionNames)  // C of each named observable, on the evaluated eigenfunctions
+        krom->setReconstruction(name, c::fitObservableReconstruction(reference && !makeDefault ? *krom : fittedModel, training.states, training.samples, catalog.at(name),
                                                                      settings.at("reconstruction_ridge").number(0.0)));
-    const std::string gamma = velocities.empty() ? "finite_difference" : "system_rhs";
+    const std::string gamma = gammaMethod;
     std::vector<double> multipliers(coordinates.outputDimension(), 1.0);  // rescale after normalization
     for (std::size_t i = 0; i < multipliers.size() && !options.rescale.empty(); ++i)
         multipliers[i] = options.rescale[options.rescale.size() == 1 ? 0 : i];
     auto sindyMeta = json::parse(metadata(source,
         "koopman-with-sindy", label, "\"eigenvalue_domain\":\"discrete-time\","
         "\"generator_eigenvalue_domain\":\"continuous-time\",\"generator_conversion\":"
-        "\"lambda=log(mu)/delta_t\",\"delta_t\":" + std::to_string(dt)
+        "\"lambda=log(mu)/delta_t\",\"delta_t\":" + jsonNumber(krom->spectrum().sampleInterval())
         + ",\"polynomial_degree\":" + std::to_string(options.polynomialDegree)
         + ",\"feature_count\":" + std::to_string(result.functions.dictionary().size())
         + ",\"threshold\":" + std::to_string(options.threshold)
@@ -435,6 +440,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
         + std::to_string(result.diagnostics.directFitCount)));
     sindyMeta.object()["sindy_input"] = json::Value::Object{{"kind", kindName(given.kind)}, {"fit", fitMode}};
     sindyMeta.object()["sindy_training"] = training.describe();
+    if (!settings.at("derivative").isNull()) sindyMeta.object()["derivative"] = settings.at("derivative");
     if (!transferRecord.isNull()) sindyMeta.object()["readout_transfer"] = transferRecord;
     sindyMeta.object()["sindy_options"] = json::Value::Object{{"sparsification_policy", options.sparsification},
         {"directional_derivative", options.directionalDerivative}, {"rescale", json::parse(jsonArray(options.rescale))},
@@ -443,7 +449,9 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     if (reference)
         sindyMeta.object()["agreement"] = json::Value::Object{{"reference", "eigenfunction_values (the eigenfunctions' sample values)"},
             {"tolerance", tolerance}, {"flagged_modes", flagged}, {"calibration", calibrationKinds},
-            {"measure", "||c p_j - psi_j|| / ||psi_j|| at the eigenfunctions' samples"}};
+            {"measure", "||c p_j - psi_j|| / ||psi_j|| at the eigenfunctions' samples"},
+            {"reference_rows", double(anchorRows)}, {"dropped_input_maps", droppedMaps},
+            {"readouts_of_the_reference", keptReadouts}};
     json::Value::Array perMode{"training_residual_maximum", "calibration_scale"};  // the residual RMS is the pairs' own
     if (reference) perMode.emplace_back("agreement_mismatch");
     sindyMeta.object()["object_properties"] = json::Value::Object{{"per_eigenfunction", perMode}};

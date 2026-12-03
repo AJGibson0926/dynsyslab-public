@@ -109,6 +109,8 @@ void riggedSpectralMeasure(KoopmanModel& krom,const std::vector<double>& g,const
         throw std::invalid_argument("This krom already has a measure of "+observable+" on "+bandName);
     // The resolvent measure lives on the unit circle: the compression must be unitary (A^T A = I), as
     // measure-preserving EDMD's polar factor is (Colbrook 2023). The operator decides, not its method name.
+    if(!model.operatorOfPairs)
+        throw std::invalid_argument("Rigged DMD needs the operator's own eigenpairs; this krom's eigenvalues were fixed by the caller");
     if(!compressionIsUnitary(model))
         throw std::invalid_argument("Rigged DMD needs a unitary (measure-preserving) compression, such as mpEDMD's");
     if(!std::isfinite(epsilon)||epsilon<=0||!order||order>8||g.size()!=model.dictionary.size())
@@ -124,7 +126,21 @@ void riggedSpectralMeasure(KoopmanModel& krom,const std::vector<double>& g,const
     if(error>1e-16*std::max(norm,1e-300))throw std::invalid_argument("Observable is outside retained dictionary subspace; project it explicitly first");
     // The observable's Koopman modes: the atoms of its measure are |c_j|^2 on the unit-norm eigenfunctions
     // (Colbrook 2023), derived from them by Spectrum::atoms rather than stored with the measure.
-    if(!krom.spectrum().koopmanModes(observable)) {
+    if(const auto* existing=krom.spectrum().koopmanModes(observable)) {
+        // Modes the krom already has under this name must be this function's. Compared in the trial
+        // coordinates, where the norm is the training data's: V c = basis^+ g, with E = basis V.
+        const auto& e=frozenDictionaryExpansion(krom).coefficients();
+        if(output>=existing->outputs||existing->modes!=r)
+            throw std::invalid_argument("Observable "+observable+" has no output "+std::to_string(output));
+        std::vector<Complex> combined(n);
+        for(std::size_t i=0;i<n;++i)for(std::size_t j=0;j<r;++j)combined[i]+=e[j*n+i]*existing->matrix[output*r+j];
+        const auto z=numerics::solveLeastSquares(std::vector<Complex>(model.basis.begin(),model.basis.end()),n,r,combined,1);
+        double difference=0,size=0;
+        for(std::size_t k=0;k<r;++k){difference+=std::norm(z[k]-realC[k]);size+=realC[k]*realC[k];}
+        if(difference>1e-8*std::max(size,1e-300))
+            throw std::invalid_argument("This krom already has Koopman modes of another observable named "+observable
+                +"; give this measure's observable another name");
+    } else {
         if(output)throw std::invalid_argument("Observable "+observable+" has no Koopman modes; set them for all its outputs first");
         setDictionaryObservableModes(krom,observable,g,1);
     }

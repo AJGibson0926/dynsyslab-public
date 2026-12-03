@@ -24,7 +24,11 @@ struct Record {
     bool readout{false};   // used to fit C_e, C_x (readout_records)
     double dt{};                      // after thinning
     std::size_t samples{}, modes{}, stateDimension{};
-    std::vector<double> time, echo, states, input;  // states: samples x stateDimension
+    std::vector<double> time, echo, states;  // states: samples x stateDimension
+    // The record's own inputs, at its full rate: the k-th interval is [fineTime[k], fineTime[k + 1]], its input
+    // runs from fineInput[k] to fineEnd[k]; sample i of the thinned record is at fineTime[fineIndex[i]].
+    std::vector<double> fineTime, fineInput, fineEnd;
+    std::vector<std::size_t> fineIndex;
     std::vector<Complex> psi;                        // samples x modes
     std::string derivativeEvidence;                  // how e' entered (coordinate records)
 };
@@ -61,6 +65,8 @@ struct Readouts {
     std::vector<double> stateStd;
 };
 
+struct ReadoutMaxima { double echo{}, state{}; };  // the largest absolute residual on the readout records
+
 struct Score {
     Readouts readouts;
     double predictedStateError{};  // rms over components of sqrt(eps_x^2 + (C_x P C_x^T)_ii / var x_i)
@@ -80,6 +86,8 @@ std::vector<Unit> buildUnits(const core::KoopmanModel& model, const std::vector<
     const json::Value& settings, const Options& options);
 Score scoreSubset(const std::vector<Unit>& units, const std::vector<std::size_t>& subset,
     const std::vector<Record>& records, const Options& options);
+ReadoutMaxima readoutMaxima(const std::vector<Unit>& units, const std::vector<std::size_t>& subset,
+    const std::vector<Record>& records, const Readouts& readouts);
 Readouts fitReadouts(const std::vector<Unit>& units, const std::vector<std::size_t>& subset,
     const std::vector<Record>& records, double ridge);
 

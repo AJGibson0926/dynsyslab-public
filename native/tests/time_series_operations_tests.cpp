@@ -2,6 +2,7 @@
 // boundary modes, the Fourier round trip, and the window-history transformation built from crops
 // (too short, exactly one window, several windows, histories of histories), checked against the
 // fast FFT history projection it defines.
+#include <dynsyslab/core/Fourier.hpp>
 #include <dynsyslab/core/HistoryObservation.hpp>
 #include <dynsyslab/core/TimeSeriesOperations.hpp>
 
@@ -56,7 +57,7 @@ int main() {
         for (const bool oneSided : {true, false}) {
             c::FourierOptions options;
             options.oneSided = oneSided;
-            const auto back = c::TimeSeries::fromSpectrum(*s.spectrum(options));
+            const auto back = s.fourier().transform(options)->inverse();
             for (std::size_t i = 0; i < 20; ++i)
                 for (std::size_t k = 0; k < 2; ++k)
                     require(std::abs(back.value(i, k) - s.value(i, k)) < 1e-10, "Fourier round trip");

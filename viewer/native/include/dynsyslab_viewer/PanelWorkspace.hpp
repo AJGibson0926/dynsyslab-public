@@ -9,6 +9,7 @@ namespace dsl {
 struct PanelSpan {
     int columns = 1;
     int rows = 1;
+    int row = -1, column = -1;  // a fixed cell, or the next free one
 };
 
 struct PanelGridPlacement {
@@ -22,7 +23,7 @@ struct PanelGridPlacement {
 // Chooses a compact grid while preserving useful scientific plot aspect ratios.
 int adaptivePanelColumns(std::size_t panelCount, int pixelWidth, int pixelHeight);
 
-// First-fit, stable packing. Enlarged panels reserve cells and later panels
+// Panels with a fixed cell take it; the others pack first-fit, in order. Enlarged panels reserve cells and later panels
 // move around them; no scientific object or archive is changed.
 std::vector<PanelGridPlacement> packPanelGrid(
     const std::vector<PanelSpan>& panels, int columns);

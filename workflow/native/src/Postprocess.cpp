@@ -25,9 +25,11 @@
 #include <dynsyslab/numerics/Svd.hpp>
 
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/ArchivedDriver.hpp>
 #include <dynsyslab/core/ControlRegression.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/Spectral.hpp>
+#include <dynsyslab/core/SpectrumArchive.hpp>
 #include <dynsyslab/core/SINDy.hpp>
 #include <dynsyslab/core/System.hpp>
 
@@ -45,10 +47,12 @@
 namespace dynsyslab::workflow {
 namespace postprocess_detail {
 
+std::string jsonNumber(double value) { return json::dump(json::Value(value)); }
+
 std::string jsonArray(const std::vector<double>& values) {
     std::ostringstream out; out << '[';
     for (std::size_t index = 0; index < values.size(); ++index) {
-        if (index) out << ','; out << std::setprecision(17) << values[index];
+        if (index) out << ','; out << jsonNumber(values[index]);
     }
     out << ']'; return out.str();
 }
@@ -96,8 +100,7 @@ dynsyslab::core::SystemConfiguration systemConfiguration(const SourceData& sourc
     copyNumbers(metadata.at("system_parameters"));
     copyNumbers(metadata.at("resolved_system_parameters"));
     copyNumbers(encoded.at("parameters"));
-    const auto& driver=encoded.at("driver").isNull()?metadata.at("driver"):encoded.at("driver");
-    configuration.driver={driver.at("amplitude").number(),driver.at("frequency_hz").number(),driver.at("phase_radians").number()};
+    configuration.driver=dynsyslab::core::archivedDriver(metadata);
     configuration.equationsVersion=encoded.at("equations_version").string(metadata.at("equations_version").string());
     if(configuration.identifier.empty())throw std::invalid_argument("source system is not native");
     return configuration;
@@ -124,9 +127,18 @@ std::vector<double> exactVelocities(const SourceData& source, bool includeInputT
 namespace {
 // Methods that read all sources together (MethodCatalog.hpp).
 bool pooledMethod(const std::string& name) { return methods::pooled(name); }
+
+// True for a fit's or an edit's eigenvalues: a krom or an archive of spectrum arrays, not a report that quotes some.
+bool publishesSpectrum(const std::string& method, const std::filesystem::path& path) {
+    if (!methods::publishesSpectrum(method) || path.empty() || path.extension() != ".npz") return false;
+    const auto archive = dynsyslab::core::readNpz(path);
+    return dynsyslab::core::isKrom(archive) || dynsyslab::core::hasSpectrumArrays(archive);
+}
 }  // namespace
 
 }  // namespace postprocess_detail
+
+std::vector<std::string> postprocessMethods() { return methods::names(); }
 
 std::wstring PostprocessResult::summary() const {
     std::wostringstream out; out << L"Native post-processing completed\r\n\r\nStages: ";
@@ -161,7 +173,27 @@ PostprocessResult executePostprocess(const json::Value& submitted,
         sources.emplace_back(dynsyslab::core::wide(value.string()));
     std::vector<const json::Value*> stages;
     for (const auto& stage : job.at("methods").array()) if (stage.at("enabled").boolean(true)) stages.push_back(&stage);
+    if (sources.empty() && !job.at("system").isNull() && !stages.empty()) {   // a system's own library, without a record
+        PostprocessResult result;
+        for (const auto* stage : stages) {
+            if (stage->at("name").string() != "eigenfunction_expansion")
+                throw std::invalid_argument("without sources only eigenfunction_expansion (\"library\") runs on a named system");
+            methods::checkSettings("eigenfunction_expansion", stage->at("settings"));
+            const auto output = runSystemEigenfunctionExpansion(job.at("system"), stage->at("settings"), archiveRoot,
+                                                                job.at("label").string("native-postprocess") + " / eigenfunction_expansion");
+            addStepObjects(result, output, "eigenfunction_expansion");
+        }
+        return result;
+    }
     if (sources.empty() || stages.empty()) throw std::invalid_argument("post-processing needs sources and enabled stages");
+    for (const auto* stage : stages) {  // before anything is computed or published
+        const auto name = stage->at("name").string();
+        if (!stage->at("extension").string().empty()) continue;
+        if (!methods::supported(name)) throw std::invalid_argument("post-processing method is not native: " + name);
+        methods::checkSettings(name, stage->at("settings"));
+        if (!methods::readsArchiveCoordinates(name) && stage->at("settings").at("analysis_coordinates").string("integration") != "integration")
+            throw std::invalid_argument(name + " reads its sources in integration coordinates; analysis_coordinates does not apply to it");
+    }
     const auto pooledStageCount = static_cast<std::size_t>(std::count_if(
         stages.begin(), stages.end(), [](const json::Value* stage) {
             const auto name=stage->at("name").string();
@@ -171,56 +203,71 @@ PostprocessResult executePostprocess(const json::Value& submitted,
     PostprocessResult result; const std::size_t planned =
         sources.size() * ordinaryStageCount + pooledStageCount;
     std::size_t complete = 0; atomicProgress(progressPath, 0.0, 0, planned, "Starting native post-processing");
-    for (const auto* stage : stages) {
+    // What earlier stages left for each source.
+    struct Preceding {
+        std::filesystem::path hankel, spectrum, coordinates;
+        std::filesystem::path hankelInput;  // the series the stored matrix was built from
+    };
+    std::vector<Preceding> precedingOf(sources.size());
+    const auto runPooled = [&](const json::Value* stage) {  // one stage over all sources
         const auto name=stage->at("name").string();
-        if (!pooledMethod(name)) continue;
-        for (const auto& path : sources) requireTrainingDataRole(name, path, stage->at("settings"));
+        auto inputs = sources;
+        if (stage->at("settings").at("use_previous_output").boolean(false))
+            for (std::size_t k = 0; k < inputs.size(); ++k) {
+                if (precedingOf[k].coordinates.empty())
+                    throw std::invalid_argument(name + " use_previous_output needs a preceding coordinate_transform");
+                inputs[k] = precedingOf[k].coordinates;
+            }
+        for (const auto& path : inputs) requireTrainingDataRole(name, path, stage->at("settings"));
         const std::string label = job.at("label").string("native-postprocess")
             + " / " + name;
-        const StageScope scope(name, stage->at("settings"));
+        const StageScope scope(name, stage->at("settings"), inputs);
         const dynsyslab::numerics::SvdDriverScope svdScope(dynsyslab::numerics::svdDriverFromName(stage->at("settings").at("svd_driver").string()));
-        const auto output = name=="history_basis"?runHistoryBasis(sources,stage->at("settings"),archiveRoot,label):
-            name=="history_control_regression"?runHistoryControlRegression(sources,stage->at("settings"),archiveRoot,label):
-            name=="input_map"?runInputMap(sources,stage->at("settings"),archiveRoot,label):
-            name=="bilinear_certificate"?runBilinearCertificate(sources,stage->at("settings"),archiveRoot,label):
-            name=="control_target"?runControlTarget(sources,stage->at("settings"),archiveRoot,label):
-            name=="derivative_benchmark"?runDerivativeBenchmark(sources,stage->at("settings"),archiveRoot,label):
-            name=="mode_selection"?runModeSelection(sources,stage->at("settings"),archiveRoot,label):
-            name=="krom_recenter"?runKromRecenter(sources,stage->at("settings"),archiveRoot,label):
-            name=="krom_readout"?runKromReadout(sources,stage->at("settings"),archiveRoot,label):
-            name=="reference_signal"?runReferenceSignal(sources,stage->at("settings"),archiveRoot,label):
-            name=="control_score"?runControlScore(sources,stage->at("settings"),archiveRoot,label):
-            name=="figure_dataset"?runFigureDataset(sources,stage->at("settings"),archiveRoot,label):
-            name=="bifurcation_points"?runBifurcationPoints(sources,stage->at("settings"),archiveRoot,label):
-            name=="observable_spectrum_comparison"?runObservableSpectrumComparison(sources,stage->at("settings"),archiveRoot,label):
-            name=="animation"?runAnimation(sources,stage->at("settings"),archiveRoot,label):
-            name=="io_delay_model"?runIoDelayModel(sources,stage->at("settings"),archiveRoot,label):
-            name=="ssm"?runSsm(sources,stage->at("settings"),archiveRoot,label):
-            name=="orbit_geometry"?runOrbitGeometry(sources,stage->at("settings"),archiveRoot,label):
-            name=="run_invariant"?runRunInvariant(sources,stage->at("settings"),archiveRoot,label):
-            name=="field_model"?runFieldModel(sources,stage->at("settings"),archiveRoot,label):
-            name=="pulse_response"?runPulseResponse(sources,stage->at("settings"),archiveRoot,label):
-            name=="control_map_audit"?runControlMapAudit(sources,stage->at("settings"),archiveRoot,label):
-            name=="band_projection"?runBandProjection(sources,stage->at("settings"),archiveRoot,label):
-            name=="packet_validation"?runPacketValidation(sources,stage->at("settings"),archiveRoot,label):
-            isKromToolMethod(name)?runKromTool(name,sources,stage->at("settings"),archiveRoot,label):
-            name=="history_koopman"||name=="echo_history_koopman"?runEchoHistoryKoopman(sources, stage->at("settings"), archiveRoot, label):
+        const auto output = name=="history_basis"?runHistoryBasis(inputs,stage->at("settings"),archiveRoot,label):
+            name=="history_control_regression"?runHistoryControlRegression(inputs,stage->at("settings"),archiveRoot,label):
+            name=="input_map"?runInputMap(inputs,stage->at("settings"),archiveRoot,label):
+            name=="bilinear_certificate"?runBilinearCertificate(inputs,stage->at("settings"),archiveRoot,label):
+            name=="control_target"?runControlTarget(inputs,stage->at("settings"),archiveRoot,label):
+            name=="derivative_benchmark"?runDerivativeBenchmark(inputs,stage->at("settings"),archiveRoot,label):
+            name=="mode_selection"?runModeSelection(inputs,stage->at("settings"),archiveRoot,label):
+            name=="krom_recenter"?runKromRecenter(inputs,stage->at("settings"),archiveRoot,label):
+            name=="krom_readout"?runKromReadout(inputs,stage->at("settings"),archiveRoot,label):
+            name=="reference_signal"?runReferenceSignal(inputs,stage->at("settings"),archiveRoot,label):
+            name=="control_score"?runControlScore(inputs,stage->at("settings"),archiveRoot,label):
+            name=="figure_dataset"?runFigureDataset(inputs,stage->at("settings"),archiveRoot,label):
+            name=="bifurcation_points"?runBifurcationPoints(inputs,stage->at("settings"),archiveRoot,label):
+            name=="observable_spectrum_comparison"?runObservableSpectrumComparison(inputs,stage->at("settings"),archiveRoot,label):
+            name=="animation"?runAnimation(inputs,stage->at("settings"),archiveRoot,label):
+            name=="io_delay_model"?runIoDelayModel(inputs,stage->at("settings"),archiveRoot,label):
+            name=="ssm"?runSsm(inputs,stage->at("settings"),archiveRoot,label):
+            name=="orbit_geometry"?runOrbitGeometry(inputs,stage->at("settings"),archiveRoot,label):
+            name=="run_invariant"?runRunInvariant(inputs,stage->at("settings"),archiveRoot,label):
+            name=="field_model"?runFieldModel(inputs,stage->at("settings"),archiveRoot,label):
+            name=="pulse_response"?runPulseResponse(inputs,stage->at("settings"),archiveRoot,label):
+            name=="tracking_prediction"?runTrackingPrediction(inputs,stage->at("settings"),archiveRoot,label):
+            name=="control_map_audit"?runControlMapAudit(inputs,stage->at("settings"),archiveRoot,label):
+            name=="band_projection"?runBandProjection(inputs,stage->at("settings"),archiveRoot,label):
+            name=="packet_validation"?runPacketValidation(inputs,stage->at("settings"),archiveRoot,label):
+            isKromToolMethod(name)?runKromTool(name,inputs,stage->at("settings"),archiveRoot,label):
+            name=="history_koopman"||name=="echo_history_koopman"?runEchoHistoryKoopman(inputs, stage->at("settings"), archiveRoot, label):
             throw std::invalid_argument("pooled method has no runner: " + name);
         addStepObjects(result, output, name);
+        if (publishesSpectrum(name, output)) for (auto& preceding : precedingOf) preceding.spectrum = output;
         ++complete;
         atomicProgress(progressPath, static_cast<double>(complete) / planned,
             complete, planned, "Completed "+name);
         if (execution) execution->report({"postprocess",
             "Completed "+name, static_cast<double>(complete) / planned,
             complete, planned});
-    }
-    for (const auto& sourcePath : sources) {
+    };
+    // Stages run in the listed order: a stage over all sources once, the per-source stages between two of
+    // them source by source.
+    const auto runPerSource = [&](std::size_t index, std::size_t first, std::size_t last) {
+      const auto& sourcePath = sources[index];
       std::optional<SourceData> loadedSource;
-      std::filesystem::path precedingHankel;
-      std::filesystem::path precedingSpectrum;
-      std::filesystem::path precedingCoordinates;
-      std::filesystem::path precedingHankelInput; // the series the stored matrix was built from
-      for (const auto* stage : stages) {
+      auto& [precedingHankel, precedingSpectrum, precedingCoordinates, precedingHankelInput] = precedingOf[index];
+      for (std::size_t position = first; position < last; ++position) {
+        const auto* stage = stages[position];
         if (execution) execution->checkpoint();
         const std::string method = stage->at("name").string();
         const auto& originalSettings=stage->at("settings");
@@ -233,14 +280,20 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             inherited=originalSettings;
             inherited->at("hankel_archive")=precedingHankel.generic_u8string();
         }
-        const auto& settings=inherited?*inherited:originalSettings;
-        if (pooledMethod(method)) continue;
+        const auto& requested=inherited?*inherited:originalSettings;
+        const bool usesPrevious = requested.at("use_previous_output").boolean(false);
+        if (usesPrevious && precedingCoordinates.empty())
+            throw std::invalid_argument(method + " use_previous_output needs a preceding coordinate_transform");
+        const auto inputPath = usesPrevious ? precedingCoordinates : sourcePath;
         {   // Eigenfunctions/spectra from unforced data only; B_psi regressions from forced data only.
-            const bool previous = settings.at("use_previous_output").boolean(false) && !precedingCoordinates.empty();
-            requireTrainingDataRole(method, previous ? precedingCoordinates : sourcePath, settings);
+            requireTrainingDataRole(method, inputPath, requested);
         }
         const std::string label = job.at("label").string("native-postprocess") + " / " + method;
-        const StageScope scope(method, settings);
+        // Observables named in a pooled Hankel fit: the members' coordinate changes (HankelShorthand.hpp).
+        const auto members = transformPooledMembers(requested, archiveRoot, label);
+        for (const auto& object : members.objects) addStepObjects(result, object, "coordinate_transform");
+        const auto& settings = members.settings;
+        const StageScope scope(method, settings, {inputPath});
         const dynsyslab::numerics::SvdDriverScope svdScope(dynsyslab::numerics::svdDriverFromName(settings.at("svd_driver").string()));
         std::filesystem::path output;
         if (method == "linear_analysis" || method == "linear_systems" || method == "controllability" || method == "observable_reconstruction" || method == "krom_extract" || method == "rigged_measure" || method == "dmdc" || method == "edmdc" || method=="history_projection" || method=="eigenfunction_expansion" || method=="eigenfunction_errors" || method=="domain_field" || method=="ftle"
@@ -248,29 +301,30 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             || method=="affine_dynamics" || method=="prehistory" || method=="clock_audit"
             || method=="delay_pairs" || method=="delay_consistency"
             || method=="klqe" || method=="observability" || method=="empirical_observability") {
-            if(method=="history_projection")output=runHistoryProjection(sourcePath,settings,archiveRoot,label);
-            else if(method=="rigged_measure")output=runRiggedMeasure(sourcePath,settings,archiveRoot,label);
-            else if(method=="eigenfunction_expansion")output=runEigenfunctionExpansion(sourcePath,settings,archiveRoot,label);
-            else if(method=="domain_field")output=runDomainField(sourcePath,settings,archiveRoot,label);
-            else if(method=="ftle")output=runFtle(sourcePath,settings,archiveRoot,label);
-            else if(method=="receiver_signals")output=runReceiverSignals(sourcePath,settings,archiveRoot,label);
-            else if(method=="state_readout")output=runStateReadout(sourcePath,settings,archiveRoot,label);
-            else if(method=="ring_errors")output=runRingErrors(sourcePath,settings,archiveRoot,label);
-            else if(method=="affine_dynamics")output=runAffineDynamics(sourcePath,settings,archiveRoot,label);
-            else if(method=="prehistory")output=runPrehistory(sourcePath,settings,archiveRoot,label);
-            else if(method=="clock_audit")output=runClockAudit(sourcePath,settings,archiveRoot,label);
-            else if(method=="delay_pairs")output=runDelayPairs(sourcePath,settings,archiveRoot,label);
-            else if(method=="delay_consistency")output=runDelayConsistency(sourcePath,settings,archiveRoot,label);
-            else if(method=="eigenfunction_errors")output=runEigenfunctionErrors(sourcePath,settings,archiveRoot,label);
-            else if(method=="linear_analysis"||method=="controllability")output=runLinearAnalysis(sourcePath,settings,archiveRoot,label);
-            else if(method=="linear_systems")output=runLinearSystems(sourcePath,settings,archiveRoot,label);
-            else if(method=="empirical_observability")output=runEmpiricalObservability(sourcePath,settings,archiveRoot,label);
-            else if(method=="observable_reconstruction")output=runObservableReconstruction(sourcePath,settings,archiveRoot,label);
-            else if(method=="klqe"||method=="observability")output=runEstimationPostprocess(method,sourcePath,settings,archiveRoot,label);
+            if(method=="history_projection")output=runHistoryProjection(inputPath,settings,archiveRoot,label);
+            else if(method=="rigged_measure")output=runRiggedMeasure(inputPath,settings,archiveRoot,label);
+            else if(method=="eigenfunction_expansion")output=runEigenfunctionExpansion(inputPath,settings,archiveRoot,label);
+            else if(method=="domain_field")output=runDomainField(inputPath,settings,archiveRoot,label);
+            else if(method=="ftle")output=runFtle(inputPath,settings,archiveRoot,label);
+            else if(method=="receiver_signals")output=runReceiverSignals(inputPath,settings,archiveRoot,label);
+            else if(method=="state_readout")output=runStateReadout(inputPath,settings,archiveRoot,label);
+            else if(method=="ring_errors")output=runRingErrors(inputPath,settings,archiveRoot,label);
+            else if(method=="affine_dynamics")output=runAffineDynamics(inputPath,settings,archiveRoot,label);
+            else if(method=="prehistory")output=runPrehistory(inputPath,settings,archiveRoot,label);
+            else if(method=="clock_audit")output=runClockAudit(inputPath,settings,archiveRoot,label);
+            else if(method=="delay_pairs")output=runDelayPairs(inputPath,settings,archiveRoot,label);
+            else if(method=="delay_consistency")output=runDelayConsistency(inputPath,settings,archiveRoot,label);
+            else if(method=="eigenfunction_errors")output=runEigenfunctionErrors(inputPath,settings,archiveRoot,label);
+            else if(method=="linear_analysis"||method=="controllability")output=runLinearAnalysis(inputPath,settings,archiveRoot,label);
+            else if(method=="linear_systems")output=runLinearSystems(inputPath,settings,archiveRoot,label);
+            else if(method=="empirical_observability")output=runEmpiricalObservability(inputPath,settings,archiveRoot,label);
+            else if(method=="observable_reconstruction")output=runObservableReconstruction(inputPath,settings,archiveRoot,label);
+            else if(method=="klqe"||method=="observability")output=runEstimationPostprocess(method,inputPath,settings,archiveRoot,label);
             else output = method != "krom_extract"
-                ? runDmdControl(sourcePath, settings, archiveRoot, label, method == "edmdc")
-                : runKromExtraction(sourcePath, settings, archiveRoot, label);
+                ? runDmdControl(inputPath, settings, archiveRoot, label, method == "edmdc")
+                : runKromExtraction(inputPath, settings, archiveRoot, label);
             addStepObjects(result, output, method); ++complete;
+            if (publishesSpectrum(method, output)) precedingSpectrum = output;
             atomicProgress(progressPath, static_cast<double>(complete) / planned, complete, planned,
                            "Completed " + method);
             if (execution) execution->report({"postprocess", "Completed " + method,
@@ -278,11 +332,7 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             continue;
         }
         if(method=="sindy_dynamics" || method=="coordinate_transform" || method=="dynamics_validation") {
-            const bool previous=settings.at("use_previous_output").boolean(false);
-            if(previous&&precedingCoordinates.empty())
-                throw std::invalid_argument("No preceding coordinate dataset to consume");
-            const auto path=previous?precedingCoordinates:sourcePath;
-            const auto input=method=="coordinate_transform"?loadCoordinateInput(path,settings):loadSource(path);
+            const auto input=method=="coordinate_transform"?loadCoordinateInput(inputPath,settings):loadSource(inputPath);
             output=method=="coordinate_transform"?runCoordinateTransform(input,settings,archiveRoot,label):
                 method=="dynamics_validation"?runDynamicsValidation(input,settings,archiveRoot,label):
                 runSindyDynamics(input,settings,archiveRoot,label);
@@ -293,17 +343,16 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             continue;
         }
         // A method may read the preceding coordinate change instead of the source.
-        const bool previousOutput = settings.at("use_previous_output").boolean(false);
-        if (previousOutput && precedingCoordinates.empty())
-            throw std::invalid_argument(method + " use_previous_output needs a preceding coordinate_transform");
         std::optional<SourceData> coordinateInput;
-        if (previousOutput) coordinateInput = loadSource(precedingCoordinates);
+        if (usesPrevious) coordinateInput = loadSource(precedingCoordinates);
         else if (inherited && !precedingHankelInput.empty() && precedingHankelInput != sourcePath)
             coordinateInput = loadSource(precedingHankelInput);
         const bool readsCoordinates = coordinateInput.has_value();
         if (!readsCoordinates && !loadedSource) loadedSource = loadSource(sourcePath);
         // "analysis_coordinates": "archive" analyses the stored (dimensional) values instead.
         std::optional<SourceData> archiveSource;
+        if (readsCoordinates && settings.at("analysis_coordinates").string("integration") != "integration")
+            throw std::invalid_argument(method + " reads a preceding output here; analysis_coordinates is for a stored record");
         if (!readsCoordinates && settings.at("analysis_coordinates").string("integration") == "archive")
             archiveSource = loadSource(sourcePath, true);
         else if (settings.at("analysis_coordinates").string("integration") != "integration")
@@ -312,7 +361,7 @@ PostprocessResult executePostprocess(const json::Value& submitted,
         if (method=="hankel_matrix") {
             output=runHankelMatrix(source,settings,archiveRoot,label);
             precedingHankel=output;
-            precedingHankelInput=previousOutput?precedingCoordinates:sourcePath;
+            precedingHankelInput=inputPath;
         }
         else if(methods::spectralFit(method))
             output=runKoopmanSpectral(source,settings,archiveRoot,label,method);
@@ -323,6 +372,8 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             output = runControlRegression(source, settings, archiveRoot, label);
         else if (method == "koopman_validation")
             output = runKromValidation(source, settings, archiveRoot, label);
+        else if (method == "principal_eigenfunctions")
+            output = runPrincipalEigenfunctions(source, settings, archiveRoot, label);
         else if (method == "boundary_eigenfunctions")
             output = runBoundaryEigenfunctions(
                 source,settings,precedingSpectrum,archiveRoot,label);
@@ -345,14 +396,22 @@ PostprocessResult executePostprocess(const json::Value& submitted,
                 source, settings, archiveRoot, label, method, extension);
         }
         addStepObjects(result, output, method);
-        if (method == "dmd" || method == "hdmd" || method == "hankel_dmd"
-            || method == "eigenvalue_optimization") precedingSpectrum = output;
+        // The eigenvalues a later sindy, boundary_eigenfunctions or eigenvalue_optimization takes when it
+        // names none. Another sindy fit's are not passed on: two sindy stages are two fits of one spectrum.
+        if (method != "sindy" && publishesSpectrum(method, output)) precedingSpectrum = output;
         ++complete;
         atomicProgress(progressPath, static_cast<double>(complete) / planned, complete, planned,
                        "Completed " + method);
         if (execution) execution->report({"postprocess", "Completed " + method,
             static_cast<double>(complete) / planned, complete, planned});
       }
+    };
+    for (std::size_t first = 0; first < stages.size();) {
+        if (pooledMethod(stages[first]->at("name").string())) { runPooled(stages[first++]); continue; }
+        std::size_t last = first;
+        while (last < stages.size() && !pooledMethod(stages[last]->at("name").string())) ++last;
+        for (std::size_t index = 0; index < sources.size(); ++index) runPerSource(index, first, last);
+        first = last;
     }
     return result;
 }

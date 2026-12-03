@@ -1,0 +1,395 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "liu",
+ "description": "Known Koopman spectrum of the Liu model (stationary coated bubble, shape modes 2-4) at its equilibrium, as data: the linear parts of the principal eigenfunctions, their eigenvalues, and the exact eigenvalues of the full vorticity model they approximate.",
+ "references": {
+  "liu2012": "Liu, Sugiyama, Takagi and Matsumoto (2012), J. Fluid Mech. 691:315-340 (sec. 3, the boundary-layer reduction)",
+  "liuwang2016": "Liu and Wang (2016), Phys. Fluids 28:062102 (eqs. 2.8-2.17, 2.27; Table II)",
+  "lcw2018": "Liu, Calvisi and Wang (2018), J. Acoust. Soc. Am. 144:2189 (the model with translation; here without)",
+  "prosperetti": "Prosperetti (1977), Q. Appl. Math. 34:339-352 (viscous shape modes, the vorticity equation)",
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 6 (arXiv:1702.07597)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin)",
+  "dlmf": "https://dlmf.nist.gov/10.49 (modified spherical Bessel functions)"
+ },
+ "definitions": [],
+ "eigenfunctions": [
+  {
+   "id": "radial",
+   "title": "Radial principal mode",
+   "kind": "principal",
+   "psi": "radial_damping/2*(radius - 1) + radial_velocity",
+   "psi_imag": "radial_frequency*(radius - 1)",
+   "eigenvalue": "-radial_damping/2",
+   "eigenvalue_imag": "radial_frequency",
+   "conditions": "Unforced, underdamped radial motion about R0. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "derivation": "Left eigenvector of the radial block [[0, 1], [-radial_stiffness, -radial_damping]] of Df at the equilibrium: radial_stiffness = (3 kappa p_g0 - 2 gamma/R0 + 12 G_s/R0)/(rho R0^2) t_s^2 (Liu et al. 2012 eq. 2.66), radial_damping = (4 mu/(rho R0^2) + 4 mu_s/(rho R0^3)) t_s.",
+   "references": [
+    "liu2012",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "radial_frequency"
+    ]
+   }
+  },
+  {
+   "id": "radial_conjugate",
+   "title": "Radial principal mode (conjugate)",
+   "kind": "principal",
+   "psi": "radial_damping/2*(radius - 1) + radial_velocity",
+   "psi_imag": "-radial_frequency*(radius - 1)",
+   "eigenvalue": "-radial_damping/2",
+   "eigenvalue_imag": "-radial_frequency",
+   "conditions": "Unforced, underdamped radial motion about R0. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "derivation": "Complex conjugate of the radial entry.",
+   "references": [
+    "liu2012",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "radial_frequency"
+    ]
+   }
+  },
+  {
+   "id": "shape_2",
+   "title": "Shape mode 2 (oscillatory)",
+   "kind": "principal",
+   "psi": "shape_2_left_a_re*shape_2 + shape_2_left_ad_re*shape_2_velocity + shape_2_left_b_re*tangential_2 + shape_2_left_bd_re*tangential_2_velocity",
+   "psi_imag": "shape_2_left_a_im*shape_2 + shape_2_left_ad_im*shape_2_velocity + shape_2_left_b_im*tangential_2 + shape_2_left_bd_im*tangential_2_velocity",
+   "eigenvalue": "-shape_2_decay",
+   "eigenvalue_imag": "shape_2_frequency",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "derivation": "Left eigenvector of the mode-2 block of Df at the equilibrium, normalized to 1 on d a_2/dtau (groups shape_2_left_*). The block is the at-rest normal and tangential balances (Liu and Wang 2016 eqs. 2.11-2.13, corrected for the membrane prestress) with the boundary-layer closure T(R) = R (c1 V + c2 dV/dt); its eigenvalues are the roots of a quartic: this shape pair and a fast tangential pair. The full vorticity model (no boundary-layer approximation) has the exact at-rest eigenvalue -shape_2_exact_decay + i shape_2_exact_frequency: the root of the 3x3 determinant of the normal, tangential and no-slip conditions with the vorticity T = B q r k_2(qr), q = sqrt(s/nu) (k_n the modified spherical Bessel function). It matches Liu and Wang (2016) Table II; the model's closure is matched to it, so shape_2_frequency and shape_2_decay agree with it to a few percent. shape_2_undamped_frequency is the inviscid limit (Liu and Wang 2016 eq. 2.27b).",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "prosperetti",
+    "dlmf",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_2_frequency"
+    ]
+   }
+  },
+  {
+   "id": "shape_2_tangential",
+   "title": "Shape mode 2, tangential pair",
+   "psi": "shape_2_tangential_left_a_re*shape_2 + shape_2_tangential_left_ad_re*shape_2_velocity + shape_2_tangential_left_b_re*tangential_2 + shape_2_tangential_left_bd_re*tangential_2_velocity",
+   "psi_imag": "shape_2_tangential_left_a_im*shape_2 + shape_2_tangential_left_ad_im*shape_2_velocity + shape_2_tangential_left_b_im*tangential_2 + shape_2_tangential_left_bd_im*tangential_2_velocity",
+   "eigenvalue": "-shape_2_tangential_decay",
+   "eigenvalue_imag": "shape_2_tangential_frequency",
+   "derivation": "Left eigenvector of the mode-2 block of Df at the equilibrium for its second root pair, normalized to 1 on d b_2/dtau (groups shape_2_tangential_left_*): a fast, strongly damped oscillation of the membrane's tangential motion, the closure's added mass (c2) against the tangential elastic stiffness. The full vorticity model has a continuous spectrum on the negative real axis instead (diffusion of vorticity into the liquid); this pair stands in for it. Without a membrane the roots can be real; then shape_2_tangential_frequency is 0 and these entries do not apply.",
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_2_tangential_frequency"
+    ]
+   },
+   "kind": "principal",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ]
+  },
+  {
+   "id": "shape_2_tangential_conjugate",
+   "title": "Shape mode 2, tangential pair (conjugate)",
+   "psi": "shape_2_tangential_left_a_re*shape_2 + shape_2_tangential_left_ad_re*shape_2_velocity + shape_2_tangential_left_b_re*tangential_2 + shape_2_tangential_left_bd_re*tangential_2_velocity",
+   "psi_imag": "-(shape_2_tangential_left_a_im*shape_2 + shape_2_tangential_left_ad_im*shape_2_velocity + shape_2_tangential_left_b_im*tangential_2 + shape_2_tangential_left_bd_im*tangential_2_velocity)",
+   "eigenvalue": "-shape_2_tangential_decay",
+   "eigenvalue_imag": "-shape_2_tangential_frequency",
+   "derivation": "Complex conjugate of the shape_2_tangential entry.",
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_2_tangential_frequency"
+    ]
+   },
+   "kind": "principal",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ]
+  },
+  {
+   "id": "shape_2_conjugate",
+   "title": "Shape mode 2 (oscillatory, conjugate)",
+   "kind": "principal",
+   "psi": "shape_2_left_a_re*shape_2 + shape_2_left_ad_re*shape_2_velocity + shape_2_left_b_re*tangential_2 + shape_2_left_bd_re*tangential_2_velocity",
+   "psi_imag": "-(shape_2_left_a_im*shape_2 + shape_2_left_ad_im*shape_2_velocity + shape_2_left_b_im*tangential_2 + shape_2_left_bd_im*tangential_2_velocity)",
+   "eigenvalue": "-shape_2_decay",
+   "eigenvalue_imag": "-shape_2_frequency",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "derivation": "Complex conjugate of the shape_2 entry.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_2_frequency"
+    ]
+   }
+  },
+  {
+   "id": "shape_3",
+   "title": "Shape mode 3 (oscillatory)",
+   "kind": "principal",
+   "psi": "shape_3_left_a_re*shape_3 + shape_3_left_ad_re*shape_3_velocity + shape_3_left_b_re*tangential_3 + shape_3_left_bd_re*tangential_3_velocity",
+   "psi_imag": "shape_3_left_a_im*shape_3 + shape_3_left_ad_im*shape_3_velocity + shape_3_left_b_im*tangential_3 + shape_3_left_bd_im*tangential_3_velocity",
+   "eigenvalue": "-shape_3_decay",
+   "eigenvalue_imag": "shape_3_frequency",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "derivation": "Left eigenvector of the mode-3 block of Df at the equilibrium, normalized to 1 on d a_3/dtau (groups shape_3_left_*). The block is the at-rest normal and tangential balances (Liu and Wang 2016 eqs. 2.11-2.13, corrected for the membrane prestress) with the boundary-layer closure T(R) = R (c1 V + c2 dV/dt); its eigenvalues are the roots of a quartic: this shape pair and a fast tangential pair. The full vorticity model (no boundary-layer approximation) has the exact at-rest eigenvalue -shape_3_exact_decay + i shape_3_exact_frequency: the root of the 3x3 determinant of the normal, tangential and no-slip conditions with the vorticity T = B q r k_3(qr), q = sqrt(s/nu) (k_n the modified spherical Bessel function). It matches Liu and Wang (2016) Table II; the model's closure is matched to it, so shape_3_frequency and shape_3_decay agree with it to a few percent. shape_3_undamped_frequency is the inviscid limit (Liu and Wang 2016 eq. 2.27b).",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "prosperetti",
+    "dlmf",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_3_frequency"
+    ]
+   }
+  },
+  {
+   "id": "shape_3_tangential",
+   "title": "Shape mode 3, tangential pair",
+   "psi": "shape_3_tangential_left_a_re*shape_3 + shape_3_tangential_left_ad_re*shape_3_velocity + shape_3_tangential_left_b_re*tangential_3 + shape_3_tangential_left_bd_re*tangential_3_velocity",
+   "psi_imag": "shape_3_tangential_left_a_im*shape_3 + shape_3_tangential_left_ad_im*shape_3_velocity + shape_3_tangential_left_b_im*tangential_3 + shape_3_tangential_left_bd_im*tangential_3_velocity",
+   "eigenvalue": "-shape_3_tangential_decay",
+   "eigenvalue_imag": "shape_3_tangential_frequency",
+   "derivation": "Left eigenvector of the mode-3 block of Df at the equilibrium for its second root pair, normalized to 1 on d b_3/dtau (groups shape_3_tangential_left_*): a fast, strongly damped oscillation of the membrane's tangential motion, the closure's added mass (c2) against the tangential elastic stiffness. The full vorticity model has a continuous spectrum on the negative real axis instead (diffusion of vorticity into the liquid); this pair stands in for it. Without a membrane the roots can be real; then shape_3_tangential_frequency is 0 and these entries do not apply.",
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_3_tangential_frequency"
+    ]
+   },
+   "kind": "principal",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ]
+  },
+  {
+   "id": "shape_3_tangential_conjugate",
+   "title": "Shape mode 3, tangential pair (conjugate)",
+   "psi": "shape_3_tangential_left_a_re*shape_3 + shape_3_tangential_left_ad_re*shape_3_velocity + shape_3_tangential_left_b_re*tangential_3 + shape_3_tangential_left_bd_re*tangential_3_velocity",
+   "psi_imag": "-(shape_3_tangential_left_a_im*shape_3 + shape_3_tangential_left_ad_im*shape_3_velocity + shape_3_tangential_left_b_im*tangential_3 + shape_3_tangential_left_bd_im*tangential_3_velocity)",
+   "eigenvalue": "-shape_3_tangential_decay",
+   "eigenvalue_imag": "-shape_3_tangential_frequency",
+   "derivation": "Complex conjugate of the shape_3_tangential entry.",
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_3_tangential_frequency"
+    ]
+   },
+   "kind": "principal",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ]
+  },
+  {
+   "id": "shape_3_conjugate",
+   "title": "Shape mode 3 (oscillatory, conjugate)",
+   "kind": "principal",
+   "psi": "shape_3_left_a_re*shape_3 + shape_3_left_ad_re*shape_3_velocity + shape_3_left_b_re*tangential_3 + shape_3_left_bd_re*tangential_3_velocity",
+   "psi_imag": "-(shape_3_left_a_im*shape_3 + shape_3_left_ad_im*shape_3_velocity + shape_3_left_b_im*tangential_3 + shape_3_left_bd_im*tangential_3_velocity)",
+   "eigenvalue": "-shape_3_decay",
+   "eigenvalue_imag": "-shape_3_frequency",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "derivation": "Complex conjugate of the shape_3 entry.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_3_frequency"
+    ]
+   }
+  },
+  {
+   "id": "shape_4",
+   "title": "Shape mode 4 (oscillatory)",
+   "kind": "principal",
+   "psi": "shape_4_left_a_re*shape_4 + shape_4_left_ad_re*shape_4_velocity + shape_4_left_b_re*tangential_4 + shape_4_left_bd_re*tangential_4_velocity",
+   "psi_imag": "shape_4_left_a_im*shape_4 + shape_4_left_ad_im*shape_4_velocity + shape_4_left_b_im*tangential_4 + shape_4_left_bd_im*tangential_4_velocity",
+   "eigenvalue": "-shape_4_decay",
+   "eigenvalue_imag": "shape_4_frequency",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "derivation": "Left eigenvector of the mode-4 block of Df at the equilibrium, normalized to 1 on d a_4/dtau (groups shape_4_left_*). The block is the at-rest normal and tangential balances (Liu and Wang 2016 eqs. 2.11-2.13, corrected for the membrane prestress) with the boundary-layer closure T(R) = R (c1 V + c2 dV/dt); its eigenvalues are the roots of a quartic: this shape pair and a fast tangential pair. The full vorticity model (no boundary-layer approximation) has the exact at-rest eigenvalue -shape_4_exact_decay + i shape_4_exact_frequency: the root of the 3x3 determinant of the normal, tangential and no-slip conditions with the vorticity T = B q r k_4(qr), q = sqrt(s/nu) (k_n the modified spherical Bessel function). It matches Liu and Wang (2016) Table II; the model's closure is matched to it, so shape_4_frequency and shape_4_decay agree with it to a few percent. shape_4_undamped_frequency is the inviscid limit (Liu and Wang 2016 eq. 2.27b).",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "prosperetti",
+    "dlmf",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_4_frequency"
+    ]
+   }
+  },
+  {
+   "id": "shape_4_tangential",
+   "title": "Shape mode 4, tangential pair",
+   "psi": "shape_4_tangential_left_a_re*shape_4 + shape_4_tangential_left_ad_re*shape_4_velocity + shape_4_tangential_left_b_re*tangential_4 + shape_4_tangential_left_bd_re*tangential_4_velocity",
+   "psi_imag": "shape_4_tangential_left_a_im*shape_4 + shape_4_tangential_left_ad_im*shape_4_velocity + shape_4_tangential_left_b_im*tangential_4 + shape_4_tangential_left_bd_im*tangential_4_velocity",
+   "eigenvalue": "-shape_4_tangential_decay",
+   "eigenvalue_imag": "shape_4_tangential_frequency",
+   "derivation": "Left eigenvector of the mode-4 block of Df at the equilibrium for its second root pair, normalized to 1 on d b_4/dtau (groups shape_4_tangential_left_*): a fast, strongly damped oscillation of the membrane's tangential motion, the closure's added mass (c2) against the tangential elastic stiffness. The full vorticity model has a continuous spectrum on the negative real axis instead (diffusion of vorticity into the liquid); this pair stands in for it. Without a membrane the roots can be real; then shape_4_tangential_frequency is 0 and these entries do not apply.",
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_4_tangential_frequency"
+    ]
+   },
+   "kind": "principal",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ]
+  },
+  {
+   "id": "shape_4_tangential_conjugate",
+   "title": "Shape mode 4, tangential pair (conjugate)",
+   "psi": "shape_4_tangential_left_a_re*shape_4 + shape_4_tangential_left_ad_re*shape_4_velocity + shape_4_tangential_left_b_re*tangential_4 + shape_4_tangential_left_bd_re*tangential_4_velocity",
+   "psi_imag": "-(shape_4_tangential_left_a_im*shape_4 + shape_4_tangential_left_ad_im*shape_4_velocity + shape_4_tangential_left_b_im*tangential_4 + shape_4_tangential_left_bd_im*tangential_4_velocity)",
+   "eigenvalue": "-shape_4_tangential_decay",
+   "eigenvalue_imag": "-shape_4_tangential_frequency",
+   "derivation": "Complex conjugate of the shape_4_tangential entry.",
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_4_tangential_frequency"
+    ]
+   },
+   "kind": "principal",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ]
+  },
+  {
+   "id": "shape_4_conjugate",
+   "title": "Shape mode 4 (oscillatory, conjugate)",
+   "kind": "principal",
+   "psi": "shape_4_left_a_re*shape_4 + shape_4_left_ad_re*shape_4_velocity + shape_4_left_b_re*tangential_4 + shape_4_left_bd_re*tangential_4_velocity",
+   "psi_imag": "-(shape_4_left_a_im*shape_4 + shape_4_left_ad_im*shape_4_velocity + shape_4_left_b_im*tangential_4 + shape_4_left_bd_im*tangential_4_velocity)",
+   "eigenvalue": "-shape_4_decay",
+   "eigenvalue_imag": "-shape_4_frequency",
+   "conditions": "Unforced, at the equilibrium. At the equilibrium (r = 1, all shapes zero), unforced. Linearization: this entry is the eigenfunction's linear part, exact at the equilibrium. The radial motion does not depend on the shape states and the shape equations are linear in them, so every shape eigenfunction is linear in that mode's four states, with coefficients that depend on (r, dr/dtau) and equal these at r = 1.",
+   "derivation": "Complex conjugate of the shape_4 entry.",
+   "references": [
+    "liu2012",
+    "liuwang2016",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "shape_4_frequency"
+    ]
+   }
+  }
+ ],
+ "regions": [],
+ "lattices": [
+  {
+   "id": "lattice",
+   "generators": [
+    "radial",
+    "radial_conjugate",
+    "shape_2",
+    "shape_2_tangential",
+    "shape_2_tangential_conjugate",
+    "shape_2_conjugate",
+    "shape_3",
+    "shape_3_tangential",
+    "shape_3_tangential_conjugate",
+    "shape_3_conjugate",
+    "shape_4",
+    "shape_4_tangential",
+    "shape_4_tangential_conjugate",
+    "shape_4_conjugate"
+   ],
+   "function_space": "smooth (C^infinity) functions on the equilibrium's basin",
+   "conditions": "Unforced, the equilibrium attracting, the generators non-resonant.",
+   "derivation": "Products of the principal eigenfunctions are eigenfunctions with the summed eigenvalues. The shape states enter linearly over the radial motion (a skew product), so the eigenfunctions of first degree in a mode's states are that mode's four principal entries times radial lattice functions.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "radial_frequency"
+    ]
+   },
+   "space_label": "C^{\\infty}"
+  }
+ ]
+}

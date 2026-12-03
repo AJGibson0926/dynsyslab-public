@@ -6,11 +6,16 @@
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/workflow/Json.hpp>
 
+#include <complex>
 #include <cstddef>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <string>
 #include <vector>
+
+namespace dynsyslab::core { class FrozenHistoryTransform; class KoopmanModel; }
 
 namespace dynsyslab::workflow {
 
@@ -33,6 +38,17 @@ struct ControllerSetup {
     // Optional per-trajectory input-design record archived as metadata.input_design (for
     // example the pair_id and polarity of a symmetric pulse pair).
     std::function<json::Value(std::size_t)> trajectoryMetadata;
+    // Causal-history Koopman control (a plain coordinate law fed by the measured window): the pieces the measurement law
+    // is made of, for first-order analysis (tracking_prediction): the law of the coordinates xi, the reference
+    // xi_ref(t), the frozen transform, the measurement and the K-ROM. Empty for every other controller.
+    dynsyslab::core::ScalarControlLaw historyCoordinateLaw;
+    dynsyslab::core::StateTargetFunction historyCoordinateTarget;
+    std::shared_ptr<const dynsyslab::core::FrozenHistoryTransform> historyTransform;
+    std::string historyMeasurement, historyRepresentation;
+    std::shared_ptr<const dynsyslab::core::KoopmanModel> historyModel;
+    // history_exact: the law reads the state as well (its map is grad_xi psi * newest-sample weight * L_g y at x).
+    std::function<double(double, const double*, const double*)> historyStateLaw;               // (time, xi, x)
+    std::function<std::complex<double>(const double*, const double*)> historyInputMap;          // b of the first mode at (xi, x)
 
     explicit operator bool() const noexcept {
         return static_cast<bool>(policy);

@@ -1,4 +1,6 @@
 #pragma once
+// Observability matrices and Gramians of linear systems (Kalman, Proc. 1st IFAC Congress, 1960; Chen, Linear
+// System Theory and Design, 4th ed., 2013).
 #include <cstddef>
 #include <dynsyslab/core/Pbh.hpp>
 #include <vector>

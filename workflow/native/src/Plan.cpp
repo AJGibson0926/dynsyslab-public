@@ -21,6 +21,7 @@
 #include "CampaignDesign.hpp"
 #include "PostprocessGeometry.hpp"
 #include "MethodCatalog.hpp"
+#include "PostprocessInternal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -241,10 +242,28 @@ json::Value solveSetPlan(const json::Value& job) {
 }
 
 json::Value postprocessPlan(const json::Value& job) {
+    if (const auto pooledJob = postprocess_detail::pooledSourcesJob(job)) return postprocessPlan(*pooledJob);
     const auto& sources = job.at("sources").array();
+    if (sources.empty() && !job.at("system").isNull()) {   // a system's own library (runSystemEigenfunctionExpansion)
+        json::Value::Array methods;
+        for (const auto& stage : job.at("methods").array()) {
+            if (!stage.at("enabled").boolean(true)) continue;
+            if (stage.at("name").string() != "eigenfunction_expansion" || stage.at("settings").at("library").isNull())
+                throw std::invalid_argument("without sources only eigenfunction_expansion with \"library\" runs on a named system");
+            methods::checkSettings("eigenfunction_expansion", stage.at("settings"));
+            methods.emplace_back("eigenfunction_expansion");
+        }
+        if (methods.empty()) throw std::invalid_argument("post-processing needs enabled stages");
+        json::Value::Object result;
+        result["schema"] = "dynsyslab.workflow-plan/v1"; result["status"] = "planned"; result["kind"] = "postprocess";
+        result["source_count"] = 0.0; result["system"] = job.at("system");
+        result["methods"] = json::Value(methods); result["stage_count"] = double(methods.size());
+        result["execution_order"] = json::Value(methods); result["archive_policy"] = "immutable native derived archive";
+        return json::Value(std::move(result));
+    }
     if (sources.empty()) throw std::invalid_argument("post-processing requires a source");
     json::Value::Array methods;
-    bool matrixAvailable=false;
+    bool matrixAvailable=false,coordinatesAvailable=false;
     for (const auto& stage : job.at("methods").array()) {
         if (!stage.at("enabled").boolean(true)) continue;
         if (!supportedMethod(stage))
@@ -252,12 +271,16 @@ json::Value postprocessPlan(const json::Value& job) {
                                         + stage.at("name").string());
         const auto name=stage.at("name").string();
         const auto& opts=stage.at("settings");
+        if (stage.at("extension").string().empty()) methods::checkSettings(name, opts);
         if (opts.at("use_previous_hankel").boolean()) {
             if (!matrixAvailable || !opts.at("hankel_archive").isNull() ||
                 !methods::usesHankel(name))
                 throw std::invalid_argument("use_previous_hankel needs a preceding matrix stage and one Hankel decomposition");
         }
         if (name=="hankel_matrix") matrixAvailable=true;
+        if (opts.at("use_previous_output").boolean(false) && !coordinatesAvailable && stage.at("extension").string().empty())
+            throw std::invalid_argument(name+" use_previous_output needs a preceding coordinate_transform");
+        if (name=="coordinate_transform") coordinatesAvailable=true;
         methods.emplace_back(name);
     }
     if (methods.empty()) throw std::invalid_argument("post-processing requires an enabled method");
@@ -271,6 +294,7 @@ json::Value postprocessPlan(const json::Value& job) {
         methods.begin(), methods.end(), [](const json::Value& method) { return methods::pooled(method.string()); }));
     result["stage_count"] = static_cast<double>(
         sources.size() * (methods.size() - pooled) + pooled);
+    result["execution_order"] = json::Value(methods);  // the listed order
     result["archive_policy"] = "immutable native derived archive";
     result["geometry"] = detail::postprocessGeometry(job);  // shapes and memory, nothing computed
     return json::Value(std::move(result));

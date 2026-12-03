@@ -98,14 +98,18 @@ SpectralDiagnostics spectralDiagnosticsFromJson(const V& v) {
 json::Value koopmanCompressionJson(const KoopmanCompression& m) {
     m.validate();O readouts;for(const auto& r:m.readouts)readouts[r.first]=O{{"outputs",double(r.second.outputs)},
         {"coefficients",numbers(r.second.coefficients)},{"relative_training_error",r.second.relativeTrainingError}};
-    return O{{"schema","dynsyslab.koopman-compression/v1"},{"dictionary",spectralDictionaryJson(m.dictionary)},
+    O out{{"schema","dynsyslab.koopman-compression/v1"},{"dictionary",spectralDictionaryJson(m.dictionary)},
         {"method",m.method},{"assumptions",m.assumptions},{"coordinate_contract",m.coordinateContract},
         {"sample_interval",m.sampleInterval},{"rank",double(m.rank)},{"samples",double(m.samples)},
         {"basis",numbers(m.basis)},{"action",numbers(m.action)},{"readouts",readouts}};
+    // Only when false, so the identities of existing operators stay as they are.
+    if(!m.operatorOfPairs)out["operator_of_pairs"]=false;
+    return out;
 }
 KoopmanCompression koopmanCompressionFromJson(const V& v) {
     if(v.at("schema").string()!="dynsyslab.koopman-compression/v1")throw std::invalid_argument("Unknown Koopman compression schema");
     KoopmanCompression m;m.dictionary=spectralDictionaryFromJson(v.at("dictionary"));m.method=v.at("method").string();
+    m.operatorOfPairs=v.at("operator_of_pairs").boolean(true);
     m.assumptions=v.at("assumptions").string();m.coordinateContract=v.at("coordinate_contract").string();
     m.sampleInterval=v.at("sample_interval").number();m.rank=size(v.at("rank"));m.samples=size(v.at("samples"));
     m.basis=numbers(v.at("basis"));m.action=numbers(v.at("action"));

@@ -97,8 +97,7 @@ DisplayCoordinateTransform displayCoordinateTransform(
         if (!timeScale) timeScale = positive(resolved, "characteristic_time_s");
         if (stateDimension >= 2) {
             result.stateLabels[0] = desired == "dimensionless" ? "r" : "R\\; (m)";
-            result.stateLabels[1] = desired == "dimensionless" ? "\\frac{dr}{d\\tau}"
-                : "\\frac{dR}{dt}\\; (m/s)";
+            result.stateLabels[1] = desired == "dimensionless" ? "\\dot{r}" : "\\dot{R}\\; (m/s)";
             result.timeLabel = desired == "dimensionless" ? "\\tau" : "t\\; (s)";
         }
         if (desired == stored) return result;
@@ -116,7 +115,7 @@ DisplayCoordinateTransform displayCoordinateTransform(
     for (auto& label : result.stateLabels) label = scientificMathLabel(label);
     if ((system == "rpe" || system == "marmottant") && stateDimension >= 2) {
         result.stateLabels[0] = stored == "dimensionless" ? "r" : "R\\; (m)";
-        result.stateLabels[1] = stored == "dimensionless" ? "\\frac{dr}{d\\tau}" : "\\frac{dR}{dt}\\; (m/s)";
+        result.stateLabels[1] = stored == "dimensionless" ? "\\dot{r}" : "\\dot{R}\\; (m/s)";
         result.timeLabel = stored == "dimensionless" ? "\\tau" : "t\\; (s)";
     }
     result.warning = "The requested coordinate conversion is unavailable because archived scaling metadata is incomplete.";

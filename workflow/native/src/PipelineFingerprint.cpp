@@ -2,9 +2,12 @@
 
 #include <dynsyslab/core/BuildInfo.hpp>
 #include <dynsyslab/core/FileDigest.hpp>
+#include <dynsyslab/core/LongPath.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
+#include <variant>
 #include <vector>
 
 #ifdef _WIN32
@@ -49,7 +52,28 @@ std::string compute() {
     return digest.finish();
 }
 
+void addInputFiles(const core::json::Value& value, const std::string& key, std::string& text) {
+    if (const auto* item = std::get_if<std::string>(&value.storage())) {
+        if (key.rfind("output", 0) == 0 || key == "job_file" || key == "label") return;
+        if (item->find_first_of("./\\") == std::string::npos || item->size() > 1024 || item->find('\n') != std::string::npos) return;
+        std::error_code error;
+        const auto path = core::extendedLengthPath(std::filesystem::absolute(std::filesystem::u8path(*item), error));
+        if (error || !std::filesystem::is_regular_file(path, error) || error) return;
+        const auto size = std::filesystem::file_size(path, error);
+        text += "|" + *item + ":" + (size <= (std::uintmax_t(16) << 20) ? core::sha256File(path)
+            : std::to_string(size) + "@" + std::to_string(std::filesystem::last_write_time(path, error).time_since_epoch().count()));
+    }
+    for (const auto& item : value.array()) addInputFiles(item, key, text);
+    for (const auto& [name, item] : value.object()) addInputFiles(item, name, text);
+}
+
 }  // namespace
+
+std::string inputFilesState(const core::json::Value& job) {
+    std::string text;
+    addInputFiles(job, "", text);
+    return text;
+}
 
 const std::string& pipelineFingerprint() {
     static const std::string value = compute();

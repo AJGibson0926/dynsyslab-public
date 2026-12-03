@@ -6,6 +6,8 @@
 //                    representations (one output per pair) with their values at the training samples;
 //   a continuous part bands: subsets of C on a grid, carrying no eigenvalue (empty unless a
 //                    method estimated one: Rigged DMD, the autocorrelation Fejer estimate);
+//   regions          sets of C each point of which is an eigenvalue, or which are continuous spectrum, in a
+//                    stated function space; lattices: sums of generator pairs' eigenvalues (SpectralRegions.hpp);
 //   observables      the decomposition of each observable over both parts: its Koopman modes (one
 //                    coefficient per pair) and its measure on each spectral band, with the
 //                    band's generalized eigenfunctions for it (wave packets);
@@ -25,6 +27,7 @@
 #include <dynsyslab/core/Eigenpair.hpp>
 #include <dynsyslab/core/Pseudospectrum.hpp>
 #include <dynsyslab/core/SpectralDecomposition.hpp>
+#include <dynsyslab/core/SpectralRegions.hpp>
 #include <dynsyslab/core/TimeSeriesRecord.hpp>
 
 #include <complex>
@@ -125,6 +128,14 @@ class Spectrum {
     Spectrum& addBand(SpectralBand band);
     Spectrum& setBands(std::vector<SpectralBand> bands);
 
+    // Regions and lattices (SpectralRegions.hpp), by name. A lattice names pairs of this spectrum by mode id.
+    const std::vector<SpectralRegion>& regions() const noexcept { return regions_; }
+    const std::vector<SpectralLattice>& lattices() const noexcept { return lattices_; }
+    Spectrum& addRegion(SpectralRegion region);
+    Spectrum& addLattice(SpectralLattice lattice);
+    // The lattice's eigenvalues sum_j n_j lambda_j for `exponents` (continuous rates).
+    std::complex<double> latticeRate(const SpectralLattice& lattice, const std::vector<std::size_t>& exponents) const;
+
     // Observables. Koopman modes (outputs x pairs, with offset and fit errors) by observable name.
     const std::map<std::string, KoopmanModes>& koopmanModes() const noexcept { return koopmanModes_; }
     const KoopmanModes* koopmanModes(const std::string& observable) const;
@@ -170,6 +181,8 @@ class Spectrum {
     std::vector<EigenfunctionRepresentation> representations_;
     EigenfunctionSamples samples_;
     std::vector<SpectralBand> bands_;
+    std::vector<SpectralRegion> regions_;
+    std::vector<SpectralLattice> lattices_;
     std::map<std::string, KoopmanModes> koopmanModes_;
     std::vector<SpectralMeasure> measures_;
     std::optional<Pseudospectrum> pseudospectrum_;

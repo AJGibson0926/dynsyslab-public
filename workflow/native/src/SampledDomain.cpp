@@ -15,16 +15,27 @@ std::optional<SampleStates> statesAtSamples(const c::TimeSeriesRecord& record, c
     const auto source = loadSource(std::filesystem::u8path(record.stateSource->path));
     SampleStates out;
     out.dimension = source.dimension();
+    std::vector<double> carried;
+    if (!isStateRecord(source)) {  // a derived series: its values are not states; the ones it carries are
+        const auto archive = c::readNpz(source.path);
+        if (!archive.contains("source_states")) return std::nullopt;
+        const auto& stored = archive.at("source_states");
+        if (stored.shape.size() != 2 || stored.shape[0] != source.samples())
+            throw std::invalid_argument("source_states of " + record.stateSource->path + " are not aligned with its samples");
+        out.dimension = stored.shape[1];
+        carried = stored.doubles();
+    }
+    const auto& states = carried.empty() ? source.values() : carried;
     out.system = systemConfiguration(source);
-    out.values.reserve(times.size() * source.dimension());
+    out.values.reserve(times.size() * out.dimension);
     for (const double t : times) {
         const double tolerance = 1e-9 * std::max(1.0, std::abs(t));
         const auto found = std::lower_bound(source.time().begin(), source.time().end(), t - tolerance);
         const auto row = std::size_t(found - source.time().begin());
         if (row >= source.samples() || std::abs(source.time()[row] - t) > tolerance)
             throw std::invalid_argument("state source " + record.stateSource->path + " has no sample at a training time");
-        out.values.insert(out.values.end(), source.values().begin() + std::ptrdiff_t(row * source.dimension()),
-                          source.values().begin() + std::ptrdiff_t((row + 1) * source.dimension()));
+        out.values.insert(out.values.end(), states.begin() + std::ptrdiff_t(row * out.dimension),
+                          states.begin() + std::ptrdiff_t((row + 1) * out.dimension));
     }
     return out;
 }
@@ -88,9 +99,14 @@ SampledDomain sampledDomain(const J& request, const c::TimeSeriesRecord& record,
                             const std::vector<std::size_t>& rows, const std::vector<std::size_t>& columns) {
     std::vector<double> times;
     for (const auto row : rows) times.push_back(record.series.time(row));
-    const auto states = statesAtSamples(record, times);
     const bool isString = std::holds_alternative<std::string>(request.storage());
     const auto name = isString ? request.string() : std::string();
+    std::optional<SampleStates> states;
+    if (name == "input") {  // the sampled values suffice: states are used only when they exist at every sample
+        try { states = statesAtSamples(record, times); } catch (const std::invalid_argument&) {}
+    } else {
+        states = statesAtSamples(record, times);
+    }
     if ((request.isNull() && !states) || name == "input") return inputDomain(record, rows, columns, states);
     if (!states)
         throw std::invalid_argument("interpolation_domain needs the producing system's states; this series has none");

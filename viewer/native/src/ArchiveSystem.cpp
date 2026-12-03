@@ -1,6 +1,7 @@
 #include "ArchiveSystem.hpp"
 #include "DisplayCoordinates.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
+#include <dynsyslab/core/ArchivedDriver.hpp>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -36,10 +37,7 @@ dynsyslab::core::SystemConfiguration archiveSystemConfiguration(const json::Valu
         for (const auto &entry : parameters->object())
             if (std::holds_alternative<double>(entry.second.storage()))
                 result.parameters[entry.first] = entry.second.number();
-    const auto &driver = !metadata.at("system_driver").isNull() ? metadata.at("system_driver")
-                         : metadata.at("system_configuration").at("driver");
-    result.driver = {driver.at("amplitude").number(), driver.at("frequency_hz").number(),
-                     driver.at("phase_radians").number()};
+    result.driver = dynsyslab::core::archivedDriver(metadata);
     if (result.identifier.empty())
         throw std::invalid_argument("Viewer requires system metadata");
     return result;

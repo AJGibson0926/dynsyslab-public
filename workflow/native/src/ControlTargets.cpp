@@ -2,6 +2,7 @@
 
 #include <dynsyslab/core/AnalyticExpression.hpp>
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/Targets.hpp>
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <limits>
 #include <map>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -267,6 +269,23 @@ dynsyslab::core::StateTargetFunction baseTarget(const json::Value& source, std::
 dynsyslab::core::StateTargetFunction resolveControlTarget(
     const json::Value& source, std::size_t dimension) {
     return withRamp(baseTarget(source, dimension), source.at("ramp"), dimension);
+}
+
+dynsyslab::core::StateTargetFunction resolveLiftedTarget(
+    const json::Value& source, const dynsyslab::core::KoopmanModel& model) {
+    const auto n = model.splitDimension(), stored = model.storedSplitDimension();
+    if (stored == n) return resolveControlTarget(source, n);
+    try {
+        return resolveControlTarget(source, n);
+    } catch (const std::invalid_argument& mismatch) {
+        dynsyslab::core::StateTargetFunction target;
+        try { target = resolveControlTarget(source, stored); }
+        catch (const std::invalid_argument&) { throw mismatch; }
+        const auto projected = std::make_shared<const dynsyslab::core::KoopmanModel>(model);
+        return [target, projected](double time) {
+            return dynsyslab::core::splitCoordinates(*projected, target(time), "lifted target");
+        };
+    }
 }
 
 TargetEnvelope controlTargetEnvelope(const json::Value& source, std::size_t dimension,

@@ -95,6 +95,7 @@ same basis.
 | `Eigenfunction` | `core/Eigenfunction.hpp` | One function with its named representations, sharing dictionaries and interpolation data with its siblings. |
 | `Eigenpair` | `core/Eigenpair.hpp` | A view: an `Eigenvalue`, its `Eigenfunction` (absent when the spectrum has no representations), an optional `EigenpairResidual {value, definition, scope}` and the observables' `KoopmanMode`s on it. |
 | `Spectrum` | `core/Spectrum.hpp`, `core/SpectralDecomposition.hpp` | The computed spectrum, by Lebesgue decomposition: the atomic part (eigenvalues with mode ids, residuals, and the eigenfunctions' representations and training samples), the continuous part (`ContinuousComponent`s: subsets of C on a grid, without eigenvalues), the observables' decomposition (Koopman modes per observable; an `SpectralMeasure` per observable and component, with its wave packets), an optional `Pseudospectrum` and the compressed operator. |
+| `SpectralRegion`, `SpectralLattice` | `core/SpectralRegions.hpp` | Sets of C a spectrum holds beside its pairs, each in a stated function space: a region every point of which is an eigenvalue (`part: point`) or which is continuous spectrum (`continuous`), as rectangles in λ with infinite or open sides; a lattice, the eigenvalues Σ n_j λ_j of products of generator pairs (named by mode id). In discrete time a region is its image under μ = e^{λΔt}. Archived as `spectral_regions_json` and `spectral_lattices_json`. |
 | `Pseudospectrum` | `core/Pseudospectrum.hpp` | Grid points z with the minimum residual at each (and the minimizers); `levelSet(ε)` is the sampled ε-pseudospectrum. |
 | `KoopmanModel` | `core/KoopmanModel.hpp` | The K-ROM, a plant for estimation and control: a spectrum (`eigenpair(j)` and `for (const auto& pair : krom.pairs())` assemble its pairs on access, so nothing is copied or stored twice), input maps B_ψ, measurements (observables read out through their Koopman modes, which the spectrum stores), the bound system, and a spectral fit's `spectralDiagnostics()`. |
 
@@ -104,13 +105,16 @@ method stores its own definition; definitions are never mixed or converted.
 
 | Definition | Producer | Value |
 |---|---|---|
-| `one-step` | the `koopman_spectral` family (ResDMD; Colbrook & Townsend, *Comm. Pure Appl. Math.* 77, 2024, in the EDMD dictionary of Williams, Kevrekidis & Rowley, *J. Nonlinear Sci.* 25, 2015) | ‖ψ(y) − μψ(x)‖ / ‖ψ(x)‖ as a weighted quadrature over the training snapshot pairs (scope `empirical-training`) |
+| `one-step` | `dmd`, `hdmd`, `edmd` and the `koopman_spectral` family (ResDMD; Colbrook & Townsend, *Comm. Pure Appl. Math.* 77, 2024, in the EDMD dictionary of Williams, Kevrekidis & Rowley, *J. Nonlinear Sci.* 25, 2015) | ‖ψ(y) − μψ(x)‖ / ‖ψ(x)‖ as a weighted quadrature over the training snapshot pairs (scope `empirical-training`) |
+| `one-step-mean` | `stochastic_resdmd` | ‖mean_r ψ(y_r) − μψ(x)‖ / ‖ψ(x)‖ over replicated successors; the pathwise residual, with the innovation, is the diagnostics' `total` |
+| `one-step-with-input` | the krom `dmdc` / `edmdc` export | ‖ψ(y) − μψ(x) − bu‖ / ‖ψ(x)‖ over the fitted pairs |
 | `generator` | `sindy` (Kaiser, Kutz & Brunton, *Mach. Learn.: Sci. Technol.* 2, 2021) | RMS over the training rows of ∇ψ·f − λψ for the published (calibrated) eigenfunction, in the units of ψ |
 | `one-step-successor-mean` | history EDMD (`history_koopman` (formerly `echo_history_koopman`, still accepted)) | the one-step residual over ‖ψ(y)‖, averaged over the training runs (its mode score) |
 
-H-DMD (Arbabi & Mezić, *SIAM J. Appl. Dyn. Syst.* 16, 2017), DMD, EDMD, DMDc/EDMDc, boundary
-eigenfunctions, `eigenfunction_expansion` and polynomial fits compute none: their pairs' residuals
-are empty. H-DMD's per-representation value error and Koopman residual stay its method properties.
+H-DMD's (Arbabi & Mezić, *SIAM J. Appl. Dyn. Syst.* 16, 2017) is on its own window pairs, one
+`sample_stride` apart whatever the spacing of the labels. Boundary eigenfunctions,
+`eigenfunction_expansion` and polynomial fits compute none: their pairs' residuals are empty.
+H-DMD's per-representation value error stays its method property.
 
 The pseudospectrum is computed evidence about the spectrum, not part of it: σ ⊂ σ_ε for every ε and
 σ = ∩_ε σ_ε (Trefethen & Embree, *Spectra and Pseudospectra*, Princeton 2005). ResDMD evaluates it
@@ -227,9 +231,10 @@ use different ones. The methods (`interpolationMethods()`) are:
 
 A method is `{"name", "neighbors", "power", "width"}`, where a `width` of 0 means the mean
 neighbour distance. To sweep, call `setInterpolationMethod(set, method, neighbors)`, evaluate
-`set.errors()`, and repeat. The job method `eigenfunction_errors` does the same on an archive.
+`set.errors()`, and repeat. The job method `eigenfunction_errors` sweeps them on an
+archive, scoring each by leave-one-out (at its own nodes an interpolant that reproduces them has no error).
 `interpolation_methods` lists the candidates, and defaults to every method. With
-`include_expansion` it also scores the expansion. The output has one row of value error and one row
+`include_expansion` it also scores the other representations, at the samples. The output has one row of value error and one row
 of Koopman residual per method. The method is set by H-DMD's `interpolation_method`, stored in the
 archive, and can be overridden with `krom_extract`'s `interpolation_method`.
 
@@ -277,6 +282,7 @@ on the state. Values come from Boost.Math and the elliptic integrals; each deriv
 | Exponential integrals, Lambert W | `expint(x)` (Ei), `expintn(n, x)` (E_n), `lambertw`, `lambertwm1` |
 | Hypergeometric | `hyp0f1(b, x)`, `hyp1f1(a, b, x)`, `hyp2f1(a, b, c, x)` |
 | Elliptic | `jacobiam(u, m)`, `sn(u, m)`, `cn(u, m)`, `dn(u, m)`, `jacobizeta(phi, m)`, `weierstrassp(g2, g3, z)`, `weierstrasspprime(g2, g3, z)`, `theta1`…`theta4(z, q)` (nome q) |
+| Van der Pol cycle | `vdp_cycle_period(mu)`, `vdp_cycle_frequency(mu)`, `vdp_cycle_floquet(mu)`: the limit cycle's period, 2π/T and Floquet exponent (1/T)∮μ(1 − x²)dt, computed by shooting on v = 0 (`core/VanDerPolCycle.hpp`; no closed form; constant parameters only) |
 | Orthogonal polynomials | `legendre(n, x)`, `hermite(n, x)`, `laguerre(n, x)`, `chebyshevt(n, x)`, `chebyshevu(n, x)`, expanded by their recurrences |
 
 Series are `sum(k, from, to, term)`, with `k` bound in `term` and `to` an integer or `inf`; for example
@@ -315,9 +321,8 @@ mode, it reports:
 
 The interpolation reproduces its own samples, so its value error is zero by construction; for
 interpolation, the Koopman residual is the meaningful number. H-DMD writes the default value error as
-`eigenfunction_value_error` and attaches the Koopman residual to each eigenpair as its `one-step`,
-`empirical-training` residual (`core/Eigenpair.hpp`): a residual belongs to an eigenvalue together
-with the eigenfunction approximation it was measured on, not to the eigenvalue alone.
+`eigenfunction_value_error`; the `one-step`, `empirical-training` residual on each of its eigenpairs
+(`core/Eigenpair.hpp`) is that of ψ = W⁻¹Uᵀh on the fit's window pairs.
 
 ## Observables and eigenfunctions
 
@@ -404,11 +409,17 @@ intermediates) and `eigenfunctions`, each with:
 Expressions name the system's state, its parameters, its dimensionless groups and the driver
 (`driver_amplitude`, `driver_frequency_hz`, `driver_phase_radians`).
 
-There are three kinds of entry:
+There are four kinds of entry:
 
 - **exact**: one eigenvalue on the stated region;
 - **principal**: the linearization wᵀ(x − x*) at an equilibrium, where w is a left eigenvector of
-  Df(x*). It is accurate near x* only;
+  Df(x*). It is accurate near x* only. With a `series` (`equilibrium`, its own `requires`, and
+  optional `coordinates` of the basin) it is the power series of the principal eigenfunction there. The entry
+  stores no order and no coefficients: the linear part and ∇ψ·f = λψ with the configured equations define every
+  coefficient, and a load sums as far as it needs (see "Principal eigenfunctions" below);
+- **approximate**: an explicit expression that is an eigenfunction only to a stated order (its `conditions` say which, e.g.
+  relative O(μ) from first-order averaging), with the exact eigenvalue. It loads only when named, so a default load holds exact
+  entries alone;
 - **shell**: a phase e^{iφ} with frequency Ω(H) through a conserved quantity, so along every orbit
   e^{iφ(x(t))} = e^{iΩ(H)t} e^{iφ(x(0))}. Where the frequency varies (twist) it is not an eigenfunction
   on the phase space: the fixed-eigenvalue objects are the distributions δ(Ω(H(x)) − p) e^{iφ(x)}, the
@@ -429,17 +440,122 @@ and the principal pair x₁ and x₂ at the origin; x₂ is the linearization of
 
 | System | Entries |
 |---|---|
-| `nonlinear_pendulum` | `energy`; `libration_phase` e^{iφ}, φ = πF(α\|k²)/(2K), α from sin(θ/2) = k sin α, Ω = π√a/(2K) (shell); `rotation_phase` (shell, H > 2a); `principal` and `principal_conjugate` damped modes at the bottom |
+| `nonlinear_pendulum` | `energy`; `libration_phase` e^{iφ}, φ = πF(α\|k²)/(2K), α from sin(θ/2) = k sin α, Ω = π√a/(2K) (shell); `rotation_phase` (shell, H > 2a); `principal` and `principal_conjugate` damped modes at the bottom (power series when damped) |
 | `duffing` (δ = 0) | `energy`; `outer_phase` (H > 0, x = A cn) and `well_phase` (either well, x = ±A dn) (shell) |
+| `duffing` (δ > 0, α, β > 0) | `principal_right`, `principal_left` and their conjugates: the damped modes of the two wells (power series) |
 | `harmonic_oscillator` | `mode`, `mode_conjugate`: (λ + c/m)x + v, exact for any underdamped damping |
 | `isotonic_oscillator` | `energy`; `isochronous_mode` Z = q² − H/ω² − iqp/ω with λ = 2iω (exact on the whole half-plane) |
 | `morse_oscillator`, `poschl_teller`, `cosh_oscillator` | `energy`; `phase` (shell, closed form; the cosh phase is elliptic) |
 | `radial_twist` | `action`; `rotation` q − ip, λ = i(ω + αI) (shell) |
 | `kepler_planar` | `energy`, `angular_momentum`; `mean_anomaly` e^{iM}, M = E − e sin E from the state, Ω = √(μ/a³) (shell) |
 | `rpe` (inviscid, unforced) | `energy` E = r³v²/2 + U(r) (κ ≠ 1); `phase` e^{iθ} (κ = 4/3), θ = Ω(T/2 − t(r)) with t(r) the time from the outer turning radius, in elliptic integrals of the first and third kind by the substitution of Byrd & Friedman 259.00 on the radius quartic r⁴v² = 2(Er − G − Ar⁴/3 − Sr³/2) (turning radii from `polyroot`), Ω = 2π/T (shell) |
+| `rpe` (viscous, unforced) | `principal`, `principal_conjugate`: the damped mode at r = 1, λ = −ν/2 ± i√(3κG − S − ν²/4), as power series |
+| `van_der_pol` | `harmonic`, `harmonic_conjugate` x ± iv, λ = ∓i (μ = 0); `principal`, `principal_conjugate` at the repelling focus, λ = μ/2 ± i√(1 − μ²/4) (0 < μ < 2, power series, the interior of the cycle in backward time); `principal_slow`, `principal_fast` at the repelling node
+(μ > 2), v − λ_f x and v − λ_s x with λ_sλ_f = 1, power series (the fast mode does not apply at its resonances λ_f² = n,
+μ = (n + 1)/√n); approximate, from first-order averaging (relative O(μ)): `isostable_averaged` 4/r² − 1 (κ), `isochron_averaged`
+(x − iv)/r (iω), `principal_averaged` and its conjugate (v ± ix)/√(1 − r²/4) (the resummed near-resonant normal form); from second-order
+multiple scales (relative O(μ²), derived for the entry and checked by ω₂ = −1/16): `isostable_second_order`
+4/r² − 1 + μxv(4 − x² + v²)/r⁴, `isochron_second_order` e^{iΦ}, Φ = θ + μ((1/4 − r²/8)cos 2θ − (r²/32)cos 4θ − 11r²/64 + (ln r)/8);
+regions: the cycle's lattice i nω + mκ on its basin, with ω and κ from `vdp_cycle_frequency(mu)` and `vdp_cycle_floquet(mu)` (computed: `core/VanDerPolCycle.hpp`), C⁰ Re λ < 0 on the cycle's basin, C⁰ Re λ > 0 and L² Re λ > −tr Df(0)/2 inside (focus or node); the focus's lattice and the node's |
 | `euler_top`, `coupled_duffing_hamiltonian`, `triple_well_duffing`, `three_leaf_hamiltonian_clover` | conserved quantities (eigenvalue 0) |
 
 Conservative entries require zero damping and no driver; their `applicable` flag is false otherwise.
+
+### Principal eigenfunctions
+
+At an equilibrium x* of x′ = f(x) each left eigenvector w of Df(x*) (wA = λw) is the linear part of one
+smooth eigenfunction ψ with ∇ψ·f = λψ, unless a sum of eigenvalues equals λ (a resonance). On an attracting
+equilibrium it exists, unique up to its scale, on the whole basin (Kvalheim and Revzen 2021, *Physica D*
+425:132959; Mezić 2020).
+
+- **Power series** (`core/EquilibriumSeries.hpp`, any system with its equations as expressions):
+  `principalSeries` solves the equation degree by degree in balanced coordinates (x − x*)/s, s the diagonal that balances
+  the Jacobian (Parlett and Reinsch 1969, *Numer. Math.* 13:293-304; the dictionary keeps s as its scale). In raw x − x* each
+  degree's equations have a condition number near (ω²)^d for an oscillation of frequency ω, about 10³⁰ for the RPE at degree
+  40, and the solve then dropped terms: before 2026-12-02 the RPE series lost every pure (r − 1)^d term from degree 20 on and
+  was wrong at r = 0.6 by 0.6. It is exact, with exact gradients, and
+  converges only up to the nearest complex singularity of ψ, usually a small part of the basin; `seriesTail`
+  tells where it holds. The catalogue's `series` entries are this function. The scale is the entry's
+  linear part (by default w ends in 1). A library load (`libraryEigenfunctionBank`, stage `eigenfunction_expansion` with
+  `library`) sums to `series_order`, or to the first of 10, 20, 30, 40 whose generator residual on the source's states is at
+  most `series_tolerance` (default 10⁻¹⁰); the krom's metadata records `series_order` and its pairs that residual.
+  Without a record, a job names the system instead of sources and loads its library alone (no residual check; series to
+  `series_order`, default 30): `{"kind": "postprocess", "system": {"name": "rpe", "preset": "air_water_20c"}, "methods":
+  [{"name": "eigenfunction_expansion", "settings": {"library": true}}]}`. The system's configuration is archived under
+  `<root>/systems` as the krom's input.
+- **Analytic continuation.** The series converges on the largest polydisc-like domain free of ψ's complex singularities.
+  For the viscous RPE in the energy coordinates that is E < 19.6 (√E ≈ 4.43, 0.31 < r < 2.05 at rest), set by the complex
+  equilibria r ≈ −0.037 ± 1.033i. ψ itself is analytic on the whole real basin, and it is continued exactly along the flow:
+  ψ(x) = e^{−λt} ψ(φ_t(x)) is analytic and agrees with the series on an open set, so by the identity theorem it is the analytic
+  continuation (along the real characteristics of ∇ψ·f = λψ). Homogeneous Padé approximants on rays (Chisholm 1973, *Math.
+  Comp.* 27:841-848; Cuyt 1983, *Numer. Math.* 43:293-303) do not continue it past the disc for the RPE: with complex-conjugate
+  branch points the cut on which Padé approximants converge crosses the real axis (Stahl 1997, *J. Approx. Theory* 91:139-204),
+  and the approximants were as wrong as the series there (research note, 2026-12-02).
+- **Complex states** (`core/ComplexContinuation.hpp`, `domain_field` with `complexified`). ψ is real-analytic, so it extends
+  to a holomorphic function of the complexified state z ∈ ℂⁿ satisfying the same equation. `continueComplexified` evaluates
+  it: the series where its last eight degrees are below `series_tolerance` (two are not enough: they can vanish on a line
+  where the series has not converged), elsewhere ψ(z) = e^{−λt} ψ(φ_t(z)) along the complexified flow in real time
+  (Dormand–Prince on the complex state, the field compiled by `AnalyticExpression::complexified`). Real time is the only
+  useful path for a weakly damped focus: the equilibrium attracts along complex times τ = |τ|e^{iθ} only for
+  |θ| < arctan(|Re λ|/|Im λ|) (0.0096 rad for the RPE). So the function defined is ψ on the basin of x* in ℂⁿ, which is the
+  domain of Poincaré's linearizing map (Ilyashenko and Yakovenko, *Lectures on Analytic Differential Equations*, 2008, ch. 1).
+  States whose runs never reach x* are left undefined. For the RPE slice ṙ = 0, r complex (κ = 4/3, so the field is rational
+  and has no cuts of its own), the basin is a lens about r = 1, |Im r| up to about 0.35 near Re r ≈ 1, narrowing to cusps on
+  the real axis toward r → 0 and large r. The real segment lies inside it. Runs from outside stay bounded and do not approach x*
+  in 2000 time units, so its edge is the basin's boundary, not a set of poles. The Viewer draws it as an analytic landscape (|ψ| as
+  height, arg ψ as hue).
+- **Resummed series** (`principalContinuation`, a planar oscillation with two coordinates; a resummation, not an analytic
+  continuation): ψ = e^{h(E)} P(q), h and P
+  polynomials computed from the equations alone, h the angle average of ln(ψ/linear part). The winding of ψ's phase makes
+  the terms of its Taylor series large long before any singularity; with it taken out the same number of terms reaches
+  much further inside the disc (RPE, order 30: 5·10⁻⁴ at r = 1.9, where the Taylor series is off by 10⁶). Catalogue `series` entries with
+  `coordinates` load in this form when the entries asked for share the equilibrium, otherwise as Taylor series. It
+  carries its twist, so `klqr` takes `twist: true`.
+- **On the basin** (`core/PrincipalEigenfunctions.hpp`, stage `principal_eigenfunctions`): a free trajectory gives
+  ψ at its samples exactly, ψ(x_k) = e^{λ(t_k − t)} ψ(x(t)) with t the time it enters the region where the series
+  holds (Lan and Mezić 2013, *Physica D* 242:42-53); a record that ends earlier is continued by the
+  integrator. One expansion per mode is fitted to these values, with ψ and ∇ψ exact at x*:
+
+  ψ(x) ≈ e^{h(E)} Σ c_ij T_i(q₁/s) T_j(q₂/s), E = q₁² + q₂².
+
+  The factor e^{h(E)} (the *twist*; a planar oscillation only) takes out how the phase and size of ψ wind with
+  amplitude when the frequency and damping depend on it. h is the even part of ln(ψ/linear part) along the q₁
+  axis, which equals the averaged equations' phase and amplitude (Sanders, Verhulst and Murdock 2007) to
+  leading order and needs no average. q(x) are coordinates that vanish at x*: the catalogue's (square roots of the
+  potential and kinetic energy above x*), the job's `coordinates`, or the linear ones. Without the twist, or in
+  coordinates whose E is not the energy, polynomials may not converge at all.
+
+```json
+{"name": "principal_eigenfunctions", "settings": {"degree": 12, "additional_sources": ["..."]}}
+```
+
+  Other settings: `equilibrium` (a guess; default the end of the first record), `coordinates` (expressions, or `"linear"`),
+  `twist`, `twist_degree`, `series_order`, `series_tolerance`, `maximum_time`, `sample_stride`. The krom holds ψ at every
+  sample, its pairs' generator residual on the leading record, and in `principal_eigenfunctions` of its
+  metadata the error of the expansion on the fifth of the samples kept out of the fit. The expansion holds on
+  the part of the basin the records cover (it is a polynomial: it fails quickly outside). Its gradient is exact, so
+  `control_representation: exact` uses ∇ψ·g directly. The values are as accurate as the records' integration.
+  Refused: an equilibrium that does not attract, a resonance, a record of another basin, forced data.
+
+**Regions and lattices of an attracting focus** (catalogue `regions` and `lattices`, loaded with the eigenfunctions into the
+spectrum). With λ₁ = σ + iω, σ < 0, the principal coordinate w = ψ makes the flow linear, w′ = λ₁w. For every μ, G(w) =
+|w|^{Re μ/σ} e^{ik arg w} times any function constant along the spirals is an eigenfunction with eigenvalue μ, with infinite
+multiplicity. Its square is integrable at w = 0 exactly when Re μ < −σ = −tr Df(x*)/2, so in L² of a compact forward-invariant
+neighbourhood every point of the half-plane Re μ < −σ is an eigenvalue (in discrete time the disc |z| < e^{−σΔt}, just outside the
+unit circle) and the line Re μ = −σ is continuous spectrum, the eigenvalues' limit points. In continuous functions only Re μ < 0 and
+μ = 0 remain (the open unit disc and 1). Smooth eigenfunctions are the lattice ψ^m ψ̄^n, μ = mλ₁ + nλ̄₁ (Kvalheim and Revzen
+2021). For the RPE −σ = viscosity/2, for the Duffing wells δ/2, for the pendulum b/2. The inviscid RPE (κ = 4/3) has eigenvalue 0
+with every function of the energy and continuous spectrum on the whole imaginary axis: Ω(E) falls from ω₀ = √(3κG − S) toward 0
+(about E^{−1/3}), so the bands n Ω(E) cover it (Mezić 2020, section 11).
+
+**Isochrons, isostables and B_ψ as fields** (stage `domain_field`). `operation: "phase_amplitude"` turns an eigenfunction (from the
+library, any krom, or a `laplace_average`) into its phase arg ψ, whose level sets are the isochrons, and ln|ψ|/Re λ, whose level
+sets are the isostables (Mauroy, Mezić and Moehlis 2013, *Physica D* 261:19-30). `operation: "input_action"` is ∇ψ·g, the
+input map B_ψ of each mode. `function: {"laplace_average": {"observable": ..., "eigenvalue": [re, im]}}`
+(`core/LaplaceAverage.hpp`) computes the eigenfunction inside any scalar measurement by averaging along trajectories from the
+grid's points: no fit, and no smoothness at the equilibrium is needed. With Re λ = 0 it is the Fourier average of a limit
+cycle, whose phase is the asymptotic phase (Mauroy and Mezić 2012, *Chaos* 22:033112). Its error falls with the duration; near an
+equilibrium the duration is limited by the integration error growing as e^{-Re λ t}.
 Sources: Brizard (arXiv:1108.4970) and Jaffé and Brumer (1984, *J. Phys. Chem.* 88) for the
 pendulum; DLMF §22.19 for the elliptic solutions; DeMarcus (1978), Kuru and Negro (2008,
 arXiv:0709.4649), Delisle-Doray et al. (2019, arXiv:1812.11582) and Henrici and Kappeler
@@ -504,7 +620,9 @@ values, for example, cover only its last window (near rest for a decaying trajec
 **Normalization.** Without reference values, or for a mode whose polynomial disagrees with its
 references beyond `agreement_tolerance`, each eigenfunction has unit RMS over the training rows and
 is real and positive at the first row. A disagreeing reference fixes no meaningful factor.
-`metadata.agreement.calibration` records `reference` or `normalized` for each mode.
+`metadata.agreement.calibration` records `reference`, `normalized` or `anchored` for each mode. If any mode
+is not on its reference, the polynomial krom is another set of functions: input maps are dropped
+(`agreement.dropped_input_maps`), catalog readouts are refitted, and what cannot be refitted is listed.
 
 **Agreement.** `agreement_mismatch` records ‖c_j p_j − ψ_j‖/‖ψ_j‖ for each mode, at the samples.
 Modes above `agreement_tolerance` (default 0.1) are listed in `metadata.agreement.flagged_modes`, and
@@ -513,9 +631,10 @@ SINDy warns.
 **Eigenvalues from data** follow Kaiser, Kutz & Brunton (2021), Algorithm 1:
 1. The initial guesses are the eigenvalues of the library generator K = Θ⁺Γ, the generator EDMD
    matrix (Klus et al., *Physica D* 406, 132416, 2020).
-2. For each guess, SINDy takes the sparse null vector of (Γ − λΘ). It uses sequential thresholding,
+2. For each guess, SINDy takes the sparse minimizer of ‖(Γ − λΘ)ξ‖/‖Θξ‖ (with Θξ − mean in the denominator when λ ≠ 0 and the library holds the
+   constant, which is then the residual-minimizing one). It uses sequential thresholding,
    not their alternating-directions search.
-3. It updates λ ← ξᴴKξ/ξᴴξ until λ settles.
+3. It updates λ ← ⟨Θξ, Γξ⟩/⟨Θξ, Θξ⟩ until λ settles.
 4. It validates each eigenpair along the training series by the error of φ(x(t)) against c e^{λt}
    (their Eq. 47), with c fitted by least squares. The trivial λ = 0 and eigenvalues above
    `validation_tolerance` are dropped; `metadata.eigenvalue_estimate` records the candidates.

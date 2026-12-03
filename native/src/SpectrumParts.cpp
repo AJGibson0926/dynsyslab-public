@@ -106,6 +106,33 @@ const SpectralBand* Spectrum::band(const std::string& name) const {
     return nullptr;
 }
 
+Spectrum& Spectrum::addRegion(SpectralRegion region) {
+    if (region.name.empty() || region.pieces.empty()) throw std::invalid_argument("a spectral region needs a name and pieces");
+    for (const auto& r : regions_) if (r.name == region.name) throw std::invalid_argument("this spectrum already has a region named " + region.name);
+    regions_.push_back(std::move(region));
+    return *this;
+}
+
+Spectrum& Spectrum::addLattice(SpectralLattice lattice) {
+    if (lattice.name.empty() || lattice.generators.empty()) throw std::invalid_argument("a spectral lattice needs a name and generators");
+    for (const auto id : lattice.generators)
+        if (!modeIndex(id)) throw std::invalid_argument("lattice " + lattice.name + " names a pair this spectrum does not have");
+    for (const auto& l : lattices_) if (l.name == lattice.name) throw std::invalid_argument("this spectrum already has a lattice named " + lattice.name);
+    lattices_.push_back(std::move(lattice));
+    return *this;
+}
+
+std::complex<double> Spectrum::latticeRate(const SpectralLattice& lattice, const std::vector<std::size_t>& n) const {
+    if (n.size() != lattice.generators.size()) throw std::invalid_argument("one exponent per lattice generator");
+    std::complex<double> sum;
+    for (std::size_t j = 0; j < n.size(); ++j) {
+        const auto rate = continuousRate(*modeIndex(lattice.generators[j]));
+        if (!rate) throw std::invalid_argument("a lattice generator has no continuous rate");
+        sum += double(n[j]) * *rate;
+    }
+    return sum;
+}
+
 Spectrum& Spectrum::addBand(SpectralBand c) {
     if (c.name.empty()) throw std::invalid_argument("a spectral band needs a name");
     (void)bandPoint(c, 0.0);  // a known support
@@ -195,7 +222,10 @@ ObservableDecomposition Spectrum::decomposition(const std::string& observable) c
 
 std::vector<SpectralAtom> Spectrum::atoms(const std::string& observable, std::size_t output) const {
     const auto* modes = koopmanModes(observable);
-    if (!modes) return {};
+    // |c_j|^2 is a mass only for orthonormal eigenfunctions of a normal operator: where the fit gave a measure.
+    const bool measured = std::any_of(measures_.begin(), measures_.end(), [&](const SpectralMeasure& m) {
+        return m.observable == observable && m.output == output; });
+    if (!modes || !measured) return {};
     if (output >= modes->outputs) throw std::out_of_range("observable output index");
     std::vector<SpectralAtom> out;
     for (std::size_t j = 0; j < modes->modes; ++j) out.push_back({modeId(j), std::norm(modes->matrix[output * modes->modes + j])});

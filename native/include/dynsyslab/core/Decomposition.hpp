@@ -33,6 +33,7 @@ struct EDMDResult {
     std::vector<std::complex<double>> eigenfunctionCoefficients; // feature x mode
     std::vector<double> operatorMatrix; // feature x feature
     std::vector<std::size_t> dictionaryExponents; // feature x state, polynomial dictionary only
+    std::vector<double> pairResiduals; // one-step residual of each pair on the snapshot pairs (OneStepResidual.hpp)
     std::size_t samples{};
     std::size_t stateDimension{};
     std::size_t featureCount{};

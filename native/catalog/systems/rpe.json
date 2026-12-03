@@ -6,7 +6,9 @@
   "byrd": "Byrd and Friedman (1971), Handbook of Elliptic Integrals for Engineers and Scientists, 259.00 and 336-341",
   "dlmf19": "https://dlmf.nist.gov/19.4",
   "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)",
-  "plesset": "Plesset and Prosperetti (1977), Annu. Rev. Fluid Mech. 9:145-185"
+  "plesset": "Plesset and Prosperetti (1977), Annu. Rev. Fluid Mech. 9:145-185",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin)",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables), and Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 6 (eigenfunctions of attracting equilibria in function spaces)"
  },
  "definitions": [],
  "eigenfunctions": [
@@ -247,6 +249,428 @@
      "capillarity"
     ]
    }
+  },
+  {
+   "id": "principal",
+   "title": "Principal mode at the equilibrium radius (power series)",
+   "kind": "principal",
+   "psi": "viscosity/2*(radius - 1) + radial_velocity",
+   "psi_imag": "sqrt(3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4)*(radius - 1)",
+   "eigenvalue": "-viscosity/2",
+   "eigenvalue_imag": "sqrt(3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4)",
+   "series": {
+    "equilibrium": [
+     "1",
+     "0"
+    ],
+    "requires": {
+     "positive": [
+      "viscosity"
+     ]
+    },
+    "coordinates": {
+     "expressions": [
+      "(radius - 1)*sqrt(((ambient_pressure_ratio - vapor_pressure_ratio)/3*radius^2 + (capillarity/2 + 2*(ambient_pressure_ratio - vapor_pressure_ratio)/3)*radius + gas_pressure_ratio)/radius)",
+      "radius*sqrt(radius)*radial_velocity/sqrt(2)"
+     ],
+     "requires": {
+      "near": [
+       [
+        "kappa - 4/3",
+        1e-12
+       ]
+      ],
+      "positive": [
+       "gas_pressure_ratio",
+       "ambient_pressure_ratio - vapor_pressure_ratio"
+      ],
+      "nonnegative": [
+       "capillarity"
+      ]
+     }
+    }
+   },
+   "conditions": "Viscous (viscosity > 0), unforced, underdamped, balanced at r = 1 (G + p_v = p_infinity + S). The power series is exact; it converges on a disc set by the nearest complex singularity, and the flow continues it analytically (along trajectories) to the whole basin.",
+   "derivation": "left eigenvectors of Df(1, 0) = [[0, 1], [-(3 kappa G - S), -viscosity]]; higher orders from grad(psi).f = lambda psi with the configured equations. Coordinates: x^2 = U(r) - U(1), y^2 = r^3 v^2/2, so x^2 + y^2 is the energy above the equilibrium (kappa = 4/3).",
+   "references": [
+    "mezic",
+    "kvalheim",
+    "plesset"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio + vapor_pressure_ratio - ambient_pressure_ratio - capillarity",
+      1e-08
+     ]
+    ]
+   }
+  },
+  {
+   "id": "principal_conjugate",
+   "title": "Conjugate of principal",
+   "kind": "principal",
+   "psi": "viscosity/2*(radius - 1) + radial_velocity",
+   "psi_imag": "-sqrt(3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4)*(radius - 1)",
+   "eigenvalue": "-viscosity/2",
+   "eigenvalue_imag": "-sqrt(3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4)",
+   "series": {
+    "equilibrium": [
+     "1",
+     "0"
+    ],
+    "requires": {
+     "positive": [
+      "viscosity"
+     ]
+    },
+    "coordinates": {
+     "expressions": [
+      "(radius - 1)*sqrt(((ambient_pressure_ratio - vapor_pressure_ratio)/3*radius^2 + (capillarity/2 + 2*(ambient_pressure_ratio - vapor_pressure_ratio)/3)*radius + gas_pressure_ratio)/radius)",
+      "radius*sqrt(radius)*radial_velocity/sqrt(2)"
+     ],
+     "requires": {
+      "near": [
+       [
+        "kappa - 4/3",
+        1e-12
+       ]
+      ],
+      "positive": [
+       "gas_pressure_ratio",
+       "ambient_pressure_ratio - vapor_pressure_ratio"
+      ],
+      "nonnegative": [
+       "capillarity"
+      ]
+     }
+    }
+   },
+   "conditions": "Viscous (viscosity > 0), unforced, underdamped, balanced at r = 1 (G + p_v = p_infinity + S). The power series is exact; it converges on a disc set by the nearest complex singularity, and the flow continues it analytically (along trajectories) to the whole basin.",
+   "derivation": "left eigenvectors of Df(1, 0) = [[0, 1], [-(3 kappa G - S), -viscosity]]; higher orders from grad(psi).f = lambda psi with the configured equations. Coordinates: x^2 = U(r) - U(1), y^2 = r^3 v^2/2, so x^2 + y^2 is the energy above the equilibrium (kappa = 4/3).",
+   "references": [
+    "mezic",
+    "kvalheim",
+    "plesset"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio + vapor_pressure_ratio - ambient_pressure_ratio - capillarity",
+      1e-08
+     ]
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "l2_eigenvalues",
+   "part": "point",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < viscosity/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "viscosity/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (viscous, underdamped, balanced at r = 1).",
+   "derivation": "In the principal coordinate w = psi the flow is w' = lambda_1 w, lambda_1 = -viscosity/2 + i omega. For any mu, G(w) = |w|^(mu_r / Re lambda_1) e^(i k arg) times a function constant along the spiral is an eigenfunction with eigenvalue mu (one for each choice of that function: infinite multiplicity). Its square is integrable at w = 0, where the Jacobian of w is regular, exactly when 2 Re mu / Re lambda_1 > -2, i.e. Re mu < -Re lambda_1 = -trace(Df)/2 = viscosity/2. In discrete time with step dt: |z| < exp(viscosity/2 dt), slightly outside the unit circle.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio + vapor_pressure_ratio - ambient_pressure_ratio - capillarity",
+      1e-08
+     ]
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < \\nu/2"
+  },
+  {
+   "id": "l2_boundary",
+   "part": "continuous",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "description": "Re lambda = viscosity/2: limit points of the eigenvalues, not eigenvalues",
+   "pieces": [
+    {
+     "real": [
+      "viscosity/2",
+      "viscosity/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      false,
+      false,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (viscous, underdamped, balanced at r = 1).",
+   "derivation": "The spectrum is closed and contains the eigenvalues, so it contains their boundary; on it the integral at w = 0 diverges logarithmically, so none of its points is an eigenvalue.",
+   "references": [
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio + vapor_pressure_ratio - ambient_pressure_ratio - capillarity",
+      1e-08
+     ]
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda = \\nu/2"
+  },
+  {
+   "id": "continuous_function_eigenvalues",
+   "part": "point",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite (1 at 0: the constants)",
+   "description": "Re lambda < 0, and 0",
+   "pieces": [
+    {
+     "real": [
+      null,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (viscous, underdamped, balanced at r = 1).",
+   "derivation": "The same functions G(w) are continuous at w = 0 exactly when they vanish there, i.e. Re mu < 0 (or G is constant: mu = 0). In discrete time: the open unit disc and 1.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio + vapor_pressure_ratio - ambient_pressure_ratio - capillarity",
+      1e-08
+     ]
+    ]
+   },
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0"
+  },
+  {
+   "id": "inviscid_point",
+   "part": "point",
+   "function_space": "L2(r, p) with p = r^3 v, the invariant (canonical) measure, on the bounded orbits",
+   "multiplicity": "infinite",
+   "description": "lambda = 0: every function of the energy E",
+   "pieces": [
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Inviscid, unforced, kappa = 4/3: every orbit about the equilibrium is periodic, with frequency Omega(E) on the energy shell E.",
+   "derivation": "E is conserved, so every square-integrable f(E) is an eigenfunction with eigenvalue 0.",
+   "references": [
+    "mezic",
+    "plesset"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "viscosity"
+    ],
+    "near": [
+     [
+      "kappa - 4/3",
+      1e-12
+     ]
+    ],
+    "positive": [
+     "gas_pressure_ratio",
+     "ambient_pressure_ratio - vapor_pressure_ratio"
+    ],
+    "nonnegative": [
+     "capillarity"
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\lambda = 0 (every f(E))"
+  },
+  {
+   "id": "inviscid_continuous",
+   "part": "continuous",
+   "function_space": "L2(r, p) with p = r^3 v, the invariant (canonical) measure, on the bounded orbits",
+   "multiplicity": "",
+   "description": "the imaginary axis: the union of n Omega(E) over n != 0 and the energies (absolutely continuous away from 0)",
+   "pieces": [
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      false,
+      false,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Inviscid, unforced, kappa = 4/3: every orbit about the equilibrium is periodic, with frequency Omega(E) on the energy shell E.",
+   "derivation": "On each shell e^(i n theta) has eigenvalue i n Omega(E). Omega falls strictly from omega_0 = sqrt(3 kappa G - S) at the equilibrium toward 0 as E grows (about E^(-1/3)), so the generalized eigenfunctions delta(n Omega(E) - p) e^(i n theta) fill i n (0, omega_0] for each n, and their union over n is the imaginary axis (Mezic 2020, section 11: twist gives continuous spectrum). Numerically: Omega = 6.283, 5.40, 3.17, 1.50, 0.69, 0.32, 0.15 at E - E_0 = 0, 10, 1e2, 1e3, 1e4, 1e5, 1e6 for air-water at 20 C.",
+   "references": [
+    "mezic",
+    "byrd"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "viscosity"
+    ],
+    "near": [
+     [
+      "kappa - 4/3",
+      1e-12
+     ]
+    ],
+    "positive": [
+     "gas_pressure_ratio",
+     "ambient_pressure_ratio - vapor_pressure_ratio"
+    ],
+    "nonnegative": [
+     "capillarity"
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda = 0 (n\\Omega(E), all n)"
+  }
+ ],
+ "lattices": [
+  {
+   "id": "lattice",
+   "generators": [
+    "principal",
+    "principal_conjugate"
+   ],
+   "function_space": "smooth (C^\\infty) functions on the basin",
+   "conditions": "Unforced, the equilibrium attracting with a complex pair (viscous, underdamped, balanced at r = 1).",
+   "derivation": "Products psi^m conj(psi)^n of the principal pair are eigenfunctions with eigenvalue m lambda + n conj(lambda); every smooth eigenfunction is a polynomial in the principal ones when the pair is not resonant, which a focus never is (sums of n >= 2 rates have real part n Re lambda != Re lambda).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "3*kappa*gas_pressure_ratio - capillarity - viscosity^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio + vapor_pressure_ratio - ambient_pressure_ratio - capillarity",
+      1e-08
+     ]
+    ]
+   },
+   "space_label": "C^{\\infty}"
   }
  ]
 }

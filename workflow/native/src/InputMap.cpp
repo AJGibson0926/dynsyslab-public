@@ -18,11 +18,15 @@
 //                          (1978) 395-404). "conjugate_complete" adds conj(psi_i) regressors.
 //                          "drift": "affine" fits a nuisance a(psi) = a0 + sum a_i psi_i jointly
 //                          (it absorbs zero-input closure error; it is not used by the controller).
-//   "controlled_residual"  state/observable KROMs: existing native controlled-residual regression.
-//   "multistep_output"     state/observable KROMs, constant only: existing multistep output regression.
+//   "controlled_residual"  state/observable KROMs: one-interval residual psi(h) - mu psi(0) against the
+//                          integral of B(psi(s)) u(s); the input between samples is held, or linear when the
+//                          solver evaluated its command continuously (core/ControlRegression.hpp).
+//   "multistep_output"     state/observable KROMs, constant only: multistep output regression (same inputs).
 //   "exact_map"            least-squares fit of the constant/bilinear family to the exact map
 //                          sampled on the sources' states (state/observable KROMs).
 //   "symmetric_pulse"      paired +-u first responses (symmetric_pulse input; InputMapPulses.cpp).
+//   "input_memory": true   causal-history KROMs, constant held_input: fit B jointly with the memory the window's
+//                          estimate keeps of past inputs, stored with the map; KLQR subtracts it (InputMapMemory.cpp).
 //   measured-coordinate KROMs (coordinate_transform measured_derivatives): "controlled_residual" on
 //                          the forced records' measured coordinates. psi from the coordinates,
 //                          psi' from the "derivative" differentiator (default central), and the input
@@ -36,11 +40,13 @@
 #include "DerivativeSettings.hpp"
 #include "HeldInputRecords.hpp"
 #include "InputMapPulses.hpp"
+#include "InputMapMemory.hpp"
 
 #include <dynsyslab/core/HistoryObservation.hpp>
 #include <dynsyslab/core/HistoryObservationArchive.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/ControlRegression.hpp>
+#include <dynsyslab/core/HeldInputKernel.hpp>
 #include <dynsyslab/core/ScientificCompatibility.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/Text.hpp>
@@ -88,16 +94,8 @@ std::vector<Complex> leastSquares(const std::vector<Complex>& X, const std::vect
     return x;
 }
 
-// phi(a, b) = int_0^h exp(a (h - s)) exp(b s) ds, the held-input weight of a term that
-// evolves at rate b inside a mode that evolves at rate a.
-Complex heldKernel(Complex a, Complex b, double h) {
-    const Complex d = a - b;
-    if (std::abs(d) * h < 1e-6) return h * std::exp(b * h) * (1.0 + d * h / 2.0 + d * d * h * h / 6.0);
-    return (std::exp(a * h) - std::exp(b * h)) / d;
-}
-
 Complex inverseKernel(Complex a, Complex b, double h) {
-    const Complex phi = heldKernel(a, b, h);
+    const Complex phi = c::heldInputKernel(a, b, h);
     if (!(std::abs(phi) > 1e-12 * h))
         throw std::invalid_argument("input_map held-input conversion is aliased at this sample time");
     return 1.0 / phi;
@@ -173,6 +171,17 @@ json::Value::Object heldInputRegression(c::KoopmanModel& model, const HeldInputR
             {"input_rms", json::Value(std::sqrt(inputEnergy / double(rows.size())))}};
 }
 
+// A setting the chosen route does not read is refused, unless it asks for nothing.
+void refuseUnread(const json::Value& settings, const std::string& route, std::initializer_list<const char*> read) {
+    for (const char* key : {"ridge", "drift", "conjugate_complete", "strict_hold", "fit_start", "state_window", "derivative", "reconstruction", "map_name"}) {
+        const auto& value = settings.at(key);
+        if (value.isNull() || std::any_of(read.begin(), read.end(), [&](const char* name) { return std::string(name) == key; })) continue;
+        const auto* flag = std::get_if<bool>(&value.storage());
+        if ((flag && !*flag) || value.string("x") == "none" || value.string("x").empty() || value.number(1.0) == 0.0) continue;
+        throw std::invalid_argument("input_map " + route + " does not use \"" + key + "\"");
+    }
+}
+
 json::Value::Object coordinateRegression(c::KoopmanModel& model, const std::vector<std::filesystem::path>& sources,
                                          const json::Value& settings, const std::string& representation,
                                          const std::string& fit, const std::string& mapName) {
@@ -189,14 +198,21 @@ json::Value::Object coordinateRegression(c::KoopmanModel& model, const std::vect
         if (source.inputs().empty() || datasetDynamics(source) != "forced" || source.inputDimension() != 1)
             throw std::invalid_argument("measured-coordinate input_map needs forced coordinate records with one input: " + path.generic_u8string());
         if (source.dimension() != q) throw std::invalid_argument("forced record coordinates differ from the KROM coordinates");
-        const std::size_t n = source.samples(); const double dt = source.time()[1] - source.time()[0];
+        const std::size_t n = source.samples(); const double dt = uniformDeltaTime(source);
+        const std::size_t skip = std::max<std::size_t>(2, n / 50);
+        if (n <= 2 * skip) throw std::invalid_argument("measured-coordinate input_map needs longer forced records: " + path.generic_u8string());
         std::vector<std::vector<double>> re(m, std::vector<double>(n)), im(m, std::vector<double>(n));
         for (std::size_t i = 0; i < n; ++i) {
             const auto psi = model.evaluateCoordinates(&source.values()[i * q]);
             for (std::size_t j = 0; j < m; ++j) { re[j][i] = psi[j].real(); im[j][i] = psi[j].imag(); }
         }
-        const auto u = c::differentiate(source.inputs(), dt, derivative).values;  // same smoothing as psi
-        const std::size_t skip = std::max<std::size_t>(2, n / 50);
+        // psi' = lambda psi + B u is filtered by the differentiator, so u is the same differentiator's derivative
+        // of the input's integral (a central difference then spans the same two intervals on both sides).
+        const bool linear = inputBetween(source, dt) == c::InputBetweenSamples::linear;
+        std::vector<double> integral(n, 0.0);
+        for (std::size_t i = 1; i < n; ++i)
+            integral[i] = integral[i - 1] + dt * (linear ? 0.5 * (source.inputs()[i - 1] + source.inputs()[i]) : source.inputs()[i - 1]);
+        const auto u = c::differentiate(integral, dt, derivative).derivative;
         for (std::size_t j = 0; j < m; ++j) {
             const auto dre = c::differentiate(re[j], dt, derivative), dim = c::differentiate(im[j], dt, derivative);
             for (std::size_t i = skip; i + skip < n; ++i) {
@@ -228,6 +244,7 @@ json::Value::Object stateRegression(c::KoopmanModel& model, const std::vector<st
                                     const json::Value& settings, const std::string& representation,
                                     const std::string& fit, const std::string& mapName) {
     std::vector<SourceData> loaded; std::vector<c::TimeSeriesRecord> data; std::vector<double> states;
+    std::vector<c::InputBetweenSamples> between;  // one per record of `data`
     for (const auto& path : sources) {
         auto source = loadSource(path);
         if (fit != "exact_map" && (source.inputs().empty() || datasetDynamics(source) != "forced"))
@@ -241,7 +258,10 @@ json::Value::Object stateRegression(c::KoopmanModel& model, const std::vector<st
     const bool wholeRecords = window.isNull() && std::all_of(loaded.begin(), loaded.end(),
         [&](const SourceData& s) { return s.time().front() >= fitStart; });
     if (wholeRecords) {
-        for (const auto& s : loaded) data.push_back(s.record);
+        for (const auto& s : loaded) {
+            data.push_back(s.record);
+            if (fit != "exact_map") between.push_back(inputBetween(s, uniformDeltaTime(s)));
+        }
     } else {
         // Restrict the regression to samples at or after fit_start and inside a state box ([[lo, hi], ...]
         // per state component): each maximal run of inside samples is its own record, so no pair spans a gap.
@@ -276,6 +296,7 @@ json::Value::Object stateRegression(c::KoopmanModel& model, const std::vector<st
                     states.insert(states.end(), runStates.begin(), runStates.end());
                     d.series = c::TimeSeries(std::move(runTime), std::move(runStates), dimension);
                     data.push_back(std::move(d));
+                    if (fit != "exact_map") between.push_back(inputBetween(source, uniformDeltaTime(source)));
                 }
                 k = e + 1;
             }
@@ -287,19 +308,19 @@ json::Value::Object stateRegression(c::KoopmanModel& model, const std::vector<st
     double relative = 0;
     if (representation == "constant") {
         auto fitted = [&] {
-            if (fit == "exact_map") return c::fitConstantExactControlMap(model, states, count);
-            if (fit == "controlled_residual") return c::fitConstantControlResidual(model, data, ridge);
+            if (fit == "exact_map") return c::fitConstantExactControlMap(model, states, count, ridge);
+            if (fit == "controlled_residual") return c::fitConstantControlResidual(model, data, ridge, between);
             if (fit != "multistep_output") throw std::invalid_argument("constant input_map fit must be multistep_output, controlled_residual or exact_map");
             const auto reconstruction = settings.at("reconstruction").string("state");
             auto system = c::createSystem(model.systemConfiguration());
             return c::fitConstantControlMultistepOutput(model, data, system->observableCatalog().at(reconstruction),
-                                                        model.reconstruction(reconstruction), ridge);
+                                                        model.reconstruction(reconstruction), ridge, between);
         }();
         relative = fitted.diagnostics.relativeResidual; model.setControlMap(mapName, fitted.representation);
     } else {
         const bool conjugate = settings.at("conjugate_complete").boolean(false);
         auto fitted = fit == "exact_map" ? c::fitBilinearExactControlMap(model, states, count, ridge, conjugate)
-            : fit == "controlled_residual" ? c::fitBilinearControlResidual(model, data, ridge, conjugate)
+            : fit == "controlled_residual" ? c::fitBilinearControlResidual(model, data, ridge, conjugate, between)
             : throw std::invalid_argument("bilinear input_map fit must be controlled_residual or exact_map");
         relative = fitted.diagnostics.relativeResidual; model.setControlMap(mapName, fitted.representation);
     }
@@ -329,6 +350,26 @@ std::filesystem::path runInputMap(const std::vector<std::filesystem::path>& sour
         throw std::invalid_argument("a causal-history KROM has no state-free exact map; use history_exact");
     const auto fit = settings.at("fit").string(analytic ? "analytic" : history ? "held_input" : "controlled_residual");
     const auto mapName = settings.at("map_name").string(representation);
+    if (analytic) {
+        if (fit != "analytic") throw std::invalid_argument("input_map representation " + representation + " is analytic: it takes no fit");
+        refuseUnread(settings, "representation " + representation, {});
+    } else if (history || fit == "held_input")
+        representation == "bilinear"
+            ? refuseUnread(settings, "fit held_input", {"ridge", "drift", "conjugate_complete", "strict_hold", "fit_start", "state_window", "map_name"})
+            : refuseUnread(settings, "constant fit held_input", {"ridge", "drift", "strict_hold", "fit_start", "state_window", "map_name"});
+    else if (fit == "symmetric_pulse")
+        refuseUnread(settings, "fit symmetric_pulse", {"ridge", "map_name"});
+    else if (model.requiresExternalCoordinates())
+        refuseUnread(settings, "fit " + fit + " on measured coordinates", {"ridge", "derivative", "map_name"});
+    else if (fit == "multistep_output")
+        refuseUnread(settings, "fit multistep_output", {"ridge", "fit_start", "state_window", "reconstruction", "map_name"});
+    else if (representation == "bilinear")
+        refuseUnread(settings, "fit " + fit, {"ridge", "fit_start", "state_window", "conjugate_complete", "map_name"});
+    else
+        refuseUnread(settings, "constant fit " + fit, {"ridge", "fit_start", "state_window", "map_name"});
+    const bool memory = settings.at("input_memory").boolean(false);
+    if (memory && (!history || representation != "constant"))
+        throw std::invalid_argument("input_memory applies to causal-history KROMs with representation constant");
     json::Value::Object diagnostics;
     std::string transformPath;
     if (!analytic) {
@@ -340,8 +381,13 @@ std::filesystem::path runInputMap(const std::vector<std::filesystem::path>& sour
             auto map = loadMeasurementMap(model, kromPath, settings);
             transformPath = map.path;
             const auto transform = std::move(map.transform);
-            diagnostics = heldInputRegression(model, heldInputRecords(model, &transform, sources, settings, strictHold),
-                                              settings, representation, mapName);
+            if (memory) {
+                const std::size_t lags = transform.basis().rows;  // the window, in samples
+                diagnostics = heldInputMemoryRegression(model,
+                    heldInputRecords(model, &transform, sources, settings, strictHold, lags), settings, mapName, lags);
+            } else
+                diagnostics = heldInputRegression(model, heldInputRecords(model, &transform, sources, settings, strictHold),
+                                                  settings, representation, mapName);
         } else if (fit == "symmetric_pulse") {
             diagnostics = symmetricPulseRegression(model, sources, settings, representation, mapName);
         } else if (fit == "held_input") {
@@ -355,6 +401,7 @@ std::filesystem::path runInputMap(const std::vector<std::filesystem::path>& sour
     json::Value::Object inputMap{{"representation", json::Value(representation)}, {"fit", json::Value(fit)},
         {"map_name", json::Value(mapName)}, {"control_representation", json::Value(analytic ? representation : mapName)},
         {"forced_sources", json::Value(analytic ? json::Value::Array{} : std::move(sourceList))},
+        {"input_memory", json::Value(memory)},
         {"diagnostics", json::Value(std::move(diagnostics))}};
     json::Value::Object meta{
         {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value("input-map")},
@@ -364,8 +411,8 @@ std::filesystem::path runInputMap(const std::vector<std::filesystem::path>& sour
     if (!transformPath.empty()) meta["history_transform"] = json::Value(transformPath);
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(kromPath.stem().u8string() + "__input-map-" + representation
-        + "__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__input-map-" + representation
+        + "__" + timestamp());
     // A child of the krom: its modes and the input map B fitted here (the parent keeps its training samples).
     c::saveKoopmanModel(path, model, withDataObject(json::dump(json::Value(std::move(meta))), dynsyslab::core::object_kind::krom, {kromPath}));
     return path;

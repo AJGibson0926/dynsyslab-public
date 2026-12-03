@@ -15,6 +15,9 @@ struct PostprocessResult {
     [[nodiscard]] std::wstring summary() const;
 };
 
+// Every post-processing method name, sorted.
+[[nodiscard]] std::vector<std::string> postprocessMethods();
+
 [[nodiscard]] PostprocessResult executePostprocess(
     const json::Value& job, const std::filesystem::path& archiveRoot,
     const std::filesystem::path& progressPath = {},

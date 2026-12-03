@@ -51,7 +51,7 @@ void checkData(dsl::Payload payload) {
         &&closeEnough(phase.references.back().x,1),"known RPE equilibrium is missing");
     require(phase.references.front().label=="IC"&&phase.references.back().label=="EC",
         "phase reference points are not labeled IC and EC");
-    require(phase.yLabel=="\\frac{dr}{d\\tau}","velocity label is not LaTeX");
+    require(phase.yLabel=="\\dot{r}","velocity label is not LaTeX");
     require(payload.figures[0].xLabel=="\\tau","time axis is not LaTeX");
     for(auto& figure:payload.figures) {
         require(figure.kind == "phase" || figure.references.empty(),
@@ -157,6 +157,17 @@ int wmain(int argc,wchar_t** argv) {
                 dsl::changeDisplayCoordinates(figure,"dimensionless");
                 require(closeEnough(figure.traces[0].y[1],before.y[1]),"spectral amplitude round trip failed");
             }
+        }
+        {   // a spectrogram: time, frequency and amplitude each convert
+            auto map = fixture("spectrogram").figures.front();
+            const auto before = map;
+            dsl::changeDisplayCoordinates(map,"dimensional");
+            const auto& a = before.traces[0]; const auto& b = map.traces[0];
+            require(closeEnough(b.x[1],a.x[1]*3e-6) && closeEnough(b.y[1],a.y[1]/3e-6) && closeEnough(b.z[5],a.z[5]*1e-5)
+                && closeEnough(b.colorLimits->second,a.colorLimits->second*1e-5) && map.xLabel!=before.xLabel && map.yLabel!=before.yLabel,
+                "spectrogram coordinate conversion");
+            dsl::changeDisplayCoordinates(map,"dimensionless");
+            require(closeEnough(map.traces[0].y[1],a.y[1]) && map.yLabel==before.yLabel,"spectrogram coordinate round trip");
         }
         Gdiplus::GdiplusStartupInput input;Gdiplus::GdiplusStartup(&token,&input,nullptr);
         strokeVisibility();referenceLabelPlacement();

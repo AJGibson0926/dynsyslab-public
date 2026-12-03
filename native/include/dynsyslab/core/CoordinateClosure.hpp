@@ -1,4 +1,6 @@
 #pragma once
+// Jets of an observable along the flow and what they determine of the state (Hermann & Krener, IEEE Trans. Autom.
+// Control 22, 1977).
 
 #include <dynsyslab/core/Observable.hpp>
 #include <dynsyslab/core/System.hpp>

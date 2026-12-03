@@ -162,31 +162,6 @@ double SpectralSubmanifold::invarianceError(const std::vector<AnalyticExpression
     return scale > 0 ? worst / scale : worst;
 }
 
-std::vector<double> equilibriumNear(const std::vector<AnalyticExpression>& field, std::vector<double> x) {
-    const auto n = field.size();
-    if (x.size() != n) throw std::invalid_argument("equilibrium: the guess must have one value per state");
-    std::vector<std::vector<AnalyticExpression>> jacobian(n);
-    for (std::size_t i = 0; i < n; ++i)
-        for (std::size_t j = 0; j < n; ++j) jacobian[i].push_back(field[i].derivative(j));
-    for (int iteration = 0; iteration < 60; ++iteration) {
-        std::vector<double> f(n), J(n * n);
-        double size = 0;
-        for (std::size_t i = 0; i < n; ++i) {
-            f[i] = field[i].evaluate(x.data());
-            size = std::max(size, std::abs(f[i]));
-            for (std::size_t j = 0; j < n; ++j) J[i * n + j] = jacobian[i][j].evaluate(x.data());
-        }
-        if (size < 1e-13) return x;
-        const auto step = numerics::solveLeastSquares(J, n, n, f, 1);
-        double change = 0;
-        for (std::size_t i = 0; i < n; ++i) { x[i] -= step[i]; change = std::max(change, std::abs(step[i])); }
-        if (!std::isfinite(change)) break;
-        if (change < 1e-15 * (1 + *std::max_element(x.begin(), x.end(), [](double a, double b) { return std::abs(a) < std::abs(b); })))
-            return x;
-    }
-    throw std::runtime_error("equilibrium: Newton's method did not converge");
-}
-
 std::vector<AnalyticExpression> polynomialField(std::size_t d, std::size_t degree, const std::vector<double>& c) {
     const auto exponents = polynomialExponentTable(d, degree, true);
     const auto features = exponents.size() / d;

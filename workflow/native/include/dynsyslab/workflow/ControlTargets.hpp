@@ -19,6 +19,11 @@ namespace dynsyslab::workflow {
 [[nodiscard]] dynsyslab::core::StateTargetFunction resolveControlTarget(
     const json::Value& specification, std::size_t stateDimension);
 
+// A target given in the K-ROM's real lifted coordinates (or in the older layout with both members of a
+// conjugate pair, KoopmanSplit.hpp).
+[[nodiscard]] dynsyslab::core::StateTargetFunction resolveLiftedTarget(
+    const json::Value& specification, const dynsyslab::core::KoopmanModel& model);
+
 // Bounds that contain the target on [start, stop]: analytic for harmonic targets (Python
 // conservative_state_envelope), otherwise sampled at 4001 times.
 struct TargetEnvelope {

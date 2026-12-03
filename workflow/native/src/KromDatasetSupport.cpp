@@ -1,5 +1,7 @@
+#include "MethodCatalog.hpp"
 #include <set>
 #include "KromDatasetSupport.hpp"
+#include <dynsyslab/core/ArchivedDriver.hpp>
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ScientificCompatibility.hpp>
 #include <algorithm>
@@ -12,6 +14,8 @@ std::string datasetDynamics(const SourceData& source) {
     if(std::any_of(source.inputs().begin(),source.inputs().end(),[](double u){return !std::isfinite(u)||u!=0.;}))
         return "forced";
     const auto meta=source.metadataJson.empty()?json::Value{}:json::parse(source.metadataJson);
+    // A driven system is forced whatever its record says (solves wrote "free" for one without a controller).
+    if(dynsyslab::core::archivedDriver(meta).amplitude!=0.)return "forced";
     const auto forcing=meta.at("forcing_type").string();
     const auto controller=meta.at("controller_kind").string(meta.at("controller_configuration").at("kind").string());
     if((!controller.empty()&&controller!="none") || (!forcing.empty()&&forcing!="free"&&forcing!="unforced"&&forcing!="none"&&forcing!="unknown"))
@@ -24,11 +28,12 @@ std::string datasetDynamics(const SourceData& source) {
 std::string trainingDataRole(const std::string& method, const json::Value& settings) {
     static const std::set<std::string> autonomous{
         "dmd", "hdmd", "hankel_dmd", "sindy", "edmd", "havok", "koopman_spectral", "resdmd", "mpedmd",
-        "hermitian_dmd", "tlsdmd", "multdmd", "stochastic_resdmd", "specrkhs", "boundary_eigenfunctions",
-        "eigenvalue_optimization", "echo_history_koopman", "history_koopman", "history_basis", "sindy_dynamics", "koopman_validation"};
+        "hermitian_dmd", "tlsdmd", "multdmd", "stochastic_resdmd", "specrkhs", "boundary_eigenfunctions", "principal_eigenfunctions",
+        "eigenvalue_optimization", "echo_history_koopman", "history_koopman", "history_basis", "sindy_dynamics", "koopman_validation", "krom_refit", "run_invariant", "field_model"};
     if (method == "dmdc" || method == "edmdc") return "forced_allowed";
     if (method == "control_regression" || method == "history_control_regression"
-        || method == "bilinear_certificate") return "forced_required";
+        || method == "bilinear_certificate" || method == "io_delay_model") return "forced_required";
+    if (method == "ssm") return settings.at("mode").string() == "data" ? "autonomous" : "any";
     if (method == "input_map") {
         const auto& map = settings.at("map");
         const auto representation = settings.at("representation").string(map.at("representation").string());
@@ -72,6 +77,12 @@ void requireTrainingDataRole(const std::string& method, const std::filesystem::p
             break;
         }
     requireTrainingDataRole(method, light, settings);
+    if (methods::readsAdditionalSources(method))  // the records pooled with this one
+        for (const auto& item : settings.at("additional_sources").array()) {
+            auto single = settings;
+            single.object().erase("additional_sources");
+            requireTrainingDataRole(method, std::filesystem::u8path(item.string()), single);
+        }
 }
 
 void requireMatchingUnforcedDataset(const dynsyslab::core::KoopmanModel& model,const SourceData& source) {

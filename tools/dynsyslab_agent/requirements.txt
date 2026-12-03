@@ -1,0 +1,4 @@
+claude-agent-sdk>=0.2.189
+anthropic>=0.90
+keyring>=25
+pyinstaller>=6.10

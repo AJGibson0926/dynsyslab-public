@@ -35,6 +35,40 @@ Value figureValue(const Figure& figure, bool samples) {
         {"dashboard_page",static_cast<double>(figure.dashboardPage)},
         {"grid_span",static_cast<double>(figure.gridSpan)},{"row_span",static_cast<double>(figure.rowSpan)}};
     if (figure.focusX) result["focus_x"] = numbers({figure.focusX->first, figure.focusX->second});
+    if (!figure.identity.empty()) result["identity"] = figure.identity;
+    if (!figure.legendPlacement.empty()) result["legend"] = figure.legendPlacement;
+    if (figure.legendColumns > 0) result["legend_columns"] = static_cast<double>(figure.legendColumns);
+    if (!figure.legends.empty()) {
+        Value::Array legends;
+        for (const auto& spec : figure.legends) {
+            Value::Array entries;
+            for (const auto e : spec.entries) entries.emplace_back(static_cast<double>(e));
+            legends.emplace_back(Value::Object{{"placement", spec.placement}, {"entries", std::move(entries)}, {"wrap", spec.wrap}});
+        }
+        result["legends"] = std::move(legends);
+    }
+    if (figure.integerXTicks) result["integer_x_ticks"] = true;
+    if (figure.gridRow >= 0) result["grid_cell"] = numbers({double(figure.gridRow), double(figure.gridColumn)});
+    if (figure.rightAxis) {
+        const auto& axis = *figure.rightAxis;
+        Value::Object right{{"label",axis.label},{"scale",axis.scale},{"offset",axis.offset}};
+        if (axis.leftBand) right["left_band"] = numbers({axis.leftBand->first, axis.leftBand->second});
+        if (axis.rightBand) right["right_band"] = numbers({axis.rightBand->first, axis.rightBand->second});
+        result["right_axis"] = std::move(right);
+    }
+    if (!figure.table.empty()) {
+        Value::Array rows;
+        for (const auto& [name, value] : figure.table) rows.push_back(strings({name, value}));
+        result["table"] = std::move(rows);
+    }
+    if (!figure.automaticInset) result["automatic_inset"] = false;
+    if (figure.ordinateLimits) result["ordinate_limits"] = numbers({figure.ordinateLimits->first, figure.ordinateLimits->second});
+    if (!figure.spans.empty()) {
+        Value::Array spans;
+        for (const auto& span : figure.spans)
+            spans.emplace_back(Value::Object{{"start",span.start},{"stop",span.stop},{"label",span.label},{"color",span.color}});
+        result["spans"] = std::move(spans);
+    }
     const auto scale = resolveValueScale(figure);
     if (figure.cameraAzimuthDegrees || figure.cameraElevationDegrees)
         result["camera"] = Value::Object{
@@ -66,7 +100,17 @@ Value figureValue(const Figure& figure, bool samples) {
             {"sample_count",static_cast<double>(std::min(trace.x.size(),trace.y.size()))},
             {"z_range",range(trace.z)},{"x_range",range(trace.x)},{"y_range",range(trace.y)},{"time_range",
                 trace.encoding == "time" ? range(trace.colorValues) : Value()}};
+        if (!trace.markerShape.empty()) entry["marker_shape"] = trace.markerShape;
+        if (trace.rightAxis) entry["right_axis"] = true;
+        if (trace.colorLimits) entry["color_limits"] = numbers({trace.colorLimits->first, trace.colorLimits->second});
         if (samples) {
+            if (!trace.complexValues.empty()) {
+                std::vector<double> real, imaginary;
+                for (const auto& value : trace.complexValues) { real.push_back(value.real()); imaginary.push_back(value.imag()); }
+                entry["complex_real"] = numbers(real); entry["complex_imaginary"] = numbers(imaginary);
+                entry["complex_part"] = static_cast<double>(trace.complexPart);
+                entry["complex_name"] = trace.complexName;
+            }
             entry["x"] = numbers(trace.x); entry["y"] = numbers(trace.y); entry["z"] = numbers(trace.z);
             entry["color_values"] = numbers(trace.colorValues); entry["magnitudes"] = numbers(trace.magnitudes);
             entry["magnitude_scale"] = trace.magnitudeScale;
@@ -82,6 +126,11 @@ Value figureValue(const Figure& figure, bool samples) {
             {"equilibrium",ref.equilibrium},{"color","#ff0000"},
             {"marker",ref.equilibrium ? "filled-circle" : "open-circle"}});
     result["references"] = std::move(references);
+    if (!figure.annotations.empty()) {
+        Value::Array notes;
+        for (const auto& a : figure.annotations) notes.emplace_back(Value::Object{{"x", a.x}, {"y", a.y}, {"label", a.label}});
+        result["annotations"] = std::move(notes);
+    }
     if (figure.alternateCoordinates) {
         const auto& alt = *figure.alternateCoordinates;
         result["alternate_coordinates"] = Value::Object{{"name",alt.name},{"x_label",alt.xLabel},
@@ -94,7 +143,9 @@ Value figureValue(const Figure& figure, bool samples) {
         for (const auto i : inset.traceIndices) indices.emplace_back(static_cast<double>(i));
         result["detail_inset"] = Value::Object{{"xlim",numbers({inset.xMin,inset.xMax})},
             {"ylim",numbers({inset.yMin,inset.yMax})},{"trace_indices",std::move(indices)},
-            {"automatic",inset.automatic}};
+            {"automatic",inset.automatic},{"transient",inset.transientWindow},
+            {"main_y_min",inset.mainYMin},{"main_y_max",inset.mainYMax},{"symmetric_log",inset.symmetricLog},
+            {"linear_threshold",inset.linearThreshold},{"decade_weight",inset.decadeWeight}};
     }
     return result;
 }
@@ -105,7 +156,8 @@ json::Value inspectPlot(const Payload& payload, bool includeSamples) {
     for (const auto& figure : payload.figures) figures.push_back(figureValue(figure,includeSamples));
     Value result = Value::Object{{"schema",includeSamples?"dynsyslab.viewer.payload/v1":"dynsyslab.viewer.plot-inspection/v1"},
         {"source",payload.source},{"view",payload.view},
-        {"layout",payload.layout},{"complex_display",payload.complexDisplay},{"selected_modes",std::move(modes)},
+        {"layout",payload.layout},{"complex_display",payload.complexDisplay},
+        {"per_page",static_cast<double>(payload.perPage)},{"layout_columns",static_cast<double>(payload.layoutColumns)},{"selected_modes",std::move(modes)},
         {"tile",Value::Object{{"name",payload.tileName},{"columns",static_cast<double>(payload.columns)}}},
         {"page_labels",strings(payload.pageLabels)},
         {"warnings",strings(payload.warnings)},{"figures",std::move(figures)},
@@ -116,6 +168,12 @@ json::Value inspectPlot(const Payload& payload, bool includeSamples) {
             {"target_linewidth_points",static_cast<double>(targetLineWidthPoints)},
             {"target_dash_pattern",numbers({targetDashPattern[0],targetDashPattern[1]})},
             {"target_dash_units","stroke widths"},{"phase_time","start of each saved segment"}}}};
+    result.object()["default_font_scale"] = payload.defaultFontScale;
+    if (payload.fontScale) result.object()["font_scale"] = *payload.fontScale;
+    if (payload.animation) result.object()["animation"] = Value::Object{{"frame_seconds",payload.animation->frameSeconds},
+        {"loop",payload.animation->loop},{"autoplay",payload.animation->autoplay}};
+    if (payload.fourier) result.object()["fourier"] = Value::Object{{"window_length",payload.fourier->windowLength},
+        {"overlap",payload.fourier->overlap},{"window",payload.fourier->window},{"component",static_cast<double>(payload.fourier->component)}};
     result.object().at("rendering").object()["three_d"] = Value::Object{
         {"renderer","native camera"},{"default_projection","perspective"},
         {"depth_sorted",true},{"interactive",true}};

@@ -38,6 +38,7 @@ struct ReconstructionQuality {
     std::size_t samples, std::size_t modes, std::size_t outputs, double ridge,
     const ReconstructionQualityPolicy& policy,
     const std::vector<std::complex<double>>& validationPsi = {},
-    const std::vector<std::complex<double>>& validationY = {}, std::size_t validationSamples = 0);
+    const std::vector<std::complex<double>>& validationY = {}, std::size_t validationSamples = 0,
+    bool intercept = false);
 
 }  // namespace dynsyslab::core

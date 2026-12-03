@@ -1,5 +1,6 @@
 #include <cmath>
 #include <dynsyslab/core/KoopmanStateSpace.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/KromLocalControlAnalysis.hpp>
 #include <stdexcept>
 
@@ -78,15 +79,9 @@ analyzeKromLocalControl(const KoopmanModel &model,
   if (model.hasReconstruction("state"))
     for (auto z : model.reconstruct("state", o.point.data()))
       out.decodedStateAtPoint.push_back(z.real());
-  auto diagonal = [](std::size_t count, double value) {
-    std::vector<double> v(count * count);
-    for (std::size_t i = 0; i < count; ++i)
-      v[i * count + i] = value;
-    return v;
-  };
   const auto design =
-      designLQG(out.surrogate, diagonal(n, o.statePenalty), {o.inputPenalty},
-                diagonal(n, o.processCovariance), {o.measurementCovariance});
+      designLQG(out.surrogate, splitStateWeight(model, {}, o.statePenalty, "state penalty"), {o.inputPenalty},
+                splitCovariance(model, {}, o.processCovariance, "process covariance"), {o.measurementCovariance});
   out.gain = design.regulator.gain;
   out.estimatorGain = design.estimator.gain;
   out.compensator = design.compensator;

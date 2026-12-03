@@ -10,7 +10,8 @@
 //   eigenpair_residual_json one {definition, scope} or null per eigenpair;
 //   pseudospectrum_grid, pseudospectrum_minimum, pseudospectrum_minimizing_coefficients (grid x
 //                           features) and pseudospectrum_json {definition, scope, features};
-//   continuous_spectrum_json the bands (spectral_bands_json) before they were named bands.
+//   continuous_spectrum_json the bands (spectral_bands_json) before they were named bands;
+//   spectral_regions_json, spectral_lattices_json the regions and lattices (SpectralRegions.hpp).
 // Reading rebuilds the spectrum exactly (values, rates, branches and domain), so anything keyed to
 // a spectrum (a model's identity, its input maps) survives a round trip.
 #include <dynsyslab/core/Archive.hpp>
@@ -26,5 +27,7 @@ void writeSpectralEvidence(NpzRecord& archive, const Spectrum& spectrum);
 [[nodiscard]] bool hasSpectralEvidence(const NpzRecord& archive);
 // Lays the archive's evidence over `spectrum`; each part it lacks is left as it is.
 void readSpectralEvidence(const NpzRecord& archive, Spectrum& spectrum);
+void writeSpectralSets(NpzRecord& archive, const Spectrum& spectrum);
+void readSpectralSets(const NpzRecord& archive, Spectrum& spectrum);
 
 }  // namespace dynsyslab::core

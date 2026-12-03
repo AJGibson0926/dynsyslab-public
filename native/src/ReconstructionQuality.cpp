@@ -36,7 +36,8 @@ ReconstructionQuality assessReconstruction(const std::vector<Complex>& psi, cons
                                            std::size_t samples, std::size_t modes, std::size_t outputs, double ridge,
                                            const ReconstructionQualityPolicy& policy,
                                            const std::vector<Complex>& validationPsi,
-                                           const std::vector<Complex>& validationY, std::size_t validationSamples) {
+                                           const std::vector<Complex>& validationY, std::size_t validationSamples,
+                                           bool intercept) {
     if (psi.size() != samples * modes || y.size() != samples * outputs)
         throw std::invalid_argument("reconstruction quality arrays are not sample aligned");
     std::vector<std::size_t> train, hold;
@@ -58,7 +59,7 @@ ReconstructionQuality assessReconstruction(const std::vector<Complex>& psi, cons
     }
     ReconstructionQuality result;
     const auto trainPsi = rows(psi, modes, train);
-    result.fit = fitObservableReconstruction(trainPsi, train.size(), modes, rows(y, outputs, train), outputs, ridge);
+    result.fit = fitObservableReconstruction(trainPsi, train.size(), modes, rows(y, outputs, train), outputs, ridge, intercept);
     result.conditionNumber = condition(trainPsi, train.size(), modes);
     const auto scorePsi = validationSamples ? validationPsi : rows(psi, modes, hold);
     const auto scoreY = validationSamples ? validationY : rows(y, outputs, hold);

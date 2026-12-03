@@ -157,6 +157,7 @@ dsl_status dsl_system_create_json(const char* configuration_json,
 void dsl_system_destroy(dsl_system_handle* system) { delete system; }
 
 dsl_status dsl_system_dimension(const dsl_system_handle* system, size_t* dimension) {
+    if (dimension) *dimension = 0;
     if (!system || !system->value || !dimension)
         return fail(DSL_STATUS_INVALID_ARGUMENT, "invalid system or dimension pointer");
     *dimension = system->value->descriptor().stateDimension;

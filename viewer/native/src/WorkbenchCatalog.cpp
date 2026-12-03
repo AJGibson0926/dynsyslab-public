@@ -1,5 +1,6 @@
 #include "dynsyslab_viewer/Workbench.hpp"
 #include "dynsyslab_viewer/StartupDiagnostics.hpp"
+#include "DocumentPayload.hpp"
 
 namespace dsl {
 
@@ -11,6 +12,7 @@ void Workbench::applyCatalog(Catalog catalog) {
     selected_ = -1;
     resetWorkspace();
     catalog_ = std::move(catalog);
+    if (!arguments_.initialSource.empty()) (void)addDocument(catalog_, arguments_.initialSource);
     const auto title = catalog_.focusLabel.empty() ? L"DynSysLab Viewer"
         : L"DynSysLab Viewer — Mask: " + wide(catalog_.focusLabel);
     SetWindowTextW(window_, title.c_str());
@@ -29,6 +31,22 @@ void Workbench::applyCatalog(Catalog catalog) {
         updateExportButtons();
         updatePageSelector();
     }
+}
+
+void Workbench::openDocument(const std::filesystem::path& path) {
+    if (taskActive_) return;
+    updatingCatalog_ = true;  // the inspector borrows an item of the catalog this may reallocate
+    inspector_.setItem(nullptr, nullptr);
+    const int index = addDocument(catalog_, path);
+    navigation_.setCatalog(&catalog_);
+    updatingCatalog_ = false;
+    if (index < 0) {
+        plots_.setMessage(L"This file has no Viewer presentation", path.wstring());
+        updateExportButtons();
+        return;
+    }
+    navigation_.selectIndex(index);
+    selectItem(index);
 }
 
 }  // namespace dsl

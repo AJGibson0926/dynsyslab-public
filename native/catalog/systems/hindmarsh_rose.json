@@ -1,0 +1,465 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "hindmarsh_rose",
+ "description": "Known Koopman spectrum of the Hindmarsh-Rose model x' = y - a x^3 + b x^2 - z + current, y' = c - d x^2 - y, z' = r (s (x - x_r) - z), as data: the principal modes (linear parts) at its equilibrium when it is unique, with regions and lattices when it attracts, and the conserved z of the frozen-adaptation limit r = 0.",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597): section 6 (eigenfunctions at equilibria)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (principal eigenfunctions and their products on an attracting equilibrium's basin)",
+  "hr": "Hindmarsh and Rose (1984), Proc. R. Soc. Lond. B 221:87-102",
+  "shilnikov": "Shilnikov and Kolomiets (2008), Int. J. Bifurcation Chaos 18:2141-2168 (equilibrium and bifurcation structure of the Hindmarsh-Rose model)"
+ },
+ "definitions": [
+  [
+   "hr_xs",
+   "polyroot(0, a, d - b, s, 0 - c - s*x_r - current)"
+  ],
+  [
+   "hr_p",
+   "2*b*hr_xs - 3*a*hr_xs^2"
+  ],
+  [
+   "hr_q",
+   "0 - 2*d*hr_xs"
+  ],
+  [
+   "hq_c2",
+   "1 + r - hr_p"
+  ],
+  [
+   "hq_c1",
+   "r - hr_p*(1 + r) - hr_q + r*s"
+  ],
+  [
+   "hq_c0",
+   "r*(s - hr_p - hr_q)"
+  ],
+  [
+   "hq_l0",
+   "polyroot(0, 1, hq_c2, hq_c1, hq_c0)"
+  ],
+  [
+   "hq_B",
+   "hq_c2 + hq_l0"
+  ],
+  [
+   "hq_C",
+   "hq_c1 + hq_l0*hq_B"
+  ],
+  [
+   "hq_D",
+   "hq_B^2 - 4*hq_C"
+  ],
+  [
+   "hq_al",
+   "(0 - hq_B)/2"
+  ],
+  [
+   "hq_om",
+   "sqrt(0 - hq_D)/2"
+  ],
+  [
+   "hq_l1",
+   "(sqrt(hq_D) - hq_B)/2"
+  ],
+  [
+   "hq_l2",
+   "(0 - sqrt(hq_D) - hq_B)/2"
+  ],
+  [
+   "hq_w00",
+   "(1)*(hq_l0)^2 + (1 + r)*(hq_l0) + (r)"
+  ],
+  [
+   "hq_w01",
+   "(0)*(hq_l0)^2 + (1)*(hq_l0) + (r)"
+  ],
+  [
+   "hq_w02",
+   "(0)*(hq_l0)^2 + (0 - 1)*(hq_l0) + (0 - 1)"
+  ],
+  [
+   "hq_w10",
+   "(1)*(hq_l1)^2 + (1 + r)*(hq_l1) + (r)"
+  ],
+  [
+   "hq_w11",
+   "(0)*(hq_l1)^2 + (1)*(hq_l1) + (r)"
+  ],
+  [
+   "hq_w12",
+   "(0)*(hq_l1)^2 + (0 - 1)*(hq_l1) + (0 - 1)"
+  ],
+  [
+   "hq_w20",
+   "(1)*(hq_l2)^2 + (1 + r)*(hq_l2) + (r)"
+  ],
+  [
+   "hq_w21",
+   "(0)*(hq_l2)^2 + (1)*(hq_l2) + (r)"
+  ],
+  [
+   "hq_w22",
+   "(0)*(hq_l2)^2 + (0 - 1)*(hq_l2) + (0 - 1)"
+  ],
+  [
+   "hq_wc0_re",
+   "(1)*((hq_al)^2 - (hq_om)^2) + (1 + r)*(hq_al) + (r)"
+  ],
+  [
+   "hq_wc0_im",
+   "(2*(1)*(hq_al) + (1 + r))*(hq_om)"
+  ],
+  [
+   "hq_wc1_re",
+   "(0)*((hq_al)^2 - (hq_om)^2) + (1)*(hq_al) + (r)"
+  ],
+  [
+   "hq_wc1_im",
+   "(2*(0)*(hq_al) + (1))*(hq_om)"
+  ],
+  [
+   "hq_wc2_re",
+   "(0)*((hq_al)^2 - (hq_om)^2) + (0 - 1)*(hq_al) + (0 - 1)"
+  ],
+  [
+   "hq_wc2_im",
+   "(2*(0)*(hq_al) + (0 - 1))*(hq_om)"
+  ],
+  [
+   "hq_d0",
+   "(x) - (hr_xs)"
+  ],
+  [
+   "hq_d1",
+   "(y) - (c - d*hr_xs^2)"
+  ],
+  [
+   "hq_d2",
+   "(z) - (s*(hr_xs - x_r))"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "adaptation_frozen",
+   "title": "z (r = 0), eigenvalue 0",
+   "kind": "exact",
+   "psi": "z",
+   "eigenvalue": "0",
+   "conditions": "r = 0: the adaptation current z is constant (with or without input, which enters x' only), so z and every function of it are conserved.",
+   "derivation": "z' = r (s (x - x_r) - z) = 0 when r = 0.",
+   "references": [
+    "hr"
+   ],
+   "requires": {
+    "zero": [
+     "r"
+    ]
+   }
+  },
+  {
+   "id": "rest_real",
+   "title": "Equilibrium: principal mode of the largest real eigenvalue",
+   "kind": "principal",
+   "psi": "hq_w00*hq_d0 + hq_w01*hq_d1 + hq_w02*hq_d2",
+   "eigenvalue": "hq_l0",
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair, or three distinct real roots.",
+   "derivation": "With p = -3 a x*^2 + 2 b x* and q = -2 d x*, the Jacobian is [[p, 1, -1], [q, -1, 0], [r s, 0, -r]]. w A = L w: the second and third columns give w_2 = w_1/(1 + L), w_3 = -w_1/(L + r); scaled by (1 + L)(L + r), w = ((1 + L)(L + r), L + r, -(1 + L)). The first column reduces to the characteristic polynomial (L - p)(L + 1)(L + r) - q (L + r) + r s (L + 1). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + r - hr_p, c1 = r - hr_p*(1 + r) - hr_q + r*s, c0 = r*(s - hr_p - hr_q); left eigenvector (w A = L w) w_1 = (1) L^2 + (1 + r) L + (r); w_2 = (0) L^2 + (1) L + (r); w_3 = (0) L^2 + (0 - 1) L + (0 - 1). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "hr",
+    "shilnikov",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "hq_D^2",
+     "hq_l0^2",
+     "(3*hq_l0^2 + 2*hq_c2*hq_l0 + hq_c1)^2",
+     "hq_w00^2 + hq_w01^2 + hq_w02^2"
+    ]
+   }
+  },
+  {
+   "id": "rest_upper",
+   "title": "Equilibrium: principal mode of the middle real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "hq_w10*hq_d0 + hq_w11*hq_d1 + hq_w12*hq_d2",
+   "eigenvalue": "hq_l1",
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "With p = -3 a x*^2 + 2 b x* and q = -2 d x*, the Jacobian is [[p, 1, -1], [q, -1, 0], [r s, 0, -r]]. w A = L w: the second and third columns give w_2 = w_1/(1 + L), w_3 = -w_1/(L + r); scaled by (1 + L)(L + r), w = ((1 + L)(L + r), L + r, -(1 + L)). The first column reduces to the characteristic polynomial (L - p)(L + 1)(L + r) - q (L + r) + r s (L + 1). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + r - hr_p, c1 = r - hr_p*(1 + r) - hr_q + r*s, c0 = r*(s - hr_p - hr_q); left eigenvector (w A = L w) w_1 = (1) L^2 + (1 + r) L + (r); w_2 = (0) L^2 + (1) L + (r); w_3 = (0) L^2 + (0 - 1) L + (0 - 1). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "hr",
+    "shilnikov",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "hq_D",
+     "hq_l1^2",
+     "(3*hq_l1^2 + 2*hq_c2*hq_l1 + hq_c1)^2",
+     "hq_w10^2 + hq_w11^2 + hq_w12^2"
+    ]
+   }
+  },
+  {
+   "id": "rest_lower",
+   "title": "Equilibrium: principal mode of the smallest real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "hq_w20*hq_d0 + hq_w21*hq_d1 + hq_w22*hq_d2",
+   "eigenvalue": "hq_l2",
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "With p = -3 a x*^2 + 2 b x* and q = -2 d x*, the Jacobian is [[p, 1, -1], [q, -1, 0], [r s, 0, -r]]. w A = L w: the second and third columns give w_2 = w_1/(1 + L), w_3 = -w_1/(L + r); scaled by (1 + L)(L + r), w = ((1 + L)(L + r), L + r, -(1 + L)). The first column reduces to the characteristic polynomial (L - p)(L + 1)(L + r) - q (L + r) + r s (L + 1). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + r - hr_p, c1 = r - hr_p*(1 + r) - hr_q + r*s, c0 = r*(s - hr_p - hr_q); left eigenvector (w A = L w) w_1 = (1) L^2 + (1 + r) L + (r); w_2 = (0) L^2 + (1) L + (r); w_3 = (0) L^2 + (0 - 1) L + (0 - 1). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "hr",
+    "shilnikov",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "hq_D",
+     "hq_l2^2",
+     "(3*hq_l2^2 + 2*hq_c2*hq_l2 + hq_c1)^2",
+     "hq_w20^2 + hq_w21^2 + hq_w22^2"
+    ]
+   }
+  },
+  {
+   "id": "rest_focus",
+   "title": "Equilibrium: principal mode of the complex pair",
+   "kind": "principal",
+   "psi": "hq_wc0_re*hq_d0 + hq_wc1_re*hq_d1 + hq_wc2_re*hq_d2",
+   "psi_imag": "(hq_wc0_im*hq_d0 + hq_wc1_im*hq_d1 + hq_wc2_im*hq_d2)",
+   "eigenvalue": "hq_al",
+   "eigenvalue_imag": "hq_om",
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "With p = -3 a x*^2 + 2 b x* and q = -2 d x*, the Jacobian is [[p, 1, -1], [q, -1, 0], [r s, 0, -r]]. w A = L w: the second and third columns give w_2 = w_1/(1 + L), w_3 = -w_1/(L + r); scaled by (1 + L)(L + r), w = ((1 + L)(L + r), L + r, -(1 + L)). The first column reduces to the characteristic polynomial (L - p)(L + 1)(L + r) - q (L + r) + r s (L + 1). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + r - hr_p, c1 = r - hr_p*(1 + r) - hr_q + r*s, c0 = r*(s - hr_p - hr_q); left eigenvector (w A = L w) w_1 = (1) L^2 + (1 + r) L + (r); w_2 = (0) L^2 + (1) L + (r); w_3 = (0) L^2 + (0 - 1) L + (0 - 1). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om.",
+   "references": [
+    "hr",
+    "shilnikov",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "0 - hq_D",
+     "hq_al^2",
+     "hq_wc0_re^2 + hq_wc0_im^2 + hq_wc1_re^2 + hq_wc1_im^2 + hq_wc2_re^2 + hq_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "rest_focus_conjugate",
+   "title": "Equilibrium: principal mode of the complex pair (conjugate)",
+   "kind": "principal",
+   "psi": "hq_wc0_re*hq_d0 + hq_wc1_re*hq_d1 + hq_wc2_re*hq_d2",
+   "psi_imag": "0 - (hq_wc0_im*hq_d0 + hq_wc1_im*hq_d1 + hq_wc2_im*hq_d2)",
+   "eigenvalue": "hq_al",
+   "eigenvalue_imag": "0 - hq_om",
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "With p = -3 a x*^2 + 2 b x* and q = -2 d x*, the Jacobian is [[p, 1, -1], [q, -1, 0], [r s, 0, -r]]. w A = L w: the second and third columns give w_2 = w_1/(1 + L), w_3 = -w_1/(L + r); scaled by (1 + L)(L + r), w = ((1 + L)(L + r), L + r, -(1 + L)). The first column reduces to the characteristic polynomial (L - p)(L + 1)(L + r) - q (L + r) + r s (L + 1). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 1 + r - hr_p, c1 = r - hr_p*(1 + r) - hr_q + r*s, c0 = r*(s - hr_p - hr_q); left eigenvector (w A = L w) w_1 = (1) L^2 + (1 + r) L + (r); w_2 = (0) L^2 + (1) L + (r); w_3 = (0) L^2 + (0 - 1) L + (0 - 1). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om. Complex conjugate of the focus entry.",
+   "references": [
+    "hr",
+    "shilnikov",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "0 - hq_D",
+     "hq_al^2",
+     "hq_wc0_re^2 + hq_wc0_im^2 + hq_wc1_re^2 + hq_wc1_im^2 + hq_wc2_re^2 + hq_wc2_im^2"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "rest_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (the equilibrium)",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -trace(Df(x*))/2 = c2/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "hq_c2/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). The equilibrium attracts: all roots in Re L < 0 (Routh-Hurwitz: c2 > 0, c0 > 0, c2 c1 > c0).",
+   "derivation": "Take a fundamental domain D crossed once by every orbit entering the neighbourhood N and set G(phi_t(y)) = exp(mu t) h(y) for y on D and any bounded h: an eigenfunction with eigenvalue mu, one per h (infinite multiplicity). Its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k, and det Dphi_k is comparable to exp(k tr Df(x*)) (Liouville's formula), so G is in L2 exactly when 2 Re mu + tr Df(x*) < 0; tr Df(x*) = -c2.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "hq_c2",
+     "hq_c0",
+     "hq_c2*hq_c1 - hq_c0"
+    ]
+   }
+  },
+  {
+   "id": "rest_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (the equilibrium)",
+   "function_space": "continuous functions on the basin of the equilibrium",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants): every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). The equilibrium attracts (Routh-Hurwitz).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a sphere-like section S of the basin crossed once by every orbit (a level set of a Lyapunov function), is continuous on the basin without x*, and continuous at x* exactly when |G| -> 0 as t -> infinity, i.e. Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "hq_c2",
+     "hq_c0",
+     "hq_c2*hq_c1 - hq_c0"
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "rest_lattice_focus",
+   "generators": [
+    "rest_real",
+    "rest_focus",
+    "rest_focus_conjugate"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of the equilibrium",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. One real root and a complex pair.",
+   "derivation": "Products psi_r^k psi^m conj(psi)^n of eigenfunctions are eigenfunctions with eigenvalue k L_r + m L + n conj(L) (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "hq_c2",
+     "hq_c0",
+     "hq_c2*hq_c1 - hq_c0",
+     "0 - hq_D"
+    ]
+   }
+  },
+  {
+   "id": "rest_lattice_real",
+   "generators": [
+    "rest_real",
+    "rest_upper",
+    "rest_lower"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of the equilibrium",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced; a unique equilibrium (3 a s > (d - b)^2): x* the real root of a x^3 + (d - b) x^2 + s x - (c + s x_r + current) = 0, y* = c - d x*^2, z* = s (x* - x_r). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. Three distinct real roots.",
+   "derivation": "Products psi_0^k psi_1^m psi_2^n of eigenfunctions are eigenfunctions with eigenvalue k L_0 + m L_1 + n L_2 (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "3*a*s - (d - b)^2",
+     "hq_c2",
+     "hq_c0",
+     "hq_c2*hq_c1 - hq_c0",
+     "hq_D"
+    ]
+   }
+  }
+ ]
+}

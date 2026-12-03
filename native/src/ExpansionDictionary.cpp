@@ -69,21 +69,44 @@ double distance(const DictionaryTerm& t, const double* q, const double* node, st
     return r;
 }
 
+// One coordinate's factor of a product term, and its derivative in the normalized coordinate (NIST DLMF 18.9).
+double productFactor(const DictionaryTerm& t, std::size_t i, double x) {
+    const auto n = t.orders[i];
+    if (t.kind == "monomial") return n ? std::pow(x, double(n)) : 1.0;
+    if (t.kind == "chebyshev") return basis::chebyshev(n, x);
+    if (t.kind == "laguerre") return basis::laguerre(n, x);
+    if (t.kind == "hermite" || i == 1) return basis::hermiteFunction(n, x);
+    if (n == 0) return 1 / std::sqrt(2 * kPi);
+    const auto k = double((n + 1) / 2);
+    return (n % 2 ? std::cos(k * x) : std::sin(k * x)) / std::sqrt(kPi);
+}
+double productFactorDerivative(const DictionaryTerm& t, std::size_t i, double x) {
+    const auto n = t.orders[i];
+    if (t.kind == "hermite" || (t.kind == "fourier_hermite" && i == 1))
+        return (n ? std::sqrt(double(n) / 2) * basis::hermiteFunction(n - 1, x) : 0.0)
+            - std::sqrt(double(n + 1) / 2) * basis::hermiteFunction(n + 1, x);
+    if (!n) return 0.0;
+    if (t.kind == "fourier_hermite") {
+        const auto k = double((n + 1) / 2);
+        return k * (n % 2 ? -std::sin(k * x) : std::cos(k * x)) / std::sqrt(kPi);
+    }
+    if (t.kind == "monomial") return double(n) * std::pow(x, double(n - 1));
+    if (t.kind == "chebyshev") {  // n U_{n-1}
+        double a = 1, b = 2 * x;
+        for (std::size_t j = 2; j < n; ++j) { const double next = 2 * x * b - a; a = b; b = next; }
+        return double(n) * (n == 1 ? 1.0 : b);
+    }
+    double derivative = 0;  // Laguerre: L_n' = L_{n-1}' - L_{n-1}
+    for (std::size_t j = 0; j < n; ++j) derivative -= basis::laguerre(j, x);
+    return derivative;
+}
+
 double value(const DictionaryTerm& t, const double* q, std::size_t d) {
     if (t.kind == "coordinate") return normalized(t, q, t.index);
     if (t.kind == "expression") return t.expression->evaluate(q);
     if (kProduct.count(t.kind)) {
         double v = 1;
-        for (std::size_t i = 0; i < d; ++i) {
-            const auto n = t.orders[i];
-            const double x = normalized(t, q, i);
-            if (t.kind == "monomial") { if (n) v *= std::pow(x, double(n)); }
-            else if (t.kind == "chebyshev") v *= basis::chebyshev(n, x);
-            else if (t.kind == "laguerre") v *= basis::laguerre(n, x);
-            else if (t.kind == "hermite" || i == 1) v *= basis::hermiteFunction(n, x);
-            else if (n == 0) v /= std::sqrt(2 * kPi);
-            else { const auto k = double((n + 1) / 2); v *= (n % 2 ? std::cos(k * x) : std::sin(k * x)) / std::sqrt(kPi); }
-        }
+        for (std::size_t i = 0; i < d; ++i) v *= productFactor(t, i, normalized(t, q, i));
         return v;
     }
     if (kRadial.count(t.kind)) return basis::radialKernel(t.kind, distance(t, q, t.vector.data(), d), t.width, t.smoothness, t.amplitude);
@@ -104,24 +127,24 @@ double value(const DictionaryTerm& t, const double* q, std::size_t d) {
 }
 
 bool exact(const DictionaryTerm& t) {
-    return t.kind == "monomial" || t.kind == "coordinate" || t.kind == "gaussian" || kWave.count(t.kind)
+    return kProduct.count(t.kind) || t.kind == "coordinate" || t.kind == "gaussian" || kWave.count(t.kind)
         || t.kind == "expression" || t.kind == "partition";
 }
 
-// d phi / d q for one term; finite differences for kinds without a closed form here.
-std::vector<double> termGradient(const DictionaryTerm& t, const double* q, std::size_t d) {
+// d phi / d q for one term; finite differences for kinds without a closed form here. `partials` are an
+// expression term's derivatives.
+std::vector<double> termGradient(const DictionaryTerm& t, const std::vector<AnalyticExpression>& partials, const double* q, std::size_t d) {
     std::vector<double> g(d, 0.0);
     const auto scale = [&](std::size_t i) { return t.scale.empty() ? 1.0 : t.scale[i]; };
     if (t.kind == "coordinate") {
         g[t.index] = 1.0 / scale(t.index);
     } else if (t.kind == "expression") {
-        for (std::size_t i = 0; i < d; ++i) g[i] = t.expression->derivative(i).evaluate(q);
-    } else if (t.kind == "monomial") {
+        for (std::size_t i = 0; i < d; ++i) g[i] = partials[i].evaluate(q);
+    } else if (kProduct.count(t.kind)) {
         for (std::size_t i = 0; i < d; ++i) {
-            if (!t.orders[i]) continue;
-            double v = double(t.orders[i]) * std::pow(normalized(t, q, i), double(t.orders[i] - 1)) / scale(i);
-            for (std::size_t j = 0; j < d; ++j)
-                if (j != i && t.orders[j]) v *= std::pow(normalized(t, q, j), double(t.orders[j]));
+            double v = productFactorDerivative(t, i, normalized(t, q, i)) / scale(i);
+            for (std::size_t j = 0; j < d && v != 0; ++j)
+                if (j != i) v *= productFactor(t, j, normalized(t, q, j));
             g[i] = v;
         }
     } else if (t.kind == "gaussian") {
@@ -230,8 +253,15 @@ std::vector<double> ExpansionDictionary::evaluate(const double* q) const {
 std::vector<double> ExpansionDictionary::gradient(const double* q) const {
     std::vector<double> out;
     out.reserve(terms_.size() * dimension_);
-    for (const auto& t : terms_) {
-        const auto g = termGradient(t, q, dimension_);
+    std::call_once(partials_->once, [&] {  // differentiate each expression term once
+        std::vector<std::vector<AnalyticExpression>> built(terms_.size());
+        for (std::size_t k = 0; k < terms_.size(); ++k)
+            if (terms_[k].kind == "expression")
+                for (std::size_t i = 0; i < dimension_; ++i) built[k].push_back(terms_[k].expression->derivative(i));
+        partials_->terms = std::move(built);
+    });
+    for (std::size_t k = 0; k < terms_.size(); ++k) {
+        const auto g = termGradient(terms_[k], partials_->terms[k], q, dimension_);
         out.insert(out.end(), g.begin(), g.end());
     }
     return out;

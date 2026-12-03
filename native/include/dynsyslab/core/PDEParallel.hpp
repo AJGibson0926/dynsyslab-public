@@ -1,4 +1,5 @@
 #pragma once
+// Domain decomposition with halo exchange (Smith, Bjorstad & Gropp, Domain Decomposition, 1996).
 
 #include <dynsyslab/core/PDE.hpp>
 

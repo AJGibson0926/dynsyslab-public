@@ -3,6 +3,8 @@
 #include <Eigen/Dense>
 #include <Eigen/Eigenvalues>
 
+#include <cmath>
+#include <complex>
 #include <stdexcept>
 
 namespace dynsyslab::numerics {
@@ -36,7 +38,20 @@ RealEigensystem eigensystem(const std::vector<double>& values,
     if(computeEigenvectors) {
         using CMatrix=Eigen::Matrix<std::complex<double>,Eigen::Dynamic,
             Eigen::Dynamic,Eigen::RowMajor>;
-        const CMatrix vectors=solver.eigenvectors();
+        CMatrix vectors=solver.eigenvectors();
+        // A real matrix has a real eigenvector for a simple real eigenvalue; the complex solver returns it
+        // with an arbitrary phase. Its largest entry becomes real and positive.
+        const double scale=source.cwiseAbs().maxCoeff();
+        for(Eigen::Index column=0;column<vectors.cols();++column) {
+            if(std::abs(solver.eigenvalues()[column].imag())>1e-12*scale)continue;
+            Eigen::Index largest=0;
+            vectors.col(column).cwiseAbs().maxCoeff(&largest);
+            const auto pivot=vectors(largest,column);
+            if(!(std::abs(pivot)>0))continue;
+            const Eigen::VectorXcd rotated=vectors.col(column)*(std::conj(pivot)/std::abs(pivot));
+            // Not real: a combination of several vectors of one eigenvalue, left as it is.
+            if(rotated.imag().norm()<=1e-7*rotated.norm())vectors.col(column)=rotated.real().cast<std::complex<double>>();
+        }
         result.rightEigenvectors.assign(vectors.data(),vectors.data()+vectors.size());
     }
     return result;

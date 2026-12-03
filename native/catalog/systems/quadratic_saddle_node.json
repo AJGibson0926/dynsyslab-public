@@ -1,0 +1,127 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "quadratic_saddle_node",
+ "description": "Known Koopman eigenfunctions and spectral sets of the saddle-node unfolding x' = mu + eta x - x^2, as data. In one dimension the eigenfunctions are exp(lambda T(x)) with T' = 1/f, so the principal eigenfunctions of both hyperbolic equilibria are exact Moebius maps, and at the fold (eta^2 + 4 mu = 0) the time function 1/(x - eta/2) gives an exact, flat eigenfunction for every Re lambda < 0.",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597), sections 5-6: eigenfunctions as exp(lambda t) along a transversal time function, eigenvalues of attracting equilibria in C0 and L2",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables as Koopman eigenfunctions; basins as level sets of eigenvalue-0 eigenfunctions)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin; smooth eigenfunctions are polynomials in them)",
+  "strogatz": "Strogatz (2015), Nonlinear Dynamics and Chaos, 2nd ed., section 3.1 and 4.3 (saddle-node bifurcation; passage time through the bottleneck)",
+  "kuznetsov": "Kuznetsov (2004), Elements of Applied Bifurcation Theory, 3rd ed., Springer, section 3.2 (fold normal form)"
+ },
+ "definitions": [
+  ["D", "sqrt(abs(eta^2 + 4*mu))"],
+  ["xs", "(eta + D)/2"],
+  ["xu", "(eta - D)/2"]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "principal_stable",
+   "title": "Principal eigenfunction of the stable equilibrium (exact)",
+   "kind": "exact",
+   "psi": "(state - xs)/(state - xu)",
+   "eigenvalue": "-D",
+   "conditions": "Unforced, eta^2 + 4 mu > 0: two equilibria x_s = (eta + D)/2 (stable, f'(x_s) = -D) and x_u = (eta - D)/2 (unstable), D = sqrt(eta^2 + 4 mu). The identity holds for every x != x_u; the eigenfunction is analytic on the basin x > x_u of x_s (forward invariant, the flow complete there). Its linear part at x_s is (x - x_s)/D.",
+   "derivation": "f = -(x - x_s)(x - x_u). d/dx[(x - x_s)/(x - x_u)] = D/(x - x_u)^2, so grad(psi).f = -D (x - x_s)/(x - x_u) = -D psi. Equivalently exp(-D T(x)) with T = int dx/f = -(1/D) ln|(x - x_s)/(x - x_u)|.",
+   "references": ["mezic", "kvalheim", "strogatz"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["eta^2 + 4*mu"]}
+  },
+  {
+   "id": "principal_unstable",
+   "title": "Principal eigenfunction of the unstable equilibrium (exact)",
+   "kind": "exact",
+   "psi": "(state - xu)/(state - xs)",
+   "eigenvalue": "D",
+   "conditions": "Unforced, eta^2 + 4 mu > 0. Identity for every x != x_s; analytic on x < x_s, the unstable equilibrium's basin in backward time. It is 1/principal_stable. Linear part at x_u: -(x - x_u)/D.",
+   "derivation": "The reciprocal of principal_stable: eigenvalue +D. Directly: d/dx[(x - x_u)/(x - x_s)] = -D/(x - x_s)^2, times f = -(x - x_s)(x - x_u) gives D psi.",
+   "references": ["mezic", "kvalheim"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["eta^2 + 4*mu"]}
+  },
+  {
+   "id": "basin_indicator",
+   "title": "Indicator of the stable equilibrium's basin x > x_u",
+   "kind": "exact",
+   "psi": "heaviside(state - xu)",
+   "eigenvalue": "0",
+   "conditions": "Unforced, eta^2 + 4 mu > 0. Constant on the invariant sets x < x_u, x = x_u (value 1/2) and x > x_u: an eigenfunction with eigenvalue 0 whose level sets are the basin and its complement.",
+   "derivation": "Its distributional gradient dirac(x - x_u) is multiplied by f(x_u) = 0, so grad(psi).f = 0 everywhere.",
+   "references": ["mauroy", "mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["eta^2 + 4*mu"]}
+  },
+  {
+   "id": "fold_clock",
+   "title": "Fold eigenfunction exp(-1/(x - eta/2)) (eta^2 + 4 mu = 0)",
+   "kind": "exact",
+   "psi": "exp(-1/(state - eta/2))",
+   "eigenvalue": "-1",
+   "conditions": "Unforced, at the fold eta^2 + 4 mu = 0 (the default mu = eta = 0): x' = -(x - x_0)^2, x_0 = eta/2, non-hyperbolic. The identity holds for x != x_0. On x > x_0 (the side attracted to x_0) psi extends to x_0 by 0 with every derivative 0: a flat C-infinity eigenfunction with no linear part. This entry is the representative lambda = -1 of the family exp(lambda/(x - x_0)) (any complex lambda), whose eigenvalue sets are the regions fold_c0.",
+   "derivation": "tau = 1/(x - x_0) has tau' = -f/(x - x_0)^2 = 1, so exp(lambda tau) has eigenvalue lambda for any lambda. As x -> x_0+, tau -> +infinity, so exp(lambda tau) -> 0 exactly when Re lambda < 0.",
+   "references": ["mezic", "strogatz", "kuznetsov"],
+   "requires": {"zero": ["driver_amplitude", "eta^2 + 4*mu"]}
+  }
+ ],
+ "regions": [
+  {
+   "id": "stable_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "function_space": "continuous functions on a compact forward-invariant interval [x_s - delta, x_s + delta] around the stable equilibrium (0 < delta < D)",
+   "multiplicity": "2 (one function on each side of x_s); 1 at 0 (the constants)",
+   "description": "Re lambda < 0, and 0: every such point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "0"], "imag": [null, null], "open": [true, true, true, true]},
+    {"real": ["0", "0"], "imag": ["0", "0"], "open": [false, false, false, false]}
+   ],
+   "conditions": "Unforced, eta^2 + 4 mu > 0.",
+   "derivation": "With psi = principal_stable, c_- |psi|^(lambda/(-D)) on x < x_s and c_+ |psi|^(lambda/(-D)) on x > x_s have eigenvalue lambda and are continuous at x_s exactly when Re lambda < 0 (they vanish there); for Re lambda >= 0, lambda != 0, phi(x) = exp(-lambda t) phi(phi_t(x)) -> exp(-lambda t) phi(x_s) cannot stay bounded unless phi = 0.",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["eta^2 + 4*mu"]}
+  },
+  {
+   "id": "stable_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < D/2",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant interval around the stable equilibrium",
+   "multiplicity": "2 (one function on each side of x_s)",
+   "description": "Re lambda < D/2 = -f'(x_s)/2: every point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "D/2"], "imag": [null, null], "open": [true, true, true, true]}
+   ],
+   "conditions": "Unforced, eta^2 + 4 mu > 0.",
+   "derivation": "The functions of stable_c0 behave as |x - x_s|^(-lambda/D) at x_s; the square is integrable when -2 Re lambda/D > -1, i.e. Re lambda < D/2 = -trace(Df(x_s))/2.",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["eta^2 + 4*mu"]}
+  },
+  {
+   "id": "fold_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (fold)",
+   "function_space": "continuous functions on [x_0, x_0 + delta], x_0 = eta/2, the attracted side of the fold point (forward invariant)",
+   "multiplicity": "1",
+   "description": "Re lambda < 0, and 0: every such point is an eigenvalue (the eigenfunctions are even C-infinity, flat at x_0)",
+   "pieces": [
+    {"real": [null, "0"], "imag": [null, null], "open": [true, true, true, true]},
+    {"real": ["0", "0"], "imag": ["0", "0"], "open": [false, false, false, false]}
+   ],
+   "conditions": "Unforced, eta^2 + 4 mu = 0.",
+   "derivation": "exp(lambda/(x - x_0)) (fold_clock) tends to 0 with all derivatives as x -> x_0+ exactly when Re lambda < 0; on the single orbit (x_0, x_0 + delta] every eigenfunction is a multiple of it.",
+   "references": ["mezic"],
+   "requires": {"zero": ["driver_amplitude", "eta^2 + 4*mu"]}
+  }
+ ],
+ "lattices": [
+  {
+   "id": "stable_lattice",
+   "generators": ["principal_stable"],
+   "space_label": "C^{\\omega}",
+   "function_space": "analytic functions on the basin x > x_u of the stable equilibrium",
+   "conditions": "Unforced, eta^2 + 4 mu > 0.",
+   "derivation": "The powers psi^n of principal_stable have eigenvalues -n D; a smooth eigenfunction on a neighbourhood of x_s is c psi^n (the side constants of stable_c0 must agree for smoothness and the exponent must be a nonnegative integer).",
+   "references": ["kvalheim", "mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["eta^2 + 4*mu"]}
+  }
+ ]
+}

@@ -45,25 +45,38 @@ json::Value unitJson(const ms::Unit& u, std::size_t id) {
 
 // K-ROM with the chosen units, readouts "<measurement>" and "state", and constant map "constant".
 std::filesystem::path writeKrom(const std::filesystem::path& kromPath, const std::vector<ms::Unit>& units,
-    const std::vector<std::size_t>& chosen, const ms::Score& score, const ms::Options& options,
-    const std::filesystem::path& root, const std::string& label, json::Value::Object provenance) {
+    const std::vector<std::size_t>& chosen, const ms::Score& score, const std::vector<ms::Record>& records,
+    const ms::Options& options, const std::filesystem::path& root, const std::string& label, json::Value::Object provenance) {
     std::vector<std::size_t> modes;
     for (auto u : chosen) for (auto m : units[u].modes) modes.push_back(m);
     const std::size_t n = modes.size(), d = score.readouts.stateStd.size();
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(kromPath.stem().u8string() + "__mode-selection-krom__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__mode-selection-krom__" + timestamp());
     std::map<std::string, c::NpyArray> extra;
     // 1. The subset, with each pair's lower mode made exactly conj(upper). H-DMD normalizes each
     //    mode separately (lower = c conj(upper), arbitrary c); conj(upper) is equally valid for
     //    conj(lambda) and is what the conjugate readouts and B_psi below assume. These are new
-    //    eigenfunctions, so the K-ROM is a whole krom, not a child (interpolations store values,
-    //    expansions coefficients), rebuilt before any map is attached, because maps record the
-    //    identity of the eigenfunctions they belong to.
+    //    eigenfunctions, so the K-ROM is a whole krom, not a child. The pool's input maps are left out:
+    //    the subset gets the one fitted here.
     auto subset = c::loadKoopmanModel(kromPath, modes);
+    (void)subset.dropInputMaps();
     subset.clearParent();
+    std::vector<Complex> factors(n, 1.0);
+    bool multiples = true;  // every chosen pair is lower = c conj(upper)
+    for (std::size_t at = 0, u = 0; u < chosen.size(); at += units[chosen[u]].pair ? 2 : 1, ++u) {
+        if (!units[chosen[u]].pair) continue;
+        const auto& blocks = subset.splitModes();
+        const auto found = std::find_if(blocks.begin(), blocks.end(), [&](const auto& block) { return block.mode == at; });
+        if (found == blocks.end() || found->partner != at + 1) { multiples = false; break; }
+        factors[at + 1] = 1.0 / found->ratio;
+    }
+    if (multiples) subset.scaleModes(factors);  // every representation, the samples and the readouts follow
+    else if (subset.representations().size() != 1)
+        throw std::invalid_argument("mode_selection: a pair's lower mode is not a multiple of conj(upper), and this pool has "
+                                    "several eigenfunction representations to rewrite; choose a pool with one");
     auto record = c::makeKoopmanArchive(subset);
-    for (const char* name : {"eigenfunction_values", "expansion_coefficients"}) {
+    if (!multiples) for (const char* name : {"eigenfunction_values", "expansion_coefficients"}) {
         if (!record.contains(name)) continue;
         auto& array = record.arrays[name];
         auto values = array.complexDoubles();
@@ -83,12 +96,22 @@ std::filesystem::path writeKrom(const std::filesystem::path& kromPath, const std
     // 2. Readouts and the constant map on the conjugate-consistent model. A rewritten lower mode takes
     //    its upper partner's residual: for real data a residual of (conj psi, conj lambda) equals that of
     //    (psi, lambda), under any definition.
-    auto model = c::readKoopmanModel(record);
-    for (std::size_t at = 0, u = 0; u < chosen.size(); at += units[chosen[u]].pair ? 2 : 1, ++u)
+    auto model = multiples ? std::move(subset) : c::readKoopmanModel(record);
+    if (!multiples) for (std::size_t at = 0, u = 0; u < chosen.size(); at += units[chosen[u]].pair ? 2 : 1, ++u)
         if (units[chosen[u]].pair) model.setResidual(at + 1, model.spectrum().residual(at));
     c::KoopmanModes echo{std::vector<Complex>(n), 1, n}, state{std::vector<Complex>(d * n), d, n};
     echo.offset = {score.readouts.echoOffset}; state.offset = score.readouts.stateOffset;
-    echo.relativeResidual = score.readouts.echoError;
+    const auto& fitted = score.readouts;
+    const auto maxima = ms::readoutMaxima(units, chosen, records, fitted);
+    echo.relativeResidual = fitted.echoError;
+    echo.residualRms = fitted.echoError * fitted.echoStd; echo.residualMaximum = maxima.echo;
+    double squares = 0.0, variance = 0.0;
+    for (std::size_t i = 0; i < d; ++i) {
+        squares += std::pow(fitted.stateError[i] * fitted.stateStd[i], 2);
+        variance += std::pow(fitted.stateStd[i], 2);
+    }
+    state.residualRms = std::sqrt(squares / double(std::max<std::size_t>(1, d))); state.residualMaximum = maxima.state;
+    state.relativeResidual = variance > 0 ? std::sqrt(squares / variance) : 0.0;
     c::ConstantControlMap map{std::vector<Complex>(n), n, 1, "mode_selection constant B_psi (forced records, per-mode controlled residual)"};
     std::size_t column = 0, slot = 0;
     for (auto u : chosen) {
@@ -117,6 +140,7 @@ std::filesystem::path writeKrom(const std::filesystem::path& kromPath, const std
     provenance["source_archive"] = kromPath.generic_u8string(); provenance["independent_archive"] = true;
     provenance["conjugate_pairs"] = "lower mode of each pair rewritten as conj(upper)";
     c::saveKoopmanModel(path, model, withDataObject(json::dump(json::Value(std::move(provenance))), dynsyslab::core::object_kind::krom, {kromPath}), std::move(extra));
+    registerAdditionalObject(path);
     return path;
 }
 }  // namespace
@@ -131,6 +155,7 @@ std::filesystem::path runModeSelection(const std::vector<std::filesystem::path>&
     if (!settings.at("eigenfunction_polynomial_degree").isNull())
         kromPath = fitPolynomialEigenfunctions(kromPath,
             static_cast<std::size_t>(settings.at("eigenfunction_polynomial_degree").number(0)), root, polynomialFit);
+    if (!polynomialFit.empty()) registerAdditionalObject(kromPath);  // the smooth pool is one of the step's objects
     const auto model = c::loadKoopmanModel(kromPath);
     ms::Options options;
     options.measurement = requiredText(settings, "measurement", "mode_selection");
@@ -265,15 +290,15 @@ std::filesystem::path runModeSelection(const std::vector<std::filesystem::path>&
         json::Value::Array chosenUnits;
         for (auto u : subset) chosenUnits.push_back(unitJson(units[u], u));
         json::Value::Object krom{{"mode_selection", pick}, {"units", std::move(chosenUnits)}};
-        meta["selected_krom"] = writeKrom(kromPath, units, subset, score, options, root, label,
+        meta["selected_krom"] = writeKrom(kromPath, units, subset, score, records, options, root, label,
                                           std::move(krom)).generic_u8string();
     }
     out.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::report);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(kromPath.stem().u8string() + "__mode-selection__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__mode-selection__" + timestamp());
     stampDataObject(out, dynsyslab::core::object_kind::report, "mode-selection", {});
-    c::writeNpzAtomic(path, out);
+    c::writeNpzAtomicNew(path, out);
     return path;
 }
 

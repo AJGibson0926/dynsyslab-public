@@ -7,10 +7,16 @@
 #include <dynsyslab/core/Json.hpp>
 #include <dynsyslab/core/StateSpace.hpp>
 
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace dynsyslab::workflow::postprocess_detail {
+
+// The state penalty and process covariance a scalar design weight stands for.
+struct LinearWeights {
+    std::function<std::vector<double>(double)> state, process;
+};
 
 void appendTransferFunctions(core::NpzRecord& out, core::json::Value::Object& details,
                              const core::StateSpaceModel& model, const std::vector<std::string>& outputNames,
@@ -22,9 +28,11 @@ void appendTransferFunctions(core::NpzRecord& out, core::json::Value::Object& de
 // standard deviations sqrt(diag(C_r P C_r^T)).
 void appendReadoutObservability(core::NpzRecord& out, core::json::Value::Object& details,
                                 const core::StateSpaceModel& model, const core::StateSpaceModel& readouts,
-                                const std::vector<std::string>& readoutNames, const core::json::Value& settings);
+                                const std::vector<std::string>& readoutNames, const core::json::Value& settings,
+                                const LinearWeights& weights);
 
 void appendLoopRobustness(core::NpzRecord& out, core::json::Value::Object& details,
-                          const core::StateSpaceModel& model, const core::json::Value& settings);
+                          const core::StateSpaceModel& model, const core::json::Value& settings,
+                          const LinearWeights& weights);
 
 }  // namespace dynsyslab::workflow::postprocess_detail

@@ -7,11 +7,17 @@ void PlotCanvas::setComplexDisplay(const std::string& display) {
     if (!payload_ || payload_->complexDisplay.empty() || payload_->complexDisplay == display) return;
     if (!validComplexDisplay(display)) return;
     payload_->complexDisplay = display;
-    if (isKrom()) { PostMessageW(GetParent(window_),kPlotKromChangedMessage,0,0); return; }
+    if (isKrom()) { PostMessageW(GetParent(window_),kPlotSettingsChangedMessage,0,0); return; }
     // Other complex heat maps keep their values: re-encode in place.
     for (auto& figure : payload_->figures) encodeComplexHeatmap(figure, display);
     rasterCache_.reset();
     InvalidateRect(window_,nullptr,FALSE);
+}
+void PlotCanvas::setFourier(FourierView settings) {
+    if (!fourier()) return;
+    payload_=std::make_shared<Payload>(*payload_);
+    payload_->fourier = std::move(settings);
+    PostMessageW(GetParent(window_),kPlotSettingsChangedMessage,0,0);
 }
 void PlotCanvas::selectKromModes(std::vector<std::size_t> modes) {
     if (!isKrom()) return;
@@ -23,7 +29,7 @@ void PlotCanvas::selectKromModes(std::vector<std::size_t> modes) {
         for (auto& t : f.traces) if (t.selectionId >= 0)
             t.selected = std::binary_search(payload_->selectedModes.begin(),payload_->selectedModes.end(),t.selectionId);
     InvalidateRect(window_,nullptr,FALSE);
-    PostMessageW(GetParent(window_),kPlotKromChangedMessage,0,0);
+    PostMessageW(GetParent(window_),kPlotSettingsChangedMessage,0,0);
 }
 void PlotCanvas::selectAllKromModes(bool all) {
     std::vector<std::size_t> modes;

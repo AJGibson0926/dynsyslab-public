@@ -20,6 +20,9 @@ void writeNamedInputMaps(NpzRecord& a, const KoopmanModel& model, bool ownOnly) 
                     NpyArray::fromComplex({constant->modes, constant->inputs}, constant->discreteMatrix);
             if (constant->sampleTime > 0.0)
                 a.arrays["control_" + entry.first + "_sample_time"] = NpyArray::fromDoubles({1}, {constant->sampleTime});
+            if (!constant->inputMemory.empty())
+                a.arrays["control_" + entry.first + "_input_memory"] = NpyArray::fromComplex(
+                    {constant->modes, constant->inputMemory.size() / constant->modes}, constant->inputMemory);
         } else {
             const auto& bilinear = std::get<BilinearControlMap>(entry.second);
             a.arrays["control_" + entry.first + "_operators"] =
@@ -64,6 +67,7 @@ void readNamedInputMaps(const NpzRecord& a, KoopmanModel& model) {
             m.modelIdentity = entry.at("model_identity").string();
             if (a.contains(prefix + "_discrete_matrix")) m.discreteMatrix = a.at(prefix + "_discrete_matrix").complexDoubles();
             if (a.contains(prefix + "_sample_time")) m.sampleTime = a.at(prefix + "_sample_time").doubles().at(0);
+            if (a.contains(prefix + "_input_memory")) m.inputMemory = a.at(prefix + "_input_memory").complexDoubles();
             model.setControlMap(name, std::move(m));
         } else if (kind == "continuous-bilinear") {
             BilinearControlMap m;

@@ -52,6 +52,14 @@ std::filesystem::path runModalGramian(const std::filesystem::path& sourcePath, c
     const auto measurement = settings.at("measurement").string();
     if (measurement.empty()) throw std::invalid_argument("modal-gramian needs a measurement");
     ObservabilityOptions options;
+    const auto gramian = settings.at("gramian").string("continuous");  // the core's four closed forms
+    if (gramian == "continuous-infinite") options.method = ObservabilityMethod::continuousInfiniteGramian;
+    else if (gramian == "discrete") options.method = ObservabilityMethod::discreteGramian;
+    else if (gramian == "discrete-infinite") options.method = ObservabilityMethod::discreteInfiniteGramian;
+    else if (gramian == "continuous") options.method = ObservabilityMethod::continuousFiniteGramian;
+    else throw std::invalid_argument("modal-gramian gramian must be continuous, continuous-infinite, discrete or discrete-infinite");
+    options.sampleTime = settings.at("sample_time").number(model.spectrum().sampleInterval());
+    options.blockCount = static_cast<std::size_t>(settings.at("blocks").number(0));
     options.horizon = settings.at("horizon").number(1.0);
     options.relativeTolerance = settings.at("relative_tolerance").number(options.relativeTolerance);
     std::vector<double> scales;
@@ -65,7 +73,7 @@ std::filesystem::path runModalGramian(const std::filesystem::path& sourcePath, c
     return finish(root, source, label, std::move(out),
         {{"schema", "dynsyslab.linear-analysis/v1"}, {"analysis_method", "modal-gramian"},
          {"source_krom", sourcePath.generic_u8string()}, {"measurement", measurement},
-         {"horizon", options.horizon}, {"rank", double(r.rank)}, {"rank_tolerance", r.rankTolerance}});
+         {"gramian", gramian}, {"horizon", options.horizon}, {"rank", double(r.rank)}, {"rank_tolerance", r.rankTolerance}});
 }
 
 std::filesystem::path runKlqeAssessment(const std::filesystem::path& sourcePath, const SourceData& source,
@@ -75,9 +83,9 @@ std::filesystem::path runKlqeAssessment(const std::filesystem::path& sourcePath,
     const auto model = loadKoopmanModel(sourcePath, indices(settings.at("selected_modes")));
     const auto trajectory = settings.at("trajectory").string();
     if (trajectory.empty()) throw std::invalid_argument("klqe-assessment needs a trajectory archive");
-    const auto run = readNpz(std::filesystem::u8path(trajectory));
-    const auto time = run.at("time").doubles();
-    const auto values = run.at("values").doubles();
+    const auto run = loadSource(std::filesystem::u8path(trajectory));  // in the K-ROM's units
+    const auto& time = run.time();
+    const auto& values = run.values();
     const std::size_t n = model.stateDimension(), samples = time.size();
     if (values.size() != samples * n) throw std::invalid_argument("klqe-assessment trajectory does not match the K-ROM state");
     EstimationSelectionOptions options;
@@ -103,6 +111,9 @@ std::filesystem::path runKlqeAssessment(const std::filesystem::path& sourcePath,
         measurements.insert(measurements.end(), y.begin(), y.end());
         outputs.insert(outputs.end(), o.begin(), o.end());
     }
+    if (options.outputScales.size() != output.outputDimension())
+        throw std::invalid_argument("klqe-assessment needs output_scales: one positive scale per output of "
+                                    + options.output + " (" + std::to_string(output.outputDimension()) + ")");
     const auto a = assessEstimationSubset(model, time, psi, outputs, measurements, options);
     NpzRecord out;
     out.arrays["mode_scales"] = NpyArray::fromDoubles({a.modeScales.size()}, a.modeScales);

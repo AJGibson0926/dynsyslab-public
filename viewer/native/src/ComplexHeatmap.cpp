@@ -26,9 +26,15 @@ void encodeComplexHeatmap(Figure& figure, const std::string& display) {
         trace.z.clear();
         trace.magnitudes.clear();
         if (display == "domain-coloring" && part == 0) {
-            double scale = 0;
-            for (const auto v : trace.complexValues) if (std::isfinite(std::abs(v))) scale = std::max(scale, std::abs(v));
-            if (!(scale > 0)) scale = 1;
+            // Brightness saturates at the 95th percentile of |g|: a function that grows without bound toward an edge (an
+            // eigenfunction near a limit cycle or a basin's boundary) would otherwise leave the rest black.
+            std::vector<double> sizes;
+            for (const auto v : trace.complexValues) if (std::isfinite(std::abs(v))) sizes.push_back(std::abs(v));
+            double scale = 1;
+            if (!sizes.empty()) {
+                std::nth_element(sizes.begin(), sizes.begin() + std::ptrdiff_t((sizes.size() - 1) * 95 / 100), sizes.end());
+                if (sizes[(sizes.size() - 1) * 95 / 100] > 0) scale = sizes[(sizes.size() - 1) * 95 / 100];
+            }
             for (const auto v : trace.complexValues) {
                 trace.z.push_back(std::arg(v));
                 trace.magnitudes.push_back(std::abs(v) / scale);

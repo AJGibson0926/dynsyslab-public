@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <climits>
+#include <limits>
 #include <dynsyslab/core/Spectrum.hpp>
 #include <set>
 #include <stdexcept>
@@ -194,6 +195,12 @@ Spectrum Spectrum::extract(const std::vector<std::size_t> &modes) const {
         result.koopmanModes_.emplace(name, std::move(selected));
     }
     result.bands_ = bands_;
+    result.regions_ = regions_;
+    for (const auto& lattice : lattices_) {   // a lattice stays when its generators do
+        bool kept = true;
+        for (const auto id : lattice.generators) kept = kept && result.modeIndex(id).has_value();
+        if (kept) result.lattices_.push_back(lattice);
+    }
     result.measures_ = measures_;
     result.pseudospectrum_ = pseudospectrum_;
     result.compression_ = compression_;
@@ -205,9 +212,11 @@ Eigenvalue Spectrum::eigenvalue(std::size_t mode) const {
     Eigenvalue e;
     e.index = mode;
     e.sampleInterval = sampleInterval_;
-    e.continuous = continuousRate(mode).value_or(std::complex<double>{});
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    const std::complex<double> none(nan, nan);
+    e.continuous = continuousRate(mode).value_or(none);
     e.discrete = domain_ == EigenvalueDomain::discreteTime ? values_[mode]
-               : sampleInterval_ > 0 ? std::exp(e.continuous * sampleInterval_) : std::complex<double>{};
+               : sampleInterval_ > 0 ? std::exp(e.continuous * sampleInterval_) : none;
     if (mode < conjugates_.size()) e.conjugate = conjugates_[mode];
     return e;
 }

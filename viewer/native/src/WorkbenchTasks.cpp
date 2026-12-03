@@ -3,21 +3,16 @@
 #include <dynsyslab/core/ArchiveIndex.hpp>
 #include <chrono>
 #include <algorithm>
+#include <cmath>
+#include <utility>
 namespace dsl {
 void Workbench::requestView(const std::string& view) {
     if (selected_ < 0) return;
     if (taskActive_) { pendingView_ = view; return; }
-    pendingView_.clear(); pendingKrom_.reset();
+    pendingView_.clear(); pendingUpdate_ = {};
     resetWorkspace();
     const CatalogItem item = catalog_.items[static_cast<std::size_t>(selected_)];
     activeView_ = view;
-    if (view == "open") {
-        plots_.setMessage(L"No native scientific view is available",
-            L"Viewer does not hand archive objects to Windows file associations.");
-        updateExportButtons();
-        updatePageSelector();
-        return;
-    }
     plots_.setMessage(L"Loading " + wide(catalog_.viewLabels.count(view) ?
         catalog_.viewLabels.at(view) : view), L"Preparing a compact plot payload…");
     updateExportButtons();
@@ -34,15 +29,14 @@ void Workbench::requestView(const std::string& view) {
     });
 }
 
-void Workbench::requestKrom(KromWorkspaceOptions options) {
-    if (selected_ < 0 || catalog_.items[selected_].kind != "krom") return;
-    if (taskActive_) { pendingKrom_ = std::move(options); return; }
-    pendingKrom_.reset();
+void Workbench::requestUpdate(std::function<Payload()> build) {
+    if (taskActive_) { pendingUpdate_ = std::move(build); return; }
+    pendingUpdate_ = {};
     const auto item = catalog_.items[selected_]; const auto index = selected_;
     taskActive_ = true; updateExportButtons();
-    task_ = std::async(std::launch::async,[this,item,index,options]() {
-        AsyncResult result; result.itemIndex = index; result.sources = {item};
-        try { result.payload = std::make_shared<Payload>(buildKromWorkspace(backend_.resolveSource(item),options)); }
+    task_ = std::async(std::launch::async,[item,index,build = std::move(build),view = activeView_]() {
+        AsyncResult result; result.itemIndex = index; result.sources = {item}; result.view = view;
+        try { result.payload = std::make_shared<Payload>(build()); }
         catch (const std::exception& e) { result.error = wide(e.what()); }
         return result;
     });
@@ -84,7 +78,7 @@ void Workbench::pollTask() {
     AsyncResult result = task_.get(); taskActive_ = false;
     if(result.phaseContext) phaseCancellation_.reset();
     if (!pendingView_.empty()) { const auto view = pendingView_; requestView(view); return; }
-    if (pendingKrom_) { const auto options = *pendingKrom_; requestKrom(options); return; }
+    if (pendingUpdate_) { requestUpdate(std::exchange(pendingUpdate_, {})); return; }
     if (!result.error.empty()) {
         plots_.setMessage(L"Unable to prepare this view", result.error);
         updateExportButtons();
@@ -123,8 +117,12 @@ void Workbench::pollTask() {
     auto previous = plots_.captureState();
     const bool kromUpdate = plots_.isKrom() && result.payload && result.payload->layout == "krom"
         && previous.payload->source == result.payload->source;
+    const bool fourierUpdate = previous.payload && previous.payload->fourier && result.payload && result.payload->fourier
+        && previous.payload->source == result.payload->source && previous.payload->view == result.payload->view;
+    const double position = plots_.pageCount() > 1 ? double(previous.page) / double(plots_.pageCount() - 1) : 0;
     plots_.setPayload(result.payload);
-    if (result.phaseContext) {
+    if (fourierUpdate) plots_.setPage(static_cast<int>(std::lround(position * double(plots_.pageCount() - 1))));
+    else if (result.phaseContext) {
         previous.payload = result.payload; plots_.restoreState(std::move(previous));
     } else if (kromUpdate) {
         auto next = plots_.captureState(); next.scrollY = previous.scrollY; next.page = std::min(previous.page,plots_.pageCount()-1);

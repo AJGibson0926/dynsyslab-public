@@ -65,6 +65,17 @@ std::string canonicalText(const std::string& name, const NpyArray& array) {
     catch (const std::exception&) { return text; }
 }
 
+std::string bytePerCharacter(const std::string& text) {
+    std::string out;
+    for (const char item : text) {
+        const auto byte = static_cast<unsigned char>(item);
+        if (byte < 0x80) { out.push_back(item); continue; }
+        out.push_back(static_cast<char>(0xc0 | byte >> 6));
+        out.push_back(static_cast<char>(0x80 | (byte & 0x3f)));
+    }
+    return out;
+}
+
 std::string shapeText(const NpyArray& array) {
     std::string out;
     for (const auto size : array.shape) out += std::to_string(size) + ",";
@@ -77,9 +88,14 @@ bool numeric(const NpyArray& array) {
 
 std::string arrayHash(const std::string& name, const NpyArray& array) {
     core::Sha256Stream digest;
+    if (array.type == ArrayType::unicode) {
+        // As the packs recorded before 0.12 hold it: one character per UTF-8 byte.
+        digest.update("<U" + std::to_string(array.string().size()) + "|" + shapeText(array) + "|");
+        digest.update(bytePerCharacter(canonicalText(name, array)));
+        return digest.finish();
+    }
     digest.update(array.descriptor + "|" + shapeText(array) + "|");
-    if (array.type == ArrayType::unicode) digest.update(canonicalText(name, array));
-    else digest.update(array.data.data(), array.data.size());
+    digest.update(array.data.data(), array.data.size());
     return digest.finish();
 }
 

@@ -388,6 +388,36 @@ provenance is retained rather than conflated with the EOM. Unused helper
 expressions in `Bubble.m` that reference undefined local `v`/`vprime` are not
 published as catalog observables.
 
+## Liu model (coated bubble, viscous shape modes)
+
+`liu` (`native/src/SystemsLiu.cpp`, physics in `native/src/LiuShapeModes.*`): a stationary bubble with a neo-Hookean
+membrane (shear modulus G_s, membrane viscosity mu_s, Love bending G_b and ratio upsilon) in a viscous liquid, with shape
+modes k = 2, 3, 4. Sources: Liu, Sugiyama, Takagi & Matsumoto (2012), J. Fluid Mech. 691:315; Liu & Wang (2016), Phys.
+Fluids 28:062102; Liu, Calvisi & Wang (2018), J. Acoust. Soc. Am. 144:2189 (here without translation); Prosperetti (1977),
+Q. Appl. Math. 34:339 (viscous shape modes).
+
+- State (14, dimensionless, lengths / R0, time / the uncoated natural period t_s): r, dr/dtau, and per mode the normal and
+  tangential amplitudes a_k, b_k with their rates. Input: p_control/p0 added to the far-field pressure; it reaches the
+  shapes through the radial acceleration (the a_k R-ddot term).
+- Radial equation: the coated Rayleigh-Plesset equation (Liu & Wang 2016 eq. 2.9), balanced at R0.
+- Shape equations: the normal and tangential stress balances re-derived from the membrane energy by virtual work. Two
+  prestress terms the papers drop are included, k(k+1) tau0 a/R^2 and (k+1) tau0 a/R^2 with tau0 = G_s(1 - R0^6/R^6) +
+  2 mu_s Rdot/R; both vanish at rest.
+- Boundary layer: no slip fixes the vorticity moment exactly; the surface vorticity is closed by T(R) = R(c1 V + c2 dV/dt),
+  the linearization at the mode's exact frequency of the exact at-rest response q k_k(qR)/k_{k-1}(qR). Liu et al.'s real
+  layer thickness is c1 = 1/chi, c2 = 0; it overestimates the frequency by 15-40 % and doubles the damping, while this closure
+  is within a few percent (the c2 term is an added mass on the tangential motion).
+- Defaults: Liu & Wang (2016) Table II case (a): R0 = 10 um, G_s = 0.5 N/m, G_b = 1e-13 N m, mu_s = 1e-8 kg/s, upsilon 0.5,
+  rho 1000, mu 1 mPa s, gamma 0, kappa 1.4. Parameters: `equilibrium_radius_m`, `ambient_pressure_pa`,
+  `shell_shear_modulus_n_m`, `shell_bending_modulus_n_m`, `shell_viscosity_kg_s`, `bending_poisson_ratio`, and the medium's.
+- Known spectrum (`native/catalog/systems/liu.json`): the equilibrium's radial pair, each mode's shape pair and its fast
+  tangential pair (a quartic per mode), with the principal eigenfunctions' linear parts and their lattice. The groups
+  `shape_k_exact_decay` / `shape_k_exact_frequency` hold the full vorticity model's exact at-rest eigenvalue (a Bessel-function
+  determinant), which reproduces Liu & Wang (2016) Table II; the model's shape pair is within 3 % of it in frequency.
+- Verification: `dynsyslab_liu_tests` (exact roots, the model spectrum, the equilibrium, the input, left eigenvectors, and a
+  parametric-growth run against an independent MATLAB integration). Derivation and the comparison with a direct vorticity-PDE
+  solve: research/bubble-shape-derivation (local).
+
 ## Duffing observables
 
 For DynSysLab's equation

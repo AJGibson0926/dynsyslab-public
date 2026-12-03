@@ -55,6 +55,9 @@ std::string requiredText(const json::Value& settings, const std::string& key, co
 std::string systemIdentifier(std::string value);
 std::string timestamp();
 std::string safeName(std::string value);
+// <directory>/<safeName(stem)>.npz, or the first numbered name not yet on disk: time stamps have one-second
+// resolution. Write it with writeNpzAtomicNew (or saveKoopmanModel), which never replaces a file.
+std::filesystem::path unusedArchivePath(const std::filesystem::path& directory, const std::string& stem);
 std::string safeArrayKey(std::string value);
 void atomicProgress(const std::filesystem::path& path, double fraction,
                     std::size_t complete, std::size_t planned,
@@ -64,8 +67,22 @@ void atomicProgress(const std::filesystem::path& path, double fraction,
 // "analysis_coordinates": "archive" asks for it).
 SourceData loadSource(const std::filesystem::path& path, bool archiveCoordinates = false);
 void normalizeSourceCoordinates(SourceData& source);
+// The clock and inputs of a measured array in an archive stored in dimensional units, in model units as
+// loadSource reads them (the measured values keep their own units).
+void normalizeObservationClock(SourceData& source);
 // True when the record is stored in dimensional units and loadSource rescales it.
 bool storedInDimensionalUnits(const json::Value& metadata);
+// Seconds per model time unit of a record stored in dimensional units, as loadSource applies it; 1 for any other.
+double storedTimeScale(const SourceData& source);
+// Whether a record's values are the physical state of its system: no coordinate provider and no other value
+// space. Derived series (receiver pressures, delay pairs, state estimates, rollouts) are not.
+bool isStateRecord(const json::Value& metadata);
+bool isStateRecord(const SourceData& source);
+// Puts the source's input history in `archive` on the output clock `times` (control_values at samples,
+// control_interval_values held over steps). An all-zero history is not repeated. When the input is not constant
+// over an output step, metadata "inputs_not_carried" says why it is absent.
+void carryInputs(const SourceData& source, const std::vector<double>& times,
+                 dynsyslab::core::NpzRecord& archive, json::Value& metadata);
 double uniformDeltaTime(const SourceData& source);
 std::string metadata(const SourceData& source, const std::string& method,
                      const std::string& label, const std::string& details);
@@ -82,6 +99,7 @@ std::filesystem::path publishKrom(const std::filesystem::path& root, const Sourc
 std::filesystem::path publishObject(const std::filesystem::path& root, const SourceData& source,
                                     const std::string& kind, const std::string& method,
                                     dynsyslab::core::NpzRecord archive);
+std::string jsonNumber(double value);  // 17 significant digits; null when not finite
 std::string jsonArray(const std::vector<double>& values);
 std::string jsonStringArray(const std::vector<std::string>& values);
 dynsyslab::core::SystemConfiguration systemConfiguration(const SourceData& source);
@@ -106,9 +124,7 @@ std::filesystem::path runDynamicsValidation(const SourceData& source,
     const json::Value& settings,const std::filesystem::path& root,const std::string& label);
 std::filesystem::path runObservableReconstruction(const std::filesystem::path& source,
     const json::Value& settings,const std::filesystem::path& root,const std::string& label);
-// H-DMD pooled over the source and settings "additional_sources" (HdmdPooled.cpp).
-std::filesystem::path runPooledHdmd(const SourceData& source, const json::Value& settings,
-                                    const std::filesystem::path& root, const std::string& label);
+// H-DMD of the source, pooled with settings "additional_sources" (HdmdPooled.cpp).
 std::filesystem::path runHdmd(const SourceData& source, const json::Value& settings,
     const std::filesystem::path& root, const std::string& label);
 std::filesystem::path runDmd(
@@ -124,6 +140,10 @@ std::filesystem::path runExtensionPostprocess(
 
 std::filesystem::path runEigenfunctionErrors(const std::filesystem::path& sourcePath,
     const json::Value& settings, const std::filesystem::path& root, const std::string& label);
+std::filesystem::path runEigenfunctionExpansion(const SourceData& source, const json::Value& settings,
+                                                const std::filesystem::path& root, const std::string& label);
+std::filesystem::path runSystemEigenfunctionExpansion(const json::Value& system, const json::Value& settings,
+                                                      const std::filesystem::path& root, const std::string& label);
 std::filesystem::path runEigenfunctionExpansion(const std::filesystem::path& sourcePath,
     const json::Value& settings, const std::filesystem::path& root, const std::string& label);
 std::filesystem::path runDomainField(const std::filesystem::path& sourcePath,
@@ -203,6 +223,14 @@ std::filesystem::path runRiggedMeasure(
 std::filesystem::path runKromValidation(
     const SourceData& source, const json::Value& settings,
     const std::filesystem::path& root, const std::string& label);
+// Relative generator residuals of the model's pairs at the source's states, stored in `spectrum`; samples outside a
+// function's region (not finite there) are skipped. Returns what was used, for the metadata. The source may only
+// name the system (no states of its dimension): then there is nothing to evaluate at.
+json::Value generatorResiduals(const SourceData& source, const dynsyslab::core::ODESystem& system,
+                               const dynsyslab::core::KoopmanModel& model, dynsyslab::core::Spectrum& spectrum);
+// Principal eigenfunctions of an attracting equilibrium over its basin (PrincipalEigenfunctionPostprocess.cpp).
+std::filesystem::path runPrincipalEigenfunctions(const SourceData& source, const json::Value& settings,
+                                                 const std::filesystem::path& root, const std::string& label);
 std::filesystem::path runBoundaryEigenfunctions(
     const SourceData& source, const json::Value& settings,
     const std::filesystem::path& precedingSpectrum,
@@ -217,7 +245,7 @@ std::filesystem::path runSindy(
     const std::filesystem::path& root, const std::string& label);
 std::filesystem::path runCoordinateSindy(const SourceData& source,const json::Value& settings,
     const std::filesystem::path& spectrumPath,const std::vector<std::complex<double>>& rates,
-    const dynsyslab::core::KoopmanSINDyOptions& options,
+    const std::optional<dynsyslab::core::Spectrum>& given,const dynsyslab::core::KoopmanSINDyOptions& options,
     const std::filesystem::path& root,const std::string& label);
 
 }  // namespace dynsyslab::workflow::postprocess_detail

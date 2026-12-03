@@ -30,10 +30,28 @@ ms::Record record(bool forced) {
     for (int k = 0; k <= 2000; ++k) {
         const double t = k * r.dt;
         const Complex p0 = flow(lambda0, 2.0, b0, u, t), p2 = flow(lambda2, 1.5, b2, u, t);
-        r.time.push_back(t); r.input.push_back(u);
+        r.time.push_back(t); r.fineTime.push_back(t); r.fineInput.push_back(u); r.fineEnd.push_back(u); r.fineIndex.push_back(std::size_t(k));
         r.psi.insert(r.psi.end(), {p0, std::conj(p0), p2});
         r.echo.push_back(0.3 + 2.0 * (nu * p0).real() + 0.7 * p2.real());
         r.states.insert(r.states.end(), {p0.real(), p2.real()});
+    }
+    r.samples = r.time.size();
+    return r;
+}
+
+// A record thinned to every tenth row whose input changes at every row with period 10.
+ms::Record thinnedRecord() {
+    ms::Record r; r.forced = true; r.dt = 0.1; r.modes = 3; r.stateDimension = 2;
+    Complex p0 = 2.0, p2 = 1.5;
+    for (int k = 0; k <= 2000; ++k) {
+        const double u = k % 10 == 0 ? -1.0 : 0.6;
+        r.fineTime.push_back(0.01 * k); r.fineInput.push_back(u); r.fineEnd.push_back(u);
+        if (k % 10 == 0) {
+            r.time.push_back(0.01 * k); r.fineIndex.push_back(std::size_t(k));
+            r.psi.insert(r.psi.end(), {p0, std::conj(p0), p2});
+            r.echo.push_back(p0.real()); r.states.insert(r.states.end(), {p0.real(), p2.real()});
+        }
+        p0 = flow(lambda0, p0, b0, u, 0.01); p2 = flow(lambda2, p2, b2, u, 0.01);
     }
     r.samples = r.time.size();
     return r;
@@ -55,6 +73,8 @@ int main() {
         check(std::abs(units[0].inputMap - b0) < 2e-4 * std::abs(b0), "complex B_psi recovered from a constant input");
         check(std::abs(units[1].inputMap.real() - b2) < 2e-4 * std::abs(b2), "real B_psi recovered");
         check(units[0].inputMapResidual < 1e-3, "integral-form regression explains the forced response");
+        const auto thinned = ms::buildUnits(model, {record(false), thinnedRecord()}, json::Value::Object{{"invariance_horizon", 0.25}}, options);
+        check(std::abs(thinned[0].inputMap - b0) < 1e-8, "B_psi of a thinned record uses its full-rate input");
         const auto both = ms::fitReadouts(units, {0, 1}, records, 0.0);
         check(both.echoError < 1e-6 && both.stateError[0] < 1e-6 && both.stateError[1] < 1e-6, "exact readouts with both units");
         check(std::abs(both.echoOffset - 0.3) < 1e-8, "echo intercept");

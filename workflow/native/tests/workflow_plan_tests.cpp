@@ -27,6 +27,18 @@ dynsyslab::core::json::Value solveJob() {
 
 int main() {
     try {
+        {   // A post-processing setting the method does not read, or of the wrong type, is an error.
+            const auto refused = [](const std::string& settings, const std::string& text) {
+                try {
+                    (void)dynsyslab::workflow::planJob(dynsyslab::core::json::parse(R"({"schema":"dynsyslab.compute-job/v1",
+                        "kind":"postprocess","label":"s","sources":["none.npz"],"methods":[{"name":"dmd","settings":)" + settings + "}]}"));
+                } catch (const std::invalid_argument& error) { return std::string(error.what()).find(text) != std::string::npos; }
+                return false;
+            };
+            require(refused(R"({"rnak":3})", "did you mean \"rank\""), "unknown setting");
+            require(refused(R"({"rank":"6"})", "must be a number"), "setting type");
+            require(!refused(R"({"rank":6,"_note":"kept","comment":"kept"})", "dmd"), "known settings and annotations");
+        }
         auto job = solveJob();
         const auto plan = dynsyslab::workflow::planJob(job);
         require(plan.at("schema").string() == "dynsyslab.workflow-plan/v1", "schema");

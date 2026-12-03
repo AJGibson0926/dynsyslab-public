@@ -14,6 +14,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
 #include <string>
@@ -91,7 +92,7 @@ private:
     std::optional<PhaseSpaceDomain> observablesDomain_;
     std::vector<CatalogItem> mainSources_;
     std::string pendingView_;
-    std::optional<KromWorkspaceOptions> pendingKrom_;
+    std::function<Payload()> pendingUpdate_;
     std::future<AsyncResult> task_;
     bool taskActive_ = false;
     std::uint64_t archiveGeneration_ = 0;  // archive index generation last shown (watchArchive)
@@ -126,7 +127,7 @@ private:
     void selectItem(int index, bool loadDefault = true);
     void updateViewSelector();
     void requestView(const std::string& view);
-    void requestKrom(KromWorkspaceOptions options);
+    void requestUpdate(std::function<Payload()> build);  // the shown view again, with other settings
     void refreshCatalog();
     // Automatic refresh: when the archive index generation changes (new results were indexed),
     // reload the catalog in the background and reopen the selected archive.
@@ -134,6 +135,7 @@ private:
     void setTreeSort(CatalogTreeSort sort);
     void pollTask();
     void applyCatalog(Catalog catalog);
+    void openDocument(const std::filesystem::path& path);  // a JSON result document dropped on the window
     void installBackgroundPaintCheck();
     void saveBackgroundWorkspaceSnapshot(const wchar_t* filename);
     bool advanceKromCheck();

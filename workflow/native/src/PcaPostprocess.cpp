@@ -1,6 +1,6 @@
 #include "HankelAnalysis.hpp"
+#include "CoordinateChannels.hpp"
 
-#include <dynsyslab/core/FunctionInterpolation.hpp>
 #include <dynsyslab/core/PCA.hpp>
 
 #include <complex>
@@ -29,29 +29,26 @@ void addPcaArrays(dynsyslab::core::NpzRecord& archive,
             {result.rank},result.explainedVarianceRatio);
 }
 
-// POD modes as functions of the state: the modal amplitudes a_i(x_k) = sigma_i U_ki at the sample
-// states, interpolated over the states by inverse distance (8 neighbours, weights 1/d^2; Shepard
-// 1968, Proc. 23rd ACM National Conference; core FunctionInterpolation), give phi_i(x) and the
-// reconstruction mean + sum_i phi_i(x) v_i at any state (Holmes, Lumley & Berkooz, Turbulence,
-// Coherent Structures, Dynamical Systems and Symmetry, 1996). "amplitude_queries": [[x...], ...].
+// The modal amplitudes at any state, phi_i(x) = (x - mean) . v_i (exact: the map is linear), and the
+// reconstruction mean + sum_i phi_i(x) v_i (Holmes, Lumley & Berkooz, Turbulence, Coherent Structures,
+// Dynamical Systems and Symmetry, 1996). "amplitude_queries": [[x...], ...].
 void addAmplitudeQueries(dynsyslab::core::NpzRecord& archive, const json::Value& queries,
-                         const std::vector<double>& states, const dynsyslab::core::PCAResult& result) {
+                         const dynsyslab::core::PCAResult& result) {
     if (queries.isNull()) return;
     const auto d = result.features, r = result.rank;
-    std::vector<std::complex<double>> amplitudes(result.scores.begin(), result.scores.end());
-    const auto interpolant = dynsyslab::core::interpolateSamples(states, result.samples,
-        dynsyslab::core::FunctionDomain::physicalState(d), std::move(amplitudes), {}, 8, "pod-amplitude");
     std::vector<double> phi, reconstruction;
     for (const auto& query : queries.array()) {
         const auto& point = query.array();
         if (point.size() != d) throw std::invalid_argument("amplitude_queries must be states of the source dimension");
         std::vector<double> x;
         for (const auto& v : point) x.push_back(v.number());
-        const auto a = interpolant->evaluate(x.data());
-        for (std::size_t i = 0; i < r; ++i) phi.push_back(a[i].real());
+        std::vector<double> a(r, 0.0);
+        for (std::size_t i = 0; i < r; ++i)
+            for (std::size_t j = 0; j < d; ++j) a[i] += (x[j] - result.mean[j]) * result.components[i * d + j];
+        phi.insert(phi.end(), a.begin(), a.end());
         for (std::size_t j = 0; j < d; ++j) {
-            double value = result.mean.empty() ? 0.0 : result.mean[j];
-            for (std::size_t i = 0; i < r; ++i) value += a[i].real() * result.components[i * d + j];
+            double value = result.mean[j];
+            for (std::size_t i = 0; i < r; ++i) value += a[i] * result.components[i * d + j];
             reconstruction.push_back(value);
         }
     }
@@ -80,14 +77,17 @@ std::filesystem::path runPcaPostprocess(
     const json::Value& settings,const std::filesystem::path& root,
     const std::string& label) {
     dynsyslab::core::NpzRecord archive; std::string details;
+    auto kind=dynsyslab::core::object_kind::coordinateMap;
     if (method=="svd" || method=="pca" || method=="pod") {
+        if (method!="svd" && !settings.at("center").boolean(true))
+            throw std::invalid_argument(method+" centers the data by definition; use svd for an uncentered decomposition");
         const bool centered=method=="pca" || method=="pod"
             || settings.at("center").boolean(false);
         const auto result=dynsyslab::core::principalComponentAnalysis(
             source.values(),source.samples(),source.dimension(),
             {count(settings.at("rank"),0,"rank",true),centered});
         addPcaArrays(archive,result);
-        addAmplitudeQueries(archive,settings.at("amplitude_queries"),source.values(),result);
+        addAmplitudeQueries(archive,settings.at("amplitude_queries"),result);
         archive.arrays["left_singular_vectors"]=
             dynsyslab::core::NpyArray::fromDoubles(
                 {result.samples,result.rank},[&] {
@@ -103,17 +103,17 @@ std::filesystem::path runPcaPostprocess(
         archive.arrays["right_singular_vectors"]=archive.arrays["components"];
         archive.arrays["time"]=dynsyslab::core::NpyArray::fromDoubles(
             {source.samples()},source.time());
+        // Without centering the ratios are shares of the sum of squares, not of the variance.
         details="\"centered\":"+std::string(centered?"true":"false")
-            +",\"rank\":"+std::to_string(result.rank);
+            +",\"rank\":"+std::to_string(result.rank)
+            +",\"explained_ratio_of\":\""+(centered?"variance":"energy")+"\"";
     } else if (method=="bagged_pca") {
         dynsyslab::core::BaggedPCAOptions options;
         options.rank=count(settings.at("rank"),0,"rank",true);
         options.center=settings.at("bagged_center").boolean(
             settings.at("center").boolean(true));
         options.bags=count(settings.at("bags"),32,"bags");
-        if (!settings.at("seed").isNull())
-            options.seed=static_cast<std::uint64_t>(
-                count(settings.at("seed"),0,"seed",true));
+        options.seed=static_cast<std::uint64_t>(count(settings.at("seed"),20261002,"seed",true));
         const auto result=dynsyslab::core::baggedPrincipalComponentAnalysis(
             source.values(),source.samples(),source.dimension(),options);
         addPcaArrays(archive,result.decomposition);
@@ -137,6 +137,9 @@ std::filesystem::path runPcaPostprocess(
             {source.samples(),source.dimension()},result.lowRank);
         archive.arrays["sparse"]=dynsyslab::core::NpyArray::fromDoubles(
             {source.samples(),source.dimension()},result.sparse);
+        // The denoised record is a time series of the source's channels.
+        kind=dynsyslab::core::object_kind::timeSeries;
+        archive.arrays["values"]=archive.arrays["low_rank"];
         archive.arrays["iterations"]=dynsyslab::core::NpyArray::fromDoubles(
             {1},{static_cast<double>(result.iterations)});
         archive.arrays["relative_residual"]=
@@ -150,9 +153,15 @@ std::filesystem::path runPcaPostprocess(
             +",\"lambda\":"+numeric(result.lambda)
             +",\"converged\":"+std::string(result.converged?"true":"false");
     } else throw std::invalid_argument("unknown PCA/POD stage");
-    archive.arrays["metadata_json"]=dynsyslab::core::NpyArray::fromString(
-        metadata(source,method,label,details));
-    return publishObject(root,source,dynsyslab::core::object_kind::coordinateMap,method,std::move(archive));
+    auto meta=json::parse(metadata(source,method,label,details));
+    const auto names=json::parse(jsonStringArray(timeSeriesColumnNames(source)));
+    if (kind==dynsyslab::core::object_kind::timeSeries) {
+        meta.object()["coordinate_names"]=names;
+        meta.object()["value_space"]="low-rank-approximation";
+        carryInputs(source,source.time(),archive,meta);
+    } else meta.object()["input_names"]=names;  // the columns the mean and components refer to
+    archive.arrays["metadata_json"]=dynsyslab::core::NpyArray::fromString(json::dump(meta));
+    return publishObject(root,source,kind,method,std::move(archive));
 }
 
 }  // namespace dynsyslab::workflow::postprocess_detail

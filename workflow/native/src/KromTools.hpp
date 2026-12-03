@@ -9,6 +9,7 @@
 
 namespace dynsyslab::workflow::postprocess_detail {
 
+[[nodiscard]] const std::vector<std::string>& kromToolMethods();
 [[nodiscard]] bool isKromToolMethod(const std::string& name);
 [[nodiscard]] std::filesystem::path runKromTool(const std::string& name,
     const std::vector<std::filesystem::path>& sources, const json::Value& settings,

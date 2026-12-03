@@ -107,6 +107,15 @@ void drawPlotSeries(Gdiplus::Graphics& g,const Trace& trace,std::size_t traceInd
     const auto state=g.Save();
     g.SetClip(Gdiplus::RectF(static_cast<float>(t.left),static_cast<float>(t.top),
         static_cast<float>(t.width),static_cast<float>(t.height)),Gdiplus::CombineModeIntersect);
+    if (trace.fillArea) {   // a region of the plane: its closed outline filled (clamped near the plot, where GDI+ is exact)
+        std::vector<Gdiplus::PointF> outline;
+        for (std::size_t i = 0; i < count; ++i)
+            outline.emplace_back(static_cast<float>(std::clamp(t.left+t.width*(trace.x[i]-t.xMin)/(t.xMax-t.xMin),t.left-t.width,t.left+2*t.width)),
+                                 static_cast<float>(std::clamp(plotPixelY(t,trace.y[i]),t.top-t.height,t.top+2*t.height)));
+        Gdiplus::SolidBrush fill(plotSeriesColor(trace,traceIndex));
+        if (outline.size() > 2) g.FillPolygon(&fill,outline.data(),static_cast<INT>(outline.size()));
+        g.Restore(state); return;
+    }
     Gdiplus::Pen pen(plotSeriesColor(trace,traceIndex));
     stylePlotSeriesPen(pen,trace);
     if (trace.lineStyle=="time-dash") {
@@ -164,11 +173,34 @@ void drawPlotSeries(Gdiplus::Graphics& g,const Trace& trace,std::size_t traceInd
         }
         if((trace.marker||count==1)&&visible) {
             Gdiplus::SolidBrush brush(plotSeriesColor(trace,traceIndex));
-            if (trace.selectionId >= 0) {
-                const float radius = trace.selected ? 5.f : 3.5f;
-                if (trace.selected) g.FillEllipse(&brush,point.X-radius,point.Y-radius,radius*2,radius*2);
+            if (trace.selectionId >= 0 || trace.markerShape == "filled") {
+                // A selectable point: a ring, filled when selected; markerShape "filled" fills it always (in its legend colour).
+                const bool filled = trace.markerShape == "filled";
+                const float radius = trace.selected ? (filled ? 6.5f : 5.f) : filled ? 5.f : 3.5f;
+                if (trace.selected || filled) g.FillEllipse(&brush,point.X-radius,point.Y-radius,radius*2,radius*2);
                 Gdiplus::Pen ring(trace.selected ? theme::color(theme::plotText) : theme::color(theme::plotMuted),1.2f);
                 g.DrawEllipse(&ring,point.X-radius,point.Y-radius,radius*2,radius*2);
+            } else if (trace.markerShape == "star") {
+                // An exact eigenvalue: a five-pointed star with a white edge.
+                Gdiplus::PointF star[10];
+                for (int k = 0; k < 10; ++k) {
+                    const double angle = -1.5707963267948966 + k * 3.141592653589793 / 5, radius = k % 2 ? 4.2 : 10.0;
+                    star[k] = {point.X + static_cast<float>(radius * std::cos(angle)), point.Y + static_cast<float>(radius * std::sin(angle))};
+                }
+                g.FillPolygon(&brush,star,10);
+                Gdiplus::Pen edge(Gdiplus::Color(255,255,255,255),1.0f); g.DrawPolygon(&edge,star,10);
+            } else if (trace.markerShape == "large-cross") {
+                // A fitted eigenvalue: a bold X with a white edge, legible over a heat map.
+                Gdiplus::Pen halo(Gdiplus::Color(255,255,255,255),6.0f), stroke(plotSeriesColor(trace,traceIndex),3.6f);
+                halo.SetStartCap(Gdiplus::LineCapRound); halo.SetEndCap(Gdiplus::LineCapRound);
+                for (auto* stroked : {&halo,&stroke}) {
+                    g.DrawLine(stroked,point.X-6.f,point.Y-6.f,point.X+6.f,point.Y+6.f);
+                    g.DrawLine(stroked,point.X-6.f,point.Y+6.f,point.X+6.f,point.Y-6.f);
+                }
+            } else if (trace.markerShape == "cross") {
+                Gdiplus::Pen stroke(plotSeriesColor(trace,traceIndex),1.6f);
+                g.DrawLine(&stroke,point.X-4.f,point.Y-4.f,point.X+4.f,point.Y+4.f);
+                g.DrawLine(&stroke,point.X-4.f,point.Y+4.f,point.X+4.f,point.Y-4.f);
             } else if (trace.markerShape == "open-circle") {
                 Gdiplus::Pen ring(plotSeriesColor(trace,traceIndex),1.3f);
                 g.DrawEllipse(&ring,point.X-4.5f,point.Y-4.5f,9.f,9.f);

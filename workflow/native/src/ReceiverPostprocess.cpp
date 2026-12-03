@@ -21,8 +21,10 @@
 //       whole-record relative RMS and window scores (a report object).
 #include "PostprocessInternal.hpp"
 #include "KromDatasetSupport.hpp"
+#include "ObservationSource.hpp"
 #include "ReceiverPostprocess.hpp"
 
+#include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/core/NeighborReadout.hpp>
 #include <dynsyslab/core/ReceiverArray.hpp>
 #include <dynsyslab/numerics/LeastSquares.hpp>
@@ -36,6 +38,25 @@ namespace c = dynsyslab::core;
 using J = json::Value;
 
 namespace {
+
+std::size_t whole(const J& value, double fallback, const char* name) {
+    const double v = value.number(fallback);
+    if (!(v >= 1) || v != std::floor(v) || v > 1e9) throw std::invalid_argument(std::string(name) + " must be a positive whole number");
+    return std::size_t(v);
+}
+
+std::vector<std::string> terms(const J& settings);
+
+// What a feature column holds: the receivers, terms and scaling a receiver_signals record was made with, and its units.
+J featureContract(const SourceData& source) {
+    const auto meta = source.metadataJson.empty() ? J{} : json::parse(source.metadataJson);
+    const auto& made = meta.at("receiver_settings");
+    if (made.isNull()) return J{};
+    const auto chosen = terms(made);
+    return J::Object{{"receivers", made.at("receivers")}, {"sound_speed", made.at("sound_speed").number(1480)},
+        {"range_corrected", made.at("range_corrected").boolean(true)}, {"contrast", made.at("contrast").boolean(false)},
+        {"terms", J::Array(chosen.begin(), chosen.end())}, {"units", meta.at("units")}};
+}
 
 std::vector<double> numbers(const J& value) {
     std::vector<double> out;
@@ -81,10 +102,12 @@ std::filesystem::path runReceiverSignals(const std::filesystem::path& path, cons
     const auto source = loadSource(path);
     const auto system = c::createSystem(systemConfiguration(source));
     if (system->descriptor().identifier != "rpe") throw std::invalid_argument("receiver_signals needs an RPE trajectory");
+    if (!isStateRecord(source) || source.dimension() != system->descriptor().stateDimension)
+        throw std::invalid_argument("receiver_signals needs a record of the physical state; the source holds other coordinates");
     if (datasetDynamics(source) == "forced") throw std::invalid_argument("receiver_signals uses the free-bubble acoustic catalog; the source is forced");
     const auto array = receivers(settings);
     c::ReceiverArrayOptions options;
-    options.stride = std::size_t(settings.at("stride").number(1));
+    options.stride = whole(settings.at("stride"), 1, "receiver_signals stride");
     if (!settings.at("window").isNull()) { const auto w = numbers(settings.at("window")); options.begin = w.at(0); options.end = w.at(1); }
     const auto signals = c::rpeReceiverArray(*system, array, source.time(), source.values(), options);
     const auto chosen = terms(settings);
@@ -124,6 +147,7 @@ std::filesystem::path runReceiverSignals(const std::filesystem::path& path, cons
     if (contrast) names.push_back("contrast");
     for (const auto& t : chosen) selected.push_back(t);
     meta["coordinate_names"] = names;
+    meta["coordinate_provider"] = "measured";
     meta["value_space"] = "receiver-pressures";
     meta["units"] = corrected ? "Pa m" : "Pa";
     meta["clock"] = "nearest receiver emission time (model time)";
@@ -144,20 +168,28 @@ std::filesystem::path runStateReadout(const std::filesystem::path& path, const J
     const auto& given = settings.at("training");
     if (std::holds_alternative<std::string>(given.storage())) training.push_back(std::filesystem::u8path(given.string()));
     else for (const auto& t : given.array()) training.push_back(std::filesystem::u8path(t.string()));
-    if (training.empty()) throw std::invalid_argument("state_readout needs training feature archives");
+    const auto mode = settings.at("mode").string("neighbors");
+    if (mode == "linear") training.clear();  // the system's own linearization: nothing is fitted
+    else if (training.empty()) throw std::invalid_argument("state_readout needs training feature archives");
+    const auto contract = featureContract(source);
+    const auto queryDigest = training.empty() ? std::string() : c::sha256File(path);
     std::vector<double> features, states;
     std::size_t stateWidth = 0;
     for (const auto& t : training) {
-        if (std::filesystem::absolute(t) == std::filesystem::absolute(path)) throw std::invalid_argument("state_readout: the query is also a training record");
-        const auto record = c::readNpz(t);
-        const auto f = record.at("values"), s = copy(record, "source_states");
-        if (f.shape.size() != 2 || f.shape[1] != width) throw std::invalid_argument("state_readout: training features differ in width");
-        stateWidth = s.shape.at(1);
-        const auto fv = f.doubles(), sv = s.doubles();
-        features.insert(features.end(), fv.begin(), fv.end());
+        if (c::sha256File(t) == queryDigest) throw std::invalid_argument("state_readout: the query is also a training record");
+        const auto trained = loadSource(t);
+        const auto s = copy(c::readNpz(t), "source_states");
+        if (trained.dimension() != width) throw std::invalid_argument("state_readout: training features differ in width");
+        if (json::dump(featureContract(trained)) != json::dump(contract))
+            throw std::invalid_argument("state_readout: training features were made with other receivers, terms or units than the query's: " + t.filename().u8string());
+        requireSameObservationSystem(source, trained);
+        if (s.shape.size() != 2 || s.shape[0] != trained.samples() || (stateWidth && s.shape[1] != stateWidth))
+            throw std::invalid_argument("state_readout: training source_states are not aligned with the features");
+        stateWidth = s.shape[1];
+        const auto sv = s.doubles();
+        features.insert(features.end(), trained.values().begin(), trained.values().end());
         states.insert(states.end(), sv.begin(), sv.end());
     }
-    const auto mode = settings.at("mode").string("neighbors");
     std::vector<double> estimates(n * stateWidth, 0);
     c::NpzRecord archive;
     auto meta = json::parse(metadata(source, "state-readout", label, "")).object();
@@ -167,7 +199,7 @@ std::filesystem::path runStateReadout(const std::filesystem::path& path, const J
         if (s.isNull() || (std::holds_alternative<std::string>(s.storage()) && s.string() == "shared"))
             scales.assign(width, rms(features, width, 0));
         else scales = numbers(s);
-        const auto k = std::size_t(settings.at("neighbors").number(8));
+        const auto k = whole(settings.at("neighbors"), 8, "state_readout neighbors");
         const c::NeighborReadout readout(features, states, scales, stateWidth);
         std::vector<double> rows, weights, nearest;
         for (std::size_t q = 0; q < n; ++q) {
@@ -221,6 +253,12 @@ std::filesystem::path runStateReadout(const std::filesystem::path& path, const J
         const auto system = c::createSystem(systemConfiguration(source));
         const auto x0 = settings.at("equilibrium").isNull() ? system->controlledInitialState() : numbers(settings.at("equilibrium"));
         const auto m = x0.size();
+        if (m != system->descriptor().stateDimension) throw std::invalid_argument("state_readout: equilibrium needs one value per state");
+        std::vector<double> rest(m);
+        system->rhsWithInput(0, x0.data(), 0, rest.data());
+        for (const double f : rest)
+            if (!(std::abs(f) < 1e-6)) throw std::invalid_argument("state_readout: the given equilibrium is not one (f(x0) is not zero)");
+        if (width != receivers(receiverSettings).size()) throw std::invalid_argument("state_readout: one feature column per receiver is needed");
         const auto A = system->jacobian(0, x0.data());
         const auto array = receivers(receiverSettings);
         const auto lags = copy(query, "lag_tau").doubles(), ranges = copy(query, "ranges_m").doubles();
@@ -261,6 +299,7 @@ std::filesystem::path runStateReadout(const std::filesystem::path& path, const J
     for (const auto& t : training) sources.push_back(t.generic_u8string());
     meta["mode"] = mode;
     meta["training_sources"] = sources;
+    meta["coordinate_provider"] = "estimate";
     meta["value_space"] = "state-estimates";
     archive.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(J(meta)));
     return publishObject(root, source, c::object_kind::timeSeries, "state-readout", std::move(archive));
@@ -276,8 +315,10 @@ std::filesystem::path runRingErrors(const std::filesystem::path& path, const J& 
     const auto x = reference.doubles();
     const auto& y = source.values();
     const auto center = settings.at("center").isNull() ? std::vector<double>(d, 0) : numbers(settings.at("center"));
+    if (center.size() != d) throw std::invalid_argument("ring_errors: center needs one value per state");
     const auto bounds = copy(record, "ring_bounds").doubles();
-    const auto rings = c::intervalErrors(source.time(), x, y, d, bounds, center);
+    const std::size_t m = bounds.size() < 2 ? 0 : bounds.size() - 1;  // too short for one ring: the pooled scores only
+    const auto rings = m ? c::intervalErrors(source.time(), x, y, d, bounds, center) : c::IntervalErrors{};
     // Pooled scores: the whole record and named windows.
     const auto score = [&](double lo, double hi) {
         std::vector<double> se(d, 0), ss(d, 0);
@@ -293,10 +334,11 @@ std::filesystem::path runRingErrors(const std::filesystem::path& path, const J& 
     for (const auto& [name, w] : settings.at("windows").object()) { const auto v = numbers(w); windows[name] = score(v.at(0), v.at(1)); }
     const auto role = settings.at("role").string("validation");
     auto meta = json::parse(metadata(source, "ring-errors", label, "")).object();
-    meta[role] = J::Object{{"relative_rms_percent", score(-1e300, 1e300)}, {"windows", windows}, {"rings", double(bounds.size() - 1)}};
+    if (meta.count(role) || role == "center" || role == "data_object" || role == "timing")
+        throw std::invalid_argument("ring_errors: role \"" + role + "\" is a reserved metadata name");
+    meta[role] = J::Object{{"relative_rms_percent", score(-1e300, 1e300)}, {"windows", windows}, {"rings", double(m)}};
     meta["center"] = J::Array(center.begin(), center.end());
     c::NpzRecord archive;
-    const auto m = bounds.size() - 1;
     archive.arrays["ring_bounds"] = c::NpyArray::fromDoubles({bounds.size()}, bounds);
     archive.arrays["count"] = c::NpyArray::fromDoubles({m}, rings.count);
     archive.arrays["partial"] = c::NpyArray::fromDoubles({m}, rings.partial);

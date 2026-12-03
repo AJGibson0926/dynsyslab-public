@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <dynsyslab/core/Json.hpp>
@@ -55,6 +56,9 @@ public:
     [[nodiscard]] const InterpolationData& data() const noexcept;
     [[nodiscard]] std::size_t modes() const noexcept { return outputCount(); }
     [[nodiscard]] std::vector<std::complex<double>> evaluate(const double* point) const override;
+    // The interpolant at sample k's own point from the other samples (leave-one-out cross-validation; Rippa, Adv.
+    // Comput. Math. 11, 1999). An interpolant that reproduces its nodes has no error at them; this one has.
+    [[nodiscard]] std::vector<std::complex<double>> evaluateWithout(std::size_t sample) const;
     // Row-major output x coordinate gradient (central differences).
     [[nodiscard]] std::vector<std::complex<double>> jacobian(const double* point) const override;
     [[nodiscard]] std::vector<std::complex<double>> gradient(const double* point) const { return jacobian(point); }
@@ -74,6 +78,8 @@ public:
 
 private:
     struct Index;
+    [[nodiscard]] std::vector<std::complex<double>> combine(const std::vector<std::pair<double, std::size_t>>& neighbours,
+                                                            const double* point) const;
     InterpolationData data_;
     FunctionDomain coordinates_;
     std::shared_ptr<const Index> index_;

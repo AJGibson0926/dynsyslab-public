@@ -3,7 +3,6 @@
 #include <cmath>
 #include <stdexcept>
 namespace dynsyslab::core {
-namespace { bool realMode(std::complex<double> value){return std::abs(value.imag())<=1e-12;} }
 std::vector<double> reconstructionSplitMatrix(
     const KoopmanModel& model,const KoopmanModes& reconstruction) {
     if(reconstruction.modes!=model.liftedDimension()
@@ -11,13 +10,15 @@ std::vector<double> reconstructionSplitMatrix(
         throw std::invalid_argument("reconstruction does not match KROM");
     std::vector<double> result(reconstruction.outputs*model.splitDimension());
     for(std::size_t output=0;output<reconstruction.outputs;++output) {
-        std::size_t split=0;
-        for(std::size_t mode=0;mode<model.liftedDimension();++mode) {
-            const auto coefficient=
-                reconstruction.matrix[output*reconstruction.modes+mode];
-            result[output*model.splitDimension()+split++]=coefficient.real();
-            if(!realMode(model.continuousEigenvalues()[mode]))
-                result[output*model.splitDimension()+split++]=-coefficient.imag();
+        const auto* row=reconstruction.matrix.data()+output*reconstruction.modes;
+        for(const auto& block:model.splitModes()) {
+            // Re(C_j psi_j + C_k ratio conj(psi_j)) = Re((C_j + conj(ratio C_k)) psi_j)
+            auto coefficient=row[block.mode];
+            if(block.partner)coefficient+=std::conj(block.ratio*row[*block.partner]);
+            if(block.real)coefficient*=block.phase;
+            const auto column=output*model.splitDimension()+block.coordinate;
+            result[column]=coefficient.real();
+            if(!block.real)result[column+1]=-coefficient.imag();
         }
     }
     return result;

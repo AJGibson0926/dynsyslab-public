@@ -48,4 +48,25 @@ bool drawAxisBands(Gdiplus::Graphics& graphics, const Gdiplus::RectF& area, doub
     return true;
 }
 
+void drawPlotSpans(Gdiplus::Graphics& graphics, const Figure& figure, const PlotTransform& view,
+                   const theme::Fonts& fonts) {
+    const double width = view.xMax - view.xMin;
+    if (figure.spans.empty() || !(width > 0)) return;
+    const float scale = scientificTextScale(fonts.body);
+    for (const auto& span : figure.spans) {
+        const double low = std::clamp((span.start - view.xMin) / width, 0.0, 1.0);
+        const double high = std::clamp((span.stop - view.xMin) / width, 0.0, 1.0);
+        if (!(high > low)) continue;
+        const Gdiplus::RectF area(static_cast<float>(view.left + low * view.width), static_cast<float>(view.top),
+                                  static_cast<float>((high - low) * view.width), static_cast<float>(view.height));
+        const auto color = theme::plotColor(span.color, 2);
+        Gdiplus::SolidBrush brush(Gdiplus::Color(36, color.GetR(), color.GetG(), color.GetB()));
+        graphics.FillRectangle(&brush, area);
+        if (!span.label.empty())
+            drawMathText(graphics, wide(scientificMathLabel(span.label)), {area.X, area.Y + 4*scale, area.Width, 22*scale},
+                         fonts.caption, RGB(color.GetR() * 2 / 3, color.GetG() * 2 / 3, color.GetB() * 2 / 3),
+                         Gdiplus::StringAlignmentCenter);
+    }
+}
+
 }  // namespace dsl

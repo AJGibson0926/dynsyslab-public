@@ -67,12 +67,13 @@ std::filesystem::path fitPolynomialEigenfunctions(const std::filesystem::path& k
         }
         errors.emplace_back(std::sqrt(residual / std::max(norm, 1e-300)));
     }
-    auto smooth = c::KoopmanModel::fromPolynomialCoefficients(model.systemConfiguration(), d, exponents,
-        coefficients, model.continuousEigenvalues(), center, scale);
+    // On the interpolation's own domain: psi(e, e') stays a function of (e, e').
+    const std::shared_ptr<const c::FunctionRepresentation> polynomial = std::make_shared<const c::FunctionExpansion>(
+        c::PolynomialDictionary{d, exponents, center, scale}, coefficients, model.interpolation().coordinates());
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(kromPath.stem().u8string() + "__polynomial-fit-degree-"
-        + std::to_string(degree) + "__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__polynomial-fit-degree-"
+        + std::to_string(degree) + "__" + timestamp());
     report = {{"source_krom", kromPath.generic_u8string()}, {"degree", double(degree)}, {"terms", double(features)},
               {"training_samples", double(m)}, {"relative_fit_error", std::move(errors)},
               {"representation", "polynomial in (x - center) / scale, least squares on the scattered training values"}};
@@ -81,7 +82,6 @@ std::filesystem::path fitPolynomialEigenfunctions(const std::filesystem::path& k
         {"source_archive", kromPath.generic_u8string()}, {"independent_archive", true},
         {"eigenfunction_polynomial_fit", json::Value(report)}};
     // The same eigenfunctions with one more representation, evaluated first: a child of the K-ROM.
-    const auto polynomial = smooth.representation().function;
     const auto names = model.representationNames();
     if (std::find(names.begin(), names.end(), c::representationName(*polynomial)) != names.end()) {
         model.replaceRepresentation(polynomial);
@@ -89,6 +89,25 @@ std::filesystem::path fitPolynomialEigenfunctions(const std::filesystem::path& k
     } else {
         model.addRepresentation(polynomial, true);
     }
+    // The pairs' residuals were the interpolation's: the one-step residual of the polynomial at the same points.
+    const auto& samples = model.samples();
+    if (samples.samples() == m)
+        for (std::size_t k = 0; k < modes; ++k) {
+            double error = 0.0, size = 0.0;
+            for (std::size_t i = 0; i + 1 < m; ++i) {
+                const double elapsed = samples.time[i + 1] - samples.time[i];
+                if (!(elapsed > 0)) continue;  // the next run
+                std::complex<double> now{}, next{};
+                for (std::size_t f = 0; f < features; ++f) {
+                    now += design[i * features + f] * coefficients[k * features + f];
+                    next += design[(i + 1) * features + f] * coefficients[k * features + f];
+                }
+                error += std::norm(next - model.spectrum().transition(k, elapsed) * now);
+                size += std::norm(now);
+            }
+            if (size > 0.0) model.setResidual(k, c::EigenpairResidual{std::sqrt(error / size),
+                c::residual_definition::oneStep, c::residual_scope::empiricalTraining});
+        }
     c::saveKoopmanModel(path, model, withDataObject(json::dump(json::Value(std::move(provenance))), dynsyslab::core::object_kind::krom, {kromPath}));
     return path;
 }

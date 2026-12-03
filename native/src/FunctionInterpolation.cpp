@@ -154,7 +154,23 @@ std::vector<std::complex<double>> FunctionInterpolation::evaluate(
     for(std::size_t axis=0;axis<data_.stateDimension;++axis)
         if(!std::isfinite(state[axis]))throw std::invalid_argument(
             "scattered eigenfunction state must be finite");
-    const auto neighbors=index_->query(state,data_.neighbors);
+    return combine(index_->query(state,data_.neighbors),state);
+}
+
+std::vector<std::complex<double>> FunctionInterpolation::evaluateWithout(std::size_t sample) const {
+    if(sample>=data_.samples||data_.samples<2)
+        throw std::invalid_argument("leave-one-out interpolation needs another sample");
+    const double* point=data_.trainingStates.data()+sample*data_.stateDimension;
+    auto neighbors=index_->query(point,data_.neighbors+1);
+    const auto own=std::find_if(neighbors.begin(),neighbors.end(),[&](const auto& item){return item.second==sample;});
+    if(own!=neighbors.end())neighbors.erase(own);
+    else neighbors.pop_back();  // repeated points crowded it out of the query
+    if(neighbors.size()>data_.neighbors)neighbors.pop_back();
+    return combine(neighbors,point);
+}
+
+std::vector<std::complex<double>> FunctionInterpolation::combine(
+    const std::vector<std::pair<double,std::size_t>>& neighbors,const double* state) const {
     if(data_.method.name!="inverse_distance"||data_.method.power!=2.0)
         return interpolateScatteredNeighbours(data_,neighbors,state);
     std::vector<std::complex<double>> result(modes());

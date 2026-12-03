@@ -1,7 +1,7 @@
 #pragma once
 // Truncated multivariate power series with complex coefficients, and the evaluation of an analytic
 // state expression on them: the Taylor coefficients of f(x0 + W(p)) for the parameterization method
-// (SpectralSubmanifold.hpp). Elementary functions compose through their Taylor series about the
+// (SpectralSubmanifold.hpp) and principal eigenfunctions (EquilibriumSeries.hpp). Elementary functions compose through their Taylor series about the
 // constant term (automatic differentiation by power-series arithmetic; Griewank and Walther,
 // Evaluating Derivatives, 2nd ed. 2008, chapter 13; Haro et al., The Parameterization Method for
 // Invariant Manifolds, Springer 2016, section 2.2).
@@ -66,7 +66,7 @@ private:
 [[nodiscard]] Series power(const Series& u, double exponent);
 [[nodiscard]] Series reciprocal(const Series& u);
 
-// The series of an analytic-state-expression/v1 tree (AnalyticExpression::toJson) with state
+// The series of an analytic state expression (AnalyticExpression::toJson, tree or node table) with state
 // coordinate i replaced by `state[i]`. Throws for functions without a power series here (atan2,
 // elliptic integrals).
 [[nodiscard]] Series evaluate(const json::Value& expression, const std::vector<Series>& state);

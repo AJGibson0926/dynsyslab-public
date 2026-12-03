@@ -91,6 +91,7 @@ int Workbench::run(HINSTANCE instance, int /*showCommand*/) {
         instance, this);
     if (!window_) throw std::runtime_error("Unable to create Viewer workbench window");
     theme::configureTitleBar(window_);
+    DragAcceptFiles(window_, TRUE);
     if (!arguments_.backgroundCheck) {
         ShowWindow(window_, SW_SHOWMAXIMIZED);
         UpdateWindow(window_);
@@ -335,7 +336,6 @@ void Workbench::updateViewSelector() {
     const CatalogItem& item = catalog_.items[static_cast<std::size_t>(selected_)];
     int selectedView = 0;
     for (const auto& view : item.views) {
-        if (view == "open") continue;
         const int index = static_cast<int>(availableViews_.size());
         availableViews_.push_back(view);
         const auto found = catalog_.viewLabels.find(view);
@@ -366,6 +366,14 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         layout();
         return 0;
     }
+    if (messageValue == WM_DROPFILES) {
+        const auto drop = reinterpret_cast<HDROP>(wparam);
+        std::vector<wchar_t> path(DragQueryFileW(drop, 0, nullptr, 0) + 1u);
+        DragQueryFileW(drop, 0, path.data(), static_cast<UINT>(path.size()));
+        DragFinish(drop);
+        openDocument(path.data());
+        return 0;
+    }
     if (messageValue == WM_TIMER && wparam == kTaskTimer) { pollTask(); return 0; }
     if (messageValue == WM_TIMER && wparam == kArchiveWatchTimer) { watchArchive(); return 0; }
     if (messageValue == WM_TIMER && wparam == 302 && arguments_.backgroundCheck) {
@@ -379,11 +387,17 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
     if (messageValue == kPlotPageChangedMessage) {
         SendMessageW(pageSelect_, CB_SETCURSEL, plots_.page(), 0); return 0;
     }
-    if (messageValue == kPlotKromChangedMessage) {
+    if (messageValue == kPlotSettingsChangedMessage) {
         const auto state = plots_.captureState();
-        if (state.payload && plots_.isKrom()) {
+        if (selected_ < 0 || !state.payload) return 0;
+        const auto item = catalog_.items[static_cast<std::size_t>(selected_)];
+        if (plots_.isKrom() && item.kind == "krom") {
             KromWorkspaceOptions options; options.modes = state.payload->selectedModes;
-            options.complexDisplay = state.payload->complexDisplay; requestKrom(options);
+            options.complexDisplay = state.payload->complexDisplay;
+            requestUpdate([this,item,options] { return buildKromWorkspace(backend_.resolveSource(item),options); });
+        } else if (state.payload->fourier) {
+            const auto view = state.payload->view; const auto settings = *state.payload->fourier;
+            requestUpdate([this,item,view,settings] { return backend_.loadPayload(item,view,{},settings); });
         }
         return 0;
     }

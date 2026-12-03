@@ -209,10 +209,9 @@ reproducible from that one file.
 
 - **SINDy row selection**: `sample_stride` and `time_window` choose the fitting
   rows explicitly. H-DMD's Hankel `sample_stride` does not propagate.
-- **SINDy nullspace solver** (`nullspace_solver`, default `gram`): feature Gram
-  blocks are formed once and each thresholded null vector comes from a
-  feature-sized Hermitian eigenproblem. It matches the tall-SVD reference (`svd`)
-  to about 1e-11 with identical sparsity on the standard RPE run.
+- **SINDy nullspace solver**: [Θ Γ] is reduced once by QR, and each thresholded vector minimizes
+  ||(Γ − λΘ)ξ|| / ||Θξ|| (the variation of Θξ when λ ≠ 0 and the library holds the constant) by SVDs of feature size. `nullspace_solver` (`gram` or `svd`) is still
+  accepted; both names select it.
 - **SINDy `"reconstruction":"none"`** skips the all-mode least-squares C fit
   (samples x retained modes). That fit dominated SINDy runtime (6.7 min to 5 s
   on the standard RPE run) and is unused by state-Jacobian/coordinate-target control.

@@ -21,7 +21,8 @@ struct DynamicalFact {
 // own eigenfunctions without depending on the Koopman libraries. Expressions use the state names and
 // the parameter names; the eigenvalue is the continuous-time rate lambda with psi(x(t)) =
 // exp(lambda t) psi(x(0)). kind "exact" holds on the stated region; "principal" is the linearization
-// w^T (x - x*) of a principal eigenfunction at an equilibrium (accurate near x* only); "shell" is
+// w^T (x - x*) of a principal eigenfunction at an equilibrium (accurate near x* only), or its power
+// series there when the entry has one; "shell" is
 // a phase whose rate text uses the state through an invariant (e.g. i n Omega(H)): the profile of
 // generalized eigenfunctions on a spectral band, not an eigenfunction (libraryBands).
 // Expressions may use atan2 and the elliptic integrals (AnalyticExpressionText.cpp).
@@ -37,6 +38,23 @@ struct EigenfunctionEntry {
     // A shell entry's generalized eigenfunctions written out, in the state and the band parameter p:
     // psi_p(x) = delta(level(x) - p) profile(x) unless the catalogue states another form.
     std::string familyReal, familyImag;
+    // A principal entry with `series` is the power series at `equilibrium` (one expression per state
+    // component): its linear part `real`, `imag` and grad(psi) . f = lambda psi define every coefficient,
+    // which the library computes from the configured equations (EquilibriumSeries.hpp) to the order a
+    // load asks for or needs; the entry itself is not truncated. `coordinates`
+    // are coordinates of the state suited to the basin, when known: the library then gives the continued form
+    // (principalContinuation) when the entries asked for share the equilibrium.
+    bool series{};
+    std::vector<std::string> equilibrium, coordinates;
+};
+// A set of the spectrum that is not finitely many pairs (SpectralRegions.hpp), as text: a "region" (pieces of rectangles
+// in the continuous rate, each bound an expression, "-inf" or "inf") or a "lattice" of library entries (`generators`).
+struct SpectralSetEntry {
+    std::string id, kind{"region"}, part{"point"}, functionSpace, multiplicity, description, conditions, derivation, label, spaceLabel;
+    std::vector<std::string> references, generators;
+    struct Piece { std::string realLow, realHigh, imagLow, imagHigh; bool open[4]{true, true, true, true}; };
+    std::vector<Piece> pieces;
+    bool applicable{true};
 };
 struct EquilibriumGuide {
     std::string factId;
@@ -57,5 +75,6 @@ struct DynamicalKnowledge {
         equilibriumGuides;
     std::vector<InvariantGuide> invariantGuides;
     std::vector<EigenfunctionEntry> eigenfunctions;
+    std::vector<SpectralSetEntry> spectralSets;
 };
 } // namespace dynsyslab::core

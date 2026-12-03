@@ -26,7 +26,7 @@ void highDimensionalTrajectoryViews(){const auto path=std::filesystem::temp_dire
     const auto three=dsl::buildNativePayload(path,"three_d");require(three.figures.size()==1
         &&!three.figures[0].traces[0].z.empty()
         &&three.figures[0].xLabel.find("r = \\frac{R}{R_{0}}")!=std::string::npos
-        &&three.figures[0].yLabel.find("\\frac{dr}{d\\tau}")!=std::string::npos,
+        &&three.figures[0].yLabel.find("\\dot{r}")!=std::string::npos,
         "native three-state trajectory projection and scientific labels");
     const auto fourier=dsl::buildNativePayload(path,"fourier");require(fourier.figures.size()==12
         &&fourier.figures[0].xLabel.find("tau")!=std::string::npos
@@ -53,6 +53,9 @@ void automaticDetailInset(){dsl::Figure transient{"time","control","time","contr
     const auto mainLimits=dsl::automaticAxisLimits(transient);
     require(mainLimits.yMax<5.0&&mainLimits.yMin>-5.0&&mainLimits.xMax>9.0,
         "main panel keeps the meaningful range when a transient moves to the inset");
+    dsl::Figure plain=transient;plain.automaticInset=false;
+    require(!dsl::automaticDetailInset(plain)&&dsl::automaticAxisLimits(plain).yMax>=1000.0,
+        "without the automatic inset the main panel keeps its full range");
     // Recurring bursts across the record stay on the main panel; the inset keeps the robust range.
     dsl::Figure bursts=transient;for(std::size_t index=0;index<bursts.traces[0].y.size();++index)
         bursts.traces[0].y[index]=index%400<2?1000.0:std::sin(index*.03);

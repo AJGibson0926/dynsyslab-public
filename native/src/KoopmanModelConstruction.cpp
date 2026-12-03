@@ -44,6 +44,7 @@ KoopmanModel::KoopmanModel(FunctionExpansion p, Spectrum s, std::size_t inputs,
     coordinates().validate();  // the state map (if any) matches the coordinate dimension
     spectrum_->clearEigenfunctions().setSamples(EigenfunctionSamples{{}, {}, {}, modes});  // the given eigenfunctions replace any it had
     spectrum_->addRepresentation(std::make_shared<const FunctionExpansion>(*polynomial_));
+    pairModes();
 }
 KoopmanModel::KoopmanModel(FunctionExpansion p, Spectrum s, SystemConfiguration system,
                            EigenfunctionFitDiagnostics diagnostics)

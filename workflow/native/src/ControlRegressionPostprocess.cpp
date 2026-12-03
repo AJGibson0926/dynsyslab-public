@@ -12,6 +12,7 @@
 #include "MethodCatalog.hpp"
 #include "CoordinateChangeKinds.hpp"
 #include "PostprocessInternal.hpp"
+#include "HeldInputRecords.hpp"
 #include "KromDatasetSupport.hpp"
 #include "HankelAnalysis.hpp"
 #include "ObservationSource.hpp"
@@ -69,7 +70,11 @@ std::filesystem::path runControlRegression(
         sources.push_back(std::move(additional));
     }
     std::vector<dynsyslab::core::TimeSeriesRecord> data;
-    for(const auto& item:sources)data.push_back(item.record);
+    std::vector<dynsyslab::core::InputBetweenSamples> between;
+    for(const auto& item:sources) {
+        data.push_back(item.record);
+        between.push_back(item.inputs().empty()?dynsyslab::core::InputBetweenSamples::held:inputBetween(item,uniformDeltaTime(item)));
+    }
     const double ridge = settings.at("ridge").number(0.0);
     const bool conjugate = settings.at("conjugate_complete").boolean(false);
     const std::string constantMethod=settings.at("constant_method").string(
@@ -86,17 +91,18 @@ std::filesystem::path runControlRegression(
                          item.values().begin()+(sample+1)*item.dimension());
     if(mapStates.size()<3*source.dimension())
         throw std::invalid_argument("control-map regression needs at least three sampled states");
+    std::string reconstruction;
     const auto constant=[&]{
         if(constantMethod=="exact-map")return dynsyslab::core::fitConstantExactControlMap(
-            model,mapStates,mapStates.size()/source.dimension());
+            model,mapStates,mapStates.size()/source.dimension(),ridge);
         if(std::any_of(sources.begin(),sources.end(),[](const SourceData& item){
             return item.inputs().empty();}))throw std::invalid_argument(
             "selected constant regression requires an archived control history");
         if(constantMethod=="controlled-residual")
-            return dynsyslab::core::fitConstantControlResidual(model,data,ridge);
+            return dynsyslab::core::fitConstantControlResidual(model,data,ridge,between);
         if(constantMethod!="multistep-output")throw std::invalid_argument(
             "constant_method must be multistep-output, controlled-residual, or exact-map");
-        std::string reconstruction=settings.at("reconstruction").string("state");
+        reconstruction=settings.at("reconstruction").string("state");
         if(reconstruction.empty()&&!model.reconstructions().empty())
             reconstruction=model.reconstructions().begin()->first;
         if(!model.hasReconstruction(reconstruction))throw std::invalid_argument(
@@ -104,7 +110,7 @@ std::filesystem::path runControlRegression(
         auto system=dynsyslab::core::createSystem(model.systemConfiguration());
         return dynsyslab::core::fitConstantControlMultistepOutput(model,data,
             system->observableCatalog().at(reconstruction),
-            model.reconstruction(reconstruction),ridge);
+            model.reconstruction(reconstruction),ridge,between);
     }();
     const auto bilinear=[&]{
         if(bilinearMethod=="exact-map")return dynsyslab::core::fitBilinearExactControlMap(
@@ -114,63 +120,75 @@ std::filesystem::path runControlRegression(
         if(std::any_of(sources.begin(),sources.end(),[](const SourceData& item){
             return item.inputs().empty();}))throw std::invalid_argument(
             "controlled-residual bilinear regression requires an archived control history");
-        return dynsyslab::core::fitBilinearControlResidual(model,data,ridge,conjugate);
+        return dynsyslab::core::fitBilinearControlResidual(model,data,ridge,conjugate,between);
     }();
     model.setControlMap("constant", constant.representation);
     model.setControlMap("bilinear", bilinear.representation);
-    double x0 = source.values()[0], x1 = x0, y0 = source.values()[1], y1 = y0;
-    for(const auto& item:sources)for(std::size_t sample=0;sample<item.samples();++sample){
-        x0=std::min(x0,item.values()[sample*item.dimension()]);
-        x1=std::max(x1,item.values()[sample*item.dimension()]);
-        y0=std::min(y0,item.values()[sample*item.dimension()+1]);
-        y1=std::max(y1,item.values()[sample*item.dimension()+1]);
+    // The error maps compare with the exact map over two state components; a fit without either stands alone.
+    std::string noErrorMap;
+    if (source.dimension() < 2) noErrorMap = "the record has one state component";
+    else if (!model.hasControlMap("exact") || (model.scatteredEigenfunctions() && !model.scatteredEigenfunctions()->coordinateObservable.empty()))
+        noErrorMap = "this K-ROM has no exact input map";
+    std::size_t columns = 0, rows = 0;
+    dynsyslab::core::ControlMapErrorGrid constantError, bilinearError;
+    if (noErrorMap.empty()) {
+        double x0 = source.values()[0], x1 = x0, y0 = source.values()[1], y1 = y0;
+        for(const auto& item:sources)for(std::size_t sample=0;sample<item.samples();++sample){
+            x0=std::min(x0,item.values()[sample*item.dimension()]);
+            x1=std::max(x1,item.values()[sample*item.dimension()]);
+            y0=std::min(y0,item.values()[sample*item.dimension()+1]);
+            y1=std::max(y1,item.values()[sample*item.dimension()+1]);
+        }
+        const auto bounds = settings.at("bounds").array();
+        if (bounds.size() == 4) {
+            x0 = bounds[0].number(); x1 = bounds[1].number();
+            y0 = bounds[2].number(); y1 = bounds[3].number();
+        } else {
+            const double xPad = std::max(1e-9, 0.05 * (x1-x0));
+            const double yPad = std::max(1e-9, 0.05 * (y1-y0));
+            x0 -= xPad; x1 += xPad; y0 -= yPad; y1 += yPad;
+        }
+        columns = static_cast<std::size_t>(settings.at("grid_columns").number(101));
+        rows = static_cast<std::size_t>(settings.at("grid_rows").number(101));
+        constantError = dynsyslab::core::evaluateControlMapError2D(
+            model, "constant", x0, x1, y0, y1, columns, rows);
+        bilinearError = dynsyslab::core::evaluateControlMapError2D(
+            model, "bilinear", x0, x1, y0, y1, columns, rows);
     }
-    const auto bounds = settings.at("bounds").array();
-    if (bounds.size() == 4) {
-        x0 = bounds[0].number(); x1 = bounds[1].number();
-        y0 = bounds[2].number(); y1 = bounds[3].number();
-    } else {
-        const double xPad = std::max(1e-9, 0.05 * (x1-x0));
-        const double yPad = std::max(1e-9, 0.05 * (y1-y0));
-        x0 -= xPad; x1 += xPad; y0 -= yPad; y1 += yPad;
-    }
-    const auto columns = static_cast<std::size_t>(settings.at("grid_columns").number(101));
-    const auto rows = static_cast<std::size_t>(settings.at("grid_rows").number(101));
-    const auto constantError = dynsyslab::core::evaluateControlMapError2D(
-        model, "constant", x0, x1, y0, y1, columns, rows);
-    const auto bilinearError = dynsyslab::core::evaluateControlMapError2D(
-        model, "bilinear", x0, x1, y0, y1, columns, rows);
     std::map<std::string, dynsyslab::core::NpyArray> extra;
     const auto sourceKromArchive=dynsyslab::core::readNpz(
         dynsyslab::core::wide(kromPath));
     const auto sourceModes=inheritedSourceModes(
-        sourceKromArchive,selected,model.liftedDimension());
+        sourceKromArchive,model,selected);
     std::vector<double> encodedSourceModes;
     for (const auto index:sourceModes)
         encodedSourceModes.push_back(static_cast<double>(index));
     extra["source_mode_indices"]=dynsyslab::core::NpyArray::fromDoubles(
         {encodedSourceModes.size()},encodedSourceModes);
-    extra["control_error_axis0"] = dynsyslab::core::NpyArray::fromDoubles({columns}, constantError.axis0);
-    extra["control_error_axis1"] = dynsyslab::core::NpyArray::fromDoubles({rows}, constantError.axis1);
-    extra["constant_absolute_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, constantError.absoluteError);
-    extra["constant_relative_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, constantError.relativeError);
-    extra["bilinear_absolute_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, bilinearError.absoluteError);
-    extra["bilinear_relative_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, bilinearError.relativeError);
+    if (noErrorMap.empty()) {
+        extra["control_error_axis0"] = dynsyslab::core::NpyArray::fromDoubles({columns}, constantError.axis0);
+        extra["control_error_axis1"] = dynsyslab::core::NpyArray::fromDoubles({rows}, constantError.axis1);
+        extra["constant_absolute_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, constantError.absoluteError);
+        extra["constant_relative_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, constantError.relativeError);
+        extra["bilinear_absolute_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, bilinearError.absoluteError);
+        extra["bilinear_relative_error"] = dynsyslab::core::NpyArray::fromDoubles({rows,columns}, bilinearError.relativeError);
+    }
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
-    const auto path = directory / dynsyslab::core::wide(safeName(source.path.stem().u8string()
-        + "__control-regression__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, source.path.stem().u8string()
+        + "__control-regression__" + timestamp());
     const std::string details = "\"source_krom\":\"" + escaped(kromPath)
         + "\",\"constant_regression_method\":\""+escaped(constantMethod)
         + "\",\"bilinear_regression_method\":\""+escaped(bilinearMethod)
         + "\",\"reconstruction_observable\":\""
-        + escaped(settings.at("reconstruction").string("state"))
+        + escaped(reconstruction)
         + "\",\"controlled_trajectory_count\":"+std::to_string(sources.size())
         + ",\"constant_relative_residual\":" + std::to_string(constant.diagnostics.relativeResidual)
         + ",\"bilinear_relative_residual\":" + std::to_string(bilinear.diagnostics.relativeResidual)
-        + ",\"constant_error_mean\":" + std::to_string(constantError.relativeMean)
-        + ",\"bilinear_error_mean\":" + std::to_string(bilinearError.relativeMean)
-        + ",\"constant_error_p95\":" + std::to_string(constantError.relativeP95)
-        + ",\"bilinear_error_p95\":" + std::to_string(bilinearError.relativeP95)
+        + (noErrorMap.empty() ? ",\"constant_error_mean\":" + std::to_string(constantError.relativeMean)
+            + ",\"bilinear_error_mean\":" + std::to_string(bilinearError.relativeMean)
+            + ",\"constant_error_p95\":" + std::to_string(constantError.relativeP95)
+            + ",\"bilinear_error_p95\":" + std::to_string(bilinearError.relativeP95)
+            : ",\"error_map_not_evaluated\":\"" + escaped(noErrorMap) + "\"")
         + ",\"control_map_time_domain\":\"continuous-time\"";
     dynsyslab::core::saveKoopmanModel(path, model, withDataObject(
         metadata(source, "koopman-control-regression", label, details), dynsyslab::core::object_kind::krom, {}), std::move(extra));

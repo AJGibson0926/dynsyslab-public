@@ -6,8 +6,8 @@
 namespace dynsyslab::workflow::postprocess_detail {
 
 // Fills source.record's channel identities, origin, system and state source from its path and
-// (unit-normalized) metadata; loadSource calls it. A solver record is its own state source; a
-// coordinate change points to the solver record it was computed from.
+// (unit-normalized) metadata; loadSource calls it. A state record (a solve, a resampled solve) is its own state
+// source; a derived series points to the state record it was computed from, through every step between.
 void describeRecord(SourceData& source);
 
 // Loads every path and joins them on their common clock.

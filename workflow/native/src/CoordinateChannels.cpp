@@ -124,6 +124,19 @@ std::vector<CoordinateChannel> evaluateCoordinateChannels(const SourceData& sour
     return out;
 }
 
+std::size_t columnIndex(const J& selector, const std::vector<std::string>& names, const char* method) {
+    if (std::holds_alternative<double>(selector.storage())) {
+        const auto k = count(selector, "column", 0);
+        if (k < names.size()) return k;
+    } else {
+        const auto name = selector.string();
+        const auto found = std::find(names.begin(), names.end(), name);
+        if (!name.empty() && found != names.end()) return std::size_t(found - names.begin());
+        for (std::size_t k = 0; k < names.size(); ++k) if (name == "state_" + std::to_string(k)) return k;
+    }
+    throw std::invalid_argument(std::string(method) + " column " + json::dump(selector) + " is not a column of the input");
+}
+
 std::vector<std::string> timeSeriesColumnNames(const SourceData& source) {
     const auto meta = source.metadataJson.empty() ? J{} : json::parse(source.metadataJson);
     const auto& recorded = meta.at("coordinate_names");
@@ -132,7 +145,7 @@ std::vector<std::string> timeSeriesColumnNames(const SourceData& source) {
         for (const auto& name : recorded.array()) names.push_back(name.string());
         return names;
     }
-    if (meta.at("coordinate_provider").isNull()) {
+    if (isStateRecord(meta)) {
         try {
             const auto system = c::createSystem(systemConfiguration(source));
             const auto& names = system->descriptor().stateNames;

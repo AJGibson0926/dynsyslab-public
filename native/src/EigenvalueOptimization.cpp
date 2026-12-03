@@ -192,7 +192,15 @@ EigenvalueOptimizationResult optimizeTrajectoryEigenvalues(
         std::vector<std::complex<double>> values(initial.size());
         for(std::size_t mode=0;mode<values.size();++mode)values[mode]=
             {optimized.parameters[mode],optimized.parameters[values.size()+mode]};
-        if(options.preserveConjugatePairs)symmetrize(values,initial);
+        if(options.preserveConjugatePairs){
+            symmetrize(values,initial);
+            // The diagnostics describe the returned eigenvalues, not the optimum before pairing.
+            for(std::size_t mode=0;mode<values.size();++mode){
+                optimized.parameters[mode]=values[mode].real();
+                optimized.parameters[values.size()+mode]=values[mode].imag();}
+            optimized.evaluation=objective(optimized.parameters,measurements,ensemble.samples,ensemble.trajectories);
+            ++optimized.evaluations;
+        }
         std::vector<std::size_t> group;
         for(const auto value:values){
             if(!std::isfinite(value.real())||!std::isfinite(value.imag())

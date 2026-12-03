@@ -1,4 +1,6 @@
 #pragma once
+// Koopman modes: the coefficients of an observable on the eigenfunctions (Mezic, Nonlinear Dynamics 41, 2005; Rowley
+// et al., J. Fluid Mech. 641, 2009), fitted by least squares.
 
 #include <complex>
 #include <cstddef>
@@ -26,16 +28,17 @@ struct KoopmanModes {
     std::vector<double> offset;
 };
 
-// Solve G ~= Psi C^T over samples. Both matrices are row major.
+// Solve G ~= Psi C^T over samples, or G ~= offset + Psi C^T with `intercept` (a real offset per output, fitted on
+// the centred samples; relativeResidual is then relative to the centred values). Both matrices are row major.
 [[nodiscard]] KoopmanModes fitObservableReconstruction(
     const std::vector<std::complex<double>>& eigenfunctionValues,
     std::size_t samples, std::size_t modes,
     const std::vector<std::complex<double>>& observableValues,
-    std::size_t outputs, double ridge = 0.0);
+    std::size_t outputs, double ridge = 0.0, bool intercept = false);
 
 [[nodiscard]] KoopmanModes fitObservableReconstruction(
     const KoopmanModel& model, const std::vector<double>& dynamicalStates,
-    std::size_t samples, const Observable& observable, double ridge = 0.0);
+    std::size_t samples, const Observable& observable, double ridge = 0.0, bool intercept = false);
 
 // Fit aligned measured outputs against supplied Koopman coordinates and attach
 // the named map to this KROM. No equations of motion or state evaluator needed.
@@ -43,12 +46,12 @@ struct KoopmanModes {
     KoopmanModel& model, const std::string& name,
     const std::vector<std::complex<double>>& eigenfunctionValues,
     std::size_t samples, const std::vector<std::complex<double>>& observableValues,
-    std::size_t outputs, double ridge = 0.0);
+    std::size_t outputs, double ridge = 0.0, bool intercept = false);
 
 [[nodiscard]] KoopmanModes fitAndSetObservableReconstruction(
     KoopmanModel& model, const std::string& name,
     const std::vector<double>& dynamicalStates, std::size_t samples,
-    const Observable& observable, double ridge = 0.0);
+    const Observable& observable, double ridge = 0.0, bool intercept = false);
 
 [[nodiscard]] std::vector<std::complex<double>> reconstructObservable(
     const KoopmanModes& reconstruction,

@@ -66,7 +66,8 @@ void saveFrozenHistoryTransform(const std::filesystem::path& path,
     const FrozenHistoryTransform& transform,const std::string& metadata) {
     auto meta=json::parse(metadata);
     if(!std::holds_alternative<json::Value::Object>(meta.storage()))throw std::invalid_argument("Transform metadata must be an object");
-    meta.object()["schema"]="dynsyslab.derived/v1";meta.object()["method"]="history-transform";
+    meta.object()["schema"]="dynsyslab.derived/v1";
+    if(meta.at("method").string().empty())meta.object()["method"]="history-transform";  // else the step that fitted it
     meta.object()["transform_identity"]=transform.identity();
     NpzRecord a;writeFrozenHistoryTransform(a,transform);
     a.arrays["metadata_json"]=NpyArray::fromString(json::dump(meta));writeNpzAtomic(path,a);

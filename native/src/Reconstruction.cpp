@@ -15,15 +15,24 @@ KoopmanModes fitObservableReconstruction(
     const std::vector<std::complex<double>>& psiValues,
     std::size_t samples, std::size_t modes,
     const std::vector<std::complex<double>>& observableValues,
-    std::size_t outputs, double ridge) {
+    std::size_t outputs, double ridge, bool intercept) {
     if (!samples || !modes || !outputs || psiValues.size()!=samples*modes
         || observableValues.size()!=samples*outputs || ridge<0.0 || !std::isfinite(ridge))
         throw std::invalid_argument("invalid observable-reconstruction inputs");
     numerics::LeastSquaresOptions options;
     options.ridge=ridge;
     options.method=numerics::LeastSquaresMethod::divideAndConquerSvd;
+    // With an intercept the columns are centred: C is fitted on the deviations and the offset restores the means.
+    auto design=psiValues,target=observableValues;
+    std::vector<std::complex<double>> designMean(modes),targetMean(outputs);
+    const auto centre=[samples](std::vector<std::complex<double>>& values,std::vector<std::complex<double>>& mean) {
+        const auto width=mean.size();
+        for(std::size_t k=0;k<values.size();++k)mean[k%width]+=values[k]/double(samples);
+        for(std::size_t k=0;k<values.size();++k)values[k]-=mean[k%width];
+    };
+    if(intercept){centre(design,designMean);centre(target,targetMean);}
     const auto coefficients=numerics::solveLeastSquares(
-        psiValues,samples,modes,observableValues,outputs,options);
+        design,samples,modes,target,outputs,options);
     KoopmanModes result;
     result.outputs=outputs; result.modes=modes;
     result.matrix.resize(outputs*modes);
@@ -31,16 +40,22 @@ KoopmanModes fitObservableReconstruction(
         for (std::size_t mode=0;mode<modes;++mode)
             result.matrix[output*modes+mode]=coefficients[mode*outputs+output];
     const auto predicted=numerics::multiply(
-        psiValues,samples,modes,coefficients,outputs);
+        design,samples,modes,coefficients,outputs);
+    std::vector<double> imaginary(outputs,0.0);  // of the offset, which is stored real
+    if(intercept)for(std::size_t output=0;output<outputs;++output) {
+        auto offset=targetMean[output];
+        for(std::size_t mode=0;mode<modes;++mode)offset-=result.matrix[output*modes+mode]*designMean[mode];
+        result.offset.push_back(offset.real());imaginary[output]=offset.imag();
+    }
     double residualSquared=0.0,valueSquared=0.0;
     for(std::size_t sample=0;sample<samples;++sample)
         for(std::size_t output=0;output<outputs;++output) {
             const double residual=std::abs(
-                predicted[sample*outputs+output]
-                    -observableValues[sample*outputs+output]);
+                predicted[sample*outputs+output]-std::complex<double>(0.0,imaginary[output])
+                    -target[sample*outputs+output]);
             result.residualMaximum=std::max(result.residualMaximum,residual);
             residualSquared+=residual*residual;
-            valueSquared+=std::norm(observableValues[sample*outputs+output]);
+            valueSquared+=std::norm(target[sample*outputs+output]);
         }
     result.residualRms=std::sqrt(
         residualSquared/static_cast<double>(samples*outputs));
@@ -51,7 +66,7 @@ KoopmanModes fitObservableReconstruction(
 
 KoopmanModes fitObservableReconstruction(
     const KoopmanModel& model, const std::vector<double>& states,
-    std::size_t samples, const Observable& observable, double ridge) {
+    std::size_t samples, const Observable& observable, double ridge, bool intercept) {
     if (observable.stateDimension()!=model.stateDimension()
         || states.size()!=samples*model.stateDimension())
         throw std::invalid_argument("KROM observable-projection state shape mismatch");
@@ -65,7 +80,7 @@ KoopmanModes fitObservableReconstruction(
                   values.begin()+sample*observable.outputDimension());
     }
     return fitObservableReconstruction(psi,samples,model.liftedDimension(),values,
-                                       observable.outputDimension(),ridge);
+                                       observable.outputDimension(),ridge,intercept);
 }
 
 std::vector<std::complex<double>> reconstructObservable(
@@ -96,15 +111,15 @@ std::vector<std::complex<double>> reconstructObservable(
 KoopmanModes fitAndSetObservableReconstruction(KoopmanModel& model,
     const std::string& name,const std::vector<std::complex<double>>& psi,
     std::size_t samples,const std::vector<std::complex<double>>& values,
-    std::size_t outputs,double ridge) {
-    auto result=fitObservableReconstruction(psi,samples,model.liftedDimension(),values,outputs,ridge);
+    std::size_t outputs,double ridge,bool intercept) {
+    auto result=fitObservableReconstruction(psi,samples,model.liftedDimension(),values,outputs,ridge,intercept);
     model.setReconstruction(name,result);return result;
 }
 
 KoopmanModes fitAndSetObservableReconstruction(KoopmanModel& model,
     const std::string& name,const std::vector<double>& states,std::size_t samples,
-    const Observable& observable,double ridge) {
-    auto result=fitObservableReconstruction(model,states,samples,observable,ridge);
+    const Observable& observable,double ridge,bool intercept) {
+    auto result=fitObservableReconstruction(model,states,samples,observable,ridge,intercept);
     model.setReconstruction(name,result);return result;
 }
 

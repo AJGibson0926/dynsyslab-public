@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dynsyslab_native VERSION 0.11.1 LANGUAGES CXX)
+project(dynsyslab_native VERSION 0.12.0 LANGUAGES CXX)
 
 include(CTest)
 option(DYNSYSLAB_BUILD_PYTHON "Build optional Python bindings" OFF)
@@ -76,20 +76,20 @@ set_property(SOURCE src/BuildInfo.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 add_library(dynsyslab_foundation ${DYNSYSLAB_LIBRARY_KIND}
   src/Models.cpp src/Execution.cpp src/SignalMetrics.cpp src/Npy.cpp src/Json.cpp src/Text.cpp src/FileDigest.cpp src/BuildInfo.cpp src/PortableNormal.cpp src/OutputPath.cpp
   src/LegacyCsv.cpp src/LegacyCsvImport.cpp
-  src/TimeSeriesRecord.cpp src/DataObject.cpp src/Spectrum.cpp src/SpectrumParts.cpp
+  src/TimeSeriesRecord.cpp src/DataObject.cpp src/Spectrum.cpp src/SpectrumParts.cpp src/SpectralRegions.cpp
   src/TimeSeries.cpp src/DelaySampling.cpp src/TimeSeriesOperations.cpp src/Fourier.cpp src/DiscreteFourier.cpp src/Extrema.cpp src/SpectrumComparison.cpp src/NumericalDifferentiation.cpp src/NumericalDifferentiationSmoothers.cpp src/FiniteDifferenceStencils.cpp src/TimeSeriesArchive.cpp
   src/Extension.cpp src/ExtensionModels.cpp src/ODE.cpp src/Integrator.cpp src/ControllerCallLog.cpp src/IntegratorExplicit.cpp src/IntegratorRadau.cpp src/DimensionalSystem.cpp src/PresetMetadata.cpp src/DelayRollout.cpp src/KnownInput.cpp src/InputAffineSensor.cpp src/Hierarchy.cpp
-  src/AnalyticExpression.cpp src/AnalyticExpressionText.cpp src/ExpressionFunctions.cpp src/EllipticIntegrals.cpp src/PolynomialRoots.cpp src/FunctionExpansion.cpp src/ExpressionTerms.cpp src/ExpansionDictionary.cpp src/ObservableExpressions.cpp src/OscillatorObservables.cpp src/BasisFunctions.cpp
+  src/AnalyticExpression.cpp src/AnalyticExpressionText.cpp src/ExpressionFunctions.cpp src/VanDerPolCycle.cpp src/EllipticIntegrals.cpp src/PolynomialRoots.cpp src/FunctionExpansion.cpp src/ExpressionTerms.cpp src/ExpansionDictionary.cpp src/ObservableExpressions.cpp src/OscillatorObservables.cpp src/BasisFunctions.cpp
   src/SpecialFunctions.cpp src/Lauricella.cpp src/QuarticOrbit.cpp src/AnalyticSolution.cpp src/AnalyticHistories.cpp src/PeriodicAnalysis.cpp src/TorusAnalysis.cpp src/CoefficientShift.cpp
   src/AnalyticQuadrature.cpp src/AnalyticDoublePendulum.cpp src/AnalyticModelLimits.cpp src/AnalyticKuramoto.cpp
   src/NeuralKnowledge.cpp src/CoupledKnowledge.cpp src/BubbleKnowledge.cpp
   src/AnalyticHenonHeiles.cpp src/AnalyticOscillators.cpp src/AnalyticRPE.cpp src/AnalyticOtherSystems.cpp
   src/SystemsHarmonic.cpp src/ResearchPapers.cpp src/ResearchPapersExtra.cpp src/ResearchPapersOscillators.cpp src/DynamicalKnowledge.cpp src/SystemCatalog.cpp src/RpeDynamicalKnowledge.cpp src/DoublePendulumKnowledge.cpp
-  src/Hankel.cpp src/PathSimplification.cpp src/ObservableDerivative.cpp src/Observable.cpp src/ObservableRepresentation.cpp src/FunctionDomain.cpp src/DomainGrid.cpp src/GridFieldArchive.cpp src/RecordedArchive.cpp src/TimeGridArchive.cpp src/ArchiveCompression.cpp src/System.cpp src/SystemSupport.cpp src/SystemLabels.cpp src/Targets.cpp
+  src/Hankel.cpp src/PathSimplification.cpp src/ObservableDerivative.cpp src/Observable.cpp src/ObservableRepresentation.cpp src/FunctionDomain.cpp src/DomainGrid.cpp src/LaplaceAverage.cpp src/GridFieldArchive.cpp src/RecordedArchive.cpp src/TimeGridArchive.cpp src/ArchiveCompression.cpp src/System.cpp src/SystemSupport.cpp src/SystemLabels.cpp src/ArchivedDriver.cpp src/Targets.cpp
   src/TrainingDomain.cpp
   src/SystemsBasic.cpp src/SystemsTriangular.cpp src/SystemsMultiwell.cpp src/SystemsIntegrable.cpp src/AnalyticIntegrable.cpp src/AnalyticCelestial.cpp src/SystemsToda.cpp src/AnalyticToda.cpp src/Toda.cpp src/SystemsMechanical.cpp src/SystemsBiological.cpp
   src/SystemsBubble.cpp src/SystemsRPE.cpp src/SystemsRPEBaseline.cpp src/SystemsMarmottant.cpp src/AcousticReceiver.cpp
-  src/SystemsReddySzeri.cpp)
+  src/SystemsReddySzeri.cpp src/SystemsLiu.cpp src/LiuShapeModes.cpp)
 dynsyslab_module(dynsyslab_foundation)
 # The system catalogue (known eigenfunctions as data, native/catalog/systems/*.json), embedded.
 file(GLOB DYNSYSLAB_CATALOG_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/catalog/systems/*.json")
@@ -240,7 +240,7 @@ endif()
 
 add_library(dynsyslab_eigenfunctions ${DYNSYSLAB_LIBRARY_KIND}
   src/SpectrumArchive.cpp
-  src/ExpansionProjection.cpp src/FunctionInterpolation.cpp src/ScatteredInterpolants.cpp src/SpectralDictionary.cpp src/KoopmanCompressionSerialization.cpp src/EigenfunctionFit.cpp src/PolynomialBasis.cpp src/KnownEigenfunctions.cpp src/EigenfunctionLibrary.cpp
+  src/ExpansionProjection.cpp src/FunctionInterpolation.cpp src/ScatteredInterpolants.cpp src/SpectralDictionary.cpp src/KoopmanCompressionSerialization.cpp src/EigenfunctionFit.cpp src/PolynomialBasis.cpp src/KnownEigenfunctions.cpp src/EigenfunctionLibrary.cpp src/PowerSeries.cpp src/TwistedExpansion.cpp src/EquilibriumSeries.cpp src/ComplexContinuation.cpp
   src/PolynomialEigenfunctionConstruction.cpp)
 dynsyslab_module(dynsyslab_eigenfunctions)
 target_link_libraries(dynsyslab_eigenfunctions PUBLIC dynsyslab_foundation)
@@ -269,6 +269,8 @@ if(DYNSYSLAB_ENABLE_LINALG)
     src/EigenNumericsControlDesign.cpp src/EigenNumericsSystemNorms.cpp src/LoopMargins.cpp
     src/TransferFunction.cpp)
   dynsyslab_eigen_module(dynsyslab_numerics)
+  target_link_libraries(dynsyslab_eigenfunctions PRIVATE dynsyslab_numerics)  # equilibrium series
+  target_compile_definitions(dynsyslab_eigenfunctions PRIVATE DYNSYSLAB_EIGENFUNCTIONS_NUMERICS=1)
   target_link_libraries(dynsyslab_math PRIVATE dynsyslab_numerics)
   target_compile_definitions(dynsyslab_math PRIVATE DYNSYSLAB_MATH_NUMERICS=1)
   if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
@@ -299,7 +301,7 @@ if(DYNSYSLAB_ENABLE_LINALG)
 
   add_library(dynsyslab_identification ${DYNSYSLAB_LIBRARY_KIND}
     src/SINDy.cpp src/SindyLibrary.cpp src/SindyEigenvalues.cpp src/SindyEigenfunctionFit.cpp src/SindyDynamics.cpp src/SindyDynamicsIntegration.cpp src/ForecastScore.cpp src/DynamicsLibrary.cpp src/ModelLibraries.cpp src/RunInvariant.cpp
-    src/BoundaryEigenfunctions.cpp src/EigenvalueOptimization.cpp
+    src/BoundaryEigenfunctions.cpp src/PrincipalEigenfunctions.cpp src/EigenvalueOptimization.cpp
     src/FieldModelCore.cpp src/CompactRadialField.cpp src/LocalTangentField.cpp src/PairedPhaseField.cpp
     src/StructuredFields.cpp src/WaveformFit.cpp src/FieldCalibration.cpp)
   dynsyslab_module(dynsyslab_identification)
@@ -308,7 +310,7 @@ if(DYNSYSLAB_ENABLE_LINALG)
 
   # Lagrangian coherent structures and spectral submanifolds: docs/architecture/LCS_AND_SSM.md
   add_library(dynsyslab_invariant_geometry ${DYNSYSLAB_LIBRARY_KIND}
-    src/FiniteTimeLyapunov.cpp src/LcsExtraction.cpp src/PowerSeries.cpp src/SsmParameterization.cpp src/SsmLearning.cpp)
+    src/FiniteTimeLyapunov.cpp src/LcsExtraction.cpp src/SsmParameterization.cpp src/SsmLearning.cpp)
   dynsyslab_module(dynsyslab_invariant_geometry)
   target_link_libraries(dynsyslab_invariant_geometry PUBLIC dynsyslab_foundation
     PRIVATE dynsyslab_eigenfunctions dynsyslab_numerics)
@@ -322,7 +324,7 @@ endif()
 add_library(dynsyslab_koopman ${DYNSYSLAB_LIBRARY_KIND}
   src/KROM.cpp src/KoopmanModel.cpp src/KoopmanModelConstruction.cpp src/KoopmanValidation.cpp src/KoopmanDifferential.cpp
   src/KoopmanDatasets.cpp src/KoopmanInspection.cpp
-  src/KoopmanModelEigenfunctions.cpp src/HankelRepresentations.cpp
+  src/KoopmanModelEigenfunctions.cpp src/KoopmanModelTransforms.cpp src/KoopmanModelSplit.cpp src/HankelRepresentations.cpp
   src/ScientificCompatibility.cpp)
 dynsyslab_module(dynsyslab_koopman)
 target_link_libraries(dynsyslab_koopman PUBLIC dynsyslab_foundation dynsyslab_eigenfunctions)
@@ -389,7 +391,7 @@ if(DYNSYSLAB_ENABLE_LINALG)
     target_compile_options(dynsyslab_linalg PRIVATE /W4 /permissive- /EHsc /utf-8)
   endif()
   add_library(dynsyslab_control_maps ${DYNSYSLAB_LIBRARY_KIND}
-    src/ControlRegression.cpp src/SymmetricPulseControlMap.cpp src/PathSampling.cpp src/ControlMapAudit.cpp)
+    src/ControlRegression.cpp src/ControlMapError.cpp src/SymmetricPulseControlMap.cpp src/PathSampling.cpp src/ControlMapAudit.cpp src/ControlGeometry.cpp)
   dynsyslab_module(dynsyslab_control_maps)
   target_link_libraries(dynsyslab_control_maps PUBLIC dynsyslab_koopman
     PRIVATE dynsyslab_numerics)
@@ -416,15 +418,18 @@ if(DYNSYSLAB_ENABLE_LINALG)
     src/Estimation.cpp src/EstimationRuntime.cpp src/EstimationSelection.cpp src/EstimationRealization.cpp
     src/ReducedOrderEstimation.cpp src/EnsembleBayes.cpp src/PeriodicEstimation.cpp src/PeriodicIdentification.cpp src/PeriodicFeatureIdentification.cpp src/PeriodicTransport.cpp src/ShootingIdentification.cpp src/SequentialShooting.cpp src/OnlineShooting.cpp
     src/LQR.cpp src/IoDelayModel.cpp src/IoDelayTracker.cpp src/ClassicalControl.cpp src/ReducedOrderControl.cpp src/KoopmanBilinearBridge.cpp
-    src/LinearObserver.cpp src/PodGalerkin.cpp src/EigenfunctionRefit.cpp src/ControlMapPath.cpp)
+    src/LinearObserver.cpp src/PodGalerkin.cpp src/EigenfunctionRefit.cpp src/ControlMapPath.cpp src/TrackingPrediction.cpp src/TrackingBound.cpp src/OnePairCertificate.cpp)
   dynsyslab_module(dynsyslab_control)
   target_link_libraries(dynsyslab_control PUBLIC
-    dynsyslab_koopman dynsyslab_linear_analysis dynsyslab_math dynsyslab_control_certificates PRIVATE dynsyslab_numerics)
+    dynsyslab_koopman dynsyslab_linear_analysis dynsyslab_math dynsyslab_control_certificates PRIVATE dynsyslab_identification dynsyslab_numerics)
   if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
     add_executable(dynsyslab_control_estimation_core_tests tests/control_estimation_core_tests.cpp)
     target_link_libraries(dynsyslab_control_estimation_core_tests PRIVATE dynsyslab_control
       dynsyslab_control_maps dynsyslab_reconstruction)
     add_test(NAME dynsyslab_control_estimation_core_tests COMMAND dynsyslab_control_estimation_core_tests)
+    add_executable(dynsyslab_tracking_prediction_tests tests/tracking_prediction_tests.cpp)
+    target_link_libraries(dynsyslab_tracking_prediction_tests PRIVATE dynsyslab_control)
+    add_test(NAME dynsyslab_tracking_prediction_tests COMMAND dynsyslab_tracking_prediction_tests)
     add_executable(dynsyslab_io_delay_model_tests tests/io_delay_model_tests.cpp)
     target_link_libraries(dynsyslab_io_delay_model_tests PRIVATE dynsyslab_control)
     add_test(NAME dynsyslab_io_delay_model_tests COMMAND dynsyslab_io_delay_model_tests)
@@ -588,11 +593,15 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
     endif()
     foreach(test phase_space phase_surface phase_forcing phase_bifurcation observable_expression echo_jet coordinate_closure global_jet spectral sindy reconstruction koopman_control scattered_eigenfunction eigenfunction_objects eigenfunction_expansion eigenfunction_observable system_eigenfunction_library coordinate_maps time_series_operations
                  boundary_eigenfunction eigenvalue_optimization classical_control
-                 estimation estimation_runtime linear_analysis krom_audit linear_systems loop_robustness empirical_observability reduced_order decomposition history_koopman history_input_regression dmd_control edmd_control polynomial_construction eigenfunction_contract scientific_compatibility coordinate_runtime identification_core
-                 lagrangian_coherence spectral_submanifold extrema orbit_geometry trajectory_kernels model_libraries field_models)
+                 estimation estimation_runtime linear_analysis krom_audit krom_split linear_systems loop_robustness empirical_observability reduced_order decomposition history_koopman history_input_regression dmd_control edmd_control polynomial_construction eigenfunction_contract scientific_compatibility coordinate_runtime identification_core
+                 lagrangian_coherence spectral_submanifold extrema orbit_geometry trajectory_kernels model_libraries field_models principal_eigenfunction complex_continuation van_der_pol liu
+                 catalog_spectra_planar catalog_spectra_mechanical catalog_spectra_bubble catalog_spectra_chaotic catalog_heat)
       add_executable(dynsyslab_${test}_tests tests/${test}_tests.cpp)
       target_link_libraries(dynsyslab_${test}_tests PRIVATE dynsyslab_core)
       add_test(NAME dynsyslab_${test}_tests COMMAND dynsyslab_${test}_tests)
+      if(test STREQUAL "catalog_heat")
+        target_compile_definitions(dynsyslab_${test}_tests PRIVATE DYNSYSLAB_CATALOG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/catalog/systems")
+      endif()
     endforeach()
     add_executable(dynsyslab_linalg_c_api_tests tests/linalg_c_api_tests.cpp)
     target_link_libraries(dynsyslab_linalg_c_api_tests PRIVATE dynsyslab_linalg)
@@ -686,6 +695,11 @@ endif()
 if(TARGET dynsyslab_linear_analysis)
   list(APPEND _dsl_modules dynsyslab_linear_analysis)
 endif()
+foreach(_dsl_module dynsyslab_invariant_geometry dynsyslab_control_certificates)
+  if(TARGET ${_dsl_module})
+    list(APPEND _dsl_modules ${_dsl_module})
+  endif()
+endforeach()
 install(TARGETS ${_dsl_modules} ARCHIVE DESTINATION lib LIBRARY DESTINATION bin
   RUNTIME DESTINATION bin)
 install(DIRECTORY include/ DESTINATION include)

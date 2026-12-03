@@ -1,0 +1,525 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "spring_coupled_pendulums",
+ "description": "Known Koopman eigenfunctions of this system, as data: exact expressions in its state, parameter and dimensionless-group names, with the conditions under which they hold.",
+ "references": {
+  "arnold": "https://doi.org/10.1007/978-1-4757-2063-1",
+  "goldstein": "Goldstein, Poole and Safko (2002), Classical Mechanics, 3rd ed., chapter 6 (small oscillations)",
+  "birkhoff": "Birkhoff (1927), Dynamical Systems, AMS Colloquium Publications 9, chapter III (normal form at an elliptic equilibrium)",
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)",
+  "mezic_linear": "Mezic (2005), Nonlinear Dyn. 41:309-325",
+  "budisic": "Budisic, Mohr and Mezic (2012), Applied Koopmanism, Chaos 22:047510",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin)",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables), and Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 6 (eigenfunctions of attracting equilibria in function spaces)"
+ },
+ "definitions": [
+  [
+   "b_1",
+   "damping1_n_m_s/(mass1_kg*length1_m^2)"
+  ],
+  [
+   "b_2",
+   "damping2_n_m_s/(mass2_kg*length2_m^2)"
+  ],
+  [
+   "kap",
+   "spring_constant_n_m*pivot_separation_m^2/spring_rest_length_m^2"
+  ],
+  [
+   "Kaa",
+   "-gravity_m_s2/length1_m - kap/mass1_kg"
+  ],
+  [
+   "Kab",
+   "kap*length2_m/(mass1_kg*length1_m)"
+  ],
+  [
+   "Kba",
+   "kap*length1_m/(mass2_kg*length2_m)"
+  ],
+  [
+   "Kbb",
+   "-gravity_m_s2/length2_m - kap/mass2_kg"
+  ],
+  [
+   "trK",
+   "-(Kaa + Kbb)"
+  ],
+  [
+   "detK",
+   "Kaa*Kbb - Kab*Kba"
+  ],
+  [
+   "w2_slow",
+   "(trK - sqrt(trK^2 - 4*detK))/2"
+  ],
+  [
+   "w2_fast",
+   "(trK + sqrt(trK^2 - 4*detK))/2"
+  ],
+  [
+   "c_slow",
+   "(-w2_slow - Kaa)/Kba"
+  ],
+  [
+   "c_fast",
+   "(-w2_fast - Kaa)/Kba"
+  ],
+  [
+   "nu_slow",
+   "sqrt(w2_slow - b_1^2/4)"
+  ],
+  [
+   "nu_fast",
+   "sqrt(w2_fast - b_1^2/4)"
+  ],
+  [
+   "sx",
+   "pivot_separation_m + length2_m*sin(angle_2) - length1_m*sin(angle_1)"
+  ],
+  [
+   "sy",
+   "length1_m*cos(angle_1) - length2_m*cos(angle_2)"
+  ],
+  [
+   "H",
+   "mass1_kg*length1_m^2*velocity_1^2/2 + mass2_kg*length2_m^2*velocity_2^2/2 + mass1_kg*gravity_m_s2*length1_m*(1 - cos(angle_1)) + mass2_kg*gravity_m_s2*length2_m*(1 - cos(angle_2)) + spring_constant_n_m*(sqrt(sx^2 + sy^2) - spring_rest_length_m)^2/2"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "energy",
+   "title": "Energy H = T + V",
+   "kind": "exact",
+   "psi": "H",
+   "eigenvalue": "0",
+   "conditions": "Zero damping and driver",
+   "derivation": "T = m1 l1^2 w1^2/2 + m2 l2^2 w2^2/2, V = m1 g l1 (1 - cos theta1) + m2 g l2 (1 - cos theta2) + k (d - d0)^2/2 with d the bob separation; the configured accelerations are -dV/dtheta_i/(m_i l_i^2) (the field's grad1, grad2 are k (d - d0) dd/dtheta_i), so H is conserved: eigenvalue 0",
+   "references": [
+    "arnold",
+    "goldstein"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping1_n_m_s",
+     "damping2_n_m_s"
+    ]
+   }
+  },
+  {
+   "id": "principal_slow",
+   "title": "Slow (in-phase) mode (lambda = -b/2 + i nu_slow)",
+   "kind": "principal",
+   "psi": "velocity_1 + c_slow*velocity_2 + b_1/2*(angle_1 + c_slow*angle_2)",
+   "psi_imag": "nu_slow*(angle_1 + c_slow*angle_2)",
+   "eigenvalue": "-b_1/2",
+   "eigenvalue_imag": "nu_slow",
+   "conditions": "Zero driver; damping proportional to the rod inertias (damping1/(m1 l1^2) = damping2/(m2 l2^2) = b), mode underdamped (omega_slow^2 > b^2/4); the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium. The linearization at the hanging rest state: accurate near it only (no series: the system has no drift expressions). Undamped (b = 0) the eigenvalues +-i omega are resonant (omega = 2 omega - omega) and this is only the linear part of the Birkhoff normal form; damped, it is the linear part of the smooth principal eigenfunction on the basin.",
+   "derivation": "With the spring unstretched at theta = 0, the spring force vanishes there and its linearization is the effective stiffness kap = k P^2/d0^2 (P the pivot separation; the spring's horizontal projection) acting on l1 theta1 - l2 theta2: theta'' = K theta - D w with K = [[-g/l1 - kap/m1, kap l2/(m1 l1)], [kap l1/(m2 l2), -g/l2 - kap/m2]], D = diag(b_1, b_2). Equal pendulums: omega_slow^2 = g/l, omega_fast^2 = g/l + 2 kap/m, w = (1, 1) and (1, -1). Left eigenvector of K for -omega_slow^2: w = (1, c_slow), c = (-omega^2 - K_aa)/K_ba; with D = -b I the left eigenvectors of Df = [[0, I], [K, -b I]] (state order angle_1, velocity_1, angle_2, velocity_2) are ((lambda + b) w, w) with lambda^2 + b lambda + omega^2 = 0, so psi = w.v + (lambda + b) w.theta.",
+   "references": [
+    "goldstein",
+    "birkhoff",
+    "mezic_linear",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "principal_slow_conjugate",
+   "title": "Conjugate slow (in-phase) mode",
+   "kind": "principal",
+   "psi": "velocity_1 + c_slow*velocity_2 + b_1/2*(angle_1 + c_slow*angle_2)",
+   "psi_imag": "-nu_slow*(angle_1 + c_slow*angle_2)",
+   "eigenvalue": "-b_1/2",
+   "eigenvalue_imag": "-nu_slow",
+   "conditions": "Zero driver; damping proportional to the rod inertias (damping1/(m1 l1^2) = damping2/(m2 l2^2) = b), mode underdamped (omega_slow^2 > b^2/4); the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium. The linearization at the hanging rest state: accurate near it only (no series: the system has no drift expressions). Undamped (b = 0) the eigenvalues +-i omega are resonant (omega = 2 omega - omega) and this is only the linear part of the Birkhoff normal form; damped, it is the linear part of the smooth principal eigenfunction on the basin.",
+   "derivation": "With the spring unstretched at theta = 0, the spring force vanishes there and its linearization is the effective stiffness kap = k P^2/d0^2 (P the pivot separation; the spring's horizontal projection) acting on l1 theta1 - l2 theta2: theta'' = K theta - D w with K = [[-g/l1 - kap/m1, kap l2/(m1 l1)], [kap l1/(m2 l2), -g/l2 - kap/m2]], D = diag(b_1, b_2). Equal pendulums: omega_slow^2 = g/l, omega_fast^2 = g/l + 2 kap/m, w = (1, 1) and (1, -1). Left eigenvector of K for -omega_slow^2: w = (1, c_slow), c = (-omega^2 - K_aa)/K_ba; with D = -b I the left eigenvectors of Df = [[0, I], [K, -b I]] (state order angle_1, velocity_1, angle_2, velocity_2) are ((lambda + b) w, w) with lambda^2 + b lambda + omega^2 = 0, so psi = w.v + (lambda + b) w.theta.",
+   "references": [
+    "goldstein",
+    "birkhoff",
+    "mezic_linear",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "principal_fast",
+   "title": "Fast (anti-phase) mode (lambda = -b/2 + i nu_fast)",
+   "kind": "principal",
+   "psi": "velocity_1 + c_fast*velocity_2 + b_1/2*(angle_1 + c_fast*angle_2)",
+   "psi_imag": "nu_fast*(angle_1 + c_fast*angle_2)",
+   "eigenvalue": "-b_1/2",
+   "eigenvalue_imag": "nu_fast",
+   "conditions": "Zero driver; damping proportional to the rod inertias (damping1/(m1 l1^2) = damping2/(m2 l2^2) = b), mode underdamped (omega_fast^2 > b^2/4); the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium. The linearization at the hanging rest state: accurate near it only (no series: the system has no drift expressions). Undamped (b = 0) the eigenvalues +-i omega are resonant (omega = 2 omega - omega) and this is only the linear part of the Birkhoff normal form; damped, it is the linear part of the smooth principal eigenfunction on the basin.",
+   "derivation": "With the spring unstretched at theta = 0, the spring force vanishes there and its linearization is the effective stiffness kap = k P^2/d0^2 (P the pivot separation; the spring's horizontal projection) acting on l1 theta1 - l2 theta2: theta'' = K theta - D w with K = [[-g/l1 - kap/m1, kap l2/(m1 l1)], [kap l1/(m2 l2), -g/l2 - kap/m2]], D = diag(b_1, b_2). Equal pendulums: omega_slow^2 = g/l, omega_fast^2 = g/l + 2 kap/m, w = (1, 1) and (1, -1). Left eigenvector of K for -omega_fast^2: w = (1, c_fast), c = (-omega^2 - K_aa)/K_ba; with D = -b I the left eigenvectors of Df = [[0, I], [K, -b I]] (state order angle_1, velocity_1, angle_2, velocity_2) are ((lambda + b) w, w) with lambda^2 + b lambda + omega^2 = 0, so psi = w.v + (lambda + b) w.theta.",
+   "references": [
+    "goldstein",
+    "birkhoff",
+    "mezic_linear",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "principal_fast_conjugate",
+   "title": "Conjugate fast (anti-phase) mode",
+   "kind": "principal",
+   "psi": "velocity_1 + c_fast*velocity_2 + b_1/2*(angle_1 + c_fast*angle_2)",
+   "psi_imag": "-nu_fast*(angle_1 + c_fast*angle_2)",
+   "eigenvalue": "-b_1/2",
+   "eigenvalue_imag": "-nu_fast",
+   "conditions": "Zero driver; damping proportional to the rod inertias (damping1/(m1 l1^2) = damping2/(m2 l2^2) = b), mode underdamped (omega_fast^2 > b^2/4); the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium. The linearization at the hanging rest state: accurate near it only (no series: the system has no drift expressions). Undamped (b = 0) the eigenvalues +-i omega are resonant (omega = 2 omega - omega) and this is only the linear part of the Birkhoff normal form; damped, it is the linear part of the smooth principal eigenfunction on the basin.",
+   "derivation": "With the spring unstretched at theta = 0, the spring force vanishes there and its linearization is the effective stiffness kap = k P^2/d0^2 (P the pivot separation; the spring's horizontal projection) acting on l1 theta1 - l2 theta2: theta'' = K theta - D w with K = [[-g/l1 - kap/m1, kap l2/(m1 l1)], [kap l1/(m2 l2), -g/l2 - kap/m2]], D = diag(b_1, b_2). Equal pendulums: omega_slow^2 = g/l, omega_fast^2 = g/l + 2 kap/m, w = (1, 1) and (1, -1). Left eigenvector of K for -omega_fast^2: w = (1, c_fast), c = (-omega^2 - K_aa)/K_ba; with D = -b I the left eigenvectors of Df = [[0, I], [K, -b I]] (state order angle_1, velocity_1, angle_2, velocity_2) are ((lambda + b) w, w) with lambda^2 + b lambda + omega^2 = 0, so psi = w.v + (lambda + b) w.theta.",
+   "references": [
+    "goldstein",
+    "birkhoff",
+    "mezic_linear",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "l2_eigenvalues",
+   "part": "point",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the rest state in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < b = -tr Df/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "b_1"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, equal proportional damping b = b_1 = b_2 > 0, both modes underdamped; the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium: the hanging rest state is an attracting focus-focus with all four eigenvalues on Re lambda = -b/2.",
+   "derivation": "In the principal coordinates w = (psi_slow, psi_fast) in C^2 the flow is linear and |w|^2 = e^(-b t)|w_0|^2 exactly (both real parts are -b/2), so T = -ln|w|^2/b has dT/dt = 1. For any mu, exp(mu T) h with h constant along orbits (e.g. exp(i k (arg w_1 - nu_slow T))) is an eigenfunction with eigenvalue mu; |exp(mu T)|^2 = |w|^(-4 Re mu/b) is integrable at w = 0 in R^4 exactly when Re mu < b = -trace(Df)/2.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_1",
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < b"
+  },
+  {
+   "id": "l2_boundary",
+   "part": "continuous",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the rest state in its basin",
+   "description": "Re lambda = b: limit points of the eigenvalues, not eigenvalues",
+   "pieces": [
+    {
+     "real": [
+      "b_1",
+      "b_1"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      false,
+      false,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, equal proportional damping b = b_1 = b_2 > 0, both modes underdamped; the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium: the hanging rest state is an attracting focus-focus with all four eigenvalues on Re lambda = -b/2.",
+   "derivation": "The spectrum is closed and contains the eigenvalues, so it contains their boundary; on it the integral at w = 0 diverges logarithmically, so none of its points is an eigenvalue.",
+   "references": [
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_1",
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda = b"
+  },
+  {
+   "id": "continuous_function_eigenvalues",
+   "part": "point",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the rest state",
+   "multiplicity": "infinite (1 at 0: the constants)",
+   "description": "Re lambda < 0, and 0",
+   "pieces": [
+    {
+     "real": [
+      null,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, equal proportional damping b = b_1 = b_2 > 0, both modes underdamped; the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium: the hanging rest state is an attracting focus-focus with all four eigenvalues on Re lambda = -b/2.",
+   "derivation": "The same functions exp(mu T) h are continuous at w = 0 exactly when they vanish there, Re mu < 0 (or are constant, mu = 0).",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_1",
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   },
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0"
+  },
+  {
+   "id": "energy_functions",
+   "part": "point",
+   "function_space": "L2 of the invariant (Liouville) measure on a compact energy sublevel set, angles taken mod 2 pi",
+   "multiplicity": "infinite",
+   "description": "lambda = 0: every function of the energy",
+   "pieces": [
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Undamped and unforced.",
+   "derivation": "The energy is conserved, so every square-integrable f(H) is an eigenfunction with eigenvalue 0. Nothing more is claimed: the motion is chaotic on part of every energy shell above small energies, so no further eigenfunctions or bands are known in closed form.",
+   "references": [
+    "mezic",
+    "budisic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping1_n_m_s",
+     "damping2_n_m_s"
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\lambda = 0 (every f(H))"
+  }
+ ],
+ "lattices": [
+  {
+   "id": "lattice",
+   "generators": [
+    "principal_slow",
+    "principal_slow_conjugate",
+    "principal_fast",
+    "principal_fast_conjugate"
+   ],
+   "function_space": "smooth (C^\\infty) functions on the basin",
+   "conditions": "Unforced, equal proportional damping b = b_1 = b_2 > 0, both modes underdamped; the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium: the hanging rest state is an attracting focus-focus with all four eigenvalues on Re lambda = -b/2.",
+   "derivation": "Products of powers of the four principal eigenfunctions are eigenfunctions with eigenvalue the same combination of rates. The rates are nonresonant (a sum of n >= 2 of them has real part -n b/2 != -b/2), so every smooth eigenfunction is a polynomial in them (Kvalheim and Revzen 2021).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_1",
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   },
+   "space_label": "C^{\\infty}"
+  }
+ ]
+}

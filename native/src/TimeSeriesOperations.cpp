@@ -1,4 +1,3 @@
-#include <dynsyslab/core/DiscreteFourier.hpp>
 #include <dynsyslab/core/TimeSeriesOperations.hpp>
 
 #include <algorithm>
@@ -133,25 +132,6 @@ TimeSeries resampleOnto(const TimeSeries& s, const TimeSeries& reference, Resamp
     return resample(s, {reference.timeData(), reference.timeData() + reference.sampleCount()}, options);
 }
 
-TimeSeries timeSeriesFromSpectrum(const FourierTransform& f, double startTime) {
-    if (f.window != FourierWindow::rectangular) throw std::invalid_argument("only a rectangular-window transform inverts exactly");
-    const std::size_t n = f.sourceSampleCount, d = f.componentCount;
-    if (n < 2 || !(f.deltaTime > 0)) throw std::invalid_argument("the transform has no source clock");
-    std::vector<double> values(n * d), time(n);
-    for (std::size_t i = 0; i < n; ++i) time[i] = startTime + double(i) * f.deltaTime;
-    for (std::size_t c = 0; c < d; ++c) {
-        std::vector<std::complex<double>> full(n);  // X_k = N c_k; one-sided spectra are Hermitian
-        for (std::size_t k = 0; k < n; ++k) {
-            if (!f.oneSided) full[k] = f.coefficient(k, c);
-            else full[k] = k < f.binCount ? f.coefficient(k, c) : std::conj(f.coefficient(n - k, c));
-            full[k] *= double(n);
-        }
-        const auto x = discreteFourierTransform(full, true);
-        for (std::size_t i = 0; i < n; ++i) values[i * d + c] = x[i].real();
-    }
-    return TimeSeries(std::move(time), std::move(values), d);
-}
-
 WindowHistory::WindowHistory(std::size_t window, std::size_t shift, Label label) : window_(window), shift_(shift), label_(label) {
     if (!window || !shift) throw std::invalid_argument("a window history needs a positive window and shift");
 }
@@ -185,10 +165,6 @@ TimeSeries TimeSeries::resample(const std::vector<double>& times, ResampleOption
 }
 TimeSeries TimeSeries::resampleOnto(const TimeSeries& reference, ResampleOptions options) const {
     return core::resampleOnto(*this, reference, options);
-}
-std::shared_ptr<const FourierTransform> TimeSeries::spectrum(FourierOptions options) const { return fourier().transform(options); }
-TimeSeries TimeSeries::fromSpectrum(const FourierTransform& transform, double startTime) {
-    return timeSeriesFromSpectrum(transform, startTime);
 }
 TimeSeries TimeSeries::history(std::size_t window, std::size_t shift) const { return WindowHistory(window, shift).apply(*this); }
 

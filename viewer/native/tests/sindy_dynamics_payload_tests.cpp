@@ -20,5 +20,14 @@ int main(){try{
         throw std::runtime_error("Dynamics derivative/rollout layout");
     if(payload.figures[0].xLabel!="\\xi_1"||payload.figures[1].yLabel!="\\xi_1")
         throw std::runtime_error("Coordinate labels lost");
+    // The transient view keeps whole phase portraits and cuts time panels at tau = 8.
+    const std::vector<double> late{0,4,12};
+    a.arrays["training_time"]=a.arrays["training_rollout_0_time"]=c::NpyArray::fromDoubles({3},late);
+    const auto whole=dsl::buildNativePayload("fixture.npz","sindy_dynamics",a,meta);
+    const auto transient=dsl::buildNativePayload("fixture.npz","sindy_dynamics_transient",a,meta);
+    if(transient.view!="sindy_dynamics_transient"||transient.figures.size()!=whole.figures.size()
+        ||transient.figures[0].traces[0].x.size()!=3||whole.figures[1].traces[0].x.back()!=12
+        ||transient.figures[1].traces[0].x!=std::vector<double>({0,4})||transient.figures[3].traces[0].x.back()!=4)
+        throw std::runtime_error("Transient dynamics window");
     std::cout<<"Dynamics Viewer payload passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<"\n";return 1;}}

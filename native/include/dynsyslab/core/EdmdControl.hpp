@@ -1,4 +1,6 @@
 #pragma once
+// EDMD with inputs (Korda & Mezic, Automatica 93, 2018); without a dictionary it is DMDc (Proctor, Brunton & Kutz,
+// SIAM J. Appl. Dyn. Syst. 15, 2016).
 
 #include <dynsyslab/core/DmdControl.hpp>
 #include <dynsyslab/core/SINDy.hpp>
@@ -25,9 +27,9 @@ struct EdmdControlResult {
     EdmdControlDictionary dictionary;
     DmdControlResult lifted; // q here is Theta(original snapshot), not raw state.
     double snapshotOneStepRelativeError{};
-    // Explicit export to the existing polynomial eigenfunction class, using
-    // principal log(mu)/dt rates. Throws for zero multipliers or an unusable
-    // eigenbasis. This does NOT convert the discrete input map to continuous B.
+    // Explicit export to the existing polynomial eigenfunction class. The spectrum keeps the multipliers
+    // (a zero one has no continuous rate); throws for an unusable eigenbasis. This does NOT convert the
+    // discrete input map to continuous B.
     [[nodiscard]] EigenfunctionFitResult eigenfunctionSet() const;
 };
 

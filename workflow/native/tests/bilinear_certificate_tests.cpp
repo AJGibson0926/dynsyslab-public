@@ -22,6 +22,7 @@
 #include <stdexcept>
 
 #include "BilinearTestSupport.hpp"
+#include "../src/HistoryTrackingPrediction.hpp"
 
 namespace {
 using namespace bilinear_test;
@@ -279,7 +280,103 @@ void historyHeldInput(const fs::path& root) {
     check(std::abs(map.operators[0] - n) < 1e-3, "history operator not recovered by the first-order kernel");
 }
 
+// input_map "input_memory": psi read one sample late, psihat_k = mu y_{k-1} = y_k - b_d u_{k-1}, so the estimate's
+// input memory is F_1 = -b_d, F_2 = 0 (window of 2), and b must come out unbiased (InputMapMemory.cpp).
+void historyInputMemory(const fs::path& root) {
+    const auto config = duffing(0.0);
+    const double lambda = -1.0, b0 = 0.8;
+    auto archive = c::readNpz(forcedDuffing(root / "memory-template", 0.0, 0.2));
+    const auto time = archive.at("time").doubles();
+    const double dt = time[1] - time[0], mu = std::exp(lambda * dt), bd = b0 * (mu - 1.0) / lambda;
+    c::HankelLeftBasis basis; basis.rows = 2; basis.rank = 2;
+    basis.leftSingularVectors = {1, 0, 0, 1}; basis.singularValues = {1, 1};
+    c::FrozenHistoryTransform transform(basis, dt, {0, 1}, "position");
+    c::FunctionDomain q; q.dimension = 2;
+    q.providerIdentity = transform.identity();
+    c::EigenfunctionFitResult bank{c::FunctionExpansion({2, {1, 0, 0, 1}, {0, 0}, {1, 1}}, {mu, 0.}, q), c::Spectrum::fromContinuousRates({lambda}, dt), {}};
+    c::KoopmanModel model(bank, config);
+    c::NpzRecord extra; c::writeFrozenHistoryTransform(extra, transform);
+    const auto kromPath = root / "memory-krom.npz";
+    c::saveKoopmanModel(kromPath, model, "{}", extra.arrays);
+    std::mt19937 random(5); std::uniform_real_distribution<double> draw(-1, 1);
+    std::vector<double> values(time.size() * 2, 0.0), inputs(time.size() - 1);
+    double y = 0.5;
+    for (std::size_t k = 0; k < time.size(); ++k) {
+        values[k * 2] = y;
+        if (k + 1 == time.size()) break;
+        inputs[k] = 1e-3 * draw(random);
+        y = mu * y + bd * inputs[k];
+    }
+    archive.arrays["values"] = c::NpyArray::fromDoubles({time.size(), 2}, values);
+    archive.arrays["control_interval_values"] = c::NpyArray::fromDoubles({inputs.size(), 1}, inputs);
+    archive.arrays.erase("control_values");
+    const auto record = root / "memory-forced.npz";
+    c::writeNpzAtomic(record, archive);
+    json::Value::Object settings{{"krom", kromPath.generic_u8string()}, {"representation", "constant"}, {"input_memory", true}};
+    const auto output = w::executePostprocess(postJob("input_map", settings, {record}), root).archives.front();
+    const auto fitted = c::loadKoopmanModel(output);
+    const auto& map = std::get<c::ConstantControlMap>(fitted.storedControlMap("constant"));
+    check(map.inputMemory.size() == 2, "input memory spans the window");
+    std::cout << "memory b=" << map.matrix[0] << " F=" << map.inputMemory[0] << ", " << map.inputMemory[1] << '\n';
+    check(std::abs(map.matrix[0] - b0) < 1e-6, "input-memory b not recovered");
+    check(std::abs(map.inputMemory[0] + bd) < 1e-9 && std::abs(map.inputMemory[1]) < 1e-9, "input memory F not recovered");
+    bool refused = false;  // not for state KROMs or bilinear maps
+    try { (void)w::executePostprocess(postJob("input_map", json::Value::Object{{"krom", kromPath.generic_u8string()},
+              {"representation", "bilinear"}, {"input_memory", true}}, {record}), root); } catch (const std::exception&) { refused = true; }
+    check(refused, "input_memory refused for a bilinear map");
+}
 
+
+
+// tracking_prediction's history analysis (src/HistoryTrackingPrediction.hpp) on a linear oscillator with a known answer:
+// the window xi = (y_k, y_{k-1}) of the position, the law u = -a y_k - c y_{k-1}.
+void historyTracking() {
+    namespace d = dynsyslab::workflow::detail;
+    std::shared_ptr<const c::ODESystem> plant = c::createSystem(duffing(0.0));
+    const double T = 0.1, a = 5, cc = -2;
+    c::HankelLeftBasis basis; basis.rows = 3; basis.rank = 2;
+    basis.leftSingularVectors = {0, 0, 0, 1, 1, 0}; basis.singularValues = {1, 1};   // rows oldest -> newest
+    c::FrozenHistoryTransform transform(basis, T, {0, 1}, "position");
+    c::FunctionDomain q; q.dimension = 2; q.providerIdentity = transform.identity();
+    c::EigenfunctionFitResult bank{c::FunctionExpansion({2, {1, 0, 0, 1}, {0, 0}, {1, 1}}, {1., 0.}, q), c::Spectrum::fromContinuousRates({-1.0}, T), {}};
+    d::HistoryLawPieces law;
+    law.coordinateLaw = [=](std::size_t, double, const double* xi) { return -a * xi[0] - cc * xi[1]; };
+    law.stateTarget = [](double) { return std::vector<double>{0, 0}; };
+    law.coordinateTarget = [](double) { return std::vector<double>{0, 0}; };
+    law.transform = std::make_shared<const c::FrozenHistoryTransform>(transform);
+    law.measurement = std::make_shared<const c::Observable>(plant->observableCatalog().at("position"));
+    law.model = std::make_shared<const c::KoopmanModel>(bank, duffing(0.0));
+    law.representation = "constant";
+    // The plant as x' = A x + g u, read off its right-hand side (linear), and its exact flow.
+    std::vector<double> A(4), g(2), f(2);
+    for (std::size_t j = 0; j < 2; ++j) {
+        const double e[2] = {double(j == 0), double(j == 1)};
+        plant->rhsWithInput(0, e, 0.0, f.data()); A[0 * 2 + j] = f[0]; A[1 * 2 + j] = f[1];
+    }
+    const double zero[2] = {0, 0}; plant->rhsWithInput(0, zero, 1.0, g.data());
+    const auto back = dynsyslab::numerics::matrixExponential(A, 2, -T);
+    const double x[2] = {0.3, -0.2};
+    const auto xi = d::unforcedHistoryCoordinates(*plant, law, 0, x);
+    check(std::abs(xi[0] - x[0]) < 1e-12 && std::abs(xi[1] - (back[0] * x[0] + back[1] * x[1])) < 1e-5, "the window behind a state");   // one RK4 step of 0.1
+    const auto equivalent = d::historyEquivalentPolicy(plant, law, c::ControlEvaluationMode::sampled, T);
+    check(std::abs(equivalent.value(0, 0, x) - (-a * xi[0] - cc * xi[1])) < 1e-12, "the equivalent law");
+    const auto loop = d::frozenHistoryLoop(*plant, law, equivalent, 0, 0, 1);
+    // Brute force: the sampled loop with the true measured window, from an arbitrary start.
+    std::vector<double> M(9, 0.0); M[0] = A[0] * T; M[1] = A[1] * T; M[2] = g[0] * T; M[3] = A[2] * T; M[4] = A[3] * T; M[5] = g[1] * T;
+    const auto E = dynsyslab::numerics::matrixExponential(M, 3);
+    double s[2] = {0.01, 0.0}, previous = 0.0, early = 0, late = 0;
+    for (int k = 0; k < 4000; ++k) {
+        const double u = -a * s[0] - cc * previous;
+        previous = s[0];
+        const double n0 = E[0] * s[0] + E[1] * s[1] + E[2] * u, n1 = E[3] * s[0] + E[4] * s[1] + E[5] * u;
+        s[0] = n0; s[1] = n1;
+        if (k == 1999) early = std::hypot(s[0], s[1], previous);
+        if (k == 3999) late = std::hypot(s[0], s[1], previous);
+    }
+    const double radius = std::pow(late / early, 1.0 / 2000);
+    std::cout << "history loop radius " << loop.radius.at(0) << " simulated " << radius << '\n';
+    check(std::abs(loop.radius.at(0) - radius) < 1e-3, "the frozen sampled loop's radius");
+}
 
 }  // namespace
 
@@ -294,6 +391,8 @@ int main(int argc, char** argv) {
         inputMapKeepsA(root);
         cleanRecovery(root);
         historyHeldInput(root);
+        historyInputMemory(root);
+        historyTracking();
         std::cout << "bilinear certificate tests passed: " << checks << " checks\n";
         if (argc <= 1) { std::error_code ignored; fs::remove_all(root, ignored); }
         return 0;

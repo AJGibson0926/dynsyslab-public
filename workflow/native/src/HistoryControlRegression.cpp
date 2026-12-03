@@ -28,7 +28,7 @@ std::filesystem::path runHistoryControlRegression(
     const std::filesystem::path& root, const std::string& label) {
     namespace c = dynsyslab::core;
     using Complex = std::complex<double>;
-    const auto kromPath = std::filesystem::u8path(settings.at("krom").string());
+    const auto kromPath = std::filesystem::u8path(requiredText(settings, "krom", "history_control_regression"));
     if (kromPath.empty()) throw std::invalid_argument("history_control_regression requires a KROM");
     if (sources.empty()) throw std::invalid_argument("history_control_regression needs forced sources");
     auto model = c::loadKoopmanModel(kromPath);
@@ -43,6 +43,12 @@ std::filesystem::path runHistoryControlRegression(
     const auto& rates = model.spectrum().continuousRates();
     const std::size_t modes = model.liftedDimension();
     const double ridge = settings.at("ridge").number(0.0);
+    // The map stored is constant; the name it is stored under must not say otherwise.
+    const auto representation = settings.at("representation").string("constant");
+    if (representation == "bilinear" || representation == "exact" || representation == "history_exact")
+        throw std::invalid_argument("history_control_regression fits a constant input map; it cannot be stored as \""
+                                    + representation + "\"");
+    if (!(ridge >= 0.0) || !std::isfinite(ridge)) throw std::invalid_argument("history_control_regression ridge must be nonnegative");
     std::vector<Complex> numerator(modes), mu(modes);
     for (std::size_t j = 0; j < modes; ++j) mu[j] = std::exp(rates[j] * dt);
     double denominator = ridge, residualEnergy = 0.0, targetEnergy = 0.0;
@@ -85,6 +91,10 @@ std::filesystem::path runHistoryControlRegression(
         const Complex D = numerator[j] / denominator;
         map.discreteMatrix[j] = D;
         const Complex z = rates[j] * dt;
+        // A rate that is a multiple of 2 pi i / dt is invisible at this clock: the held input has no inverse there.
+        if (std::abs(z) >= 1e-12 && std::abs(mu[j] - 1.0) < 1e-12)
+            throw std::invalid_argument("history_control_regression: mode " + std::to_string(j)
+                                        + " is aliased to zero frequency at the transform clock");
         map.matrix[j] = std::abs(z) < 1e-12 ? D / dt : D * rates[j] / (mu[j] - 1.0);
     }
     for (const auto& row : rows)
@@ -93,11 +103,10 @@ std::filesystem::path runHistoryControlRegression(
             residualEnergy += std::norm(target - map.discreteMatrix[j] * row.u);
             targetEnergy += std::norm(target);
         }
-    const auto representation = settings.at("representation").string("constant");
     model.setControlMap(representation, map);
     json::Value::Array sourceList; for (const auto& path : sources) sourceList.emplace_back(path.generic_u8string());
     json::Value::Object meta{
-        {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value("history-control-regression")},
+        {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value(currentStageMethod().empty() ? "history-control-regression" : currentStageMethod())},
         {"label", json::Value(label)}, {"source_krom", json::Value(kromPath.generic_u8string())},
         {"source_archive", json::Value(kromPath.generic_u8string())},
         {"forced_sources", json::Value(std::move(sourceList))},
@@ -108,8 +117,8 @@ std::filesystem::path runHistoryControlRegression(
         {"independent_archive", json::Value(true)}};
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(kromPath.stem().u8string()
-        + "__history-control-regression__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, kromPath.stem().u8string()
+        + "__history-control-regression__" + timestamp());
     // A child of the krom: its modes and the input map B fitted here (the parent keeps its training samples).
     c::saveKoopmanModel(path, model, withDataObject(json::dump(json::Value(std::move(meta))), dynsyslab::core::object_kind::krom, {kromPath}));
     return path;

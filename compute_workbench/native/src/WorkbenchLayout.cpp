@@ -64,6 +64,8 @@ void Workbench::layout() {
     MoveWindow(postTab_,centerX+solverTabW+scalePixels(window_,7),header,postTabW,tabH,TRUE);
     const int viewerW=scalePixels(window_,124);
     MoveWindow(viewer_,centerX+centerW-viewerW,header,viewerW,tabH,TRUE);
+    const int assistantW=scalePixels(window_,110);
+    MoveWindow(assistant_,centerX+centerW-viewerW-scalePixels(window_,7)-assistantW,header,assistantW,tabH,TRUE);
     const int workflowY=header+tabH+panelGap;
     const int workflowH=toolbarH;
     HWND workflowStages[]={stageSystem_,stageInitialConditions_,stageControl_,

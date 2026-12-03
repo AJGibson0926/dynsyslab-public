@@ -85,7 +85,8 @@ core::json::Value auditKromTrajectory(const core::KoopmanModel &model,
     states.insert(states.end(), x, x + d);
     lifted.insert(lifted.end(), real.begin(), real.end());
     complexLifted.insert(complexLifted.end(), z.begin(), z.end());
-    input.push_back(source.inputs().empty() ? 0 : source.inputs()[s]);
+    // An interval input has one row fewer than the samples; its last row holds to the end.
+    input.push_back(source.inputs().empty() ? 0 : source.inputs()[std::min(s, source.inputs().size() - 1)]);
   }
   if (time.size() < 2)
     throw std::invalid_argument("Insufficient complete causal history windows");

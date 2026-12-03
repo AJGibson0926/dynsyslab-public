@@ -1,6 +1,7 @@
 // Loads a system's hand-derived eigenfunctions (DynamicalKnowledge::eigenfunctions) as Eigenfunction
 // objects (or as their shared expansion plus spectrum) and checks them against the equations.
 #include <dynsyslab/core/KnownEigenfunctions.hpp>
+#include <dynsyslab/core/EquilibriumSeries.hpp>
 #include "DynamicalKnowledgeInternal.hpp"
 
 #include <algorithm>
@@ -25,9 +26,9 @@ std::vector<const EigenfunctionEntry*> chosenEntries(const ODESystem& system, co
             throw std::invalid_argument("library eigenfunction " + id + " does not apply here: " + found->conditions);
         if ((found->kind == "shell") == shells) chosen.push_back(&*found);
     }
-    if (ids.empty())
+    if (ids.empty())   // approximate entries only when named, so that a default load holds exact functions alone
         for (const auto& e : knowledge.eigenfunctions)
-            if (e.applicable && (e.kind == "shell") == shells) chosen.push_back(&e);
+            if (e.applicable && (e.kind == "shell") == shells && e.kind != "approximate") chosen.push_back(&e);
     return chosen;
 }
 
@@ -49,7 +50,117 @@ FunctionExpansion complexExpansion(const std::vector<AnalyticExpression>& parts,
     return FunctionExpansion(split.dictionaryHandle(), std::move(c), domain, std::move(outputs));
 }
 
+std::vector<double> evaluated(const std::vector<std::string>& texts, const ODESystem& system) {
+    const auto& names = system.descriptor().stateNames;
+    const auto parameters = detail::catalogConstants(system.configuration());
+    const std::vector<double> at(names.size(), 0.0);
+    std::vector<double> out;
+    for (const auto& text : texts) out.push_back(AnalyticExpression::parse(text, names, parameters).evaluate(at.data()));
+    return out;
+}
+
+// A principal entry's point, its mode (the linear part the entry states) and the equations.
+struct SeriesEntry {
+    std::vector<AnalyticExpression> field;
+    std::vector<double> point;
+    LinearModes mode;
+};
+SeriesEntry seriesEntry(const ODESystem& system, const EigenfunctionEntry& entry, std::complex<double> rate) {
+    const auto& names = system.descriptor().stateNames;
+    const auto parameters = detail::catalogConstants(system.configuration());
+    const auto field = system.driftExpressions();
+    if (field.empty()) throw std::invalid_argument("library series " + entry.id + ": the system does not give its equations as expressions");
+    const auto point = equilibriumNear(field, evaluated(entry.equilibrium, system));
+    const auto re = AnalyticExpression::parse(entry.real, names, parameters), im = AnalyticExpression::parse(entry.imag, names, parameters);
+    LinearModes mode{{rate}, {}};
+    for (std::size_t i = 0; i < names.size(); ++i)
+        mode.gradients.emplace_back(re.derivative(i).evaluate(point.data()), im.derivative(i).evaluate(point.data()));
+    return {field, point, std::move(mode)};
+}
+
+// The power series of a principal entry, to `order`.
+FunctionExpansion seriesExpansion(const ODESystem& system, const EigenfunctionEntry& entry, std::complex<double> rate, std::size_t order) {
+    const auto s = seriesEntry(system, entry, rate);
+    return principalSeries(s.field, s.point, s.mode, order);
+}
+
+// A catalogue bound: an expression, or "inf" / "-inf" after the shared definitions.
+double bound(const std::string& text, const ODESystem& system) {
+    const auto cut = text.rfind(';');
+    auto tail = text.substr(cut == std::string::npos ? 0 : cut + 1);
+    tail.erase(0, tail.find_first_not_of(' '));
+    if (tail == "inf") return INFINITY;
+    if (tail == "-inf") return -INFINITY;
+    return evaluated({text}, system).front();
+}
+
+// The applicable regions, and the lattices whose generators are among `loaded` (entry ids by position).
+void addSpectralSets(const ODESystem& system, const std::vector<std::string>& loaded, Spectrum& spectrum) {
+    for (const auto& s : system.dynamicalKnowledge().spectralSets) {
+        if (!s.applicable) continue;
+        const auto text = [&] { std::string out = s.conditions; if (!s.derivation.empty()) out += (out.empty() ? "" : " ") + s.derivation; return out; }();
+        if (s.kind == "region") {
+            SpectralRegion r;
+            r.name = s.id; r.part = s.part; r.functionSpace = s.functionSpace; r.multiplicity = s.multiplicity;
+            r.description = s.description; r.label = s.label; r.spaceLabel = s.spaceLabel; r.assumptions = text; r.references = s.references;
+            for (const auto& p : s.pieces) {
+                RegionPiece q{bound(p.realLow, system), bound(p.realHigh, system), bound(p.imagLow, system), bound(p.imagHigh, system),
+                              p.open[0], p.open[1], p.open[2], p.open[3]};
+                if (std::isnan(q.realLow) || std::isnan(q.realHigh) || std::isnan(q.imagLow) || std::isnan(q.imagHigh))
+                    throw std::invalid_argument("library region " + s.id + " has an undefined bound here");
+                r.pieces.push_back(q);
+            }
+            spectrum.addRegion(std::move(r));
+            continue;
+        }
+        SpectralLattice l;
+        l.name = s.id; l.functionSpace = s.functionSpace; l.spaceLabel = s.spaceLabel; l.assumptions = text; l.references = s.references;
+        for (const auto& g : s.generators) {
+            const auto at = std::find(loaded.begin(), loaded.end(), g);
+            if (at == loaded.end()) { l.generators.clear(); break; }
+            l.generators.push_back(spectrum.modeId(std::size_t(at - loaded.begin())));
+        }
+        if (!l.generators.empty()) spectrum.addLattice(std::move(l));
+    }
+}
+
+// The resummed form exp(h(E)) P(q) of entries that share an equilibrium and its coordinates; nullopt when they do not.
+std::optional<FunctionExpansion> continuedExpansion(const ODESystem& system, const std::vector<const EigenfunctionEntry*>& chosen,
+                                                    const std::vector<std::complex<double>>& rates, std::size_t order) {
+    const auto& first = *chosen.front();
+    if (!first.series || first.coordinates.size() != 2 || system.descriptor().stateNames.size() != 2) return std::nullopt;
+    for (const auto* e : chosen)
+        if (!e->series || e->equilibrium != first.equilibrium || e->coordinates != first.coordinates) return std::nullopt;
+    LinearModes modes;
+    SeriesEntry base;
+    for (std::size_t j = 0; j < chosen.size(); ++j) {
+        auto s = seriesEntry(system, *chosen[j], rates[j]);
+        modes.eigenvalues.push_back(rates[j]);
+        modes.gradients.insert(modes.gradients.end(), s.mode.gradients.begin(), s.mode.gradients.end());
+        if (!j) base = std::move(s);
+    }
+    if (rates.front().imag() == 0) return std::nullopt;
+    std::vector<AnalyticExpression> coordinates;
+    for (const auto& text : first.coordinates)
+        coordinates.push_back(AnalyticExpression::parse(text, system.descriptor().stateNames, detail::catalogConstants(system.configuration())));
+    return principalContinuation(base.field, base.point, modes, coordinates, order);
+}
+
 }  // namespace
+
+std::vector<LibraryEquilibrium> libraryEquilibria(const ODESystem& system) {
+    const auto parameters = detail::catalogConstants(system.configuration());
+    std::vector<LibraryEquilibrium> out;
+    for (const auto& e : system.dynamicalKnowledge().eigenfunctions) {
+        if (!e.applicable || !e.series) continue;
+        LibraryEquilibrium found{evaluated(e.equilibrium, system), {}};
+        for (const auto& text : e.coordinates)
+            found.coordinates.push_back(AnalyticExpression::parse(text, system.descriptor().stateNames, parameters));
+        if (std::none_of(out.begin(), out.end(), [&](const LibraryEquilibrium& o) { return o.point == found.point; }))
+            out.push_back(std::move(found));
+    }
+    return out;
+}
 
 std::vector<SpectralBand> libraryBands(const ODESystem& system, const std::vector<std::string>& ids,
                                        const std::vector<double>& grid) {
@@ -89,7 +200,61 @@ std::vector<SpectralBand> libraryBands(const ODESystem& system, const std::vecto
     return out;
 }
 
-EigenfunctionFitResult libraryEigenfunctionBank(const ODESystem& system, const std::vector<std::string>& ids) {
+namespace {
+EigenfunctionFitResult bankAtOrder(const ODESystem& system, const std::vector<std::string>& ids, std::size_t order);
+}
+
+EigenfunctionFitResult libraryEigenfunctionBank(const ODESystem& system, const std::vector<std::string>& ids, const LibrarySeriesOptions& options) {
+    const auto& entries = system.dynamicalKnowledge().eigenfunctions;
+    const bool anySeries = std::any_of(entries.begin(), entries.end(), [&](const EigenfunctionEntry& e) {
+        return e.applicable && e.series && e.kind != "shell" && (ids.empty() || std::find(ids.begin(), ids.end(), e.id) != ids.end()); });
+    const auto n = system.descriptor().stateDimension;
+    if (!options.states.empty() && options.states.size() % n) throw std::invalid_argument("library series: states are rows of the state");
+    // The relative generator residual of each pair on the states (Eigenpair.hpp).
+    const auto residuals = [&](const EigenfunctionFitResult& bank) {
+        const auto shared = std::make_shared<const FunctionExpansion>(bank.functions);
+        std::vector<Eigenfunction> psi;
+        for (std::size_t j = 0; j < shared->outputCount(); ++j)
+            psi.push_back(Eigenfunction::fromRepresentation({shared->outputNames()[j], shared->outputNames()[j]}, shared, j, bank.spectrum.eigenvalue(j)));
+        return eigenfunctionGeneratorResidual(system, psi, options.states);
+    };
+    const auto finish = [&](EigenfunctionFitResult bank, std::size_t order) {
+        if (!options.states.empty()) bank.spectrum.setResiduals(residuals(bank), "max |grad psi . f - lambda psi| / max |psi|", "the source's states");
+        bank.diagnostics.directFitCount = order;
+        return bank;
+    };
+    if (!anySeries) return finish(bankAtOrder(system, ids, 0), 0);
+    if (options.order || options.states.empty()) {
+        const auto order = options.order ? options.order : std::size_t(30);
+        return finish(bankAtOrder(system, ids, order), order);
+    }
+    std::optional<EigenfunctionFitResult> last;
+    std::size_t order = 10;
+    for (; ; order += 10) {
+        order = std::min(order, std::max<std::size_t>(options.maximumOrder, 2));
+        last = bankAtOrder(system, ids, order);
+        const auto r = residuals(*last);
+        if (*std::max_element(r.begin(), r.end()) <= options.tolerance || order >= options.maximumOrder) break;
+    }
+    return finish(std::move(*last), order);
+}
+
+LibraryPrincipalSeries libraryPrincipalSeries(const ODESystem& system, const std::string& id, std::size_t order) {
+    const auto knowledge = system.dynamicalKnowledge();
+    const auto chosen = chosenEntries(system, knowledge, {id}, false);
+    if (chosen.empty() || !chosen.front()->series)
+        throw std::invalid_argument("library eigenfunction " + id + " is not a principal entry with a power series");
+    const auto& names = system.descriptor().stateNames;
+    const auto parameters = detail::catalogConstants(system.configuration());
+    const std::vector<double> at(names.size(), 0.0);
+    const std::complex<double> rate(AnalyticExpression::parse(chosen.front()->rate, names, parameters).evaluate(at.data()),
+                                    AnalyticExpression::parse(chosen.front()->rateImag, names, parameters).evaluate(at.data()));
+    const auto s = seriesEntry(system, *chosen.front(), rate);
+    return {s.field, s.point, rate, principalSeries(s.field, s.point, s.mode, order)};
+}
+
+namespace {
+EigenfunctionFitResult bankAtOrder(const ODESystem& system, const std::vector<std::string>& ids, std::size_t order) {
     const auto knowledge = system.dynamicalKnowledge();
     const auto& names = system.descriptor().stateNames;
     const auto parameters = detail::catalogConstants(system.configuration());  // parameters, groups, driver
@@ -116,8 +281,33 @@ EigenfunctionFitResult libraryEigenfunctionBank(const ODESystem& system, const s
     // The atomic part, and the shell entries requested (or all, by default) as spectral bands.
     auto spectrum = Spectrum::fromContinuousRates(std::move(rates));
     for (auto& band : libraryBands(system, ids)) spectrum.addBand(std::move(band));
-    return {complexExpansion(parts, domain, std::move(outputs)), std::move(spectrum), std::move(provenance)};
+    addSpectralSets(system, outputs, spectrum);
+    if (const auto continued = order ? continuedExpansion(system, chosen, spectrum.continuousRates(), order) : std::nullopt)
+        return {FunctionExpansion(continued->dictionaryHandle(), continued->coefficients(), continued->coordinates(), std::move(outputs)),
+                std::move(spectrum), std::move(provenance)};
+    auto functions = complexExpansion(parts, domain, outputs);
+    // A series replaces the linear part it extends; modes of one equilibrium share one monomial table.
+    std::vector<std::optional<FunctionExpansion>> series(chosen.size());
+    bool table = true;
+    for (std::size_t j = 0; j < chosen.size(); ++j) {
+        if (chosen[j]->series && order) series[j] = seriesExpansion(system, *chosen[j], spectrum.continuousRates()[j], order);
+        table = table && series[j] && series[j]->monomialTable().exponents == series[0]->monomialTable().exponents
+             && series[j]->monomialTable().center == series[0]->monomialTable().center;
+    }
+    auto dictionary = table ? series[0]->dictionaryHandle() : functions.dictionaryHandle();
+    if (!table)
+        for (const auto& f : series) if (f) dictionary = mergeDictionaries(*dictionary, f->dictionary());
+    if (!table && dictionary != functions.dictionaryHandle()) functions = functions.inDictionary(dictionary);
+    auto rows = table ? std::vector<std::complex<double>>(chosen.size() * dictionary->size()) : functions.coefficients();
+    for (std::size_t j = 0; j < chosen.size(); ++j) {
+        if (!series[j]) continue;
+        const auto row = series[j]->inDictionary(dictionary).coefficients();
+        std::copy(row.begin(), row.end(), rows.begin() + std::ptrdiff_t(j * dictionary->size()));
+    }
+    functions = FunctionExpansion(dictionary, std::move(rows), domain, std::move(outputs));
+    return {std::move(functions), std::move(spectrum), std::move(provenance)};
 }
+}  // namespace
 
 std::vector<Eigenfunction> libraryEigenfunctions(const ODESystem& system, const std::vector<std::string>& ids) {
     for (const auto& id : ids)

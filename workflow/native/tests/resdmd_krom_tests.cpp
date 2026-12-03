@@ -87,6 +87,15 @@ int main() {
         check(pseudo && pseudo->grid.size() == 2 && pseudo->minimum.size() == 2 && pseudo->definition == "one-step",
               "the krom keeps the pseudospectrum grid");
         check(pseudo->minimum[1] > 0.5, "z = 0 lies far from this spectrum (|mu| near 1)");
+        {   // A lattice in rates: each point lambda is evaluated at mu = e^{lambda dt}, dt the sample interval (0.05).
+            const auto inRates = postprocess(free, R"([{"name":"hankel_matrix","settings":{"observables":[0,1],
+                "window":{"delays":10,"columns":200}}},{"name":"resdmd","settings":{"use_previous_hankel":true,"rank":2,
+                "dictionary":{"kind":"linear","constant":false},"residual_grid":{"rates":true,"real":[-0.05,0.05,2],"imag":[0,1,2]}}}])", root);
+            const auto fitted = c::loadKoopmanModel(inRates.archives.back());
+            const auto& lattice = fitted.spectrum().pseudospectrum();
+            check(lattice && lattice->grid.size() == 4 && std::abs(lattice->grid[3] - std::exp(std::complex<double>(0.05, 1.0) * 0.05)) < 1e-12,
+                  "a residual lattice in rates is evaluated at mu = e^{lambda dt}");
+        }
         {   // Stored once: on the spectrum, not in a separate block or the embedded operator contract.
             const auto archive = c::readNpz(resdmd);
             check(archive.contains("eigenpair_residual") && archive.contains("pseudospectrum_grid")
@@ -107,6 +116,74 @@ int main() {
         catch (const std::out_of_range& error) { noMap = std::string(error.what()).find("no input map B") != std::string::npos; }
         check(noMap, "a krom without B says so when control needs one");
 
+        {   // One delay of a coordinate change: the frozen expansion is evaluated on that change's
+            // coordinates, as SINDy's eigenfunctions are. An analytic map y = h(x) (here the position)
+            // keeps h as the state map; history coordinates keep their frozen transform as the
+            // measurement map and are never treated as the physical state.
+            const auto position = postprocess(free, R"([{"name":"coordinate_transform","settings":{"kind":"observable",
+                "observable":"position"}},{"name":"resdmd","settings":{"use_previous_output":true,"observables":[0],
+                "window":{"delays":1},"dictionary":{"kind":"polynomial","degree":3,"constant":true}}}])", root).archives.back();
+            const auto onPosition = c::loadKoopmanModel(position);
+            const auto& q = onPosition.coordinates();
+            check(onPosition.representation().name != "interpolation" && q.dimension == 1 && q.computableFromState()
+                  && !q.isPhysicalState(), "ResDMD on a position coordinate change is a polynomial in the position");
+            const double x1[2] = {0.5, 0.7}, x2[2] = {0.5, -0.4};
+            check(std::abs(onPosition.evaluate(x1)[0] - onPosition.evaluate(x2)[0]) < 1e-12,
+                  "it depends on the state only through the position");
+            const auto asStates = c::loadKoopmanModel(postprocess(free, R"([{"name":"coordinate_transform","settings":
+                {"kind":"observable","observable":"position"}},{"name":"resdmd","settings":{"use_previous_output":true,
+                "observables":[0],"window":{"delays":1},"eigenfunction_representation":"interpolation",
+                "dictionary":{"kind":"polynomial","degree":3,"constant":true}}}])", root).archives.back());
+            check(asStates.representation().name == "interpolation" && asStates.coordinates().isPhysicalState(),
+                  "eigenfunction_representation interpolation keeps the state interpolation");
+            bool refused = false;
+            try {
+                (void)postprocess(free, R"([{"name":"resdmd","settings":{"observables":[0,1],"window":{"delays":3},
+                    "eigenfunction_representation":"expansion","dictionary":{"kind":"linear","constant":false}}}])", root);
+            } catch (const std::exception& error) { refused = std::string(error.what()).find("identified coordinates") != std::string::npos; }
+            check(refused, "eigenfunction_representation expansion refuses unidentified delay coordinates");
+            const auto history = postprocess(free, R"([{"name":"coordinate_transform","settings":{"kind":"history",
+                "measurement":"position","delays":20,"decimation":1,"coordinate_rank":2,"hankel_rank":4,"seed":7}},
+                {"name":"resdmd","settings":{"use_previous_output":true,"observables":[0,1],"window":{"delays":1},
+                "dictionary":{"kind":"linear","constant":true}}}])", root).archives.back();
+            const auto onHistory = c::loadKoopmanModel(history);
+            const auto& xi = onHistory.coordinates();
+            check(onHistory.representation().name != "interpolation" && xi.dimension == 2 && !xi.isPhysicalState()
+                  && !xi.computableFromState() && xi.computableFromMeasurements() && xi.names.front() == "xi_1",
+                  "ResDMD on history coordinates is a function of xi with the history map, not of the state");
+        }
+
+        {   // fixed_eigenvalues: ResDMD's residual-minimizing function at given eigenvalues (Colbrook &
+            // Townsend 2024). At the true eigenvalue the linear dictionary holds the eigenfunction, so the
+            // residual is near zero; at a wrong one it is large. Conjugates are completed.
+            auto fixedFit = [&](const std::string& fixed) {
+                return c::loadKoopmanModel(postprocess(free, R"([{"name":"resdmd","settings":{"observables":[0,1],
+                    "window":{"delays":1},"dictionary":{"kind":"linear","constant":false},"fixed_eigenvalues":)"
+                    + fixed + "}}]", root).archives.back());
+            };
+            const auto exact = fixedFit("[[-0.05," + std::to_string(std::sqrt(0.9975)) + "]]");
+            const auto exactRates = exact.spectrum().continuousRates();
+            check(exactRates.size() == 2 && std::abs(exactRates[0] - expected) < 1e-6
+                  && std::abs(exactRates[1] - std::conj(expected)) < 1e-6, "the given eigenvalue and its conjugate");
+            check(exact.spectrum().residual(0)->value < 1e-3, "near-zero residual at the true eigenvalue");
+            const auto wrong = fixedFit("[[-0.05,20.0]]");  // about one radian per 0.05 step from the truth
+            check(wrong.spectrum().residual(0)->value > 0.3, "a large residual at a wrong eigenvalue");
+            {   // time_window: only samples in [10, 20] train the fit; the eigenvalues stay right.
+                const auto windowed = c::loadKoopmanModel(postprocess(free, R"([{"name":"resdmd","settings":{
+                    "observables":[0,1],"window":{"delays":1},"time_window":[10,20],
+                    "dictionary":{"kind":"linear","constant":false}}}])", root).archives.back());
+                const auto& times = windowed.samples().time;
+                check(!times.empty() && times.front() >= 10 - 1e-9 && times.back() <= 20 + 1e-9,
+                      "time_window keeps the fit's training columns inside the window");
+                const auto r = windowed.spectrum().continuousRates();
+                check(std::abs(r[0] - expected) < 2e-2 || std::abs(r[0] - std::conj(expected)) < 2e-2,
+                      "the windowed fit finds the oscillator's eigenvalues");
+            }
+            const auto borrowed = fixedFit(R"({"krom":")" + resdmd.generic_u8string() + R"(","modes":[0]})");
+            check(std::abs(borrowed.spectrum().continuousRates()[0] - rates[0]) < 1e-9,
+                  "eigenvalues taken from another fit by reference");
+        }
+
         // 2. H-DMD and SINDy kroms load through the same loader.
         const auto hdmd = postprocess(free, R"([{"name":"hdmd","settings":{"observable":0,"matrix_size":200,
             "sampling_window":100,"rank":2,"window_alignment":"end"}}])", root).archives.front();
@@ -121,7 +198,7 @@ int main() {
             const auto fitted = c::loadKoopmanModel(sindy);
             for (std::size_t j = 0; j < fitted.liftedDimension(); ++j) {
                 const auto& residual = fitted.spectrum().residual(j);
-                check(residual && residual->definition == "generator" && std::isfinite(residual->value) && residual->value < 1e-3,
+                check(residual && residual->definition == "generator-relative" && std::isfinite(residual->value) && residual->value < 1e-3,
                       "SINDy publishes a generator residual per pair");
             }
             check(!c::readNpz(sindy).contains("training_residual_rms"), "SINDy keeps no parallel residual array");

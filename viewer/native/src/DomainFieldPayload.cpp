@@ -9,11 +9,13 @@
 // panels and drawn by status in a separate panel; push-forwards also show the fibre spread.
 // Several frames (e.g. the Koopman action g o Phi^{k dt}) become one dashboard page each.
 #include "DomainFieldPayload.hpp"
+#include "ComplexLandscape.hpp"
 #include "ComplexHeatmap.hpp"
 #include "dynsyslab_viewer/MathText.hpp"
 #include <dynsyslab/core/GridFieldArchive.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -60,17 +62,45 @@ Figure heatFigure(const std::string& title, const std::vector<double>& x, const 
 void addValuePanels(std::vector<Figure>& out, const std::string& name, const std::vector<double>& x,
                     const std::vector<double>& y, const std::vector<std::complex<double>>& values, bool complex,
                     const std::string& xLabel, const std::string& yLabel) {
-    if (!complex) {
+    // A complex function that is real everywhere (an isostable) is drawn as a real one; one of constant modulus (an isochron
+    // e^{i theta}) by its phase alone; colour and magnitude ranges stop at the 2nd and 98th percentiles, so a function that
+    // grows without bound toward an edge or a point does not wash out the rest.
+    bool real = true, unit = complex;
+    double modulus = -1;
+    for (const auto v : values) {
+        if (!std::isfinite(v.real()) || !std::isfinite(v.imag())) continue;
+        if (std::abs(v.imag()) > 1e-12 * (1 + std::abs(v.real()))) real = false;
+        if (modulus < 0) modulus = std::abs(v);
+        unit = unit && std::abs(std::abs(v) - modulus) <= 1e-9 * std::max(1.0, modulus);
+    }
+    const auto robust = [](std::vector<double> v, double low, double high) -> std::optional<std::pair<double, double>> {
+        v.erase(std::remove_if(v.begin(), v.end(), [](double z) { return !std::isfinite(z); }), v.end());
+        if (v.size() < 10) return std::nullopt;
+        std::sort(v.begin(), v.end());
+        const double a = v[std::size_t(low * double(v.size() - 1))], b = v[std::size_t(high * double(v.size() - 1))];
+        return b > a ? std::optional<std::pair<double, double>>{{a, b}} : std::nullopt;
+    };
+    if (real) {
         std::vector<double> z;
         for (const auto v : values) z.push_back(v.real());
-        out.push_back(heatFigure(name, x, y, std::move(z), xLabel, yLabel));
+        auto f = heatFigure(name, x, y, z, xLabel, yLabel);
+        auto limits = robust(z, 0.02, 0.98);
+        // A function that changes sign is coloured symmetrically about zero, so its zero set (the cycle, for an isostable)
+        // is the middle colour.
+        if (limits && limits->first < 0 && limits->second > 0) {
+            const double reach = std::min(-limits->first, limits->second);
+            limits = std::pair{-reach, reach};
+        }
+        f.traces.front().colorLimits = limits;
+        out.push_back(std::move(f));
         return;
     }
-    for (unsigned part = 0; part < 2; ++part) {
+    for (unsigned part = 0; part < (unit ? 1u : 2u); ++part) {
         auto f = heatFigure(name, x, y, {}, xLabel, yLabel);
         auto& t = f.traces.front();
         t.complexValues = values; t.complexPart = static_cast<int>(part); t.complexName = name;
         encodeComplexHeatmap(f, kDefaultComplexDisplay);
+        if (part == 1 && t.encoding == "scalar") t.colorLimits = robust(t.z, 0.0, 0.95);   // the magnitude panel
         out.push_back(std::move(f));
     }
 }
@@ -200,6 +230,13 @@ Payload buildDomainFieldPayload(const std::filesystem::path& source, const c::Np
                 figures.push_back(std::move(f));
             }
         if (dims == 3) figures.push_back(buildDomainField3D(field, slices, when));
+        // A function continued into complex states (domain_field "complexified") is drawn first as its analytic landscape.
+        if (complex && dims == 2 && !meta.at("domain_field_settings").at("function").at("complexified").isNull())
+            for (std::size_t r = field.outputs; r-- > 0;) {
+                const auto name = r < field.outputNames.size() && field.outputNames[r] == "principal" ? std::string("\\psi")
+                                : r < field.outputNames.size() ? displayName(field.outputNames[r]) : std::string("g");
+                figures.insert(figures.begin(), buildComplexLandscape(field.output(r), name));
+            }
         for (auto& f : figures) {
             f.dashboardPage = static_cast<int>(frame);
             payload.figures.push_back(std::move(f));

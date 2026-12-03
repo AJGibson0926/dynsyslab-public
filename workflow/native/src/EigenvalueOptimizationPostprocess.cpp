@@ -1,4 +1,5 @@
 #include "PostprocessInternal.hpp"
+#include "SpectrumSource.hpp"
 #include <dynsyslab/core/SpectrumArchive.hpp>
 
 #include <dynsyslab/core/EigenvalueOptimization.hpp>
@@ -7,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 
 namespace dynsyslab::workflow::postprocess_detail {
@@ -20,17 +22,7 @@ bool sameSystem(const dynsyslab::core::SystemConfiguration& left,
 std::vector<std::vector<std::size_t>> groups(const json::Value& settings,
                                              std::size_t modes,
                                              std::size_t outputs){
-    std::vector<std::vector<std::size_t>> result;
-    for(const auto& group:settings.at("mode_groups").array()){
-        std::vector<std::size_t> row;
-        for(const auto& value:group.array()){
-            const auto index=static_cast<std::size_t>(value.number());
-            if(index>=modes)throw std::invalid_argument(
-                "eigenvalue optimization mode group exceeds seed spectrum");
-            row.push_back(index);
-        }
-        result.push_back(std::move(row));
-    }
+    auto result=modeGroupSetting(settings,modes,"eigenvalue_optimization");
     if(result.empty()&&outputs==1){result.emplace_back();
         for(std::size_t index=0;index<modes;++index)result[0].push_back(index);}
     if(result.size()!=outputs)throw std::invalid_argument(
@@ -38,12 +30,10 @@ std::vector<std::vector<std::size_t>> groups(const json::Value& settings,
     return result;
 }
 
-std::vector<std::complex<double>> discreteSpectrum(
-    const dynsyslab::core::NpzRecord& archive,double dt){
-    if(!dynsyslab::core::hasSpectrumArrays(archive))throw std::invalid_argument(
-        "seed archive contains no Koopman spectrum");
-    if(archive.contains("discrete_eigenvalues"))return archive.at("discrete_eigenvalues").complexDoubles();
-    return dynsyslab::core::readSpectrumArrays(archive).discreteMultipliers(dt);
+// The logarithm branch of an optimized multiplier whose rate is nearest the seed's: the seed's rate, not the
+// principal logarithm, says which alias it is.
+int branchNear(std::complex<double> multiplier,const std::optional<std::complex<double>>& seed,double dt){
+    return seed?static_cast<int>(std::lround((seed->imag()*dt-std::arg(multiplier))/(2.0*std::acos(-1.0)))):0;
 }
 
 }  // namespace
@@ -52,15 +42,12 @@ std::filesystem::path runEigenvalueOptimization(
     const SourceData& primary,const json::Value& settings,
     const std::filesystem::path& precedingSpectrum,
     const std::filesystem::path& root,const std::string& label){
-    auto seedPath=std::filesystem::u8path(settings.at("initial_spectrum").string());
-    if(seedPath.empty())seedPath=precedingSpectrum;
-    if(seedPath.empty()||!std::filesystem::is_regular_file(seedPath))
-        throw std::invalid_argument(
-            "eigenvalue optimization requires an initial spectrum archive");
+    requireIntegrationStates(primary,"eigenvalue_optimization");
     const double dt=uniformDeltaTime(primary);
-    const auto seedArchive=dynsyslab::core::readNpz(seedPath);
-    const auto initial=discreteSpectrum(seedArchive,dt);
-    if(initial.empty())throw std::invalid_argument("initial spectrum is empty");
+    const auto seed=givenSpectrum(settings,"initial_spectrum",precedingSpectrum,dt,"eigenvalue_optimization");
+    const auto& seedPath=seed.path;
+    // The seed's multipliers at the record's sample interval, whatever interval the seed was fitted at.
+    const auto initial=seed.spectrum.discreteMultipliers(dt);
 
     std::vector<SourceData> sources{primary};
     for(const auto& path:settings.at("additional_sources").array())
@@ -71,6 +58,7 @@ std::filesystem::path runEigenvalueOptimization(
     ensemble.trajectories=sources.size();ensemble.stateDimension=primary.dimension();
     json::Value::Array sourcePaths;
     for(const auto& source:sources){
+        requireIntegrationStates(source,"eigenvalue_optimization");
         if(source.samples()!=ensemble.samples||source.dimension()!=ensemble.stateDimension
             ||source.time()!=ensemble.time
             ||!sameSystem(configuration,systemConfiguration(source)))
@@ -97,12 +85,14 @@ std::filesystem::path runEigenvalueOptimization(
         ensemble,observable,options);
 
     std::vector<std::complex<double>> selectedInitial;
-    std::vector<double> sourceModeIndices;
+    std::vector<double> sourceModeIndices;std::vector<int> branches;
     std::vector<double> metrics,offsets{0.0};std::string messages;
     for(std::size_t output=0;output<modeGroups.size();++output){
         for(const auto index:modeGroups[output]){
             selectedInitial.push_back(initial[index]);
             sourceModeIndices.push_back(static_cast<double>(index));
+            branches.push_back(branchNear(fit.discreteEigenvalues.at(branches.size()),
+                seed.spectrum.continuousRate(index),dt));
         }
         offsets.push_back(static_cast<double>(selectedInitial.size()));
         const auto& diagnostic=fit.diagnostics[output];
@@ -116,7 +106,7 @@ std::filesystem::path runEigenvalueOptimization(
     archive.arrays["initial_discrete_eigenvalues"]=
         dynsyslab::core::NpyArray::fromComplex({selectedInitial.size()},selectedInitial);
     dynsyslab::core::writeSpectrumArrays(archive,
-        dynsyslab::core::Spectrum::fromDiscreteMultipliers(fit.discreteEigenvalues,dt));
+        dynsyslab::core::Spectrum::fromDiscreteMultipliers(fit.discreteEigenvalues,dt,branches));
     archive.arrays["optimization_metrics"]=dynsyslab::core::NpyArray::fromDoubles(
         {fit.diagnostics.size(),5},metrics);
     archive.arrays["mode_group_offsets"]=dynsyslab::core::NpyArray::fromDoubles(
@@ -136,8 +126,11 @@ std::filesystem::path runEigenvalueOptimization(
         "\"observable\":\""+escaped(observable.descriptor().name)+"\","
         "\"trajectory_count\":"+std::to_string(ensemble.trajectories)+","
         "\"mode_groups\":"+json::dump(json::Value(std::move(encodedGroups)))+","
-        "\"delta_t\":"+std::to_string(dt)+",\"eigenvalue_domain\":\"discrete-time\","
-        "\"generator_conversion\":\"lambda=log(mu)/delta_t\""));
+        "\"delta_t\":"+jsonNumber(dt)+",\"eigenvalue_domain\":\"discrete-time\","
+        "\"seed_sample_interval\":"+jsonNumber(seed.spectrum.sampleInterval())+","
+        "\"optimization_metric_columns\":[\"normalized_squared_residual\",\"relative_residual\",\"iterations\","
+        "\"function_evaluations\",\"converged\"],"
+        "\"generator_conversion\":\"lambda=(log(mu)+2 pi i branch)/delta_t\""));
     return publishObject(root, primary, dynsyslab::core::object_kind::report, "koopman-eigenvalue-optimization",std::move(archive));
 }
 

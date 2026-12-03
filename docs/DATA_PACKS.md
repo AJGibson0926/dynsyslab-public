@@ -17,7 +17,8 @@ $cli = "$env:LOCALAPPDATA\Programs\DynSysLab\bin\dynsyslab-cli.exe"
 ```
 
 Figures are written to `<archive-root>\job-groups\<pack>\figures`. Running the same command again
-resumes. Each intermediate is deleted once its last consumer has finished and its digest is in the
+resumes: a job is kept only if its text, the files it names, its dependencies and the program are the
+same (`"runtime": {"reuse_across_builds": true}` leaves the program out). Each intermediate is deleted once its last consumer has finished and its digest is in the
 ledger. The run refuses to start or continue below the pack's free-space floor (`--min-free-gb N`);
 `--no-cleanup` keeps intermediates.
 
@@ -70,7 +71,8 @@ new name; older packs stay readable through `datapack inspect`. After editing a 
 - `krom_readout`: adds a named readout; `lifted_split` is [Re psi, Im psi] with conjugate pairing.
 - `reference_signal`: samples a target and its inverse-dynamics drive from the system's own RHS.
 - `control_score`: tracking and drive metrics by window, with a declared selection rule.
-- `figure_dataset`: selects, interpolates and scales channels into one plotting table.
+- `figure_dataset`: selects, interpolates and scales channels into one plotting table; `"grid"` makes
+  it a comparison grid (signals by time window or run).
 
 The Hankel basis draws its start matrix from `mt19937_64+as241-inverse-cdf/v1`, using Wichura's
 normal quantile (Algorithm AS 241, Applied Statistics 37(3), 477-484, 1988), so it no longer depends

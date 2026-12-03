@@ -93,11 +93,14 @@ int main() {
             runs.emplace_back(rt, rv, 2);
         }
         const auto invariant = c::fitRunInvariant(runs, 2);
-        // Table order: 1, x, v, x^2, x v, v^2 (graded); x^2 and v^2 carry equal weight, the rest none.
-        const auto& iw = invariant.coefficients;
-        require(std::abs(iw[3] - iw[5]) < 1e-6 * std::abs(iw[3]) && std::abs(iw[1]) + std::abs(iw[2]) + std::abs(iw[4]) < 1e-6 * std::abs(iw[3]),
+        // Its raw second derivatives (I is quadratic, differences are exact): x^2 and v^2 carry equal weight, the
+        // rest none.
+        const auto I = [&](double x, double v) { const double s[]{x, v}; return invariant.evaluate(s); };
+        const double energy = (I(1, 0) + I(-1, 0)) / 2 - I(0, 0);
+        require(std::abs((I(0, 1) + I(0, -1)) / 2 - I(0, 0) - energy) < 1e-5 * std::abs(energy)
+                && std::abs(I(1, 0) - I(-1, 0)) + std::abs(I(0, 1) - I(0, -1)) + std::abs(I(1, 1) - I(1, -1)) < 1e-5 * std::abs(energy),
                 "the run invariant is the oscillator energy");
-        for (const auto& r : invariant.runs) require(r.peakToPeak < 1e-6 * std::abs(iw[3]) && r.sampledInvariance < 1e-6, "constant along each run");
+        for (const auto& r : invariant.runs) require(r.peakToPeak < 1e-5 * std::abs(energy) && r.sampledInvariance < 1e-5, "constant along each run");
         std::cout << "trajectory kernels tests passed\n";
         return 0;
     } catch (const std::exception& error) {

@@ -49,6 +49,8 @@ struct SystemDescriptor {
     // Family modules bind their closed-form evaluators to resolved parameters.
     std::function<std::vector<AnalyticSolutionFamily>(const SystemConfiguration&)> analyticSolutions;
     ObservableDerivativeLinks observableTimeDerivatives;
+    // A short name for titles (e.g. "RPE"); empty: the label.
+    std::string shortLabel;
 };
 
 // Conversion between the coordinates advanced by the native model and a

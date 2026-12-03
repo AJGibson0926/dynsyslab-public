@@ -1,0 +1,875 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "rossler",
+ "description": "Known Koopman spectrum of the Rossler system x' = -y - z, y' = x + a y, z' = b + z (x - c), as data: the principal modes (linear parts) at its two equilibria, with their regions and lattices where an equilibrium attracts, and the one polynomial invariant of the degenerate limit a = b = c = 0. No mixing or SRB result is proved for the chaotic attractor at the usual parameters, so no continuous spectrum is stated.",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597): section 6 (eigenfunctions at equilibria)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (principal eigenfunctions and their products on an attracting equilibrium's basin)",
+  "rossler": "Rossler (1976), Phys. Lett. A 57:397-398",
+  "llibre_r": "Llibre and Zhang (2002), Int. J. Bifurcation Chaos 12:421-428 (Darboux integrability of the Rossler system); here re-derived for degree <= 2 (rossler_darboux.m)"
+ },
+ "definitions": [
+  [
+   "ro_disc",
+   "c^2 - 4*a*b"
+  ],
+  [
+   "ro_zp",
+   "(c + sqrt(ro_disc))/(2*a)"
+  ],
+  [
+   "ro_zm",
+   "(c - sqrt(ro_disc))/(2*a)"
+  ],
+  [
+   "rp_c2",
+   "0 - a - (a*ro_zp - c)"
+  ],
+  [
+   "rp_c1",
+   "a*(a*ro_zp - c) + 1 + ro_zp"
+  ],
+  [
+   "rp_c0",
+   "0 - (a*ro_zp - c) - a*ro_zp"
+  ],
+  [
+   "rp_l0",
+   "polyroot(0, 1, rp_c2, rp_c1, rp_c0)"
+  ],
+  [
+   "rp_B",
+   "rp_c2 + rp_l0"
+  ],
+  [
+   "rp_C",
+   "rp_c1 + rp_l0*rp_B"
+  ],
+  [
+   "rp_D",
+   "rp_B^2 - 4*rp_C"
+  ],
+  [
+   "rp_al",
+   "(0 - rp_B)/2"
+  ],
+  [
+   "rp_om",
+   "sqrt(0 - rp_D)/2"
+  ],
+  [
+   "rp_l1",
+   "(sqrt(rp_D) - rp_B)/2"
+  ],
+  [
+   "rp_l2",
+   "(0 - sqrt(rp_D) - rp_B)/2"
+  ],
+  [
+   "rp_w00",
+   "(1)*(rp_l0)^2 + (0 - a - (a*ro_zp - c))*(rp_l0) + (a*(a*ro_zp - c))"
+  ],
+  [
+   "rp_w01",
+   "(0)*(rp_l0)^2 + (0 - 1)*(rp_l0) + ((a*ro_zp - c))"
+  ],
+  [
+   "rp_w02",
+   "(0)*(rp_l0)^2 + (0 - 1)*(rp_l0) + (a)"
+  ],
+  [
+   "rp_w10",
+   "(1)*(rp_l1)^2 + (0 - a - (a*ro_zp - c))*(rp_l1) + (a*(a*ro_zp - c))"
+  ],
+  [
+   "rp_w11",
+   "(0)*(rp_l1)^2 + (0 - 1)*(rp_l1) + ((a*ro_zp - c))"
+  ],
+  [
+   "rp_w12",
+   "(0)*(rp_l1)^2 + (0 - 1)*(rp_l1) + (a)"
+  ],
+  [
+   "rp_w20",
+   "(1)*(rp_l2)^2 + (0 - a - (a*ro_zp - c))*(rp_l2) + (a*(a*ro_zp - c))"
+  ],
+  [
+   "rp_w21",
+   "(0)*(rp_l2)^2 + (0 - 1)*(rp_l2) + ((a*ro_zp - c))"
+  ],
+  [
+   "rp_w22",
+   "(0)*(rp_l2)^2 + (0 - 1)*(rp_l2) + (a)"
+  ],
+  [
+   "rp_wc0_re",
+   "(1)*((rp_al)^2 - (rp_om)^2) + (0 - a - (a*ro_zp - c))*(rp_al) + (a*(a*ro_zp - c))"
+  ],
+  [
+   "rp_wc0_im",
+   "(2*(1)*(rp_al) + (0 - a - (a*ro_zp - c)))*(rp_om)"
+  ],
+  [
+   "rp_wc1_re",
+   "(0)*((rp_al)^2 - (rp_om)^2) + (0 - 1)*(rp_al) + ((a*ro_zp - c))"
+  ],
+  [
+   "rp_wc1_im",
+   "(2*(0)*(rp_al) + (0 - 1))*(rp_om)"
+  ],
+  [
+   "rp_wc2_re",
+   "(0)*((rp_al)^2 - (rp_om)^2) + (0 - 1)*(rp_al) + (a)"
+  ],
+  [
+   "rp_wc2_im",
+   "(2*(0)*(rp_al) + (0 - 1))*(rp_om)"
+  ],
+  [
+   "rp_d0",
+   "(x) - (a*ro_zp)"
+  ],
+  [
+   "rp_d1",
+   "(y) - (0 - ro_zp)"
+  ],
+  [
+   "rp_d2",
+   "(z) - (ro_zp)"
+  ],
+  [
+   "rm_c2",
+   "0 - a - (a*ro_zm - c)"
+  ],
+  [
+   "rm_c1",
+   "a*(a*ro_zm - c) + 1 + ro_zm"
+  ],
+  [
+   "rm_c0",
+   "0 - (a*ro_zm - c) - a*ro_zm"
+  ],
+  [
+   "rm_l0",
+   "polyroot(0, 1, rm_c2, rm_c1, rm_c0)"
+  ],
+  [
+   "rm_B",
+   "rm_c2 + rm_l0"
+  ],
+  [
+   "rm_C",
+   "rm_c1 + rm_l0*rm_B"
+  ],
+  [
+   "rm_D",
+   "rm_B^2 - 4*rm_C"
+  ],
+  [
+   "rm_al",
+   "(0 - rm_B)/2"
+  ],
+  [
+   "rm_om",
+   "sqrt(0 - rm_D)/2"
+  ],
+  [
+   "rm_l1",
+   "(sqrt(rm_D) - rm_B)/2"
+  ],
+  [
+   "rm_l2",
+   "(0 - sqrt(rm_D) - rm_B)/2"
+  ],
+  [
+   "rm_w00",
+   "(1)*(rm_l0)^2 + (0 - a - (a*ro_zm - c))*(rm_l0) + (a*(a*ro_zm - c))"
+  ],
+  [
+   "rm_w01",
+   "(0)*(rm_l0)^2 + (0 - 1)*(rm_l0) + ((a*ro_zm - c))"
+  ],
+  [
+   "rm_w02",
+   "(0)*(rm_l0)^2 + (0 - 1)*(rm_l0) + (a)"
+  ],
+  [
+   "rm_w10",
+   "(1)*(rm_l1)^2 + (0 - a - (a*ro_zm - c))*(rm_l1) + (a*(a*ro_zm - c))"
+  ],
+  [
+   "rm_w11",
+   "(0)*(rm_l1)^2 + (0 - 1)*(rm_l1) + ((a*ro_zm - c))"
+  ],
+  [
+   "rm_w12",
+   "(0)*(rm_l1)^2 + (0 - 1)*(rm_l1) + (a)"
+  ],
+  [
+   "rm_w20",
+   "(1)*(rm_l2)^2 + (0 - a - (a*ro_zm - c))*(rm_l2) + (a*(a*ro_zm - c))"
+  ],
+  [
+   "rm_w21",
+   "(0)*(rm_l2)^2 + (0 - 1)*(rm_l2) + ((a*ro_zm - c))"
+  ],
+  [
+   "rm_w22",
+   "(0)*(rm_l2)^2 + (0 - 1)*(rm_l2) + (a)"
+  ],
+  [
+   "rm_wc0_re",
+   "(1)*((rm_al)^2 - (rm_om)^2) + (0 - a - (a*ro_zm - c))*(rm_al) + (a*(a*ro_zm - c))"
+  ],
+  [
+   "rm_wc0_im",
+   "(2*(1)*(rm_al) + (0 - a - (a*ro_zm - c)))*(rm_om)"
+  ],
+  [
+   "rm_wc1_re",
+   "(0)*((rm_al)^2 - (rm_om)^2) + (0 - 1)*(rm_al) + ((a*ro_zm - c))"
+  ],
+  [
+   "rm_wc1_im",
+   "(2*(0)*(rm_al) + (0 - 1))*(rm_om)"
+  ],
+  [
+   "rm_wc2_re",
+   "(0)*((rm_al)^2 - (rm_om)^2) + (0 - 1)*(rm_al) + (a)"
+  ],
+  [
+   "rm_wc2_im",
+   "(2*(0)*(rm_al) + (0 - 1))*(rm_om)"
+  ],
+  [
+   "rm_d0",
+   "(x) - (a*ro_zm)"
+  ],
+  [
+   "rm_d1",
+   "(y) - (0 - ro_zm)"
+  ],
+  [
+   "rm_d2",
+   "(z) - (ro_zm)"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "degenerate_invariant",
+   "title": "x^2 + y^2 + 2 z (a = b = c = 0), eigenvalue 0",
+   "kind": "exact",
+   "psi": "x^2 + y^2 + 2*z",
+   "eigenvalue": "0",
+   "conditions": "Unforced, a = b = c = 0 (a degenerate, non-chaotic limit). The only polynomial eigenfunction of degree <= 2 for any (a, b, c) besides the constants.",
+   "derivation": "d/dt(x^2 + y^2 + 2z) = 2x(-y - z) + 2y(x + a y) + 2(b + z(x - c)) = 2 a y^2 + 2 b - 2 c z = 0 when a = b = c = 0.",
+   "references": [
+    "llibre_r"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "a",
+     "b",
+     "c"
+    ]
+   }
+  },
+  {
+   "id": "zplus_real",
+   "title": "z+ equilibrium: principal mode of the largest real eigenvalue",
+   "kind": "principal",
+   "psi": "rp_w00*rp_d0 + rp_w01*rp_d1 + rp_w02*rp_d2",
+   "eigenvalue": "rp_l0",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair, or three distinct real roots.",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zp - c), c1 = a*(a*ro_zp - c) + 1 + ro_zp, c0 = 0 - (a*ro_zp - c) - a*ro_zp; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zp - c)) L + (a*(a*ro_zp - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zp - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rp_D^2",
+     "rp_l0^2",
+     "(3*rp_l0^2 + 2*rp_c2*rp_l0 + rp_c1)^2",
+     "rp_w00^2 + rp_w01^2 + rp_w02^2"
+    ]
+   }
+  },
+  {
+   "id": "zplus_upper",
+   "title": "z+ equilibrium: principal mode of the middle real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "rp_w10*rp_d0 + rp_w11*rp_d1 + rp_w12*rp_d2",
+   "eigenvalue": "rp_l1",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zp - c), c1 = a*(a*ro_zp - c) + 1 + ro_zp, c0 = 0 - (a*ro_zp - c) - a*ro_zp; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zp - c)) L + (a*(a*ro_zp - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zp - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rp_D",
+     "rp_l1^2",
+     "(3*rp_l1^2 + 2*rp_c2*rp_l1 + rp_c1)^2",
+     "rp_w10^2 + rp_w11^2 + rp_w12^2"
+    ]
+   }
+  },
+  {
+   "id": "zplus_lower",
+   "title": "z+ equilibrium: principal mode of the smallest real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "rp_w20*rp_d0 + rp_w21*rp_d1 + rp_w22*rp_d2",
+   "eigenvalue": "rp_l2",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zp - c), c1 = a*(a*ro_zp - c) + 1 + ro_zp, c0 = 0 - (a*ro_zp - c) - a*ro_zp; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zp - c)) L + (a*(a*ro_zp - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zp - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rp_D",
+     "rp_l2^2",
+     "(3*rp_l2^2 + 2*rp_c2*rp_l2 + rp_c1)^2",
+     "rp_w20^2 + rp_w21^2 + rp_w22^2"
+    ]
+   }
+  },
+  {
+   "id": "zplus_focus",
+   "title": "z+ equilibrium: principal mode of the complex pair",
+   "kind": "principal",
+   "psi": "rp_wc0_re*rp_d0 + rp_wc1_re*rp_d1 + rp_wc2_re*rp_d2",
+   "psi_imag": "(rp_wc0_im*rp_d0 + rp_wc1_im*rp_d1 + rp_wc2_im*rp_d2)",
+   "eigenvalue": "rp_al",
+   "eigenvalue_imag": "rp_om",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zp - c), c1 = a*(a*ro_zp - c) + 1 + ro_zp, c0 = 0 - (a*ro_zp - c) - a*ro_zp; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zp - c)) L + (a*(a*ro_zp - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zp - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "0 - rp_D",
+     "rp_al^2",
+     "rp_wc0_re^2 + rp_wc0_im^2 + rp_wc1_re^2 + rp_wc1_im^2 + rp_wc2_re^2 + rp_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "zplus_focus_conjugate",
+   "title": "z+ equilibrium: principal mode of the complex pair (conjugate)",
+   "kind": "principal",
+   "psi": "rp_wc0_re*rp_d0 + rp_wc1_re*rp_d1 + rp_wc2_re*rp_d2",
+   "psi_imag": "0 - (rp_wc0_im*rp_d0 + rp_wc1_im*rp_d1 + rp_wc2_im*rp_d2)",
+   "eigenvalue": "rp_al",
+   "eigenvalue_imag": "0 - rp_om",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zp - c), c1 = a*(a*ro_zp - c) + 1 + ro_zp, c0 = 0 - (a*ro_zp - c) - a*ro_zp; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zp - c)) L + (a*(a*ro_zp - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zp - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om. Complex conjugate of the focus entry.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "0 - rp_D",
+     "rp_al^2",
+     "rp_wc0_re^2 + rp_wc0_im^2 + rp_wc1_re^2 + rp_wc1_im^2 + rp_wc2_re^2 + rp_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "zminus_real",
+   "title": "z- equilibrium: principal mode of the largest real eigenvalue",
+   "kind": "principal",
+   "psi": "rm_w00*rm_d0 + rm_w01*rm_d1 + rm_w02*rm_d2",
+   "eigenvalue": "rm_l0",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair, or three distinct real roots.",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zm - c), c1 = a*(a*ro_zm - c) + 1 + ro_zm, c0 = 0 - (a*ro_zm - c) - a*ro_zm; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zm - c)) L + (a*(a*ro_zm - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zm - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rm_D^2",
+     "rm_l0^2",
+     "(3*rm_l0^2 + 2*rm_c2*rm_l0 + rm_c1)^2",
+     "rm_w00^2 + rm_w01^2 + rm_w02^2"
+    ]
+   }
+  },
+  {
+   "id": "zminus_upper",
+   "title": "z- equilibrium: principal mode of the middle real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "rm_w10*rm_d0 + rm_w11*rm_d1 + rm_w12*rm_d2",
+   "eigenvalue": "rm_l1",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zm - c), c1 = a*(a*ro_zm - c) + 1 + ro_zm, c0 = 0 - (a*ro_zm - c) - a*ro_zm; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zm - c)) L + (a*(a*ro_zm - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zm - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rm_D",
+     "rm_l1^2",
+     "(3*rm_l1^2 + 2*rm_c2*rm_l1 + rm_c1)^2",
+     "rm_w10^2 + rm_w11^2 + rm_w12^2"
+    ]
+   }
+  },
+  {
+   "id": "zminus_lower",
+   "title": "z- equilibrium: principal mode of the smallest real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "rm_w20*rm_d0 + rm_w21*rm_d1 + rm_w22*rm_d2",
+   "eigenvalue": "rm_l2",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zm - c), c1 = a*(a*ro_zm - c) + 1 + ro_zm, c0 = 0 - (a*ro_zm - c) - a*ro_zm; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zm - c)) L + (a*(a*ro_zm - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zm - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rm_D",
+     "rm_l2^2",
+     "(3*rm_l2^2 + 2*rm_c2*rm_l2 + rm_c1)^2",
+     "rm_w20^2 + rm_w21^2 + rm_w22^2"
+    ]
+   }
+  },
+  {
+   "id": "zminus_focus",
+   "title": "z- equilibrium: principal mode of the complex pair",
+   "kind": "principal",
+   "psi": "rm_wc0_re*rm_d0 + rm_wc1_re*rm_d1 + rm_wc2_re*rm_d2",
+   "psi_imag": "(rm_wc0_im*rm_d0 + rm_wc1_im*rm_d1 + rm_wc2_im*rm_d2)",
+   "eigenvalue": "rm_al",
+   "eigenvalue_imag": "rm_om",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zm - c), c1 = a*(a*ro_zm - c) + 1 + ro_zm, c0 = 0 - (a*ro_zm - c) - a*ro_zm; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zm - c)) L + (a*(a*ro_zm - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zm - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "0 - rm_D",
+     "rm_al^2",
+     "rm_wc0_re^2 + rm_wc0_im^2 + rm_wc1_re^2 + rm_wc1_im^2 + rm_wc2_re^2 + rm_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "zminus_focus_conjugate",
+   "title": "z- equilibrium: principal mode of the complex pair (conjugate)",
+   "kind": "principal",
+   "psi": "rm_wc0_re*rm_d0 + rm_wc1_re*rm_d1 + rm_wc2_re*rm_d2",
+   "psi_imag": "0 - (rm_wc0_im*rm_d0 + rm_wc1_im*rm_d1 + rm_wc2_im*rm_d2)",
+   "eigenvalue": "rm_al",
+   "eigenvalue_imag": "0 - rm_om",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "Equilibria: y = -z, x = a z, a z^2 - c z + b = 0. With e = x - c = a z - c the Jacobian is [[0, -1, -1], [1, a, 0], [z, 0, e]]; w A = L w gives w_1 = (a - L) w_2 and w_1 = (e - L) w_3, so w = ((a - L)(e - L), e - L, a - L), and the first column reduces to the characteristic polynomial L^3 - (a + e) L^2 + (a e + 1 + z) L - (e + a z). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = 0 - a - (a*ro_zm - c), c1 = a*(a*ro_zm - c) + 1 + ro_zm, c0 = 0 - (a*ro_zm - c) - a*ro_zm; left eigenvector (w A = L w) w_1 = (1) L^2 + (0 - a - (a*ro_zm - c)) L + (a*(a*ro_zm - c)); w_2 = (0) L^2 + (0 - 1) L + ((a*ro_zm - c)); w_3 = (0) L^2 + (0 - 1) L + (a). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om. Complex conjugate of the focus entry.",
+   "references": [
+    "rossler",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "0 - rm_D",
+     "rm_al^2",
+     "rm_wc0_re^2 + rm_wc0_im^2 + rm_wc1_re^2 + rm_wc1_im^2 + rm_wc2_re^2 + rm_wc2_im^2"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "zplus_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (the equilibrium z = (c + sqrt(c^2 - 4ab))/(2a))",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium z = (c + sqrt(c^2 - 4ab))/(2a) in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -trace(Df(x*))/2 = c2/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "rp_c2/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). The equilibrium attracts: all roots in Re L < 0 (Routh-Hurwitz: c2 > 0, c0 > 0, c2 c1 > c0).",
+   "derivation": "Take a fundamental domain D crossed once by every orbit entering the neighbourhood N and set G(phi_t(y)) = exp(mu t) h(y) for y on D and any bounded h: an eigenfunction with eigenvalue mu, one per h (infinite multiplicity). Its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k, and det Dphi_k is comparable to exp(k tr Df(x*)) (Liouville's formula), so G is in L2 exactly when 2 Re mu + tr Df(x*) < 0; tr Df(x*) = -c2.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rp_c2",
+     "rp_c0",
+     "rp_c2*rp_c1 - rp_c0"
+    ]
+   }
+  },
+  {
+   "id": "zplus_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (the equilibrium z = (c + sqrt(c^2 - 4ab))/(2a))",
+   "function_space": "continuous functions on the basin of the equilibrium z = (c + sqrt(c^2 - 4ab))/(2a)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants): every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). The equilibrium attracts (Routh-Hurwitz).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a sphere-like section S of the basin crossed once by every orbit (a level set of a Lyapunov function), is continuous on the basin without x*, and continuous at x* exactly when |G| -> 0 as t -> infinity, i.e. Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rp_c2",
+     "rp_c0",
+     "rp_c2*rp_c1 - rp_c0"
+    ]
+   }
+  },
+  {
+   "id": "zminus_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (the equilibrium z = (c - sqrt(c^2 - 4ab))/(2a))",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium z = (c - sqrt(c^2 - 4ab))/(2a) in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -trace(Df(x*))/2 = c2/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "rm_c2/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). The equilibrium attracts: all roots in Re L < 0 (Routh-Hurwitz: c2 > 0, c0 > 0, c2 c1 > c0).",
+   "derivation": "Take a fundamental domain D crossed once by every orbit entering the neighbourhood N and set G(phi_t(y)) = exp(mu t) h(y) for y on D and any bounded h: an eigenfunction with eigenvalue mu, one per h (infinite multiplicity). Its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k, and det Dphi_k is comparable to exp(k tr Df(x*)) (Liouville's formula), so G is in L2 exactly when 2 Re mu + tr Df(x*) < 0; tr Df(x*) = -c2.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rm_c2",
+     "rm_c0",
+     "rm_c2*rm_c1 - rm_c0"
+    ]
+   }
+  },
+  {
+   "id": "zminus_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (the equilibrium z = (c - sqrt(c^2 - 4ab))/(2a))",
+   "function_space": "continuous functions on the basin of the equilibrium z = (c - sqrt(c^2 - 4ab))/(2a)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants): every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). The equilibrium attracts (Routh-Hurwitz).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a sphere-like section S of the basin crossed once by every orbit (a level set of a Lyapunov function), is continuous on the basin without x*, and continuous at x* exactly when |G| -> 0 as t -> infinity, i.e. Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rm_c2",
+     "rm_c0",
+     "rm_c2*rm_c1 - rm_c0"
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "zplus_lattice_focus",
+   "generators": [
+    "zplus_real",
+    "zplus_focus",
+    "zplus_focus_conjugate"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of the equilibrium z = (c + sqrt(c^2 - 4ab))/(2a)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. One real root and a complex pair.",
+   "derivation": "Products psi_r^k psi^m conj(psi)^n of eigenfunctions are eigenfunctions with eigenvalue k L_r + m L + n conj(L) (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rp_c2",
+     "rp_c0",
+     "rp_c2*rp_c1 - rp_c0",
+     "0 - rp_D"
+    ]
+   }
+  },
+  {
+   "id": "zplus_lattice_real",
+   "generators": [
+    "zplus_real",
+    "zplus_upper",
+    "zplus_lower"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of the equilibrium z = (c + sqrt(c^2 - 4ab))/(2a)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c + sqrt(c^2 - 4ab))/(2a). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. Three distinct real roots.",
+   "derivation": "Products psi_0^k psi_1^m psi_2^n of eigenfunctions are eigenfunctions with eigenvalue k L_0 + m L_1 + n L_2 (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rp_c2",
+     "rp_c0",
+     "rp_c2*rp_c1 - rp_c0",
+     "rp_D"
+    ]
+   }
+  },
+  {
+   "id": "zminus_lattice_focus",
+   "generators": [
+    "zminus_real",
+    "zminus_focus",
+    "zminus_focus_conjugate"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of the equilibrium z = (c - sqrt(c^2 - 4ab))/(2a)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. One real root and a complex pair.",
+   "derivation": "Products psi_r^k psi^m conj(psi)^n of eigenfunctions are eigenfunctions with eigenvalue k L_r + m L + n conj(L) (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rm_c2",
+     "rm_c0",
+     "rm_c2*rm_c1 - rm_c0",
+     "0 - rm_D"
+    ]
+   }
+  },
+  {
+   "id": "zminus_lattice_real",
+   "generators": [
+    "zminus_real",
+    "zminus_upper",
+    "zminus_lower"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of the equilibrium z = (c - sqrt(c^2 - 4ab))/(2a)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, a != 0, c^2 > 4ab: the equilibrium (a z, -z, z), z = (c - sqrt(c^2 - 4ab))/(2a). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. Three distinct real roots.",
+   "derivation": "Products psi_0^k psi_1^m psi_2^n of eigenfunctions are eigenfunctions with eigenvalue k L_0 + m L_1 + n L_2 (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "a^2",
+     "ro_disc",
+     "rm_c2",
+     "rm_c0",
+     "rm_c2*rm_c1 - rm_c0",
+     "rm_D"
+    ]
+   }
+  }
+ ]
+}

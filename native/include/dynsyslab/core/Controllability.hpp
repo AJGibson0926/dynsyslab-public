@@ -1,4 +1,6 @@
 #pragma once
+// Controllability matrices and Gramians (Kalman, Proc. 1st IFAC Congress, 1960; Chen, Linear System Theory and
+// Design, 4th ed., 2013).
 #include <dynsyslab/core/Observability.hpp>
 namespace dynsyslab::core {
 // Controllability of (A, B) is observability of the dual pair (A^T, B^T): it takes the same

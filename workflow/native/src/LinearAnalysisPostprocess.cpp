@@ -71,14 +71,16 @@ std::filesystem::path runModalObservabilityMatrix(const std::filesystem::path& s
     out.arrays["modal_directions"]=complexArray(r.directions,n,k);
     std::vector<double> magnitude;for(const auto& x:r.directions)magnitude.push_back(std::abs(x));
     out.arrays["modal_direction_magnitudes"]=NpyArray::fromDoubles({n,k},magnitude);
-    out.arrays["modal_multipliers"]=complexArray(r.multipliers,n,1);
-    const auto lambda=model.continuousEigenvalues();
-    out.arrays["continuous_eigenvalues"]=complexArray(lambda,n,1);
+    out.arrays["modal_multipliers"]=NpyArray::fromComplex({n},r.multipliers);
+    out.arrays["continuous_eigenvalues"]=NpyArray::fromComplex({n},model.continuousEigenvalues());
+    const double relativeTolerance=settings.at("relative_tolerance").number(1e-10);
+    if(!(relativeTolerance>0)||!std::isfinite(relativeTolerance))throw std::invalid_argument("relative_tolerance must be positive");
     json::Value::Array sv;for(double s:r.singularValues)sv.push_back(s);
-    std::size_t rank=0;for(double s:r.singularValues)rank+=s>1e-10*r.singularValues.front();
+    std::size_t rank=0;for(double s:r.singularValues)rank+=s>relativeTolerance*r.singularValues.front();
     json::Value::Object details{{"schema","dynsyslab.linear-analysis/v1"},{"analysis_method","modal-matrix"},
         {"source_krom",sourcePath.generic_u8string()},{"measurement",measurement},{"modes",double(n)},
         {"blocks",double(r.blocks)},{"sample_time",r.sampleTime},{"singular_values",sv},{"numerical_rank",double(rank)},
+        {"relative_tolerance",relativeTolerance},
         {"definition","O = [C; C M; ...; C M^(blocks-1)], M = diag(exp(lambda dt)), complex modal coordinates; direct SVD"}};
     auto serialized=json::dump(json::Value(details));
     out.arrays["metadata_json"]=NpyArray::fromString(metadata(source,"linear-analysis",label,
@@ -107,12 +109,11 @@ std::filesystem::path runEigenfunctionObservability(const std::filesystem::path&
     const auto put=[&](const char* name,const std::vector<double>& v){if(!v.empty())out.arrays[name]=NpyArray::fromDoubles({v.size()},v);};
     put("signal",r.signal);put("distinguishable",r.distinguishable);put("isolation",r.isolation);
     put("bound_std",r.boundStd);put("pair_bound_std",r.pairBoundStd);put("kalman_std",r.kalmanStd);
-    std::vector<double> partner,lambda,gram;
+    std::vector<double> partner,gram;
     for(auto p:r.partner)partner.push_back(double(p));
-    for(const auto& l:r.eigenvalues){lambda.push_back(l.real());lambda.push_back(l.imag());}
     for(const auto& g:r.gramian){gram.push_back(g.real());gram.push_back(g.imag());}
     put("partner",partner);
-    out.arrays["continuous_eigenvalues"]=NpyArray::fromDoubles({n,2},lambda);
+    out.arrays["continuous_eigenvalues"]=NpyArray::fromComplex({n},r.eigenvalues);
     out.arrays["modal_gramian"]=NpyArray::fromDoubles({n,n,2},gram);
     std::vector<double> index;for(std::size_t k=0;k<n;++k)index.push_back(double(k+1));
     put("eigenfunction_index",index);
@@ -152,6 +153,14 @@ std::filesystem::path runLinearAnalysis(const std::filesystem::path& sourcePath,
         const auto& a=sourceArchive.at("A");
         if(a.shape.size()!=2||a.shape[0]!=a.shape[1])throw std::invalid_argument("A must be square");
         n=a.shape[0];A=a.doubles();
+        // A matrix source is a generator unless the setting or its archive says it is a one-step matrix.
+        const auto meta=source.metadataJson.empty()?json::Value{}:json::parse(source.metadataJson);
+        const auto domain=settings.at("time_domain").string(meta.at("time_domain").string("continuous"));
+        if(domain.substr(0,8)=="discrete"&&(o.method==ObservabilityMethod::continuousFiniteGramian
+            ||o.method==ObservabilityMethod::continuousInfiniteGramian||o.sampleTime>0))
+            throw std::invalid_argument("a discrete-time A needs analysis_method matrix, discrete-gramian or "
+                                        "discrete-infinite-gramian, without sample_time");
+        details["time_domain"]=domain;
     } else {
         std::vector<std::size_t> selected;
         for(const auto& v:settings.at("selected_modes").array()) {

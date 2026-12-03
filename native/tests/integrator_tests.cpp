@@ -1,3 +1,4 @@
+#include <dynsyslab/core/Fourier.hpp>
 #include <dynsyslab/core/Integrator.hpp>
 
 #include <cmath>

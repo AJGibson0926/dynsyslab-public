@@ -6,10 +6,23 @@
 //      "function": {"observable": "angle"} | {"observables": ["echo", "echo_dot"]}
 //                | {"expression": "x_1*cos(x_2)", "variables": [...]}       (default: state names)
 //                | {"library": "libration_phase"}  (a shell entry plots its profile e^{i n phi})
-//                | {"krom": "path.npz", "modes": [0, 1]},
-//      "domain": {"lower": [...], "upper": [...], "points": 101, "axes": [0, 1], "anchor": [...]},
+//                | {"krom": "path.npz", "modes": [0, 1], "eigenfunction_representation": "polynomial"}
+//                | {"complexified": {"library": "principal", "axis": 0, "at": [1, 0], "order": 40,
+//                   "series_tolerance": 1e-10, "maximum_time": 0}}   (core/ComplexContinuation.hpp: a principal series
+//                  entry at complex states, continued along the complexified flow. The domain is the complex plane of
+//                  state `axis`, (Re, Im), the other states held at `at` (default the equilibrium); give its lower and
+//                  upper. States the flow does not carry to the series' disc are left undefined.)
+//                | {"continued": {"library": "principal", "order": 40}}   (the same entry on the real state grid: the series
+//                  where it converges, the flow elsewhere, backward for a repelling equilibrium; the exact eigenfunction on
+//                  the whole (backward) basin)
+//                | {"laplace_average": {"observable": "radius", "eigenvalue": [-0.06, 6.28], "duration": 20,
+//                   "start": 0, "step": 0.01, "offset": 1, "equilibrium": [1, 0]}},   (core/LaplaceAverage.hpp;
+//                  eigenvalue: default the slowest oscillation of the equilibrium's Jacobian; offset: default the
+//                  observable there; equilibrium: default found from the source's last sample)
+//      "domain": {"lower": [...], "upper": [...], "points": 101 | [per axis], "axes": [0, 1], "anchor": [...]},
 //                default: the source trajectory's bounds, every coordinate up to three
-//      "operation": "evaluate" (default) | "koopman_action" | "push_forward" | "pull_back"
+//      "operation": "evaluate" (default) | "phase_amplitude" | "input_action"
+//                 | "koopman_action" | "push_forward" | "pull_back"
 //                 | "round_trip" | "fold_set",
 //      "time_step": 0.1, "steps": 8, "maximum_step": 0.01,     koopman_action: g o Phi^{k dt}
 //      "map": {"observables": ["echo", "echo_dot"]} | {"expression": [...]},   the coordinate map h
@@ -18,13 +31,21 @@
 //                                                              and source refinement
 //      "animation": {"frame_seconds": 0.4, "loop": true, "autoplay": true}}}   several frames
 //
+// phase_amplitude turns each eigenfunction psi into (arg psi, ln|psi| / Re lambda) (|psi| alone when Re lambda is 0 or not
+// known): their level sets are the isochrons and the isostables, the states that reach the attractor in step and at
+// the same time (Winfree 1967, J. Theor. Biol. 16:15-42; Mauroy, Mezic and Moehlis 2013, Physica D 261:19-30).
+// input_action is grad psi . g (the input map B_psi of a krom), one complex output per function and input.
+//
 // pull_back evaluates G o h on the domain, with `function` written in the map's output
 // coordinates (an expression whose variables default to the map's output names).
 #include "PostprocessInternal.hpp"
+#include <dynsyslab/core/ComplexContinuation.hpp>
 #include <dynsyslab/core/CoordinateMaps.hpp>
 #include <dynsyslab/core/GridFieldArchive.hpp>
 #include <dynsyslab/core/KnownEigenfunctions.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/EquilibriumSeries.hpp>
+#include <dynsyslab/core/LaplaceAverage.hpp>
 #include <dynsyslab/core/System.hpp>
 
 #include <cmath>
@@ -55,7 +76,56 @@ struct Function {
     std::optional<c::Observable> observable;
     c::PointFunction pointFunction;
     std::size_t outputs{}, dimension{};
+    std::vector<std::complex<double>> rates;  // of eigenfunctions, when known
+    std::function<c::GridField(const c::DomainGrid&)> field;  // computed on a whole grid
+    std::optional<c::FunctionDomain> domain;                   // its own domain, when not the state
 };
+
+// A principal series entry continued along the flow: at complex states (`real` false: the grid is the complex plane of one
+// state component, the others at `at`) or on the real state space (`real`: the grid is the state's own).
+Function complexifiedFunction(const J& spec, const c::ODESystem& system, bool real) {
+    const auto id = spec.at("library").string();
+    if (id.empty()) throw std::invalid_argument("complexified needs \"library\": a principal series entry");
+    const auto s = c::libraryPrincipalSeries(system, id, std::size_t(spec.at("order").number(40)));
+    const auto n = s.equilibrium.size();
+    const auto axis = std::size_t(spec.at("axis").number(0));
+    const auto at = spec.at("at").isNull() ? s.equilibrium : numbers(spec.at("at"));
+    if (axis >= n || at.size() != n) throw std::invalid_argument("complexified: axis is a state component and at one value per component");
+    c::ComplexContinuationOptions o;
+    o.seriesTolerance = spec.at("series_tolerance").number(o.seriesTolerance);
+    o.maximumTime = spec.at("maximum_time").number(0);
+    Function out;
+    out.outputs = 1;
+    out.dimension = real ? n : 2;
+    out.rates = {s.rate};
+    if (!real) {
+        auto domain = c::FunctionDomain::supplied(2);
+        const auto& name = system.descriptor().stateNames.at(axis);
+        domain.names = {"Re " + name, "Im " + name};
+        out.domain = domain;
+    }
+    out.field = [s, axis, at, o, id, real](const c::DomainGrid& g) {
+        const auto points = g.points();
+        const auto n = at.size(), count = g.size();
+        std::vector<std::complex<double>> z;
+        z.reserve(count * n);
+        for (std::size_t k = 0; k < count; ++k)
+            for (std::size_t j = 0; j < n; ++j)
+                z.push_back(real ? std::complex<double>(points[k * n + j])
+                                 : j == axis ? std::complex<double>(points[2 * k], points[2 * k + 1]) : std::complex<double>(at[j]));
+        const auto r = c::continueComplexified(s.field, s.series, 0, s.rate, z, o);
+        c::GridField f;
+        f.grid = g;
+        f.outputs = 1;
+        f.outputNames = {id};
+        f.complexValued = true;
+        f.values = r.values;
+        for (const auto end : r.ends)
+            f.status.push_back(end == c::ComplexPathEnd::series || end == c::ComplexPathEnd::flowed ? c::GridStatus::valid : c::GridStatus::undefined);
+        return f;
+    };
+    return out;
+}
 
 Function function(const J& spec, const c::ODESystem& system, const std::vector<std::string>& variables) {
     const auto catalog = system.observableCatalog();
@@ -73,31 +143,111 @@ Function function(const J& spec, const c::ODESystem& system, const std::vector<s
         // An entry with a constant eigenvalue is an eigenfunction; a shell entry is a band's generalized
         // eigenfunctions, plotted as their profile e^{i n phi}.
         std::vector<c::Observable> parts;
+        std::vector<std::complex<double>> rates;
         for (const auto& id : strings(spec.at("library"))) {
             const auto bands = c::libraryBands(system, {id});
-            if (bands.empty()) parts.push_back(c::libraryEigenfunctions(system, {id}).front());
+            if (bands.empty()) {
+                auto psi = c::libraryEigenfunctions(system, {id}).front();
+                rates.push_back(psi.eigenvalue().continuous);
+                parts.push_back(std::move(psi));
+            }
             else parts.push_back(c::Observable::fromRepresentation({id, id + " profile"}, bands.front().eigenfunctions.functions));
         }
-        return {parts.size() == 1 ? parts.front() : c::Observable::stack("library", "Library eigenfunctions", parts), {}, 0, 0};
+        if (rates.size() != parts.size()) rates.clear();
+        return {parts.size() == 1 ? parts.front() : c::Observable::stack("library", "Library eigenfunctions", parts), {}, 0, 0, rates, {}};
     }
     if (!spec.at("krom").isNull()) {
         std::vector<std::size_t> modes;
-        for (const auto m : numbers(spec.at("modes"))) modes.push_back(std::size_t(m));
-        auto model = std::make_shared<c::KoopmanModel>(
-            c::loadKoopmanModel(std::filesystem::u8path(spec.at("krom").string()), system.configuration(), modes));
+        for (const auto m : numbers(spec.at("modes"))) {
+            if (!(m >= 0) || m != std::floor(m)) throw std::invalid_argument("domain_field krom modes are mode indices");
+            modes.push_back(std::size_t(m));
+        }
+        auto model = std::make_shared<c::KoopmanModel>(c::loadKoopmanModel(std::filesystem::u8path(spec.at("krom").string()),
+            system.configuration(), modes, composedBinding(spec)));
         if (model->requiresExternalCoordinates())
             return {std::nullopt, [model](const double* q) { return model->evaluateCoordinates(q); },
-                    model->eigenfunctionCount(), model->coordinateDimension()};
+                    model->eigenfunctionCount(), model->coordinateDimension(), model->continuousEigenvalues(), {}};
         std::vector<c::Observable> parts;
         for (std::size_t j = 0; j < model->eigenfunctionCount(); ++j) parts.push_back(model->eigenfunction(j));
-        return {parts.size() == 1 ? parts.front() : c::Observable::stack("psi", "K-ROM eigenfunctions", parts), {}, 0, 0};
+        return {parts.size() == 1 ? parts.front() : c::Observable::stack("psi", "K-ROM eigenfunctions", parts), {}, 0, 0,
+                model->continuousEigenvalues(), {}};
     }
-    throw std::invalid_argument("domain_field function needs observable, observables, expression, library or krom");
+    if (!spec.at("complexified").isNull()) return complexifiedFunction(spec.at("complexified"), system, false);
+    if (!spec.at("continued").isNull()) return complexifiedFunction(spec.at("continued"), system, true);
+    throw std::invalid_argument("domain_field function needs observable, observables, expression, library, krom, complexified, continued or laplace_average");
+}
+
+// The eigenfunction inside a measurement, by Laplace averages from the grid's points.
+Function laplaceFunction(const J& spec, const c::ODESystem& system, const std::vector<double>& last) {
+    const auto& configuration = system.configuration();
+    if (configuration.driver.amplitude != 0) throw std::invalid_argument("laplace_average needs the unforced system");
+    const auto n = system.descriptor().stateDimension;
+    const auto name = spec.at("observable").string();
+    c::LaplaceAverageOptions o;
+    auto point = spec.at("equilibrium").isNull() ? last : numbers(spec.at("equilibrium"));
+    if (point.size() != n) throw std::invalid_argument("laplace_average equilibrium needs one value per state component");
+    if (const auto field = system.driftExpressions(); !field.empty() && spec.at("equilibrium").isNull() && spec.at("eigenvalue").isNull())
+        point = c::equilibriumNear(field, point);
+    if (!spec.at("eigenvalue").isNull()) {
+        const auto v = numbers(spec.at("eigenvalue"));
+        if (v.size() != 2) throw std::invalid_argument("laplace_average eigenvalue is [re, im]");
+        o.rate = {v[0], v[1]};
+    } else {
+        const auto field = system.driftExpressions();
+        if (field.empty()) throw std::invalid_argument("laplace_average needs \"eigenvalue\": the system does not give its equations as expressions");
+        o.rate = c::linearModes(field, point).eigenvalues.front();
+    }
+    const auto catalog = system.observableCatalog();
+    o.offset = !spec.at("offset").isNull() ? spec.at("offset").number() : o.rate.real() < 0 ? catalog.at(name).evaluateReal(point.data()).front() : 0.0;
+    o.start = spec.at("start").number(0);
+    o.duration = spec.at("duration").number(o.duration);
+    o.step = spec.at("step").number(o.step);
+    Function out;
+    out.outputs = 1;
+    out.dimension = n;
+    out.rates = {o.rate};
+    out.field = [configuration, name, o](const c::DomainGrid& g) { return c::laplaceAverageField(configuration, name, o, g); };
+    return out;
+}
+
+// (arg psi, ln|psi| / Re lambda) per eigenfunction.
+c::GridField phaseAmplitude(const c::GridField& psi, const std::vector<std::complex<double>>& rates) {
+    auto out = psi;
+    const auto m = psi.outputs;
+    out.outputs = 2 * m;
+    out.values.assign(psi.values.size() * 2, {});
+    const auto points = m ? psi.values.size() / m : 0;
+    for (std::size_t k = 0; k < points; ++k)
+        for (std::size_t j = 0; j < m; ++j) {
+            const auto v = psi.values[k * m + j];
+            const double rate = j < rates.size() ? rates[j].real() : 0;
+            out.values[k * 2 * m + 2 * j] = std::arg(v);
+            out.values[k * 2 * m + 2 * j + 1] = rate != 0 ? std::log(std::abs(v)) / rate : std::abs(v);
+        }
+    return out;
+}
+
+// grad f . g per output and input, f's exact gradient.
+c::GridField inputAction(const c::Observable& f, const c::ODESystem& system, const c::DomainGrid& g) {
+    const auto n = system.descriptor().stateDimension, r = f.outputDimension();
+    const auto m = system.inputMatrix(system.initialState().data()).size() / n;
+    if (!m) throw std::invalid_argument("input_action: the system has no input");
+    return c::evaluateOnGrid([&, n, r, m](const double* x) {
+        const auto J = f.jacobian(x);
+        const auto B = system.inputMatrix(x);
+        std::vector<std::complex<double>> out(r * m);
+        for (std::size_t i = 0; i < r; ++i)
+            for (std::size_t a = 0; a < n; ++a)
+                for (std::size_t u = 0; u < m; ++u) out[i * m + u] += J[i * n + a] * B[a * m + u];
+        return out;
+    }, r * m, g);
 }
 
 c::DomainGrid grid(const J& spec, c::FunctionDomain domain, const std::vector<double>& samples) {
     const auto d = domain.dimension;
-    const auto points = std::size_t(spec.at("points").number(d <= 2 ? 101 : 41));
+    const auto& given = spec.at("points");
+    const bool perAxis = std::holds_alternative<J::Array>(given.storage());
+    const auto points = std::size_t(perAxis ? 2 : given.number(d <= 2 ? 101 : 41));
     auto out = spec.at("lower").isNull() ? c::DomainGrid::around(domain, samples, points)
                                          : c::DomainGrid::box(domain, numbers(spec.at("lower")), numbers(spec.at("upper")), points);
     std::vector<std::size_t> axes;
@@ -107,12 +257,18 @@ c::DomainGrid grid(const J& spec, c::FunctionDomain domain, const std::vector<do
     if (!spec.at("anchor").isNull()) out.anchor = numbers(spec.at("anchor"));
     std::vector<c::GridAxis> kept;
     for (const auto a : axes) kept.push_back(out.axes.at(a));
+    if (perAxis) {
+        const auto counts = numbers(given);
+        if (counts.size() != kept.size()) throw std::invalid_argument("domain points need one count per axis");
+        for (std::size_t a = 0; a < kept.size(); ++a) kept[a].points = std::size_t(counts[a]);
+    }
     out.axes = std::move(kept);
     out.validate();
     return out;
 }
 
 c::GridField evaluate(const Function& f, const c::DomainGrid& g) {
+    if (f.field) return f.field(g);
     return f.observable ? c::evaluateOnGrid(*f.observable, g) : c::evaluateOnGrid(f.pointFunction, f.outputs, g);
 }
 
@@ -128,16 +284,26 @@ std::filesystem::path runDomainField(const std::filesystem::path& sourcePath, co
     const auto mapSpec = settings.at("map");
     std::optional<c::Observable> map;
     if (!mapSpec.isNull()) map = function(mapSpec, *system, stateNames).observable;
-    if (!map && operation != "evaluate" && operation != "koopman_action")
+    if (!map && operation != "evaluate" && operation != "koopman_action" && operation != "phase_amplitude" && operation != "input_action")
         throw std::invalid_argument("domain_field " + operation + " needs a coordinate map");
 
     // The domain: the state space, or the K-ROM's own coordinates when the state cannot give them.
-    auto f = operation == "pull_back" ? Function{} : function(settings.at("function"), *system, stateNames);
-    const bool external = !f.observable && operation != "pull_back";
-    auto domain = external ? c::FunctionDomain::supplied(f.dimension) : c::FunctionDomain::physicalState(source.dimension());
-    if (!external) domain.names = stateNames;
-    if (external && operation != "evaluate") throw std::invalid_argument("domain_field " + operation + " needs a function of the state");
-    const auto g = grid(settings.at("domain"), domain, external ? std::vector<double>{} : source.values());
+    const bool ownFunction = operation != "pull_back" && operation != "fold_set";  // a fold set is the map's alone
+    const auto& averageSpec = settings.at("function").at("laplace_average");
+    const auto d = source.dimension();
+    auto f = !ownFunction ? Function{}
+        : averageSpec.isNull() ? function(settings.at("function"), *system, stateNames)
+        : laplaceFunction(averageSpec, *system, source.samples() ? std::vector<double>(source.values().end() - std::ptrdiff_t(d), source.values().end())
+                                                                 : system->initialState());
+    const bool external = !f.observable && !f.field && ownFunction;
+    if (!external && !f.domain && (!isStateRecord(source) || source.dimension() != system->descriptor().stateDimension))
+        throw std::invalid_argument("domain_field evaluates functions of the state; the source holds other coordinates");
+    auto domain = f.domain ? *f.domain : external ? c::FunctionDomain::supplied(f.dimension) : c::FunctionDomain::physicalState(source.dimension());
+    if (!external && !f.domain) domain.names = stateNames;
+    if ((external || f.domain) && operation != "evaluate") throw std::invalid_argument("domain_field " + operation + " needs a function of the state");
+    if (f.domain && settings.at("domain").at("lower").isNull())
+        throw std::invalid_argument("domain_field complexified needs its domain's lower and upper (Re, Im)");
+    const auto g = grid(settings.at("domain"), domain, external || f.domain ? std::vector<double>{} : source.values());
 
     c::GridFieldSeries series;
     auto target = [&]() {
@@ -159,7 +325,15 @@ std::filesystem::path runDomainField(const std::filesystem::path& sourcePath, co
     if (operation == "evaluate") {
         series.frames = {evaluate(f, g)};
         series.frameTime = {0};
+    } else if (operation == "phase_amplitude") {
+        series.frames = {phaseAmplitude(evaluate(f, g), f.rates)};
+        series.frameTime = {0};
+    } else if (operation == "input_action") {
+        if (!f.observable) throw std::invalid_argument("input_action needs a function with a gradient");
+        series.frames = {inputAction(*f.observable, *system, g)};
+        series.frameTime = {0};
     } else if (operation == "koopman_action") {
+        if (!f.observable) throw std::invalid_argument("koopman_action needs a function of the state");
         if (configuration.driver.amplitude != 0) throw std::invalid_argument("koopman_action needs the unforced system");
         const double dt = settings.at("time_step").number(0.1);
         const auto steps = std::size_t(settings.at("steps").number(8));

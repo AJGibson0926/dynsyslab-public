@@ -71,6 +71,17 @@ FunctionDomain FunctionDomain::fromStateMap(Observable map) {
     return out;
 }
 
+FunctionDomain FunctionDomain::ofObservable(const Observable& coordinates) {
+    auto names = coordinates.descriptor().outputNames;
+    if (names.empty() && coordinates.outputDimension() == 1) names.push_back(coordinates.descriptor().name);
+    auto domain = !coordinates.expressions().empty()
+        ? fromStateMap(Observable::fromExpressionDefinition(coordinates.expressionDefinition()))
+        : fromCatalog(names, coordinates.outputDimension());
+    if (!domain.stateMap) domain.physicalStateDimension = coordinates.stateDimension();
+    if (!names.empty()) domain.names = names;
+    return domain;
+}
+
 FunctionDomain FunctionDomain::fromCatalog(std::vector<std::string> names, std::size_t dimension,
                                            const ObservableCatalog* catalog) {
     FunctionDomain out;
@@ -98,7 +109,9 @@ std::size_t count(const json::Value& n) {
 json::Value functionDomainJson(const FunctionDomain& d) {
     d.validate();
     json::Value::Array names;
-    for (const auto& n : d.names) names.emplace_back(n);
+    // The catalog observable "state" is the identity: its one name does not name the coordinates.
+    if (!d.isPhysicalState() || d.names.size() == d.dimension)
+        for (const auto& n : d.names) names.emplace_back(n);
     std::string map = "none", definition;
     if (d.isPhysicalState()) map = "identity";
     else if (d.stateMapFromCatalog) map = "catalog";

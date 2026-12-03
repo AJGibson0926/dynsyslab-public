@@ -14,6 +14,8 @@
 //      data (every source is one trajectory, its components the observables):
 //        "dimension": 2, "order": 3, "dynamics_order": 3, "normal_form_order": 0, "ridge": 0,
 //        "skip_time": 0, "equilibrium": [...], "derivative_method": "central"
+//        (measured records need no system; default equilibrium: the mean of the trajectories' final samples,
+//        with a warning when the records have not come to rest there)
 //      "backbone": {"radius": 0 (from the data), "points": 101, "coordinates": ["position"]}}}
 //
 // The archive holds dynamics_model_json and coefficients (reduced dynamics), ssm_parameterization
@@ -21,7 +23,9 @@
 // eigenvalues, the spectral quotient and invariance or fit errors; the data mode adds the tangent
 // space, the singular values and each source's model prediction (prediction_<k>_values).
 #include "GeometryPostprocess.hpp"
+#include "KromDatasetSupport.hpp"
 #include "ObjectPublishing.hpp"
+#include "ObservationSource.hpp"
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/ExpansionDictionary.hpp>
@@ -62,7 +66,12 @@ std::vector<std::size_t> coordinateIndices(const J& given, const std::vector<std
     std::vector<std::size_t> out;
     if (given.isNull()) { for (std::size_t i = 0; i < n; ++i) out.push_back(i); return out; }
     for (const auto& item : given.array()) {
-        if (std::holds_alternative<double>(item.storage())) { out.push_back(std::size_t(item.number())); continue; }
+        if (std::holds_alternative<double>(item.storage())) {
+            if (!(item.number() >= 0) || std::floor(item.number()) != item.number())
+                throw std::invalid_argument("ssm backbone: coordinates are names or indices");
+            out.push_back(std::size_t(item.number()));
+            continue;
+        }
         const auto at = std::find(names.begin(), names.end(), item.string());
         if (at == names.end()) throw std::invalid_argument("ssm backbone: unknown coordinate " + item.string());
         out.push_back(std::size_t(at - names.begin()));
@@ -140,19 +149,25 @@ std::filesystem::path runSsm(const std::vector<std::filesystem::path>& sources, 
     if (sources.empty()) throw std::invalid_argument("ssm needs a source");
     const auto mode = settings.at("mode").string("parameterization");
     const auto first = loadSource(sources.front());
-    const std::shared_ptr<const c::ODESystem> system = c::createSystem(systemConfiguration(first));
+    // A fit from data needs no system; its state names are used when the record declares one.
+    const auto configuration = observationSystem(first);
+    if (mode == "parameterization" && !configuration) throw std::invalid_argument("ssm: the source declares no system; use mode \"data\" for measured records");
+    const std::shared_ptr<const c::ODESystem> system = configuration
+        ? std::shared_ptr<const c::ODESystem>(c::createSystem(*configuration)) : nullptr;
     c::NpzRecord archive;
     auto meta = json::parse(metadata(first, "ssm", label, "\"schema\":\"dynsyslab.spectral-submanifold/v1\"")).object();
     meta["settings"] = settings;
     meta["mode"] = mode;
     meta["model_type"] = "autonomous-vector-field";
+    // The model's coordinates are its own chart, not the record's (dynamics_validation compares this).
+    meta["coordinate_definition"] = J::Object{{"kind", "spectral-submanifold-chart"}};
     meta["references"] = J::Array{"Haller and Ponsioen 2016, Nonlinear Dyn. 86:1493-1534",
         "Jain and Haller 2022, Nonlinear Dyn. 107:1417-1450",
         "Cenedese, Axas, Bauerlein, Avila and Haller 2022, Nat. Commun. 13:872"};
     std::filesystem::path backbone;
     J backboneSummary;
     const auto& spec = settings.at("backbone");
-    std::vector<std::string> stateNames = system->descriptor().stateNames;
+    std::vector<std::string> stateNames = system ? system->descriptor().stateNames : std::vector<std::string>{};
     if (mode == "parameterization") {
         std::vector<c::AnalyticExpression> field;
         const auto& given = settings.at("vector_field");
@@ -205,7 +220,13 @@ std::filesystem::path runSsm(const std::vector<std::filesystem::path>& sources, 
         meta["coordinate_names"] = coordinates;
     } else if (mode == "data") {
         std::vector<c::TimeSeries> trajectories;
-        for (const auto& path : sources) trajectories.push_back(loadSource(path).record.series);
+        for (const auto& path : sources) {
+            const auto source = loadSource(path);
+            if (datasetDynamics(source) == "forced")
+                throw std::invalid_argument("ssm fits autonomous dynamics; " + path.filename().u8string() + " is forced");
+            requireSameObservationSystem(first, source);
+            trajectories.push_back(source.record.series);
+        }
         c::SsmFitOptions options;
         options.dimension = std::size_t(settings.at("dimension").number(2));
         options.order = std::size_t(settings.at("order").number(3));
@@ -225,6 +246,25 @@ std::filesystem::path runSsm(const std::vector<std::filesystem::path>& sources, 
         archive.arrays["singular_values"] = c::NpyArray::fromDoubles({fit.singularValues.size()}, fit.singularValues);
         archive.arrays["equilibrium"] = c::NpyArray::fromDoubles({n}, fit.equilibrium);
         ssmArrays(archive, meta, fit.normalForm, "normal_form_");
+        if (options.equilibrium.empty()) {
+            // The default equilibrium is where the records end: how far the last tenth of each still is from it,
+            // over the deviation of the whole records.
+            double tail = 0, whole = 0;
+            std::size_t tailCount = 0, wholeCount = 0;
+            for (const auto& t : trajectories)
+                for (std::size_t s = 0; s < t.sampleCount(); ++s) {
+                    double d2 = 0;
+                    for (std::size_t i = 0; i < n; ++i) d2 += std::pow(t.value(s, i) - fit.equilibrium[i], 2);
+                    whole += d2; ++wholeCount;
+                    if (10 * s >= 9 * t.sampleCount()) { tail += d2; ++tailCount; }
+                }
+            const double ratio = whole > 0 && tailCount ? std::sqrt(tail / double(tailCount) / (whole / double(wholeCount))) : 0.0;
+            meta["equilibrium_source"] = "mean of the trajectories' final samples";
+            meta["equilibrium_tail_deviation"] = ratio;
+            if (ratio > 0.1) meta["equilibrium_warning"] = "the records have not come to rest at their final samples; give settings.equilibrium";
+        } else {
+            meta["equilibrium_source"] = "settings";
+        }
         meta["manifold_order"] = double(fit.order);
         meta["dynamics_order"] = double(fit.dynamicsOrder);
         meta["manifold_relative_error"] = fit.manifoldError;
@@ -247,7 +287,7 @@ std::filesystem::path runSsm(const std::vector<std::filesystem::path>& sources, 
             archive.arrays["prediction_" + std::to_string(k) + "_values"] = c::NpyArray::fromDoubles({test.sampleCount(), n}, predicted.valueVector());
             archive.arrays["prediction_" + std::to_string(k) + "_time"] = c::NpyArray::fromDoubles({test.sampleCount()}, predicted.timeVector());
             predictions.push_back(J::Object{{"source", sources[k].generic_u8string()},
-                                            {"relative_error", size > 0 ? std::sqrt(error / size) : 0.0}});
+                                            {"relative_error", size > 0 && std::isfinite(error) ? J(std::sqrt(error / size)) : J()}});
         }
         meta["predictions"] = predictions;
         std::vector<std::string> names = stateNames.size() == n ? stateNames : std::vector<std::string>{};

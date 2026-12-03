@@ -5,6 +5,7 @@
 #include "SystemViewDefaults.hpp"
 #include "ModeWeightPayload.hpp"
 #include "SpectralBandPayload.hpp"
+#include "ComparisonGridPayload.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/Json.hpp>
@@ -105,6 +106,21 @@ bool spectrumMethod(const std::string& method) {
     return methods.count(method)!=0;
 }
 
+// What a declared kind shows when no method below gives the archive views of its own.
+void declaredItem(CatalogItem& item, const std::string& kind, bool trajectory) {
+    const std::map<std::string, std::pair<const char*, const char*>> names{
+        {"dynamical_model", {"dynamical_model", "Identified dynamical model"}}, {"matrix", {"matrix", "Matrix"}},
+        {"coordinate_map", {"decomposition", "Coordinate map"}}, {"field", {"field", "Field"}},
+        {"figure", {"figure", "Figure data"}}, {"report", {"report", "Report: diagnostics or comparison"}}};
+    item.views.clear();
+    if (kind == "time_series") {
+        item.kind = "trajectory"; item.category = "Training data"; item.subtitle = "Native archive";
+        if (trajectory) item.views = {"data_overview"};
+    } else if (const auto found = names.find(kind); found != names.end()) {
+        item.kind = found->second.first; item.category = "Post-processing"; item.subtitle = found->second.second;
+    }
+}
+
 std::size_t odeDimension(const std::string& identifier) {
     for (const auto& system : knownSystems())
         if (system.identifier == identifier && system.family == "ode")
@@ -130,6 +146,12 @@ void enrichArchiveCatalogItem(CatalogItem& item,
         if (objectKind.empty()) objectKind=metadata.at("data_object").at("kind").string();
         const auto method=metadata.at("method").string();
         const auto format=metadata.at("schema").string();
+        const bool hasTrajectory = archive.contains("values") || archive.contains("states")
+            || archive.contains("controlled_states") || archive.contains("free_training_values");
+        // The declared kind, not the file name, classifies the archive; names serve legacy archives only.
+        const auto declared = !objectKind.empty() ? objectKind
+            : format=="dynsyslab.solution/v1" ? std::string("time_series") : std::string();
+        if (!declared.empty() && item.parentId.empty()) declaredItem(item,declared,hasTrajectory);
         if (!method.empty()) {
             item.properties["method"]=method;
             appendUnique(item.tags,method);
@@ -195,17 +217,23 @@ void enrichArchiveCatalogItem(CatalogItem& item,
         // A K-ROM (krom, dynsyslab.krom/v1) the dashboard can drive: one whose evaluated representation
         // is a function of the state (a time-delay window map needs a history of samples).
         const bool dashboardReady=objectKind=="krom" && metadata.at("eigenfunction_representation").string()!="time-delay";
-        if(method=="bifurcation-points"){  // workflow/native/src/BifurcationPoints.cpp
+        // A figure table says what it draws: its arrays may have any names, so no array test may follow.
+        const bool bifurcation=method=="bifurcation_points"||method=="bifurcation-points";  // the older spelling
+        const bool figureTable=archive.contains(comparisonGridKey)||bifurcation
+            ||method=="observable-spectrum-comparison";
+        if(archive.contains(comparisonGridKey)){  // figure_dataset "grid" (workflow/native/src/FigureDataset.cpp)
+            if(item.parentId.empty())item.category="Post-processing";
+            item.kind="figure";item.subtitle="Comparison grid: signals by time window or run";
+            item.views.clear();appendUnique(item.views,"comparison_grid");
+        } else if(bifurcation){  // workflow/native/src/BifurcationPoints.cpp
             if(item.parentId.empty())item.category="Post-processing";
             item.kind="figure";item.subtitle="Peak-amplitude bifurcation diagram";
             item.views.clear();appendUnique(item.views,"bifurcation");
-        }
-        if(method=="observable-spectrum-comparison"){  // workflow/native/src/ObservableSpectrumComparison.cpp
+        } else if(method=="observable-spectrum-comparison"){  // workflow/native/src/ObservableSpectrumComparison.cpp
             if(item.parentId.empty())item.category="Post-processing";
             item.kind="figure";item.subtitle="H-DMD spectra by scalar observable";
             item.views.clear();appendUnique(item.views,"observable_spectrum_comparison");
-        }
-        if(method=="linear_systems"
+        } else if(method=="linear_systems"
             || metadata.at("schema").string()=="dynsyslab.linear-systems/v1") {
             if(item.parentId.empty())item.category="Linear systems";
             item.kind="linear_systems";
@@ -238,14 +266,15 @@ void enrichArchiveCatalogItem(CatalogItem& item,
                 "data_overview"), item.views.end());
             if (dashboardReady) prependUnique(item.views,"krom_dashboard");
             appendUnique(item.views,"koopman_spectrum");
+            appendUnique(item.views,"spectrum");
             if (hasModeWeights(archive)) appendUnique(item.views,"mode_weights");
             if (hasSpectralMeasures(archive)) appendUnique(item.views,"spectral_measures");
-        } else if (spectrumMethod(method) || archive.contains("continuous_eigenvalues")
-                   || archive.contains("discrete_eigenvalues")) {
+        } else if (objectKind!="matrix" && objectKind!="time_series" && (spectrumMethod(method) || archive.contains("continuous_eigenvalues")
+                   || archive.contains("discrete_eigenvalues"))) {
             if (item.parentId.empty()) item.category="Koopman spectra";
             item.kind="koopman_spectrum";
             item.subtitle="Koopman spectral result (not a control-ready KROM)";
-            item.views.clear(); appendUnique(item.views,"koopman_spectrum");
+            item.views.clear(); appendUnique(item.views,"koopman_spectrum"); appendUnique(item.views,"spectrum");
             if (hasModeWeights(archive)) appendUnique(item.views,"mode_weights");
             if(method=="dmdc"||method=="edmdc") {
                 item.subtitle=method=="edmdc"?"Polynomial EDMDc input/output model (not a control-ready KROM)"
@@ -271,13 +300,14 @@ void enrichArchiveCatalogItem(CatalogItem& item,
                    || archive.contains("low_rank")) {
             if (item.parentId.empty()) item.category="Post-processing";
             item.kind="decomposition"; item.subtitle="Native matrix decomposition";
-            appendUnique(item.views,"data_overview");
+            if (objectKind.empty() || archive.contains("singular_values") || archive.contains("low_rank"))
+                appendUnique(item.views,"data_overview");
         }
-        if (archive.contains("control_error_axis0")) {
+        if (!figureTable && archive.contains("control_error_axis0")) {
             appendUnique(item.views,"control_map_error");
             item.properties["B_psi error maps"]="available";
         }
-        if(method=="krom-control-search"||archive.contains("candidate_selection_score")){
+        if(method=="krom-control-search"||(!figureTable && archive.contains("candidate_selection_score"))){
             if(item.parentId.empty())item.category="Control campaigns";
             item.kind="krom_control_campaign";item.subtitle="Bounded native KROM control search";
             item.views.clear();appendUnique(item.views,"krom_control_campaign");
@@ -285,12 +315,13 @@ void enrichArchiveCatalogItem(CatalogItem& item,
             item.properties["attempts"]=std::to_string(static_cast<std::size_t>(attempts));
             item.properties["stop reason"]=metadata.at("stop_reason").string();
         }
-        const bool hasControlHistory = archive.contains("control_values") ||
+        const bool hasControlHistory = !figureTable && (archive.contains("control_values") ||
             archive.contains("controls") || archive.contains("controlled_controls") ||
-            archive.contains("controlled_controls_sample_aligned");
+            archive.contains("controlled_controls_sample_aligned"));
         if (hasControlHistory) {
             appendUnique(item.tags,"forced"); appendUnique(item.views,"control");
             appendUnique(item.views,"control_fourier");
+            appendUnique(item.views,"control_spectrogram");
             const auto controllerKind=metadata.at("controller_kind").string();
             appendUnique(item.tags,controllerKind);
             if (!controllerKind.empty()) item.properties["controller"]=controllerKind;
@@ -302,22 +333,21 @@ void enrichArchiveCatalogItem(CatalogItem& item,
             appendUnique(item.tags,"KLQR");
         }
         const std::size_t observableDimension = odeDimension(metadata.at("system").string());
-        const bool hasTrajectory = archive.contains("values") || archive.contains("states")
-            || archive.contains("controlled_states") || archive.contains("free_training_values");
-        if (observableDimension && hasTrajectory) {
+        if (!figureTable && observableDimension && hasTrajectory) {
             appendUnique(item.views, "time");
             if (observableDimension >= 2) appendUnique(item.views, "phase");
             if (observableDimension >= 3) appendUnique(item.views, "three_d");
             appendUnique(item.views, "fourier");
+            appendUnique(item.views, "spectrogram");
             appendUnique(item.views, "time_frequency");
             appendUnique(item.views, "observable_time");
             if (observableDimension == 2) appendUnique(item.views, "observable_heatmap");
             orderViewsForSystem(metadata.at("system").string(), item.views);
         }
-        if (archive.contains("measurement_values") && archive.contains("measurement_estimate")
+        if (!figureTable && archive.contains("measurement_values") && archive.contains("measurement_estimate")
             && archive.contains("estimator_time"))
             appendUnique(item.views, "estimator");
-        if (archive.contains("lattice_initial") && archive.contains("lattice_final"))
+        if (!figureTable && archive.contains("lattice_initial") && archive.contains("lattice_final"))
             appendUnique(item.views, "lattice");
         relation(item,metadata.at("source_archive").string(),
             method=="krom_extract"?"extracted from":"derived from");
@@ -346,6 +376,7 @@ void enrichArchiveCatalogItem(CatalogItem& item,
             item.kind="domain_field"; item.category="Domain fields"; item.subtitle="Function on its domain";
             item.views={"domain_field"};
         }
+        if (item.views.empty() && !declared.empty()) item.views={"archive_arrays"};
     } catch (...) {
         // A malformed or unsupported archive remains visible through the
         // conservative filesystem classification and can still be inspected.

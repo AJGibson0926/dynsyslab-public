@@ -1,6 +1,8 @@
 #include "dynsyslab_viewer/PlotDragToolbar.hpp"
 
 #include <algorithm>
+#include <string>
+#include <vector>
 
 namespace dsl {
 namespace {
@@ -10,7 +12,24 @@ constexpr int kPanId = 2;
 constexpr int kDimensionalId = 3;
 constexpr int kDimensionlessId = 4;
 constexpr int kFirstFrameId = 20, kBackFrameId = 21, kPlayId = 22, kForwardFrameId = 23, kStopId = 24;
+constexpr int kFourierId = 30;
 constexpr UINT_PTR kFrameTimer = 1;
+}
+
+void PlotDragToolbar::changeFourier(int control) {
+    auto settings = canvas_->fourier();
+    if (!settings) return;
+    static const std::vector<std::string> shapes{"hann", "gaussian", "blackman", "hamming", "rectangular"};
+    if (control == 0) settings->windowLength /= 1.5;
+    if (control == 1) settings->windowLength *= 1.5;
+    if (control == 2) settings->overlap = std::max(0.0, settings->overlap - 0.125);
+    if (control == 3) settings->overlap = std::min(0.9375, settings->overlap + (settings->overlap < 0.875 ? 0.125 : 0.0625));
+    if (control == 4) {
+        const auto at = std::find(shapes.begin(), shapes.end(), settings->window) - shapes.begin();
+        settings->window = shapes[static_cast<std::size_t>(at + 1) % shapes.size()];
+    }
+    if (control == 5) settings->component = (settings->component + 1) % std::max<std::size_t>(1, settings->components);
+    canvas_->setFourier(*settings);
 }
 
 void PlotDragToolbar::setPlaying(bool playing) {
@@ -75,6 +94,9 @@ void PlotDragToolbar::updateCoordinates() {
     SendMessageW(dimensional_, BM_SETCHECK, current == "dimensional" ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(dimensionless_, BM_SETCHECK, current == "dimensionless" ? BST_CHECKED : BST_UNCHECKED, 0);
     const auto animation = canvas_->animation();
+    const auto fourier = canvas_->fourier();
+    for (int i = 0; i < 6; ++i) ShowWindow(fourier_[i], fourier && (i < 5 || animation) ? SW_SHOWNA : SW_HIDE);
+    if (fourier) SetWindowTextW(fourier_[4], wide(fourier->window).c_str());
     for (const auto h : {first_, back_, play_, forward_, stop_}) ShowWindow(h, animation ? SW_SHOWNA : SW_HIDE);
     if (canvas_->payloadIdentity() != animated_) {  // a new payload: autoplay animations
         animated_ = canvas_->payloadIdentity();
@@ -100,6 +122,7 @@ void PlotDragToolbar::layout() {
     const int scaleY = (rowCount()-1)*(height+gap);
     for (int i = 0; i < 4; ++i) MoveWindow(scales_[i],i*(modeWidth+gap),scaleY,modeWidth,height,TRUE);
     const int y = height+gap;
+    for (int i = 0; i < 6; ++i) MoveWindow(fourier_[i],i*(width+gap),y,width,height,TRUE);
     MoveWindow(realImaginary_,0,y,modeWidth,height,TRUE);
     MoveWindow(magnitudePhase_,modeWidth+gap,y,modeWidth,height,TRUE);
     MoveWindow(domainColoring_,2*(modeWidth+gap),y,modeWidth,height,TRUE);
@@ -150,6 +173,8 @@ LRESULT PlotDragToolbar::message(UINT messageValue, WPARAM wparam, LPARAM lparam
         play_ = push(kPlayId, L"Play");
         forward_ = push(kForwardFrameId, L">");
         stop_ = push(kStopId, L"Stop");
+        const wchar_t* windows[] = {L"Shorter",L"Longer",L"Overlap -",L"Overlap +",L"hann",L"Next state"};
+        for (int i = 0; i < 6; ++i) fourier_[i] = push(kFourierId + i, windows[i]);
         if (!arrange_ || !pan_ || !dimensionless_ || !dimensional_) return -1;
         updateCoordinates();
         setMode(canvas_->backgroundDragMode());
@@ -176,6 +201,7 @@ LRESULT PlotDragToolbar::message(UINT messageValue, WPARAM wparam, LPARAM lparam
             canvas_->setPage(canvas_->page() + 1 < canvas_->pageCount() ? canvas_->page() + 1 : 0);
         }
         if (LOWORD(wparam) == kStopId) { setPlaying(false); canvas_->setPage(0); }
+        if (LOWORD(wparam) >= kFourierId && LOWORD(wparam) < kFourierId + 6) changeFourier(LOWORD(wparam) - kFourierId);
         if (LOWORD(wparam) >= 10 && LOWORD(wparam) <= 13) {
             const char* scales[] = {"auto","linear","log","symlog"};
             canvas_->setValueScaling(scales[LOWORD(wparam)-10]);

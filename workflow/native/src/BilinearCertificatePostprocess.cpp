@@ -14,6 +14,7 @@
 #include <dynsyslab/core/HistoryObservationArchive.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/KoopmanBilinearBridge.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/ResidualSector.hpp>
 #include <dynsyslab/core/ScientificCompatibility.hpp>
 #include <dynsyslab/core/SupportedResidualSector.hpp>
@@ -46,8 +47,7 @@ std::vector<double> liftedTarget(const c::KoopmanModel& model, const json::Value
     if (int(!lifted.empty()) + int(!coordinates.empty()) + int(!state.empty()) != 1)
         throw std::invalid_argument("bilinear_certificate target needs exactly one of lifted, coordinates or state");
     if (!lifted.empty()) {
-        if (lifted.size() != model.splitDimension()) throw std::invalid_argument("target lifted dimension differs from the K-ROM");
-        return lifted;
+        return c::splitCoordinates(model, lifted, "target lifted");
     }
     if (!coordinates.empty()) {
         if (coordinates.size() != model.coordinateDimension()) throw std::invalid_argument("target coordinates differ from the K-ROM");
@@ -267,15 +267,10 @@ std::filesystem::path runBilinearCertificate(const std::vector<std::filesystem::
 
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::report);
     std::filesystem::create_directories(directory);
-    const auto stem = safeName(kromPath.stem().u8string() + "__bilinear-certificate__" + timestamp());
-    for (std::size_t suffix = 0; suffix < 10000; ++suffix) {
-        const auto path = directory / c::wide(stem + (suffix ? "__" + std::to_string(suffix) : "") + ".npz");
-        if (std::filesystem::exists(path)) continue;
-        stampDataObject(record, dynsyslab::core::object_kind::report, "bilinear-certificate", {});
-        c::writeNpzAtomicNew(path, record);
-        return path;
-    }
-    throw std::runtime_error("unable to allocate a bilinear certificate archive path");
+    const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__bilinear-certificate__" + timestamp());
+    stampDataObject(record, dynsyslab::core::object_kind::report, "bilinear-certificate", {});
+    c::writeNpzAtomicNew(path, record);
+    return path;
 }
 
 }  // namespace dynsyslab::workflow::postprocess_detail

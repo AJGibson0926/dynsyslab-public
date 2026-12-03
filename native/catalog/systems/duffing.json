@@ -4,7 +4,9 @@
  "description": "Known Koopman eigenfunctions of this system, as data: exact expressions in its state, parameter and dimensionless-group names, with the conditions under which they hold.",
  "references": {
   "dlmf22": "https://dlmf.nist.gov/22.19",
-  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)"
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin)",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables), and Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 6 (eigenfunctions of attracting equilibria in function spaces)"
  },
  "definitions": [
   [
@@ -128,6 +130,360 @@
      "beta"
     ]
    }
+  },
+  {
+   "id": "principal_right",
+   "title": "Principal mode of the right well (power series)",
+   "kind": "principal",
+   "psi": "delta/2*(position - (sqrt(alpha/beta))) + velocity",
+   "psi_imag": "sqrt(2*alpha - delta^2/4)*(position - (sqrt(alpha/beta)))",
+   "eigenvalue": "-delta/2",
+   "eigenvalue_imag": "sqrt(2*alpha - delta^2/4)",
+   "series": {
+    "equilibrium": [
+     "sqrt(alpha/beta)",
+     "0"
+    ],
+    "coordinates": {
+     "expressions": [
+      "sqrt(beta)/2*(position^2 - alpha/beta)",
+      "velocity/sqrt(2)"
+     ]
+    }
+   },
+   "conditions": "Damped, underdamped, unforced, alpha, beta > 0. The power series is exact but converges only near the bottom of the well; the flow extends it to the basin.",
+   "derivation": "left eigenvectors of the Jacobian [[0, 1], [-2 alpha, -delta]]; higher orders from grad(psi).f = lambda psi. Coordinates: x^2 + y^2 = H + alpha^2/(4 beta), the energy above the well",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   }
+  },
+  {
+   "id": "principal_right_conjugate",
+   "title": "Conjugate of principal_right",
+   "kind": "principal",
+   "psi": "delta/2*(position - (sqrt(alpha/beta))) + velocity",
+   "psi_imag": "-sqrt(2*alpha - delta^2/4)*(position - (sqrt(alpha/beta)))",
+   "eigenvalue": "-delta/2",
+   "eigenvalue_imag": "-sqrt(2*alpha - delta^2/4)",
+   "series": {
+    "equilibrium": [
+     "sqrt(alpha/beta)",
+     "0"
+    ],
+    "coordinates": {
+     "expressions": [
+      "sqrt(beta)/2*(position^2 - alpha/beta)",
+      "velocity/sqrt(2)"
+     ]
+    }
+   },
+   "conditions": "Damped, underdamped, unforced, alpha, beta > 0. The power series is exact but converges only near the bottom of the well; the flow extends it to the basin.",
+   "derivation": "left eigenvectors of the Jacobian [[0, 1], [-2 alpha, -delta]]; higher orders from grad(psi).f = lambda psi. Coordinates: x^2 + y^2 = H + alpha^2/(4 beta), the energy above the well",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   }
+  },
+  {
+   "id": "principal_left",
+   "title": "Principal mode of the left well (power series)",
+   "kind": "principal",
+   "psi": "delta/2*(position - (-sqrt(alpha/beta))) + velocity",
+   "psi_imag": "sqrt(2*alpha - delta^2/4)*(position - (-sqrt(alpha/beta)))",
+   "eigenvalue": "-delta/2",
+   "eigenvalue_imag": "sqrt(2*alpha - delta^2/4)",
+   "series": {
+    "equilibrium": [
+     "-sqrt(alpha/beta)",
+     "0"
+    ],
+    "coordinates": {
+     "expressions": [
+      "-sqrt(beta)/2*(position^2 - alpha/beta)",
+      "velocity/sqrt(2)"
+     ]
+    }
+   },
+   "conditions": "Damped, underdamped, unforced, alpha, beta > 0. The power series is exact but converges only near the bottom of the well; the flow extends it to the basin.",
+   "derivation": "left eigenvectors of the Jacobian [[0, 1], [-2 alpha, -delta]]; higher orders from grad(psi).f = lambda psi. Coordinates: x^2 + y^2 = H + alpha^2/(4 beta), the energy above the well",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   }
+  },
+  {
+   "id": "principal_left_conjugate",
+   "title": "Conjugate of principal_left",
+   "kind": "principal",
+   "psi": "delta/2*(position - (-sqrt(alpha/beta))) + velocity",
+   "psi_imag": "-sqrt(2*alpha - delta^2/4)*(position - (-sqrt(alpha/beta)))",
+   "eigenvalue": "-delta/2",
+   "eigenvalue_imag": "-sqrt(2*alpha - delta^2/4)",
+   "series": {
+    "equilibrium": [
+     "-sqrt(alpha/beta)",
+     "0"
+    ],
+    "coordinates": {
+     "expressions": [
+      "-sqrt(beta)/2*(position^2 - alpha/beta)",
+      "velocity/sqrt(2)"
+     ]
+    }
+   },
+   "conditions": "Damped, underdamped, unforced, alpha, beta > 0. The power series is exact but converges only near the bottom of the well; the flow extends it to the basin.",
+   "derivation": "left eigenvectors of the Jacobian [[0, 1], [-2 alpha, -delta]]; higher orders from grad(psi).f = lambda psi. Coordinates: x^2 + y^2 = H + alpha^2/(4 beta), the energy above the well",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "l2_eigenvalues",
+   "part": "point",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < delta/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "delta/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (damped, underdamped wells at x = +-sqrt(alpha/beta)).",
+   "derivation": "In the principal coordinate w = psi the flow is w' = lambda_1 w, lambda_1 = -delta/2 + i sqrt(2 alpha - delta^2/4). For any mu, G(w) = |w|^(mu_r / Re lambda_1) e^(i k arg) times a function constant along the spiral is an eigenfunction with eigenvalue mu (one for each choice of that function: infinite multiplicity). Its square is integrable at w = 0, where the Jacobian of w is regular, exactly when 2 Re mu / Re lambda_1 > -2, i.e. Re mu < -Re lambda_1 = -trace(Df)/2 = delta/2. In discrete time with step dt: |z| < exp(delta/2 dt), slightly outside the unit circle.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < \\delta/2"
+  },
+  {
+   "id": "l2_boundary",
+   "part": "continuous",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "description": "Re lambda = delta/2: limit points of the eigenvalues, not eigenvalues",
+   "pieces": [
+    {
+     "real": [
+      "delta/2",
+      "delta/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      false,
+      false,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (damped, underdamped wells at x = +-sqrt(alpha/beta)).",
+   "derivation": "The spectrum is closed and contains the eigenvalues, so it contains their boundary; on it the integral at w = 0 diverges logarithmically, so none of its points is an eigenvalue.",
+   "references": [
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda = \\delta/2"
+  },
+  {
+   "id": "continuous_function_eigenvalues",
+   "part": "point",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite (1 at 0: the constants)",
+   "description": "Re lambda < 0, and 0",
+   "pieces": [
+    {
+     "real": [
+      null,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (damped, underdamped wells at x = +-sqrt(alpha/beta)).",
+   "derivation": "The same functions G(w) are continuous at w = 0 exactly when they vanish there, i.e. Re mu < 0 (or G is constant: mu = 0). In discrete time: the open unit disc and 1.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   },
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0"
+  }
+ ],
+ "lattices": [
+  {
+   "id": "lattice_right",
+   "generators": [
+    "principal_right",
+    "principal_right_conjugate"
+   ],
+   "function_space": "smooth (C^\\infty) functions on the basin",
+   "conditions": "Unforced, the equilibrium attracting with a complex pair (damped, underdamped wells at x = +-sqrt(alpha/beta)).",
+   "derivation": "Products psi^m conj(psi)^n of the principal pair are eigenfunctions with eigenvalue m lambda + n conj(lambda); every smooth eigenfunction is a polynomial in the principal ones when the pair is not resonant, which a focus never is (sums of n >= 2 rates have real part n Re lambda != Re lambda).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   },
+   "space_label": "C^{\\infty}"
+  },
+  {
+   "id": "lattice_left",
+   "generators": [
+    "principal_left",
+    "principal_left_conjugate"
+   ],
+   "function_space": "smooth (C^\\infty) functions on the basin",
+   "conditions": "Unforced, the equilibrium attracting with a complex pair (damped, underdamped wells at x = +-sqrt(alpha/beta)).",
+   "derivation": "Products psi^m conj(psi)^n of the principal pair are eigenfunctions with eigenvalue m lambda + n conj(lambda); every smooth eigenfunction is a polynomial in the principal ones when the pair is not resonant, which a focus never is (sums of n >= 2 rates have real part n Re lambda != Re lambda).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   },
+   "space_label": "C^{\\infty}"
   }
  ]
 }

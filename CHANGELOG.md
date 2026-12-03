@@ -2,6 +2,203 @@
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-03
+
+- **A tracking theorem for KLQR on one exact eigenpair** (statement 13 of `TRACKING_PREDICTION.md`,
+  `core/OnePairCertificate.hpp`):
+  - The error is measured in the target's input direction, ν = (ψ − ψ_d)/b_d. It obeys an exact equation: the LQR design
+    loop, perturbed by the input direction's turning along the target and its spread across the error tube.
+  - Small-gain, time-varying small-gain and Lyapunov bounds then certify an error bound.
+  - `tracking_prediction` reports it as `certificate` (`certificate_domain`, `certificate_step`), and a certified bound
+    within tolerance gives the verdict `certified`.
+  - On the RPE it is sound in all 160 cases. Coverage is limited by the eigenfunction's twist.
+- `tracking_prediction`: "predicted to first order" now requires a positive slow rate after `settle`
+  (`slow_rate_positive`). This is the first-order condition's own hypothesis; 6 of the 8 runs it wrongly passed before
+  violated it.
+- Fix: `history_exact` ignored a scalar `loop_rate`; it now accepts a number or `[low, high]`.
+- **Assistant in the workbench** (the Assistant button): a chat window over the DynSysLab Agent.
+  - It runs pipeline jobs, shows the figures it writes inline, and opens archives in the Viewer.
+  - It asks before shell commands.
+  - Its header shows the session's API cost, the last request's cost and live token counts.
+  - It sets up the API key in the window.
+- DynSysLab Agent 0.2.0:
+  - `--serve`, a JSON-lines protocol for front ends such as the Assistant;
+  - an `open_viewer` tool;
+  - support for organization-level API keys through a workspace ID (`ANTHROPIC_WORKSPACE_ID`);
+  - a free key check before starting;
+  - the session cost is reported as a running total, no longer summed twice;
+  - faster installation verification, by reusing hashes of unchanged files.
+
+- **Input memory for echo-history KLQR** (`input_map` `"input_memory": true`, causal-history K-ROMs, `constant`):
+  - The fit estimates `B` together with the memory the history window keeps of past inputs, F (`InputMapMemory.cpp`).
+  - KLQR subtracts that memory before feeding back (`historyMemoryControlLaw`).
+  - Its diagnostics screen the window from the data alone: the memory's lag, the phase error of a memoryless `B`, and
+    the loop-rate ceiling with and without the memory.
+  - Derivation and checks: research/rpe-echo-xi-koopman-2026-12-03; docs/architecture/INPUT_MAP_B_PSI.md.
+- `tools/claude_api/`: run DynSysLab studies through the Claude API on prepaid Console credits. An agent over
+  `dynsyslab-cli mcp` with a per-run cost cap; setup and billing safety in its README.
+- **`tracking_prediction` for echo-history KLQR** (statements 11–12 of `TRACKING_PREDICTION.md`):
+  - the first order of the equivalent memoryless law (the window as the unforced past of the state);
+  - the frozen sampled loop along the target, with the window's delay (`history_loop_radius`, `history_loop_verdict`), which
+    the verdict now requires to be stable;
+  - the input-map fidelity β = (∇ψ·g)/b (`input_map_fidelity_*`);
+  - the deployed law's own run.
+  Previously such controllers stopped with "History measurement clock changed". Statement 11: with a fitted b the one-pair PD
+  law holds with β (the damping is Re[(p − im)β]).
+- **Viewer spectrum style** (`spectrum` view):
+  - The pseudospectrum is drawn in banded, reversed viridis with contour lines. A grid computed in the other plane
+    (μ or λ) is resampled onto the plane shown, so a rates grid now draws in discrete time.
+  - Beside a reference spectrum, exact pairs are black stars and fitted eigenvalues bold blue crosses; many fitted
+    eigenvalues become dots, with the leading pair as crosses. The leading fitted eigenvalue and its residual go in a
+    note box.
+  - Regions are coloured by function space, with the outermost point region as a pale area.
+  - The legend sits below the plot.
+  - New plotting primitives: `Trace::colorMap`, `colorBands`, `fillArea`, star and large-cross markers, and
+    `Figure::notes`.
+  - `DynSysLabViewerCli render` drops the interactive toolbar from images, and with both axis ranges a spectrum fills
+    the plot.
+- **DynSysLab Agent** (`tools/dynsyslab_agent/`): a standalone, bring-your-own-key chat agent on the Claude Agent SDK,
+  packaged with PyInstaller (`build_exe.ps1`).
+  - It runs studies through the installed pipeline, which it never writes.
+  - It builds new tools as extension DLLs in its own workspace, which jobs load through `"extensions"`.
+  - It proposes tools for the main pipeline as pull requests under `contrib/`, only after showing the files and
+    asking first.
+  - It installs pipeline releases through the release's own `install.ps1`, and refuses jobs when the installed files
+    differ from their recorded SHA-256 manifest.
+  - Review process: `contrib/README.md`.
+
+- **Known Koopman spectra for 21 more systems** (`native/catalog/systems/*.json`): Lorenz, Rössler, Chua, Hindmarsh-Rose,
+  Hodgkin-Huxley (passive membrane), the saddle-node and cubic unfoldings, the radial limit cycle, the dimensional
+  Rayleigh-Plesset baseline, the 1-D heat equation's stencil, the double and spring-coupled pendulums, Hénon-Heiles, the
+  Toda lattice (momentum, energy, Lax invariants), FPUT, Kuramoto, Marmottant and Reddy-Szeri: conserved quantities, exact
+  eigenfunctions, principal eigenfunctions' linear parts at the equilibria, regions and lattices, each with its conditions
+  and references; tests `catalog_spectra_*` and `catalog_heat`. Derivations: research/koopman-catalog-2026-12-03.
+- State names for `double_pendulum`, `spring_coupled_pendulums` (angle_1, velocity_1, angle_2, velocity_2), `henon_heiles`
+  (q_1, q_2, p_1, p_2), `fput` (q_1..q_N, p_1..p_N) and `kuramoto` (theta_1..theta_N); `state_i` aliases still resolve. The Toda
+  lattice reports a `periodic` group (1 periodic, 0 open).
+- Fix: the dimensional Rayleigh-Plesset baseline loaded the dimensionless RPE catalogue and evaluated it on SI states; it now
+  loads its own.
+- **Liu model** (`liu`): a stationary coated bubble with viscous shape modes 2-4 (Liu et al. 2012; Liu & Wang 2016), with the
+  equations re-derived (two prestress terms added) and a boundary-layer closure matched to the exact at-rest vorticity
+  solution. Its catalogue entry gives the equilibrium's spectrum: radial, shape and tangential pairs and the exact
+  at-rest shape eigenvalues of the full model.
+
+- **Principal eigenfunctions continued from the equations.** `principalContinuation` gives exp(h(E)) times a polynomial in
+  energy coordinates, without data; the library's `rpe`, `duffing` and `nonlinear_pendulum` principal entries load in this form.
+- **Isochrons, isostables and B_psi fields.** `domain_field` gains `phase_amplitude`, `input_action` and the function
+  `laplace_average` (`core/LaplaceAverage.hpp`): eigenfunctions by Laplace and Fourier averages of any measurement.
+- **Geometry of K-ROM coordinates.** `control_map_audit` reports, along a path or a target, the distortion, folds, sliding rate
+  and growth exponent, path residual, feedforward error and (given the weights) loop rate of a K-ROM, also on a tube around the path
+  (`core/ControlGeometry.hpp`), to screen K-ROMs for control.
+- Post-processing `tracking_prediction` (`core/TrackingPrediction.hpp`): what a controller will do along a target before it is run, to
+  first order, with the loop's rates, with a bound on its error, and with a certified tube around the run (`docs/architecture/TRACKING_PREDICTION.md`).
+- KLQR option `loop_rate`: R is scaled at each state so that the loop rate is constant, or stays in a range.
+- Spectra hold regions and lattices (`core/SpectralRegions.hpp`): sets of eigenvalues or continuous spectrum in a stated function
+  space, and the sums of generator pairs. The catalogue gives them for the RPE (viscous: L2 eigenvalues Re lambda < viscosity/2, the
+  continuous line there, continuous-function eigenvalues, the smooth lattice; inviscid: 0 and the imaginary axis), the Duffing wells
+  and the damped pendulum. Catalogue series entries store no order; a load sums to the order the source's states need.
+- A post-processing job may name a `system` instead of sources to load its library spectrum alone (`eigenfunction_expansion`, `library`).
+- Viewer plots: margins from the text actually drawn, centred titles, round tick values that fit, no caption line on complex
+  fields; legends `top`, `bottom`, `right`, `left`, in a named corner or `none` (`--legend`, `--legend-columns`), several at once
+  (`--legends`), entries wrapped after their colon, and an automatic arrangement that leaves the largest plot; figures per page
+  and their grid (`--per-page`, `--grid RxC`).
+- Viewer view `spectrum`: any archive's spectrum (pairs, lattices, regions, bands, pseudospectrum) in continuous or discrete time, and a K-ROM's pair and lattice eigenfunctions (products of generators) as fields.
+- Spectrum view `--reference-spectrum`: a fit's pseudospectrum and eigenvalues over a system's known spectrum, in either time domain; `residual_grid` takes a lattice in rates (`"rates": true`).
+- Van der Pol in the catalogue (`native/catalog/systems/van_der_pol.json`): the linear oscillator at μ = 0, the repelling focus's principal pair as power series (0 < μ < 2), and the limit cycle's lattice i nω + mκ with C⁰ and L² regions. The cycle's period, frequency and Floquet exponent are computed (`core/VanDerPolCycle.hpp`) and named in expressions as `vdp_cycle_period`, `vdp_cycle_frequency`, `vdp_cycle_floquet`. The system now gives its equations as expressions. Special functions may take parameters only. In discrete time, a set given by its values is labelled as λ with μ = e^{λΔt}.
+- Catalogue entry kind `approximate` (loaded only when named), and Van der Pol's first-order averaged isostable, isochron and
+  focus pair, its second-order isostable and isochron (multiple scales; O(μ²), checked by ω₂ = −1/16), and the repelling node's slow
+  and fast modes for μ > 2 (the fast one resonant at μ = (n + 1)/√n) with their lattice; the interior's regions now hold for the node. `continueComplexified` continues a repelling equilibrium's eigenfunctions along the backward flow, and
+  `domain_field` function `continued` evaluates a principal series entry on the real state grid over its whole (backward) basin.
+  Field views draw real functions as real heat maps, unit-modulus ones by phase, with percentile colour ranges.
+- Principal eigenfunctions at complex states: `continueComplexified` (`core/ComplexContinuation.hpp`) continues a principal series along the complexified flow; `AnalyticExpression::complexified` compiles expressions to a complex tape; `domain_field` function `complexified`, and the Viewer draws such a field as an analytic landscape (|ψ| height, arg ψ hue).
+- Fix: `principalSeries` solves in balanced coordinates. In raw coordinates its degree-wise solves were ill-conditioned (~(ω²)^d) and dropped terms: the RPE series lost its pure (r − 1)^d terms from degree 20 and was wrong at r = 0.6. Library series, and results computed from them, change.
+- **KLQR feedforward and twist.** `klqr` state feedback takes `feedforward` (the input that keeps the K-ROM on a moving
+  target) and `twist` (feedback on psi without the winding of its phase and size with amplitude, gains from the exact
+  state-dependent rate); see `docs/architecture/INTEGRAL_AND_PID_CONTROL.md`.
+- **Principal eigenfunctions of any attracting equilibrium.** `core/EquilibriumSeries.hpp` gives the power series of the
+  principal eigenfunctions of any system with its equations as expressions, and the system catalogue carries them: `rpe`
+  (viscous), `duffing` (damped wells) and `nonlinear_pendulum` (damped; its principal entries were the linearization). The new
+  stage `principal_eigenfunctions` extends them along free trajectories to the basin and fits one expansion with exact
+  gradients, factoring out the twist of a planar oscillation. Product dictionary terms (Chebyshev, Laguerre, Hermite) have
+  exact gradients, and expression terms are differentiated once instead of at every evaluation. `equilibriumNear` moved to
+  `core/EquilibriumSeries.hpp`.
+- **Windowed Fourier transform and spectrograms.** The Fourier side-car of a time series (`core/Fourier.hpp`,
+  `series.fourier()`) now transforms the whole series or windows moving along it, with one options type and one
+  result: spectrograms, power spectral density, an exact inverse, and `SlidingWindow` (forward, backward, moveTo, resize). New
+  Gaussian window. `TimeSeries::spectrum`, `fromSpectrum` and `timeSeriesFromSpectrum` are gone: use `fourier().transform` and
+  `FourierTransform::inverse`. The Viewer gains `spectrogram` and `control_spectrogram`, and `time_frequency` pans one window (it
+  was the time series beside the spectra); window length, overlap, shape and state are set on the toolbar, in the Viewer CLI
+  and in `viewer_figure` jobs. `dynsyslab-cli fourier` takes `--window-length`, `--overlap` and `--at`.
+- **Post-processing fixes from the 2026-11-29 post-processing audit.** Published numbers change where they were
+  wrong:
+  - *SINDy* minimizes ||(Γ − λΘ)ξ|| / ||Θξ|| instead of scaling Γ − λΘ by its own columns, which could drop the
+    term that satisfies the equation; `krom_refit` uses the same criterion. Pair residuals are relative
+    (`generator-relative`). `center` names the point the library is written about. A child krom drops input
+    maps and refits readouts where its polynomial is another function; pooled coordinate records are all read.
+    Where the library holds the constant and lambda is not 0, the size of psi is its variation, so noisy rates of
+    a slow eigenfunction do not give the constant; `krom_refit` likewise. `sindy` (state fits) and `krom_refit`
+    refuse records that hold no states, and pools of different systems.
+  - *Real eigenvalues* have real eigenfunctions (the complex solver's arbitrary phase made ResDMD's constant
+    mode nearly imaginary, and control and estimation kept only its real part). A conjugate pair is one 2 × 2
+    real block in control, estimation and observability, not two.
+  - *Input maps*: the multistep fit no longer doubles C for complex modes and reads the readout's offset;
+    the controlled residual is exact for inputs that change every sample; pulses use the held kernel.
+  - *DMD* eigenfunctions are the left eigenvectors W⁻¹Uᵀ. *Spectral fits* with `channel_scales` carry the scale
+    in their dictionary. H-DMD's one-step residual compares the fit's own pairs. `edmd` refuses a dictionary object.
+  - *Krom contents*: DMD, EDMD and spectral kroms hold their system, training references, rank, interval, channel
+    readouts and one-step residual; DMDc/EDMDc exports hold their input map.
+  - *Records*: delay pairs, receiver signals and other derived series are no longer read as states; chained
+    coordinate changes find the true states; forcing and inputs are carried; records solved in physical units
+    are converted with the system's own time scale (their clock stayed in seconds) and their inputs are read.
+  - *Driven systems*: a solve with `system.driver` is forced data (it was called free, also in older archives), and
+    post-processing and the Viewer read its driver with its phase; they had dropped it.
+  - *Chosen columns*: a Hankel or spectral fit of stored columns such as `["velocity"]` keeps which columns they
+    are in its readouts, errors, window map and domain; they were taken for the first columns.
+  - A missing krom path is an error; it read standard input.
+  - *Order*: stages run in the listed order (pooled stages ran first), any krom or spectrum a fit or edit publishes
+    reaches the next SINDy (a report that quotes eigenvalues does not), and `use_previous_output` works for every stage.
+  - Also `klqe` (uses the recorded input; needs `measurement`), `eigenfunction_errors` (leave-one-out),
+    `pod_galerkin` (constant term), `eigenvalue_optimization` (the seed's interval), `krom_recenter` (equilibrium
+    check), `mode_selection`, `koopman_validation`, `history_koopman` (no default search box), `run_invariant`
+    (z-scored) and many settings that were silently ignored and are now read or refused.
+- **Fixes from the 2026-11-29 architecture audit.** Results are safer: job-group folders are named by job
+  and identity, so editing a group never clears another job's results; reuse (groups, queue, experiments) also
+  checks the program and the files a job names (`"runtime": {"reuse_across_builds": true}` leaves the program
+  out); kroms and reports never replace an archive; damaged archives and full disks are errors; text is stored
+  as Unicode (older archives still read, and data-pack digests are unchanged); metadata with NaN or infinity is
+  valid JSON; array names never collide. Content is corrected: the eigenvalue-lattice diagnostic, pseudospectrum
+  axes, spectral atoms only where a fit gave a measure, absent eigenvalues are NaN instead of 0, input maps say
+  when another representation is evaluated, fixed-eigenvalue fits mark their operator, pooled records pass the
+  training-role check, H-DMD records the interval it read (`time_read`), K-ROM tools read records in
+  integration coordinates, and ridge least squares uses the requested factorization. A post-processing setting
+  the method does not read, or of the wrong type, is an error. `produced_by.inputs` lists every source and every
+  archive the settings name.
+- **Viewer fixes.** Kinds come from the archive's declaration, not its file name; arrays, reports and JSON
+  documents without a view open in `archive_arrays`; heat maps are drawn at their own coordinates with a
+  colour bar; `--x-range`, `--y-range`, `--figure` and `--font-scale` apply to SVG and HTML.
+- **Comparison grids.** A `figure_dataset` with a `"grid"` lays its signals out as panels, rows of
+  signals against columns of time windows or runs, with shaded spans, optional shared ordinates and
+  spectrum columns. The Viewer shows the archive as the `comparison_grid` view.
+- **`--inset auto|off` for Viewer CLI figures** (`"inset"` in a `viewer_figure` job): `off` draws no
+  detail inset and the plot keeps its full range.
+- **`time_window` for spectral fits.** ResDMD-family fits accept `time_window: [start, stop]` like
+  H-DMD, so a fit can leave out an initial transient.
+- **Fixed eigenvalues for spectral fits.** `fixed_eigenvalues` (a list of continuous rates, or
+  `{"krom": PATH, "modes": [...]}`) makes a ResDMD-family fit publish, at each given eigenvalue,
+  the dictionary function minimizing its one-step residual (the pseudospectrum minimizer; Colbrook
+  & Townsend 2024), with conjugates completed. For example: H-DMD's eigenvalue with a ResDMD
+  polynomial eigenfunction in the echo or in history coordinates.
+- **Spectral fits on coordinate changes evaluate their own polynomial.** A ResDMD (or other
+  `koopman_spectral`) fit with one delay over a coordinate change read its domain from its own
+  output's metadata, so it never saw the change. A fit on the echo was demoted to an interpolation
+  over (r, r'); a fit on (ξ₁, ξ₂) was labelled a function of the physical state, so KLQR and
+  `input_map` evaluated its ξ coefficients on (r, r'). The fit now reads its source: an analytic
+  change keeps y = h(x) as its state map, and history coordinates keep their frozen transform as the
+  measurement map, the same domains SINDy gives them (`FunctionDomain::ofObservable`,
+  `coordinateRecordDomain`). The setting `eigenfunction_representation` (`auto` by default,
+  `expansion` or `interpolation`) chooses which representation the krom evaluates. Kroms made
+  before this change keep their old domain; refit them.
+
 ## 0.11.1 — 2026-11-28
 
 Fixes from the 0.11.0 architecture audit (research/architecture-audits).

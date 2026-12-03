@@ -169,6 +169,24 @@ Payload buildDocumentPayload(const json::Value& document, const std::string& vie
     throw std::invalid_argument("this JSON document has no Viewer presentation");
 }
 
+int addDocument(Catalog& catalog, const std::filesystem::path& path) {
+    std::error_code ignored;
+    const auto source = std::filesystem::weakly_canonical(path, ignored);
+    for (std::size_t i = 0; i < catalog.items.size(); ++i)
+        if (std::filesystem::u8path(catalog.items[i].source) == source) return static_cast<int>(i);
+    if (!isDocumentPayloadFile(source)) return -1;
+    CatalogItem item;
+    item.id = "document-" + source.generic_u8string(); item.lineageId = item.id;
+    item.kind = "document"; item.category = "Documents"; item.label = source.stem().u8string();
+    item.subtitle = "JSON result document"; item.source = source.u8string();
+    item.views = {"document"};
+    const auto document = json::load(source.wstring());
+    const auto& data = document.at("result").isNull() ? document : document.at("result");
+    if (!data.at("validation_parameters").array().empty()) item.views.push_back("parameter");
+    catalog.items.push_back(std::move(item));
+    return static_cast<int>(catalog.items.size()) - 1;
+}
+
 Payload buildDocumentPayload(const std::filesystem::path& source, const std::string& view) {
     return buildDocumentPayload(json::load(source.wstring()), view, std::filesystem::absolute(source).u8string());
 }

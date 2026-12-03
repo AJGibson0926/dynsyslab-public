@@ -3,11 +3,13 @@
 #include "DomainColor.hpp"
 #include "MathTextDrawing.hpp"
 #include "PlotHeatmap.hpp"
+#include "PlotHeatmapBands.hpp"
 #include "PlotSeries.hpp"
 #include "dynsyslab_viewer/MathText.hpp"
 #include "dynsyslab_viewer/PlotScale.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace dsl {
@@ -17,9 +19,6 @@ constexpr float kReserve = 74.0f;  // bar, gap and tick labels
 
 bool domainEncoded(const Trace& trace) {
     return trace.encoding == "domain-color" || trace.encoding == "slice-domain-color";
-}
-bool scalarKind(const Figure& figure) {
-    return figure.kind == "observable_heatmap" || figure.kind == "krom_heatmap" || figure.kind == "domain_field";
 }
 std::wstring number(double value) {
     wchar_t text[32]{};
@@ -38,32 +37,64 @@ std::optional<PlotColorbar> plotColorbar(const Figure& figure) {
             const auto [low, high] = trajectoryTimeRange(figure);
             return PlotColorbar{PlotColorbar::Kind::time, low, high, figure.colorLabel};
         }
-    if (scalarKind(figure) && !figure.traces.empty()) {
-        const auto [low, high] = heatmapColorRange(figure.traces.front(), resolveValueScale(figure));
-        return PlotColorbar{PlotColorbar::Kind::scalar, low, high, figure.colorLabel};
-    }
+    for (const auto& trace : figure.traces)
+        if (trace.heatmap) {
+            const auto [low, high] = heatmapColorRange(trace, scalesColorValues(figure) ? resolveValueScale(figure) : ValueScale{});
+            return PlotColorbar{PlotColorbar::Kind::scalar, low, high, figure.colorLabel};
+        }
     return std::nullopt;
 }
 
-float plotColorbarReserve(const Figure& figure) { return plotColorbar(figure) ? kReserve : 0.0f; }
+float plotColorbarReserve(const Figure& figure) {
+    return figure.kind != "krom_spectrum" && plotColorbar(figure) ? kReserve : 0.0f;
+}
+float plotColorbarReserveBelow(const Figure& figure) {
+    return figure.kind == "krom_spectrum" && plotColorbar(figure) ? 62.0f : 0.0f;
+}
+
+namespace {
+void drawColorbarBelow(Gdiplus::Graphics& graphics, const PlotColorbar& bar, const Gdiplus::RectF& plot,
+                       const theme::Fonts& fonts) {
+    const float scale = scientificTextScale(fonts.body);
+    const float y = plot.GetBottom() + 62 * scale, height = 10 * scale, side = 60 * scale;
+    constexpr int slices = 128;
+    for (int i = 0; i < slices; ++i) {
+        Gdiplus::SolidBrush brush(theme::heatColor((i + 0.5) / slices));
+        graphics.FillRectangle(&brush, plot.X + plot.Width * float(i) / slices, y, plot.Width / slices + 0.5f, height);
+    }
+    Gdiplus::Pen outline(theme::color(theme::plotBorder), 1.0f);
+    graphics.DrawRectangle(&outline, plot.X, y, plot.Width, height);
+    for (const double fraction : {0.0, 1.0})
+        drawMathText(graphics, number(bar.low + fraction * (bar.high - bar.low)),
+                     {plot.X + plot.Width * float(fraction) - side / 2, y + height + 2 * scale, side, 18 * scale},
+                     fonts.caption, theme::plotMuted, Gdiplus::StringAlignmentCenter);
+    if (!bar.label.empty())
+        drawMathText(graphics, wide(scientificMathLabel(bar.label)),
+                     {plot.X - side, y + height + 20 * scale, plot.Width + 2 * side, 18 * scale}, fonts.caption,
+                     theme::plotMuted, Gdiplus::StringAlignmentCenter);
+}
+}  // namespace
 
 void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const Gdiplus::RectF& plot,
                       const theme::Fonts& fonts) {
     const auto bar = plotColorbar(figure);
     if (!bar) return;
+    if (figure.kind == "krom_spectrum") { drawColorbarBelow(graphics, *bar, plot, fonts); return; }
     const float scale = scientificTextScale(fonts.body);
     const float x = plot.GetRight() + 12 * scale, width = 12 * scale;
     const float top = plot.Y + 18 * scale, height = std::max(1.0f, plot.Height - 18 * scale);
-    const auto valueScale = resolveValueScale(figure);
+    const auto valueScale = scalesColorValues(figure) ? resolveValueScale(figure) : ValueScale{};
     const bool logScale = bar->kind == PlotColorbar::Kind::scalar && valueScale.kind != ValueScaleKind::linear;
     const double lower = logScale ? valueScale.forward(bar->low) : bar->low;
     const double upper = logScale ? valueScale.forward(bar->high) : bar->high;
+    const Trace* heat = nullptr;   // the first heat map: its colour map and bands
+    for (const auto& trace : figure.traces) if (trace.heatmap) { heat = &trace; break; }
     constexpr int slices = 128;
     for (int i = 0; i < slices; ++i) {  // bottom = low, top = high
         const double fraction = (i + 0.5) / slices;
         const auto color = bar->kind == PlotColorbar::Kind::phase ? domainColor(lower + (upper - lower) * fraction)
                          : bar->kind == PlotColorbar::Kind::time ? trajectoryTimeColor(fraction)
-                                                                 : theme::heatColor(fraction);
+                         : heat ? heatmapColor(*heat, fraction) : theme::heatColor(fraction);
         Gdiplus::SolidBrush brush(color);
         graphics.FillRectangle(&brush, x, top + height * (1.0f - float(i + 1) / slices), width, height / slices + 0.5f);
     }
@@ -82,7 +113,16 @@ void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const G
             const double v = lower + (upper - lower) * fraction;
             return logScale ? valueScale.inverse(v) : v;
         };
-        for (const double fraction : {0.0, 0.5, 1.0}) tick(fraction, number(valueAt(fraction)));
+        if (heat && heat->colorBands > 1) {   // a banded map: a tick on every second band edge, with digits enough to tell them apart
+            const double step = std::abs(upper - lower) * 2 / heat->colorBands;
+            const int decimals = step > 0 ? std::clamp(int(std::ceil(-std::log10(step))) + 1, 0, 6) : 3;
+            for (int k = 0; k <= heat->colorBands; k += 2) {
+                wchar_t text[32]{};
+                swprintf_s(text, L"%.*f", decimals, valueAt(double(k) / heat->colorBands));
+                tick(double(k) / heat->colorBands, text);
+            }
+        }
+        else for (const double fraction : {0.0, 0.5, 1.0}) tick(fraction, number(valueAt(fraction)));
     }
     if (!bar->label.empty())  // what the colours mean, above the bar
         drawMathText(graphics, wide(scientificMathLabel(bar->label)),

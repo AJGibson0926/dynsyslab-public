@@ -43,7 +43,7 @@ std::filesystem::path runAnimation(const std::vector<std::filesystem::path>& sou
     archive.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(J(meta)));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::figure);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(label + "__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(archive, dynsyslab::core::object_kind::figure, "animation", {});
     c::writeNpzAtomicNew(path, archive);
     return path;

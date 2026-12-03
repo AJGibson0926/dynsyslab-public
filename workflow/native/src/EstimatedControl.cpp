@@ -7,6 +7,7 @@
 #include <dynsyslab/workflow/EstimatorFactory.hpp>
 #include <dynsyslab/workflow/ControlTargets.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/ScientificCompatibility.hpp>
 #include <dynsyslab/core/Text.hpp>
 
@@ -114,7 +115,8 @@ ControllerSetup buildEstimatedController(const json::Value& source,
     const int feedthroughScale=bound.feedthroughScaleOutput;
     const bool lift=bound.liftSensors;
     const auto liftModel=std::make_shared<const core::KoopmanModel>(model);
-    const auto Q=square(settings.at("Q"),n,"Q"),R=square(settings.at("R"),1,"R");
+    const auto Q=core::splitStateWeight(model,numbers(settings.at("Q")),settings.at("Q").number(1),"Q"),
+        R=square(settings.at("R"),1,"R");
     const auto cap=controlCap(settings.at("control_limit"));
     const double lowLimit=cap?cap->first:-(std::numeric_limits<double>::infinity)();
     const double highLimit=cap?cap->second:(std::numeric_limits<double>::infinity)();
@@ -140,7 +142,8 @@ ControllerSetup buildEstimatedController(const json::Value& source,
             dimension=model.coordinateDimension();
         } else if(result.targetSpace!="lifted")
             throw std::invalid_argument("Estimated KLQR target space must be state, observable or lifted");
-        target=resolveControlTarget(targetSpec,dimension);
+        target=result.targetSpace=="lifted"?resolveLiftedTarget(targetSpec,model)
+            :resolveControlTarget(targetSpec,dimension);
         if(result.targetSpace=="state")result.target=target;
         else {
             result.observableTarget=target;
@@ -167,14 +170,14 @@ ControllerSetup buildEstimatedController(const json::Value& source,
         stream.derivative=SensorDifferentiator(bound,std::size_t(&stream-&streams->front()));
     }
     const bool shadow=static_cast<bool>(appliedOverride);
-    result.policy.value=[streams,sensor=std::move(sensor),lowLimit,highLimit,window,lift,liftModel,
+    result.policy.value=[streams,sensor=std::move(sensor),lowLimit,highLimit,window,lift,liftModel,p,
         appliedOverride=std::move(appliedOverride)](
         std::size_t trajectory,double time,const double* state) {
         auto& stream=streams->at(trajectory);
         // This is the only truth-state access: it simulates the sensor.
         auto y=sensor->evaluate(state,stream.applied);
         stream.derivative.append(y,time);  // numerically differentiated sensor outputs
-        if(lift)y=liftModel->evaluateCoordinatesSplit(y.data());  // psi of the sensor values
+        if(lift)y=liftedMeasurement(*liftModel,y,p);  // psi of the sensor values
         const auto sample=stream.feedback->sample(time,y,{stream.applied});
         double applied=std::clamp(sample.commandedInput.front(),lowLimit,highLimit);
         // Gating happens AFTER observation, so estimator memory is never frozen

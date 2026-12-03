@@ -22,6 +22,7 @@ read together and one KROM archive is written to
 | `ridge` | Tikhonov weight relative to the largest normal-equation diagonal. |
 | `fit_start` | Skip forced samples before this time (start-up transients). Honoured by every regressed fit on state/observable KROMs and by `held_input`. |
 | `state_window` | `[[low, high], ...]` per state component: regress only on forced samples inside this box (each run of consecutive inside samples is its own record). Use the window the eigenfunctions were fitted on, so `B_psi` describes the same operating region. |
+| `input_memory` | Causal-history KROMs, `constant` only. `true` fits `B` jointly with the input memory of the history estimate (below) and stores it with the map; KLQR then removes it. Default `false`. |
 | `map_name` | Name of the stored map (default: the representation). |
 | `measurement_observable` | History measurement (default: the frozen transform's). |
 | `map` | An object whose fields are merged into the settings. An experiment passes its whole `B_psi` parameter here. |
@@ -68,6 +69,81 @@ of the step is refused. `diagnostics.pairs_dropped_at_input_change` reports the 
   `u N` to `G`, has no feedforward for a nonzero target, and carries no guarantee.
 - **Certified KLQR** (`bilinear_certificate`) replaces that gain with a checked
   fixed gain. See `CERTIFIED_BILINEAR_CONTROL_TOOLS.md`.
+
+### Input memory of a causal-history estimate (`input_memory`)
+
+**The problem.** `psi(xi)` read from a window of W past measurements assumes that the window was unforced. Under control
+it misses the effect of the inputs inside the window:
+
+$$\hat\psi_k=\psi_k+\sum_{l=1}^{L}F_l\,u_{k-l}.$$
+
+Here L is the window in samples. In the linear regime, F_l = b e^{λ l Δt} K(l), with K falling from 1 to 0 across the
+window.
+
+**Its two effects** (research/rpe-echo-xi-koopman-2026-12-03/REPORT.md):
+- It caps KLQR's loop rate.
+- It rotates a memoryless held-input `B` by about ω × lag.
+
+For the RPE with a two-latent echo history:
+
+| Window | Ceiling on the loop rate | Rotation of B |
+|---|---|---|
+| 0.05 τ | 65 | 8° |
+| 0.2 τ | 12 | 36° |
+| 1.275 τ | 5 | 116° (no stable gain) |
+
+**The fit.** With `input_memory`, `held_input` regresses q_k = ψ̂_{k+1} − μψ̂_k on u_k, u_{k−1}, …, u_{k−L}, plus the
+`affine` drift nuisance if requested. This gives β_0 = b_d + F_1 and β_l = F_{l+1} − μF_l. Because F_{L+1} = 0, F follows
+by back-substitution, and then b_d = β_0 − F_1. The map stores `b` with `control_<name>_input_memory` (modes × L)
+(`workflow/native/src/InputMapMemory.cpp`).
+
+**The controller.** KLQR on such a map forms ψ̂ from the measured window, subtracts Σ F_l u_{k−l} using the inputs it
+applied, and feeds back (`historyMemoryControlLaw`). It needs the control clock to equal the transform's clock and a
+stateless KLQR.
+
+**Screening from the data alone.** The fit's diagnostics, `by_mode`, report for each mode:
+- `memory_lag_centroid`;
+- `memoryless_b`, with `memoryless_b_magnitude_ratio` and `memoryless_b_phase_error_deg`;
+- for oscillatory modes, `loop_rate_ceiling_uncompensated` and `loop_rate_ceiling_memory_removed`: the largest stable
+  loop rate √ρ = √(2Q|b|²/R) of the one-pair KLQR law in the fitted discrete loop (scanned up to 0.5/Δt).
+
+Rules of thumb:
+- Keep the uncompensated loop rate below its ceiling, or use `input_memory`.
+- A memoryless phase error above about 30° means the plain constant map will not work.
+
+**Results** on the pipeline's 0.05 τ ξ K-ROM (2026-12-03):
+
+| Diagnostic | Fitted | Linear prediction |
+|---|---|---|
+| Phase error of the memoryless b | 8.0° | 8.2° |
+| Lag | 0.015 τ | 0.014 τ |
+| Ceiling, uncompensated | 85 | ≈ 65 |
+| Ceiling, memory removed | clock-limited | clock-limited |
+
+Closed loop (`affine` drift on both maps):
+- At 10 times the study's gain, the plain map diverged on all three targets; the memory map tracked them at 14%, 31%
+  and 22%.
+- At the study's gain, the plain map was better: 8.4% against 20.5% on the mild target. With so short a window the lag
+  is small. The memory term then mostly adds the error of the fitted ψ(ξ), whose held-input residual is 0.50.
+
+On the 1.275 τ two-latent K-ROM (the 2026-11-26 study), the fitted diagnostics again match the theory:
+
+| Diagnostic | Fitted | Linear prediction |
+|---|---|---|
+| Phase error of the memoryless b | 96° | 116° |
+| Its magnitude ratio | 0.26 | 0.26 |
+| Lag | 0.425 τ | 0.424 τ |
+| Ceiling, uncompensated | 4.2 | 4.9 |
+
+The memory fit's residual is 0.48, against 0.88 without memory. In closed loop (R from 20 to 20000, Q = 5000):
+- The plain map diverged at every gain on both targets.
+- With memory, the loop stayed bounded at every gain on the easy target and at the two lower gains on the hard one, but
+  it did not track (errors of 130–200% of the target's std). With the exact eigenfunction, the MATLAB study tracked the
+  easy target to 18% in this configuration (s9b). Here the fitted ψ(ξ) of the long window limits tracking: the memory
+  fit leaves half its residual unexplained.
+
+Use `input_memory` when the window is long, or when the gain must exceed the uncompensated ceiling. Accurate tracking
+then also needs an accurate ψ(ξ).
 
 ## Selecting B_psi in an experiment
 

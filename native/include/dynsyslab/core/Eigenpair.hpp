@@ -7,14 +7,24 @@
 //   "one-step"   ||psi(y) - mu psi(x)|| / ||psi(x)|| over snapshot pairs (x, y = F(x)), as a weighted
 //                quadrature over the data: ResDMD (Colbrook & Townsend, Comm. Pure Appl. Math. 77,
 //                2024), in the EDMD dictionary of Williams, Kevrekidis & Rowley (J. Nonlinear Sci. 25,
-//                2015).
+//                2015). The fits that lift states or windows (DMD, H-DMD, EDMD and the spectral
+//                family) compute it on their own training pairs (OneStepResidual.hpp).
+//   "one-step-mean"  ||mean_r psi(y_r) - mu psi(x)|| / ||psi(x)||, the mean over replicated successors
+//                y_r of one source: the residual of the stochastic Koopman operator, without the
+//                innovation variance the pathwise residual contains (Colbrook, Li, Raut & Townsend,
+//                Nonlinear Dyn. 112, 2024).
+//   "one-step-with-input"  ||psi(y) - mu psi(x) - b u|| / ||psi(x)|| over pairs with inputs u: the fits
+//                with inputs (DMDc, EDMDc).
 //   "generator"  the same idea in continuous time, RMS_k |grad psi(x_k) . f(x_k) - lambda psi(x_k)|
 //                over the training rows (absolute, in the units of psi): the generator equation SINDy
 //                solves for eigenfunctions (Kaiser, Kutz & Brunton, Mach. Learn.: Sci. Technol. 2,
 //                035023, 2021).
+//   "generator-relative"  ||grad psi . f - lambda psi|| / ||psi|| over the training rows: the generator
+//                residual without the function's free scale, what the fits store now ("generator" remains
+//                in older archives).
 //   "one-step-successor-mean"  the one-step residual normalized by ||psi(y)|| and averaged over
 //                training runs: the pooled history EDMD's mode score (HistoryKoopman.hpp).
-// Methods that compute none (H-DMD, DMD, EDMD, hand-given expansions, ...) leave it empty.
+// Methods that compute none (hand-given expansions, ...) leave it empty.
 #include <dynsyslab/core/Eigenfunction.hpp>
 #include <dynsyslab/core/Eigenvalue.hpp>
 
@@ -28,7 +38,10 @@ namespace dynsyslab::core {
 
 namespace residual_definition {
 inline constexpr const char* oneStep = "one-step";
+inline constexpr const char* oneStepMean = "one-step-mean";
+inline constexpr const char* oneStepWithInput = "one-step-with-input";
 inline constexpr const char* generator = "generator";
+inline constexpr const char* generatorRelative = "generator-relative";
 inline constexpr const char* oneStepSuccessorMean = "one-step-successor-mean";
 }  // namespace residual_definition
 

@@ -2,6 +2,10 @@
 #include "dynsyslab_viewer/ViewerSession.hpp"
 #include "dynsyslab_viewer/PlotCanvas.hpp"
 #include "dynsyslab_viewer/PlotDragToolbar.hpp"
+#include "dynsyslab_viewer/NativePayload.hpp"
+#include "../src/PlotSvg.hpp"
+#include <dynsyslab/core/Reconstruction.hpp>
+#include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <algorithm>
 #include <cmath>
@@ -79,6 +83,8 @@ int main(int argc,char** argv) {
     try {
         const auto root=argc>1 ? std::filesystem::path(argv[1]) : std::filesystem::temp_directory_path()/"dynsyslab-krom-workspace-test";
         std::filesystem::create_directories(root);
+        for(const char* name:{"scattered","evidenced","parent","child","measured"})  // from an earlier run
+            std::filesystem::remove(root/(std::string(name)+".npz"));
         SystemConfiguration system; system.identifier="duffing"; system.preset="canonical";
         InterpolationData data;
         data.samples=4; data.stateDimension=2; data.neighbors=4;
@@ -132,6 +138,50 @@ int main(int argc,char** argv) {
                 && std::abs(spectrum.traces[0].z[1]+2)<1e-12,"pseudospectrum heat map of log10 residual");
             require(spectrum.traces.back().label.find("r = 0.0123")!=std::string::npos,"eigenvalue label carries its residual");
             dsl::renderPlotPng(shown,root/"evidence.png",{1400,900});
+            require(dsl::payloadSvg(shown,0,1400,900).find("KROM eigenvalues")!=std::string::npos
+                && dsl::payloadHtml(shown,"evidence").find("KROM eigenvalues")!=std::string::npos,"exports keep the eigenvalue panel");
+        }
+        {   // A child krom stores only what it added: its parent's parts reach an animation's panels too.
+            auto parent=model;
+            KoopmanModes readout; readout.matrix={{1,0},{0.5,0}}; readout.outputs=1; readout.modes=2;
+            parent.setReconstruction("radius",readout);
+            const auto parentPath=root/"parent.npz", childPath=root/"child.npz";
+            saveKoopmanModel(parentPath,parent,R"({"label":"Parent","delta_t":0.1})",
+                {{"training_time",NpyArray::fromDoubles({4},{0,.1,0,.1})}});
+            auto child=loadKoopmanModel(parentPath);
+            child.setParent({parentPath,sha256File(parentPath),{child.spectrum().modeId(0),child.spectrum().modeId(1)}});
+            saveKoopmanModel(childPath,child,R"({"label":"Child","delta_t":0.1})");
+            const auto record=readNpz(childPath);
+            require(!record.contains("reconstruction__radius"),"the child refers to its parent's readout");
+            NpzRecord manifest;
+            manifest.arrays["metadata_json"]=NpyArray::fromString(R"({"schema":"dynsyslab.animation/v1","title":"A","panels":[{"source":")"
+                +childPath.generic_u8string()+R"(","view":"mode_weights"}]})");
+            const auto movie=dsl::buildNativePayload(root/"movie.npz","animation",manifest,json::parse(manifest.metadataJson()));
+            const auto direct=dsl::buildNativePayload(childPath,"mode_weights");
+            require(!movie.figures.empty() && !direct.figures.empty() && movie.animation,"an animation draws a composed child krom");
+            // So does the panel picker.
+            dsl::CatalogItem item; item.kind="krom"; item.source=childPath.u8string(); item.views={"mode_weights"};
+            dsl::BackendConfig config; config.projectRoot=config.archiveRoot=root; config.cache=root/"cache";
+            const auto choices=dsl::Backend(config).loadPanelChoices(item);
+            require(std::any_of(choices.begin(),choices.end(),[](const auto& c){return c.route=="mode_weights";}),"and so does the panel picker");
+        }
+        {   // Spectral measures: a unit-circle band's density and the atoms of one observable.
+            auto spectrum=model.spectrum();
+            SpectralBand band; band.name="circle"; band.method="reference"; band.grid={-0.5,0.0,0.5};
+            spectrum.addBand(band);
+            SpectralMeasure measure; measure.observable="radius"; measure.band="circle"; measure.density={0.1,0.4,0.1}; measure.totalMass=1.5;
+            spectrum.addMeasure(measure);
+            auto measured=model; measured.setSpectralEvidence(spectrum);
+            const auto path=root/"measured.npz";
+            saveKoopmanModel(path,measured,R"({"label":"Measured","delta_t":0.1})",
+                {{"training_time",NpyArray::fromDoubles({4},{0,.1,0,.1})}});
+            const auto shown=dsl::buildNativePayload(path,"spectral_measures");
+            require(shown.figures.size()==2 && shown.figures[0].kind=="three_d","one observable: the circle and its bands");
+            const auto& flat=shown.figures[1];
+            require(flat.xLabel=="angle theta (rad)" && flat.traces[0].x==band.grid && flat.traces[0].y==measure.density
+                && flat.traces[0].label.find("mass 1.5")!=std::string::npos,"the band's density against its parameter");
+            auto empty=dsl::buildNativePayload(source,"spectral_measures");
+            require(empty.figures.empty() && !empty.warnings.empty(),"a spectrum without measures says so");
         }
         interaction(real);
         dsl::renderPlotPng(domain,root/"domain.png",{1400,900});

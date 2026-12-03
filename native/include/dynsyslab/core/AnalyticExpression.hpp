@@ -1,7 +1,9 @@
 #pragma once
 
 #include <dynsyslab/core/Json.hpp>
+#include <complex>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -28,6 +30,12 @@ public:
     [[nodiscard]] json::Value toJson() const;
     [[nodiscard]] std::size_t stateDimension() const noexcept;
     [[nodiscard]] double evaluate(const double* state) const;
+    // Expressions as one function of a complex state (their holomorphic extension, for continuation into complex
+    // states): out[i] = expressions[i](state). Each operation takes its principal branch (an integer power is exact,
+    // with no cut). Only the elementary operations: constants, the state, + - * /, powers, exp, log, sin, cos, tanh and
+    // sech; throws for any other. Compiled once into a tape of operations, so a call is cheap.
+    using ComplexFunction = std::function<void(const std::complex<double>* state, std::complex<double>* out)>;
+    [[nodiscard]] static ComplexFunction complexified(const std::vector<AnalyticExpression>& expressions);
     [[nodiscard]] AnalyticExpression derivative(std::size_t axis) const;
     [[nodiscard]] AnalyticExpression flowDerivative(
         const std::vector<AnalyticExpression>& vectorField, std::size_t order = 1) const;

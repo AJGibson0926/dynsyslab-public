@@ -1,5 +1,6 @@
 // figure_dataset operations (FigureDatasetOperations.hpp).
 #include "FigureDatasetOperations.hpp"
+#include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/KoopmanModel.hpp>
@@ -9,13 +10,15 @@
 #include <stdexcept>
 
 namespace dynsyslab::workflow::postprocess_detail {
-namespace json = core::json;
 
-FigureSeries psiSeries(const json::Value& spec, const core::NpzRecord& source) {
+FigureSeries psiSeries(const json::Value& spec, const core::NpzRecord& source, const std::filesystem::path& path) {
     const auto kromPath = spec.at("krom").string();
     if (kromPath.empty()) throw std::invalid_argument("figure_dataset psi needs a krom path");
     const auto model = core::loadKoopmanModel(std::filesystem::u8path(kromPath));
-    const auto& states = source.at(spec.at("array").string("values"));
+    if (!spec.at("column").isNull() || !spec.at("columns").isNull())
+        throw std::invalid_argument("figure_dataset psi reads every column of its array; select modes instead");
+    const auto arrayName = spec.at("array").string("values");
+    const auto& states = source.at(arrayName);
     const std::size_t columns = states.shape.size() == 2 ? states.shape[1] : 1;
     // Rows are physical states, or the K-ROM's own coordinates (e, xi, ...): a causal-history
     // K-ROM is evaluated only on its coordinates, since its state map needs the history window.
@@ -35,7 +38,10 @@ FigureSeries psiSeries(const json::Value& spec, const core::NpzRecord& source) {
     const auto part = spec.at("part").string("real");
     if (part != "real" && part != "imag" && part != "abs" && part != "phase")
         throw std::invalid_argument("figure_dataset psi part must be real, imag, abs or phase");
-    const auto values = states.doubles();
+    auto values = states.doubles();
+    const auto meta = source.metadataJson().empty() ? json::Value{} : json::parse(source.metadataJson());
+    if (!onCoordinates && arrayName == (source.contains("values") ? "values" : "states") && storedInDimensionalUnits(meta))
+        values = loadSource(path).values();  // the model's units, in which psi is a function of the state
     const std::size_t rows = values.size() / columns;
     FigureSeries series(modes.size(), std::vector<double>(rows));
     for (std::size_t r = 0; r < rows; ++r) {
@@ -52,7 +58,8 @@ FigureSeries psiSeries(const json::Value& spec, const core::NpzRecord& source) {
 }
 
 void applyOperation(const std::string& operation, const json::Value& spec, FigureSeries& series,
-                    const core::NpzRecord& source, const std::function<FigureSeries(const json::Value&)>& seriesOf) {
+                    const std::function<FigureSeries(const json::Value&)>& seriesOf,
+                    const std::function<std::vector<double>(const json::Value&)>& clockOf) {
     if (series.empty() || series.front().empty()) throw std::invalid_argument("figure_dataset: empty series");
     const std::size_t rows = series.front().size();
     if (operation == "column" || operation == "psi") return;
@@ -69,6 +76,14 @@ void applyOperation(const std::string& operation, const json::Value& spec, Figur
         const auto other = seriesOf(spec.at("minus"));
         if (other.front().size() != rows || (other.size() != 1 && other.size() != series.size()))
             throw std::invalid_argument("figure_dataset difference: the two specs differ in shape");
+        const auto here = clockOf(spec), there = clockOf(spec.at("minus"));
+        if (here.size() == rows && there.size() == rows && rows > 1) {
+            const double step = std::abs(here.back() - here.front()) / double(rows - 1);
+            for (std::size_t r = 0; r < rows; ++r)
+                if (std::abs(here[r] - there[r]) > 1e-6 * step + 1e-12 * std::abs(here[r]))
+                    throw std::invalid_argument("figure_dataset difference: the two specs are sampled at different times; "
+                                                "put one \"onto\" the other's clock");
+        }
         for (std::size_t k = 0; k < series.size(); ++k)
             for (std::size_t r = 0; r < rows; ++r) series[k][r] -= other[other.size() == 1 ? 0 : k][r];
         return;
@@ -77,7 +92,7 @@ void applyOperation(const std::string& operation, const json::Value& spec, Figur
         if (rows < 2) throw std::invalid_argument("figure_dataset diff needs two rows");
         std::vector<double> step(rows - 1, 1.0);
         if (spec.at("per_time").boolean(false)) {
-            const auto clock = source.at(spec.at("clock").string("time")).doubles();
+            const auto clock = clockOf(spec);
             if (clock.size() != rows) throw std::invalid_argument("figure_dataset diff per_time needs a matching clock");
             for (std::size_t r = 0; r + 1 < rows; ++r) step[r] = clock[r + 1] - clock[r];
         }

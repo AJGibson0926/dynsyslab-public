@@ -1,4 +1,5 @@
 #pragma once
+// The Popov-Belevitch-Hautus rank test (Hautus, Indag. Math. 31, 1969).
 #include <complex>
 #include <cstddef>
 #include <vector>

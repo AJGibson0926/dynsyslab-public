@@ -2,10 +2,12 @@
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/KoopmanBilinearBridge.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/ScientificCompatibility.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/workflow/ControlFactory.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -41,17 +43,48 @@ BoundBilinearCertificate bindBilinearCertificate(const json::Value& settings, co
 
     const auto split = c::continuousBilinearSplit(model, representation);
     const auto n = split.stateDimension, m = split.inputDimension;
-    if (required(archive, "continuous_generator", n * n) != split.A
-        || required(archive, "continuous_offsets", n * m) != split.B0)
-        throw std::invalid_argument("bilinear_certificate generator or input offset differs from this K-ROM");
     std::vector<double> operators;
     for (const auto& matrix : split.B) operators.insert(operators.end(), matrix.begin(), matrix.end());
-    if (required(archive, "continuous_operators", m * n * n) != operators)
+    // A certificate computed when both members of a conjugate pair were states holds on the pair's one block:
+    // that block is an invariant subspace of its closed loop (KoopmanSplit.hpp gives the maps).
+    const auto stored = model.storedSplitDimension();
+    const bool redundant = stored != n && archive.contains("continuous_generator")
+        && archive.at("continuous_generator").doubles().size() == stored * stored;
+    const auto width = redundant ? stored : n;
+    auto generator = required(archive, "continuous_generator", width * width);
+    auto offsets = required(archive, "continuous_offsets", width * m);
+    auto bilinear = required(archive, "continuous_operators", m * width * width);
+    if (redundant) {
+        const auto congruent = [&](const std::vector<double>& matrix) {
+            return c::splitGain(model, c::splitRows(model, matrix, stored, "certificate matrix"), n, "certificate matrix");
+        };
+        generator = congruent(generator);
+        offsets = c::splitRows(model, offsets, m, "certificate offset");
+        std::vector<double> mapped;
+        for (std::size_t input = 0; input < m; ++input) {
+            const auto from = bilinear.begin() + std::ptrdiff_t(input * stored * stored);
+            const auto one = congruent({from, from + std::ptrdiff_t(stored * stored)});
+            mapped.insert(mapped.end(), one.begin(), one.end());
+        }
+        bilinear = std::move(mapped);
+    }
+    const auto equal = [&](const std::vector<double>& left, const std::vector<double>& right) {
+        if (!redundant) return left == right;
+        double difference = 0.0, scale = 1.0;
+        for (std::size_t k = 0; k < left.size(); ++k) {
+            difference = std::max(difference, std::abs(left[k] - right[k]));
+            scale = std::max(scale, std::abs(right[k]));
+        }
+        return difference <= 1e-9 * scale;  // the two layouts add the same numbers in another order
+    };
+    if (!equal(generator, split.A) || !equal(offsets, split.B0))
+        throw std::invalid_argument("bilinear_certificate generator or input offset differs from this K-ROM");
+    if (!equal(bilinear, operators))
         throw std::invalid_argument("bilinear_certificate bilinear operators differ from this K-ROM");
 
     BoundBilinearCertificate bound;
-    bound.feedback.gain = required(archive, "certificate_K", m * n);
-    bound.feedback.targetLifted = required(archive, "target_lifted", n);
+    bound.feedback.gain = c::splitGain(model, required(archive, "certificate_K", m * width), m, "certificate_K");
+    bound.feedback.targetLifted = c::splitCoordinates(model, required(archive, "target_lifted", width), "target_lifted");
     bound.feedback.targetInput = required(archive, "target_input", m);
     bound.feedback.sampleTime = record.at("sample_time").number(0.0);
     json::Value::Object evidence{

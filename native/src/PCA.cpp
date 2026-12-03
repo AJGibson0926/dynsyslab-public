@@ -136,6 +136,23 @@ BaggedPCAResult baggedPrincipalComponentAnalysis(
         for (std::size_t column=0;column<features;++column)
             components[mode*features+column]/=norm;
         ratios[mode]/=static_cast<double>(options.bags);
+        // Averaged directions are no longer orthogonal: orthonormalize them in order (modified Gram-Schmidt),
+        // so the scores are coordinates of the projection.
+        for (std::size_t other=0;other<mode;++other) {
+            double overlap=0.0;
+            for (std::size_t column=0;column<features;++column)
+                overlap+=components[mode*features+column]*components[other*features+column];
+            for (std::size_t column=0;column<features;++column)
+                components[mode*features+column]-=overlap*components[other*features+column];
+        }
+        double remaining=0.0;
+        for (std::size_t column=0;column<features;++column)
+            remaining+=components[mode*features+column]*components[mode*features+column];
+        remaining=std::sqrt(remaining);
+        if (!(remaining>1e-8))
+            throw std::runtime_error("bagged PCA: the averaged components are linearly dependent; lower the rank");
+        for (std::size_t column=0;column<features;++column)
+            components[mode*features+column]/=remaining;
     }
     PCAResult aggregate=reference; aggregate.components=std::move(components);
     aggregate.explainedVarianceRatio=std::move(ratios);
@@ -147,6 +164,12 @@ BaggedPCAResult baggedPrincipalComponentAnalysis(
                 aggregate.scores[row*aggregate.rank+mode]+=centered[row*features+column]
                     *aggregate.components[mode*features+column];
         }
+    for (std::size_t mode=0;mode<aggregate.rank;++mode) {  // the singular values of these scores
+        double sum=0.0;
+        for (std::size_t row=0;row<samples;++row)
+            sum+=aggregate.scores[row*aggregate.rank+mode]*aggregate.scores[row*aggregate.rank+mode];
+        aggregate.singularValues[mode]=std::sqrt(sum);
+    }
     return {std::move(aggregate),options.bags,seed};
 }
 

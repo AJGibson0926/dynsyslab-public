@@ -170,6 +170,42 @@ void portableHierarchyReference() {
         batch, "campaign_summary", root, archiveRoot);
     require(summary.figures.size() == 2,
         "native campaign response payload is incomplete");
+    const auto time = dsl::buildHierarchyPayload(batch, "ensemble_time", root, archiveRoot);
+    require(time.figures.size() == 2 && time.figures[1].yLabel.rfind("velocity", 0) == 0 &&
+        time.figures[0].traces.size() == 1 && time.figures[0].traces[0].x == std::vector<double>({0.0, 1.0}) &&
+        time.figures[1].traces[0].y == std::vector<double>({0.0, -0.1}),
+        "ensemble time view does not draw each state against time");
+    bool refused = false;
+    try { (void)dsl::buildHierarchyPayload(batch, "ensemble_control", root, archiveRoot); }
+    catch (const std::exception&) { refused = true; }
+    require(refused, "a free ensemble offered control histories");
+    {
+        auto forced = dynsyslab::core::readNpz(solution);
+        forced.arrays["control_values"] = dynsyslab::core::NpyArray::fromDoubles({2, 1}, {0.5, 0.25});
+        dynsyslab::core::writeNpzAtomic(solution, forced);
+        const auto control = dsl::buildHierarchyPayload(batch, "ensemble_control", root, archiveRoot);
+        require(control.figures.size() == 1 && control.figures[0].traces.size() == 1 &&
+            control.figures[0].traces[0].y == std::vector<double>({0.5, 0.25}) &&
+            control.figures[0].traces[0].x == std::vector<double>({0.0, 1.0}),
+            "ensemble control view does not draw the archived input");
+    }
+    {   // the stored catalog notices a manifest edited after it was built
+        (void)dynsyslab::core::reconcileArchiveIndex(archiveRoot);
+        const auto before = dsl::Catalog::indexed(root, archiveRoot);
+        require(before.items[static_cast<std::size_t>(before.indexOf("batch"))].label == "portable batch",
+            "indexed catalog lost the batch label");
+        const auto again = dsl::Catalog::indexed(root, archiveRoot);
+        require(!before.sourceFingerprint.empty() && again.sourceFingerprint == before.sourceFingerprint,
+            "an unchanged archive changed its manifest fingerprint");
+        std::string text;
+        { std::ifstream input(manifest, std::ios::binary);
+          text.assign(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()); }
+        text.replace(text.find("portable batch"), 14, "renamed");
+        { std::ofstream output(manifest, std::ios::binary); output << text; }
+        const auto edited = dsl::Catalog::indexed(root, archiveRoot);
+        require(edited.items[static_cast<std::size_t>(edited.indexOf("batch"))].label == "renamed",
+            "the stored catalog hid a manifest edit");
+    }
     const auto bifurcation = dsl::buildHierarchyPayload(
         batch, "campaign_bifurcation", root, archiveRoot);
     require(bifurcation.figures.size() == 1 &&

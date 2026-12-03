@@ -1,4 +1,6 @@
 #pragma once
+// Continuous Kalman-Bucy estimation (Kalman & Bucy, J. Basic Eng. 83, 1961) in Koopman coordinates (Surana &
+// Banaszuk, IFAC-PapersOnLine 49, 2016).
 
 #include <dynsyslab/core/KoopmanModel.hpp>
 #include <dynsyslab/core/Observability.hpp>

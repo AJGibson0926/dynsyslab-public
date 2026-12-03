@@ -51,4 +51,10 @@ private:
     bool initialized_{false}, bilinear_{false};
     KoopmanEstimate estimate_;
 };
+// A recorded run through KoopmanLQEObserver: `inputs` holds the input applied since the previous sample,
+// (samples - 1) x input; `controlMap` is a stored map (or "none"). Otherwise as runKoopmanLQEFromLifted.
+[[nodiscard]] KoopmanLQEResult runKoopmanLQEWithInput(const KoopmanModel& model,const KoopmanLQEDesign& design,
+    const std::string& controlMap,const std::vector<double>& time,const std::vector<double>& measurements,
+    const std::vector<double>& inputs,const std::vector<double>& initialRealLiftedValues,
+    const std::vector<double>& trueOutputs={});
 } // namespace dynsyslab::core

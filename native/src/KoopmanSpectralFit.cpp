@@ -3,6 +3,7 @@
 #include <dynsyslab/numerics/MatrixFunctions.hpp>
 #include <dynsyslab/numerics/LeastSquares.hpp>
 #include <dynsyslab/core/ExpansionDictionary.hpp>
+#include <algorithm>
 #include <limits>
 namespace dynsyslab::core {
 using namespace spectral_detail;
@@ -22,9 +23,70 @@ KoopmanModel kromOfCompression(KoopmanCompression compression,std::optional<Func
     model.setCompression(std::move(compression));
     return model;
 }
+// The krom whose eigenpairs are the caller's eigenvalues, each with its residual minimizer on the fit's
+// frozen dictionary (Colbrook & Townsend, Comm. Pure Appl. Math. 77, 2024: the minimizer of
+// ||Psi_Y g - mu Psi_X g|| / ||Psi_X g|| is the pseudospectrum's approximate eigenfunction at mu).
+KoopmanModel fixedEigenvalueKrom(const KoopmanModel& fit,const KoopmanSnapshotPairs& data,
+                                 const std::vector<std::complex<double>>& rates) {
+    const auto& compression=*fit.compression();
+    const double dt=compression.sampleInterval;
+    std::vector<std::complex<double>> grid,multipliers;
+    std::vector<std::pair<std::size_t,bool>> source;  // grid point, conjugated
+    auto listed=[&](std::complex<double> mu){
+        for(const auto v:multipliers)if(std::abs(v-mu)<=1e-12*std::max(1.0,std::abs(mu)))return true;
+        return false;
+    };
+    for(const auto rate:rates) {
+        if(!std::isfinite(rate.real())||!std::isfinite(rate.imag()))throw std::invalid_argument("Fixed eigenvalues must be finite");
+        // Im lambda dt = pi itself is a negative real multiplier: admissible, up to the rounding of the rate.
+        constexpr double pi=3.14159265358979323846;
+        if(std::abs(rate.imag())*dt>pi*(1+1e-12))
+            throw std::invalid_argument("A fixed eigenvalue's frequency exceeds the sample interval's Nyquist limit");
+        auto mu=std::exp(rate*dt);
+        if(std::abs(std::abs(rate.imag())*dt-pi)<=pi*1e-12)mu=-std::abs(mu);
+        if(listed(mu))continue;
+        grid.push_back(mu);multipliers.push_back(mu);source.emplace_back(grid.size()-1,false);
+        if(std::abs(mu.imag())>1e-14&&!listed(std::conj(mu))){multipliers.push_back(std::conj(mu));source.emplace_back(grid.size()-1,true);}
+    }
+    if(grid.empty())throw std::invalid_argument("Fixed eigenvalues: none given");
+    std::vector<std::complex<double>> minimizers;
+    (void)koopmanResiduals(fit,data,grid,"empirical-training",&minimizers);
+    const auto& frozen=frozenDictionaryExpansion(fit);
+    const auto n=frozen.dictionary().size();
+    std::vector<std::complex<double>> coefficients;
+    for(const auto& [point,conjugated]:source)
+        for(std::size_t k=0;k<n;++k){const auto c=minimizers[point*n+k];coefficients.push_back(conjugated?std::conj(c):c);}
+    FunctionExpansion functions(std::make_shared<const ExpansionDictionary>(frozen.dictionary()),
+                                std::move(coefficients),frozen.coordinates());
+    KoopmanModel model(std::move(functions),Spectrum::fromDiscreteMultipliers(multipliers,dt),std::size_t(0));
+    auto kept=compression;
+    kept.operatorOfPairs=false;
+    kept.assumptions+=" Eigenvalues fixed by the caller; each eigenfunction is the residual minimizer at its eigenvalue.";
+    model.setCompression(std::move(kept));
+    return model;
+}
+}
+std::vector<double> koopmanSampleWeights(std::size_t samples,const std::vector<double>& supplied,const std::string& policy) {
+    return weights(samples,supplied,policy);
+}
+SpectralDictionary dictionaryOfUnscaledCoordinates(SpectralDictionary d,const std::vector<double>& s) {
+    if(s.size()!=d.dimension)throw std::invalid_argument("One scale per dictionary coordinate");
+    for(double v:s)if(!(v>0)||!std::isfinite(v))throw std::invalid_argument("Coordinate scales must be positive");
+    if(std::all_of(s.begin(),s.end(),[](double v){return v==1;}))return d;
+    if(d.kind=="fourier_hermite"&&s[0]!=1)
+        throw std::invalid_argument("Fourier-Hermite needs its angle in radians: give its channel scale 1");
+    // (x/s - c)/w = (x - s c)/(s w), and nodes are points of the same coordinates.
+    if(d.scale.empty())d.scale.assign(d.dimension,1);
+    for(std::size_t k=0;k<d.dimension;++k)d.scale[k]*=s[k];
+    for(std::size_t k=0;k<d.center.size();++k)d.center[k]*=s[k];
+    for(std::size_t k=0;k<d.nodes.size();++k)d.nodes[k]*=s[k%d.dimension];
+    d.validate();
+    return d;
 }
 KoopmanModel fitKoopmanSpectral(const KoopmanSnapshotPairs& data,const SpectralDictionary& dictionary,
                                 const KoopmanSpectralOptions& options,std::optional<FunctionDomain> domain) {
+    if(options.method=="stochastic_resdmd"&&!options.fixedRates.empty())
+        throw std::invalid_argument("Fixed eigenvalues are not supported for stochastic ResDMD");
     if(options.method=="stochastic_resdmd")return fitStochasticKoopmanSpectral(data,dictionary,options,std::move(domain));
     dictionary.validate();check(data,dictionary.dimension);
     if(!std::isfinite(options.sampleInterval)||options.sampleInterval<=0||
@@ -94,9 +156,10 @@ KoopmanModel fitKoopmanSpectral(const KoopmanSnapshotPairs& data,const SpectralD
     SpectralDiagnostics diagnostics;
     diagnostics.invariance=koopmanInvariance(product(rawX,model.basis,m,n,r),product(rawY,model.basis,m,n,r),m,r,options.relativeTolerance);
     auto krom=kromOfCompression(std::move(model),domain);
+    auto effective=data;effective.weights=w;
+    if(!options.fixedRates.empty())krom=fixedEigenvalueKrom(krom,effective,options.fixedRates);
     // The pairs' one-step residuals on the training data and, on the grid, the pseudospectrum with its
     // minimizers (Colbrook & Townsend 2024).
-    auto effective=data;effective.weights=w;
     std::vector<std::complex<double>> minimizers;
     krom.setSpectralEvidence(koopmanResiduals(krom,effective,options.residualGrid,"empirical-training",&minimizers));
     if(!minimizers.empty()) {

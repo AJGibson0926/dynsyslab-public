@@ -1,4 +1,5 @@
 #pragma once
+// Eigenvalues chosen for prediction along trajectories (Korda & Mezic, IEEE Trans. Autom. Control 65, 2020).
 
 #include <dynsyslab/core/KoopmanTraining.hpp>
 #include <dynsyslab/core/Observable.hpp>

@@ -46,6 +46,8 @@ CatalogItem itemFrom(const Value& value) {
     result.modified = value.at("modified").number();
     result.bytes = value.at("bytes").number();
     result.views = strings(value.at("views"));
+    // Older catalog files may offer the retired "open" route.
+    result.views.erase(std::remove(result.views.begin(), result.views.end(), "open"), result.views.end());
     result.tags = strings(value.at("tags"));
     result.role = value.at("role").string("primary");
     result.parentId = value.at("parent").string();
@@ -113,6 +115,7 @@ Catalog Catalog::fromJson(const std::string& text) {
     Catalog result;
     result.projectName = root.at("project").at("name").string();
     result.projectRoot = root.at("project").at("root").string();
+    result.sourceFingerprint = root.at("source_fingerprint").string();
     for (const auto& entry : root.at("view_labels").object())
         result.viewLabels.emplace(entry.first, entry.second.string());
     const auto rootPath = std::filesystem::u8path(result.projectRoot);
@@ -135,6 +138,7 @@ std::string Catalog::toJson() const {
     Value::Object project;
     project["name"] = projectName; project["root"] = projectRoot;
     root["project"] = Value(std::move(project));
+    if (!sourceFingerprint.empty()) root["source_fingerprint"] = sourceFingerprint;
     Value::Object labels;
     for (const auto& entry : viewLabels) labels[entry.first] = entry.second;
     root["view_labels"] = Value(std::move(labels));

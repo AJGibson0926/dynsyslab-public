@@ -28,6 +28,9 @@ std::vector<CoordinateChannel> evaluateCoordinateChannels(const SourceData& sour
 // column of the source, a time derivative, or a KROM observable reference.
 bool selectorNeedsCoordinateChange(const json::Value& item, const std::vector<std::string>& columns);
 
+// The column of a series one selector names: an index, a column name, or state_k. Throws for anything else.
+std::size_t columnIndex(const json::Value& selector, const std::vector<std::string>& names, const char* method);
+
 // Column names of a time-series archive: its recorded coordinate names, else
 // the system's state names for a physical record, always aliased by state_k.
 std::vector<std::string> timeSeriesColumnNames(const SourceData& source);

@@ -4,7 +4,8 @@
 // the dynamics of coherent structures", Q. Appl. Math. 45:561-571). Snapshots x_k minus a
 // reference x_r give orthonormal POD modes Phi (n x r) from the thin SVD; the state is
 // x ~= x_r + Phi z. The Galerkin reduced dynamics are z' = Phi^T f(x_r + Phi z) + Phi^T B u, and
-// the linear reduced operators at the reference A_r = Phi^T J(x_r) Phi, B_r = Phi^T B(x_r).
+// their expansion at the reference z' = c_r + A_r z + B_r u has the constant c_r = Phi^T f(x_r) (zero only when
+// the reference is an equilibrium) and the operators A_r = Phi^T J(x_r) Phi, B_r = Phi^T B(x_r).
 // Separate from the K-ROM: POD coordinates are not Koopman observables.
 #include <dynsyslab/core/System.hpp>
 
@@ -18,6 +19,7 @@ struct PodGalerkinModel {
     std::vector<double> modes;          // n x r, row-major, orthonormal columns
     std::vector<double> reference;      // n
     std::vector<double> singularValues; // all retained-candidate values, descending
+    std::vector<double> constant;       // r: Phi^T f(x_r)
     std::vector<double> A;              // r x r
     std::vector<double> B;              // r x m (empty without an input)
     std::size_t states{}, rank{}, inputs{};

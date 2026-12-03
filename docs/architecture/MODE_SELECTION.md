@@ -57,7 +57,7 @@ Sources: unforced records (readouts, invariance) and forced records with one sca
 | Setting | Default | Meaning |
 |---|---|---|
 | `krom` | — | candidate pool |
-| `measurement` | `far_field_acoustic_echo` | coordinate column or catalog observable |
+| `measurement` | required | coordinate column or catalog observable |
 | `time_window`, `forced_time_window` | all | rows of unforced / forced records |
 | `max_samples_per_record`, `sample_stride` | 20000, auto | thinning |
 | `invariance_horizon` | 0.25 | h of the integral form |

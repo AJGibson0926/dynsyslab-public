@@ -1,12 +1,14 @@
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchiveAudit.hpp>
 #include <dynsyslab/core/ArchiveDeduplication.hpp>
+#include <dynsyslab/core/Json.hpp>
 
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -153,6 +155,41 @@ void createOnlyPublication() {
     std::filesystem::remove_all(root);
 }
 
+// Text is stored as Unicode, older archives' one-byte-per-character text still reads, and metadata with
+// nonfinite numbers stays JSON.
+void textAndNumbers() {
+    namespace core = dynsyslab::core;
+    const std::string text = "\xcf\x84 = \xc2\xb5s, \xf0\x9d\x94\xbd";  // tau, micro, a 4-byte character
+    const auto stored = core::NpyArray::fromString(text);
+    require(stored.descriptor == "<U9" && stored.string() == text, "Unicode text changed in an archive");
+    core::NpyArray legacy{core::ArrayType::unicode, "<U" + std::to_string(text.size()), {}, {}};
+    legacy.data.resize(text.size() * 4, 0);
+    for (std::size_t k = 0; k < text.size(); ++k) legacy.data[4 * k] = static_cast<std::uint8_t>(text[k]);
+    require(legacy.string() == text, "older archives' text is not read");
+    require(core::NpyArray::fromString(legacy.string()).string() == text, "rewriting text changed it");
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const core::json::Value values = core::json::Value::Array{core::json::Value(nan), core::json::Value(HUGE_VAL), core::json::Value(1.5)};
+    const auto parsed = core::json::parse(core::json::dump(values));
+    require(parsed.array().at(0).isNull() && parsed.array().at(1).isNull() && parsed.array().at(2).number() == 1.5,
+            "nonfinite numbers make JSON unreadable");
+}
+
+// A damaged archive is an error, not a shorter archive.
+void damagedArchive() {
+    const auto path = std::filesystem::temp_directory_path() / "dynsyslab-native-archive-damaged.npz";
+    dynsyslab::core::NpzRecord record;
+    std::vector<double> values(20000);
+    for (std::size_t k = 0; k < values.size(); ++k) values[k] = std::sin(0.37 * double(k * k));
+    record.arrays["a"] = dynsyslab::core::NpyArray::fromDoubles({values.size()}, values);
+    record.arrays["b"] = dynsyslab::core::NpyArray::fromDoubles({values.size()}, values);
+    dynsyslab::core::writeNpzAtomic(path, record);
+    std::filesystem::resize_file(path, std::filesystem::file_size(path) / 4);
+    bool refused = false;
+    try { (void)dynsyslab::core::readNpz(path); } catch (const std::exception&) { refused = true; }
+    std::filesystem::remove(path);
+    require(refused, "a truncated archive was read as complete");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -160,6 +197,8 @@ int main(int argc, char** argv) {
         roundTrip();
         longPublicationPath();
         createOnlyPublication();
+        textAndNumbers();
+        damagedArchive();
         auditDuplicates();
         deduplicateRecoverably();
         if (argc > 1) readExisting(argv[1]);

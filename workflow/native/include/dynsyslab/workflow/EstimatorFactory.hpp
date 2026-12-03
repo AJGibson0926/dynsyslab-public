@@ -121,6 +121,11 @@ struct SensorDifferentiator {
     }
 };
 
+// psi of the sensor values as the measurement: the split coordinates, or for a measurement with one row per
+// coordinate of every stored eigenfunction (the krom_readout lifted_split readout) both members of each pair.
+[[nodiscard]] std::vector<double> liftedMeasurement(const core::KoopmanModel& model, const std::vector<double>& sensed,
+                                                    std::size_t outputs);
+
 [[nodiscard]] KlqeBinding bindKlqe(const json::Value& estimatorSpec, const core::KoopmanModel& model,
                                    const core::ODESystem& system);
 

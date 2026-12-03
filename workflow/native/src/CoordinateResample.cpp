@@ -47,13 +47,16 @@ dynsyslab::core::CoordinateSeries resampledCoordinates(const SourceData& source,
         {"time_step", step},
         {"source_uniform_time_steps", view.uniformTimeSteps()}};
     meta.object()["uniform_time_steps"] = series.uniformTimeSteps();
-    // Coordinate names and labels carry over: resampling keeps the components.
+    // Resampling keeps the components: what the coordinates are carries over; "names" only renames them.
     const auto original = source.metadataJson.empty() ? json::Value{} : json::parse(source.metadataJson);
-    for (const auto key : {"coordinate_names", "coordinate_labels", "coordinate_definition", "coordinate_provider",
-                           "value_space", "coordinate_transform_identity"})
-        if (!original.at(key).isNull() && settings.at("names").isNull()) meta.object()[key] = original.at(key);
+    for (const auto key : {"coordinate_definition", "coordinate_provider", "value_space", "coordinate_transform_identity",
+                           "coordinate_transform_archive", "history_span"})
+        if (!original.at(key).isNull()) meta.object()[key] = original.at(key);
+    if (settings.at("names").isNull())
+        for (const auto key : {"coordinate_names", "coordinate_labels"})
+            if (!original.at(key).isNull()) meta.object()[key] = original.at(key);
     // A resampled physical record stays a physical record (state coordinates of its system).
-    if (original.at("coordinate_provider").isNull()) {
+    if (isStateRecord(original)) {
         meta.object().erase("coordinate_provider");
         meta.object().erase("value_space");
     }

@@ -265,11 +265,13 @@ void appendHierarchyCatalog(Catalog& catalog, const std::filesystem::path& proje
                         item.views.push_back("three_d");
                     if (family == "ode") {
                         item.views.push_back("fourier");
+                        item.views.push_back("spectrogram");
                         item.views.push_back("time_frequency");
                     }
                     if (contains(item.tags, "forced")) {
                         item.views.push_back("control");
                         item.views.push_back("control_fourier");
+                        item.views.push_back("control_spectrogram");
                     }
                     item.properties.emplace("IC",
                         joined(numbers(trajectory.at("initial_state"))));

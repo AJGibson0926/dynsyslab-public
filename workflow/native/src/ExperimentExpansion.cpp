@@ -9,6 +9,7 @@
 
 #include <dynsyslab/core/Text.hpp>
 
+#include "MethodCatalog.hpp"
 #include "WorkflowSupport.hpp"
 #include "ExperimentJson.hpp"
 #include "ExperimentStages.hpp"
@@ -123,6 +124,12 @@ bool spectrumConsumer(const std::string& method) {
     return method == "sindy" || method == "boundary_eigenfunctions" || method == "eigenvalue_optimization";
 }
 
+bool namesSpectrum(const json::Value& settings) {  // the method's own choice of eigenvalues
+    for (const char* key : {"spectrum_archive", "krom", "eigenfunctions", "eigenvalues", "spectrum", "initial_spectrum"})
+        if (!settings.at(key).isNull()) return true;
+    return false;
+}
+
 // A "sequence" stage is a list of post-processing methods chosen by a
 // parameter. Each method becomes its own stage (ID_1, ID_2, ...) reading the
 // same sources, so each is reused or rerun on its own; a method that takes a
@@ -151,7 +158,7 @@ void expandSequences(json::Value& result) {
             if (!isObject(method) || method.at("name").string().empty())
                 throw std::invalid_argument("sequence stage '" + id + "' needs method names or {name, settings} objects");
             if (!previous.empty() && spectrumConsumer(method.at("name").string())
-                && method.at("settings").at("spectrum_archive").isNull())
+                && !namesSpectrum(method.at("settings")))
                 method.at("settings").at("spectrum_archive") = json::Value("${" + previous + ".archive}");
             const auto stageIdText = id + "_" + std::to_string(k + 1);
             json::Value job(json::Value::Object{{"schema", json::Value(kSchema)}, {"kind", json::Value("postprocess")},
@@ -160,7 +167,7 @@ void expandSequences(json::Value& result) {
             if (!stage.at("archive").isNull()) job.at("archive") = stage.at("archive");
             out.emplace_back(json::Value::Object{{"id", json::Value(stageIdText)}, {"job", std::move(job)}});
             generated.emplace_back(stageIdText);
-            previous = stageIdText;
+            if (methods::publishesSpectrum(method.at("name").string())) previous = stageIdText;
         }
         aliases[id] = json::Value(std::move(generated));
     }

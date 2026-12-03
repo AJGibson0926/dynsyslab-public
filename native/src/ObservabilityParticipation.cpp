@@ -33,18 +33,10 @@ std::vector<double> observabilityModeParticipation(const ObservabilityResult& re
 }
 
 std::vector<std::vector<std::size_t>> splitModeGroups(const KoopmanModel& model) {
-    // generatorSplit has a 2x2 rotation block exactly where a complex mode owns two coordinates.
-    const auto generator = model.generatorSplit();
-    const std::size_t n = model.splitDimension();
     std::vector<std::vector<std::size_t>> groups;
-    for (std::size_t row = 0; row < n;) {
-        if (row + 1 < n && generator[row * n + row + 1] != 0.0) {
-            groups.push_back({row, row + 1});
-            row += 2;
-        } else {
-            groups.push_back({row});
-            ++row;
-        }
+    for (const auto& block : model.splitModes()) {
+        groups.push_back({block.coordinate});
+        if (!block.real) groups.back().push_back(block.coordinate + 1);
     }
     return groups;
 }

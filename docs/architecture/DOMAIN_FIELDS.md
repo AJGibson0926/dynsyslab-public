@@ -56,7 +56,12 @@ the drawing in Viewer. Nothing below depends on anything above it.
   "variables": [...]}` (parameters are constants), `{"library": id}` (a shell entry plots its band's
   profile e^{iφ}) or
   `{"krom": path, "modes": [...]}`. A K-ROM whose coordinates cannot be computed from the state is
-  sampled on its own q.
+  sampled on its own q. `{"complexified": {"library": "principal", "axis": 0, "at": [1, 0], "order": 40,
+  "maximum_time": 300}}` evaluates a principal series entry at complex states (`core/ComplexContinuation.hpp`): the domain
+  is the complex plane (Re, Im) of state `axis`, the others held at `at`, and `domain` must give its bounds. States the
+  complexified flow does not carry to the equilibrium are undefined. `{"continued": {"library": "principal"}}` is the same
+  entry on the real state grid: the exact eigenfunction on the whole basin, or for a repelling equilibrium (Van der Pol's
+  focus) on its backward basin, the interior of the cycle.
 - `domain`: bounds, points, `axes` to grid and `anchor` for the rest. The default is the source
   trajectory's bounds with 4% padding, on every coordinate up to three.
 - `operation`: `evaluate` (default), `koopman_action`, `push_forward`, `pull_back` (the function is
@@ -72,6 +77,13 @@ Opening a grid-field archive offers **Function on its domain**:
   brightness = magnitude; Wegert, *Visual Complex Functions*, 2012), with a magnitude panel beside
   it. The toolbar switches to real/imaginary or magnitude/phase in place, without re-evaluating the
   grid; the same switch now works on observable phase maps of complex observables.
+- **Analytic landscape.** A `complexified` field opens on a 3-D surface of |g| coloured by arg g (`ComplexLandscape.hpp`),
+  heights clipped at three times the 75th percentile, with a mesh every twentieth node. This is the classical picture of a
+  complex function (Jahnke and Emde, *Tables of Functions*, 1909; Abramowitz and Stegun 1964, fig. 6.1 for Γ).
+- **Real, unit-modulus and unbounded functions.** A complex function that is real everywhere (an isostable) is drawn as a real
+  heat map, centred on zero when it changes sign so its zero set is the middle colour; one of constant modulus (an isochron)
+  by its phase alone. Colour ranges stop at the 2nd and 98th percentiles, magnitude panels and domain-colouring brightness at the
+  95th, so a function that grows without bound toward a cycle or a basin's edge does not wash out the rest.
 - **Status.** Points that are not valid are blank in the value panels. A separate status panel
   shows undefined, conflict and no-preimage points, and push-forwards add a fibre-spread panel.
 - **Frames.** Each frame, such as each step of the Koopman action, is its own page.

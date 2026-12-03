@@ -1,3 +1,4 @@
+#include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/core/DataObject.hpp>
 #include <dynsyslab/core/Archive.hpp>
@@ -203,6 +204,7 @@ std::optional<RunResult> reusableStage(const std::filesystem::path& archiveRoot,
         for (const auto& stage : manifest.at("stages").array()) {  // only completed stages are recorded
             if (identity(stage.at("job")) != wanted) continue;
             if (stage.at("pipeline").string() != detail::pipelineFingerprint()) continue;
+            if (stage.at("input_files").string() != dynsyslab::core::sha256Text(detail::inputFilesState(resolved))) continue;
             RunResult run{stage.at("kind").string(), L"reused from " + path.wstring(), {}, {}, {}};
             bool present = true;
             for (const auto& item : stage.at("archives").array()) {
@@ -403,7 +405,8 @@ RunResult executeExperiment(const json::Value& job, const std::filesystem::path&
         record.emplace_back(json::Value::Object{
             {"id", json::Value(id)}, {"kind", json::Value(run.kind)}, {"job", resolved},
             {"reused", json::Value(bool(reused))},
-            {"pipeline", json::Value(detail::pipelineFingerprint())},  // reused stages passed the same check
+            {"pipeline", json::Value(detail::pipelineFingerprint())},  // reused stages passed the same checks
+            {"input_files", json::Value(dynsyslab::core::sha256Text(detail::inputFilesState(resolved)))},
             {"archives", pathArray(run.archives)},
             {"methods", [&] { json::Value::Array m; for (const auto& x : run.methods) m.emplace_back(x);
                               return json::Value(std::move(m)); }()},

@@ -192,7 +192,14 @@ void PlotCanvas::pointerMove(POINT point) {
             if (hit == hitRegions_.end() || payload_->figures[hit->figureIndex].kind == "krom_spectrum") target.reset();
             else target = hit->figureIndex;
         }
-        if (target && *target != draggedPanel_ &&
+        if (target && *target != draggedPanel_ && payload_->layout == "grid"
+            && payload_->figures[draggedPanel_].gridRow >= 0 && payload_->figures[*target].gridRow >= 0) {
+            auto& dragged = payload_->figures[draggedPanel_];  // two cells of a comparison grid change places
+            auto& other = payload_->figures[*target];
+            std::swap(dragged.gridRow, other.gridRow); std::swap(dragged.gridColumn, other.gridColumn);
+            hoverProbe_.reset(); InvalidateRect(window_, nullptr, FALSE);
+            UpdateWindow(window_);
+        } else if (target && *target != draggedPanel_ &&
             movePanel(payload_->figures, draggedPanel_, *target)) {
             rasterCache_.reset();
             moveIndexed(pinnedProbes_, draggedPanel_, *target);

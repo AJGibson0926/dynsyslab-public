@@ -167,4 +167,35 @@ KoopmanEstimate KoopmanLQEObserver::observe(double time,
     estimate_=std::move(next);previousMeasurement_=y;previousMeasurementInput_=applied;initialized_=true;
     return estimate_;
 }
+
+KoopmanLQEResult runKoopmanLQEWithInput(const KoopmanModel& model,const KoopmanLQEDesign& design,
+    const std::string& controlMap,const std::vector<double>& time,const std::vector<double>& measurements,
+    const std::vector<double>& inputs,const std::vector<double>& initial,const std::vector<double>& truth) {
+    const auto samples=time.size(),p=design.solution.measurementDimension,m=model.inputDimension();
+    const auto q=design.outputDimension?design.outputDimension:design.physicalStateDimension;
+    if(!samples||measurements.size()!=samples*p||inputs.size()!=(samples-1)*m
+        ||(!truth.empty()&&truth.size()!=samples*q))
+        throw std::invalid_argument("KLQE run arrays have inconsistent dimensions");
+    KoopmanLQEObserver observer(model,design,controlMap,initial);
+    KoopmanLQEResult result;
+    result.time=time;result.samples=samples;result.liftedDimension=model.splitDimension();
+    result.stateDimension=q;result.measurementDimension=p;
+    result.stateRmse.assign(q,0.0);result.innovationRmse.assign(p,0.0);
+    const auto append=[](std::vector<double>& to,const std::vector<double>& from){to.insert(to.end(),from.begin(),from.end());};
+    for(std::size_t k=0;k<samples;++k) {
+        const std::vector<double> y(measurements.begin()+k*p,measurements.begin()+(k+1)*p);
+        const auto estimate=observer.observe(time[k],y,k?std::vector<double>(inputs.begin()+(k-1)*m,inputs.begin()+k*m)
+            :std::vector<double>(m,0.0));
+        append(result.liftedEstimate,estimate.lifted);append(result.stateEstimate,estimate.output);
+        append(result.measurementEstimate,estimate.measurement);append(result.innovation,estimate.innovation);
+        for(std::size_t a=0;a<p;++a)result.innovationRmse[a]+=estimate.innovation[a]*estimate.innovation[a];
+        for(std::size_t j=0;!truth.empty()&&j<q;++j) {
+            const double error=truth[k*q+j]-estimate.output[j];
+            result.stateError.push_back(error);result.stateRmse[j]+=error*error;
+        }
+    }
+    for(double& value:result.stateRmse)value=std::sqrt(value/double(samples));
+    for(double& value:result.innovationRmse)value=std::sqrt(value/double(samples));
+    return result;
+}
 } // namespace dynsyslab::core

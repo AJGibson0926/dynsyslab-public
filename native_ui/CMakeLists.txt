@@ -39,6 +39,8 @@ add_library(dynsyslab_ui_support STATIC
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotSeries.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotHeatmap.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotColorbar.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotHeatmapBands.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotNotes.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/ComplexHeatmap.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/MathTextDrawing.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotCanvasInteraction.cpp
@@ -47,6 +49,7 @@ add_library(dynsyslab_ui_support STATIC
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotKromSelection.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotDragToolbar.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotLegend.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotLegendPlan.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotAxisBands.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotProbeOverlay.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotPanelChrome.cpp

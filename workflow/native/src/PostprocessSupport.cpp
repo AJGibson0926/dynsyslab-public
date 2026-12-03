@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <dynsyslab/core/ArchivedDriver.hpp>
 #include <dynsyslab/core/OutputPath.hpp>
 #include <cstdint>
 #include <limits>
@@ -9,6 +10,7 @@
 
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/core/FileDigest.hpp>
+#include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 
 #include <chrono>
@@ -59,6 +61,15 @@ std::string safeName(std::string value) {
     char digest[17];
     std::snprintf(digest, sizeof digest, "%016llx", static_cast<unsigned long long>(hash));
     return value.substr(0, head) + "~" + std::string(digest, 12) + "~" + value.substr(value.size() - tail);
+}
+
+std::filesystem::path unusedArchivePath(const std::filesystem::path& directory, const std::string& stem) {
+    const auto name = safeName(stem);
+    for (std::size_t suffix = 0; suffix < 10000; ++suffix) {
+        const auto path = directory / dynsyslab::core::wide(name + (suffix ? "__" + std::to_string(suffix) : "") + ".npz");
+        if (!std::filesystem::exists(dynsyslab::core::extendedLengthPath(path))) return path;
+    }
+    throw std::runtime_error("unable to allocate an unused post-processing archive path");
 }
 
 std::string safeArrayKey(std::string value) {
@@ -145,7 +156,7 @@ double uniformDeltaTime(const SourceData& source) {
         const double clockScale=std::max(std::abs(source.time()[i]),std::abs(source.time()[i-1]));
         const double tolerance=1e-8*step+8*std::numeric_limits<double>::epsilon()*clockScale;
         if (!(actual>0.) || !std::isfinite(actual) || std::abs(actual-step)>tolerance)
-            throw std::invalid_argument("DMD-family methods require uniform archived output time");
+            throw std::invalid_argument("this step requires uniform archived output time (coordinate_transform kind \"resample\" makes it so)");
     }
     return step;
 }
@@ -164,6 +175,10 @@ std::string metadata(const SourceData& source, const std::string& method,
         {"name","native-cpp"},{"compiled",true},{"python_required",false}};
     if (!source.metadataJson.empty()) {
         const auto sourceMetadata=json::parse(source.metadataJson);
+        // A series derived from a forced (or confirmed free) record keeps that: the training roles read it.
+        const auto dynamics=datasetDynamics(source);
+        if (dynamics!="unknown" && !result.count("forcing_type"))
+            result["forcing_type"]=dynamics=="forced"?"forced":"free";
         const char* copied[]{"system","system_label","system_preset",
             "resolved_system_parameters","parameter_units","dimensionless_groups",
             "dimensionless_group_units","equations_version","equations_fingerprint",
@@ -184,12 +199,14 @@ std::string metadata(const SourceData& source, const std::string& method,
                 sourceMetadata.at("dimensionless_group_units");
             configuration["equations_version"]=sourceMetadata.at("equations_version");
             configuration["initial_state"]=sourceMetadata.at("initial_state");
+            const auto driver=dynsyslab::core::archivedDriver(sourceMetadata);
+            if (driver.amplitude!=0.0) configuration["driver"]=dynsyslab::core::driverJson(driver);
             result["system_configuration"]=json::Value(std::move(configuration));
         }
     }
     const auto recorded=result["method"].string();  // the step's name
-    if(recorded=="hdmd" || recorded=="hankel_dmd" || recorded=="sindy" || recorded=="edmdc" || recorded=="dmdc"
-        || recorded=="boundary_eigenfunctions" || recorded=="echo_history_koopman" || recorded=="history_koopman") {
+    const auto role=trainingDataRole(recorded,json::Value::Object{});
+    if((role=="autonomous" && recorded!="koopman_validation") || role=="forced_allowed") {  // a fit: its training record
         auto refs=dynsyslab::core::koopmanDatasetReferencesFromMetadata(json::Value(result));
         dynsyslab::core::mergeKoopmanDatasetReference(refs,{
             std::filesystem::absolute(source.path).lexically_normal().generic_u8string(),
@@ -205,15 +222,12 @@ std::filesystem::path publishObject(const std::filesystem::path& root, const Sou
     // Filed by what the archive is (its declared kind, core/DataObject.hpp), stamped with how it was made.
     stampDataObject(archive, kind, method, {source.path});
     const auto directory = dynsyslab::core::objectDirectory(root, kind);
-    const auto stem=safeName(source.path.stem().u8string()+"__"+method+"__"+timestamp());
-    for (std::size_t suffix=0;suffix<10000;++suffix) {
-        const auto path=directory/dynsyslab::core::wide(stem
-            +(suffix?"__"+std::to_string(suffix):"")+".npz");
-        if(std::filesystem::exists(path))continue;
+    const auto stem=source.path.stem().u8string()+"__"+method+"__"+timestamp();
+    for (;;) {
+        const auto path=unusedArchivePath(directory,stem);
         try { dynsyslab::core::writeNpzAtomicNew(path,archive);return path; }
-        catch(...) { if(!std::filesystem::exists(path))throw; }
+        catch(...) { if(!std::filesystem::exists(dynsyslab::core::extendedLengthPath(path)))throw; }  // another process took the name
     }
-    throw std::runtime_error("unable to allocate an unused post-processing archive path");
 }
 
 std::filesystem::path publishKrom(const std::filesystem::path& root, const SourceData& source,

@@ -699,6 +699,7 @@
         "phase",
         "three_d",
         "fourier",
+        "spectrogram",
         "time_frequency",
         "control"
       ],

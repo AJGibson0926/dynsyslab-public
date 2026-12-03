@@ -175,6 +175,33 @@ void testGraphErrors(const fs::path& base) {
     check(throwsWith([&] { (void)workflow::loadJobGroup(job); }, "nesting deeper"), "depth limit");
 }
 
+// Editing a group keeps the other jobs' results, and an edited input reruns what depends on it.
+void testGroupEdits(const fs::path& base) {
+    const auto dir = base / "edits";
+    write(dir / "solve.job.json", kSolve);
+    const auto group = [&](const std::string& jobs) {
+        const auto file = dir / "group.job.json";
+        const auto text = R"({"schema":"dynsyslab.compute-job/v1","kind":"job_group","label":"edits","parameters":{"stop":0.5,"late":0.7},"jobs":[)" + jobs + "]}";
+        write(file, text);
+        return workflow::bindJobFile(json::parse(text), file);
+    };
+    const std::string kept = R"({"id":"kept","keep":true,"job":"solve.job.json"})";
+    const std::string added = R"({"id":"added","keep":true,"job":"solve.job.json","parameters":{"stop":"${params.late}"}})";
+    const auto root = base / "edits-run";
+    const auto first = workflow::executeJob(group(kept), root);
+    const auto archive = json::parse(read(first.manifest)).at("jobs").at("kept").at("archives").array()[0].string();
+    (void)workflow::executeJob(group(added + "," + kept), root);
+    const auto ledger = json::parse(read(first.manifest));
+    check(fs::is_regular_file(archive) && ledger.at("jobs").at("kept").at("reused").boolean(),
+          "inserting a job must leave another job's archive");
+    check(ledger.at("jobs").at("added").at("folder").string() != ledger.at("jobs").at("kept").at("folder").string(),
+          "each job has its own folder");
+    check(!ledger.at("jobs").at("added").at("pipeline").string().empty(), "the program is recorded");
+    write(dir / "solve.job.json", [&] { std::string text = kSolve; text.replace(text.find("1e-8"), 4, "1e-7"); return text; }());
+    (void)workflow::executeJob(group(kept), root);
+    check(!json::parse(read(first.manifest)).at("jobs").at("kept").at("reused").boolean(false), "an edited job runs again");
+}
+
 void testComparison(const fs::path& base) {
     core::NpzRecord a;
     a.arrays["x"] = core::NpyArray::fromDoubles({3}, std::vector<double>{1.0, 2.0, 3.0});
@@ -214,7 +241,10 @@ void testKromEditing(const fs::path& base) {
         const double z0 = (x - cx) / 2.0, z1 = y;
         return k[m * 3] * z0 + k[m * 3 + 1] * z1 + k[m * 3 + 2] * (z0 * z0);
     };
-    const auto movedPath = run("krom_recenter", R"({"target_state":[1.0,0.5]})");
+    bool refused = false;  // psi(x*) is not small there, so psi - psi(x*) is no eigenfunction
+    try { (void)run("krom_recenter", R"({"target_state":[1.0,0.5]})"); } catch (const std::exception&) { refused = true; }
+    check(refused, "recentring away from an equilibrium");
+    const auto movedPath = run("krom_recenter", R"({"target_state":[1.0,0.5],"equilibrium_tolerance":10})");
     const auto moved = core::readNpz(movedPath);
     const auto& before = coefficients;
     const auto after = core::loadKoopmanModel(movedPath).expansion().coefficients();
@@ -244,6 +274,7 @@ int main() {
         testKromEditing(base);
         testGraphErrors(base);
         testGroupRun(base);
+        testGroupEdits(base);
         testPin(base);
         std::cout << "job group tests passed\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; status = 1; }

@@ -7,6 +7,7 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <string>
 
 namespace dynsyslab::core {
 namespace {
@@ -50,6 +51,48 @@ void validate(const KoopmanTrajectoryEnsemble& source,const Observable& observab
                 "boundary eigenfunction trajectories require one uniform time grid");
 }
 
+// Initial states on a sampled orbit (its own later part included): how many, the largest difference between the
+// two values of psi there over the observable's RMS, and where it occurs. A state is on an orbit when it lies
+// within 1% of a segment's length of that segment (or within rounding of the data's range).
+struct Recurrence { std::size_t count{};double mismatch{};std::size_t start{},orbit{}; };
+Recurrence recurrence(const KoopmanTrajectoryEnsemble& source,const std::vector<std::complex<double>>& values,
+                      std::size_t modes,const std::vector<double>& rmsByMode) {
+    const std::size_t d=source.stateDimension,n=source.samples;
+    std::vector<double> lower(d,std::numeric_limits<double>::infinity()),upper(d,-std::numeric_limits<double>::infinity());
+    for(std::size_t index=0;index<source.states.size();++index){
+        lower[index%d]=std::min(lower[index%d],source.states[index]);
+        upper[index%d]=std::max(upper[index%d],source.states[index]);}
+    double range=0.0;
+    for(std::size_t axis=0;axis<d;++axis)range+=(upper[axis]-lower[axis])*(upper[axis]-lower[axis]);
+    range=std::sqrt(range);
+    Recurrence out;
+    for(std::size_t start=0;start<source.trajectories;++start){
+        const double* point=source.states.data()+start*n*d;
+        for(std::size_t orbit=0;orbit<source.trajectories;++orbit){
+            const double* path=source.states.data()+orbit*n*d;
+            for(std::size_t k=orbit==start?1:0;k+1<n;++k){
+                const double* a=path+k*d;const double* b=a+d;
+                double length=0.0,along=0.0,distance=0.0;
+                for(std::size_t axis=0;axis<d;++axis){
+                    length+=(b[axis]-a[axis])*(b[axis]-a[axis]);
+                    along+=(point[axis]-a[axis])*(b[axis]-a[axis]);}
+                const double fraction=length>0.0?std::clamp(along/length,0.0,1.0):0.0;
+                for(std::size_t axis=0;axis<d;++axis){
+                    const double gap=point[axis]-a[axis]-fraction*(b[axis]-a[axis]);distance+=gap*gap;}
+                if(std::sqrt(distance)>std::max(1.0e-9*range,0.01*std::sqrt(length)))continue;
+                ++out.count;
+                for(std::size_t mode=0;mode<modes;++mode){
+                    const auto left=values[(orbit*n+k)*modes+mode],right=values[(orbit*n+k+1)*modes+mode];
+                    const double gap=std::abs(values[start*n*modes+mode]-left-fraction*(right-left))
+                        /std::max(rmsByMode[mode],std::numeric_limits<double>::min());
+                    if(gap>out.mismatch){out.mismatch=gap;out.start=start;out.orbit=orbit;}}
+                break;  // one hit per orbit is enough
+            }
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 BoundaryEigenfunctionResult fitBoundaryEigenfunctions(
@@ -78,7 +121,7 @@ BoundaryEigenfunctionResult fitBoundaryEigenfunctions(
                 (trajectory*ensemble.samples+sample)*observable.outputDimension()));
         }
     std::vector<std::complex<double>> functionValues(flattened*modes);
-    std::vector<double> residuals;
+    std::vector<double> residuals,rmsByMode(modes);
     KoopmanModes reconstruction;
     reconstruction.outputs=observable.outputDimension();reconstruction.modes=modes;
     reconstruction.matrix.assign(reconstruction.outputs*modes,{});
@@ -115,6 +158,7 @@ BoundaryEigenfunctionResult fitBoundaryEigenfunctions(
             }
         residuals.push_back(std::sqrt(residualSquared)/std::max(
             std::sqrt(measurementSquared),std::numeric_limits<double>::min()));
+        for(const auto mode:assigned)rmsByMode[mode]=std::sqrt(measurementSquared/static_cast<double>(flattened));
         for(std::size_t local=0;local<assigned.size();++local){
             const std::size_t mode=assigned[local];
             reconstruction.matrix[output*modes+mode]=1.0;
@@ -125,6 +169,12 @@ BoundaryEigenfunctionResult fitBoundaryEigenfunctions(
                         *boundary[local*ensemble.trajectories+trajectory];
         }
     }
+    const auto overlap=recurrence(ensemble,functionValues,modes,rmsByMode);
+    if(overlap.mismatch>options.recurrenceTolerance)throw std::invalid_argument(
+        "boundary eigenfunctions: trajectory "+std::to_string(overlap.start)+" starts on the orbit of trajectory "
+        +std::to_string(overlap.orbit)+", where the fits give two values of psi that differ by "
+        +std::to_string(overlap.mismatch)+" of the observable's RMS (recurrence_tolerance "
+        +std::to_string(options.recurrenceTolerance)+"); use initial states on a non-recurrent set");
     InterpolationData functions;
     functions.trainingStates=std::move(states);
     functions.trainingValues=std::move(functionValues);
@@ -134,7 +184,7 @@ BoundaryEigenfunctionResult fitBoundaryEigenfunctions(
     functions.provenance="fitted boundary values with scattered state interpolation";
     reconstruction.relativeResidual=*std::max_element(residuals.begin(),residuals.end());
     return {std::move(functions),continuousEigenvalues,std::move(reconstruction),std::move(residuals),
-        modeGroups};
+        modeGroups,overlap.count,overlap.mismatch};
 }
 
 }  // namespace dynsyslab::core

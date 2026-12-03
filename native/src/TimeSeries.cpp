@@ -6,11 +6,6 @@
 
 namespace dynsyslab::core {
 
-bool FourierOptions::operator==(const FourierOptions& other) const noexcept {
-    return oneSided == other.oneSided && removeMean == other.removeMean
-        && window == other.window;
-}
-
 TimeSeries::TimeSeries(std::vector<double> time, std::vector<double> values,
                        std::size_t componentCount)
     : ownedTime_(std::make_shared<const std::vector<double>>(std::move(time))),
@@ -86,7 +81,5 @@ double TimeSeries::value(std::size_t sample, std::size_t component) const {
         throw std::out_of_range("TimeSeries value index");
     return valuesData_[sample * componentCount_ + component];
 }
-
-FourierSidecar TimeSeries::fourier() const { return FourierSidecar(*this); }
 
 }  // namespace dynsyslab::core

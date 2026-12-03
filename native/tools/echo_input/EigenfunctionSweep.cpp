@@ -134,6 +134,7 @@ void eigenfunctionSweep(const core::SystemConfiguration& config,const std::files
             options.relativeRidge=1e-10;
             const auto edmd=core::fitPooledPolynomialEDMD(runs,rank,options);
             core::EDMDModeSearchOptions search;
+            search.minimumDiscreteMagnitude=0.90;search.maximumDiscreteMagnitude=1.005;
             search.minimumContinuousReal=-0.5;search.maximumContinuousReal=-0.001;
             search.minimumContinuousImaginary=4.0;search.maximumContinuousImaginary=7.0;
             const auto modes=core::selectPolynomialEDMDModes(edmd,runs,search);

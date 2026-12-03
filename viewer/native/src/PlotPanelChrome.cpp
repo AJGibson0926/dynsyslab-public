@@ -1,5 +1,8 @@
 #include "PlotPanelChrome.hpp"
 
+#include "PlotFigureDrawing.hpp"
+
+#include <algorithm>
 #include <cmath>
 
 namespace dsl {
@@ -9,6 +12,25 @@ RECT panelRectangle(const Gdiplus::RectF& area) {
         static_cast<LONG>(std::lround(area.Y)),
         static_cast<LONG>(std::lround(area.GetRight())),
         static_cast<LONG>(std::lround(area.GetBottom()))};
+}
+
+void drawPlotTable(Gdiplus::Graphics& graphics, const Figure& figure, const Gdiplus::RectF& card,
+                   const theme::Fonts& fonts) {
+    HDC dc = graphics.GetHDC(); Gdiplus::Font face(dc, fonts.caption);
+    graphics.ReleaseHDC(dc);
+    const float height = face.GetHeight(&graphics) * 1.25f, top = card.Y + (figure.title.empty() ? 14.0f : 2.2f * height);
+    const float width = card.Width - 28.0f, name = width * 0.58f;
+    const auto fits = static_cast<std::size_t>(std::max(1.0f, (card.GetBottom() - 10.0f - top) / height));
+    Gdiplus::Pen rule(theme::color(theme::plotGrid), 1.0f);
+    for (std::size_t row = 0; row < std::min(fits, figure.table.size()); ++row) {
+        const float y = top + static_cast<float>(row) * height;
+        const bool cut = row + 1 == fits && figure.table.size() > fits;
+        const auto left = cut ? L"... " + std::to_wstring(figure.table.size() - row) + L" more" : wide(figure.table[row].first);
+        drawText(graphics, left, {card.X + 14.0f, y, name, height}, fonts.caption, theme::plotText);
+        if (!cut) drawText(graphics, wide(figure.table[row].second), {card.X + 14.0f + name, y, width - name, height},
+                           fonts.caption, theme::plotMuted, Gdiplus::StringAlignmentFar);
+        graphics.DrawLine(&rule, card.X + 14.0f, y + height, card.X + 14.0f + width, y + height);
+    }
 }
 
 void drawPanelChrome(Gdiplus::Graphics& graphics, const Gdiplus::RectF& card,

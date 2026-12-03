@@ -86,16 +86,15 @@ private:
 
 c::SystemConfiguration systemFrom(const json::Value& settings, const std::vector<std::filesystem::path>& sources) {
     c::SystemConfiguration out;
-    if (!settings.at("system").isNull()) {
-        out.identifier = settings.at("system").at("name").string();
-        out.preset = settings.at("system").at("preset").string();
-        for (const auto& [key, value] : settings.at("system").at("parameters").object()) out.parameters[key] = value.number();
+    const auto& given = settings.at("system");
+    if (!given.isNull()) {
+        out.identifier = systemIdentifier(given.at("identifier").string(given.at("name").string()));
+        out.preset = given.at("preset").string();
+        for (const auto& [key, value] : given.at("parameters").object()) out.parameters[key] = value.number();
     } else {
         if (sources.empty()) throw std::invalid_argument("reference_signal needs a system or a source archive");
-        const auto metadata = json::parse(c::readNpzIndex(sources.front()).metadataJson);
-        out.identifier = metadata.at("system").string();
-        out.preset = metadata.at("system_preset").string();
-        for (const auto& [key, value] : metadata.at("resolved_system_parameters").object()) out.parameters[key] = value.number();
+        out = systemConfiguration({sources.front(), c::readNpzIndex(sources.front()).metadataJson, {}});
+        out.driver = {};  // inverse_drive is the whole input
     }
     if (out.identifier.empty()) throw std::invalid_argument("reference_signal could not determine the system");
     return out;
@@ -105,6 +104,7 @@ c::SystemConfiguration systemFrom(const json::Value& settings, const std::vector
 
 std::filesystem::path runReferenceSignal(const std::vector<std::filesystem::path>& sources, const json::Value& settings,
                                          const std::filesystem::path& root, const std::string& label) {
+    if (sources.size() > 1) throw std::invalid_argument("reference_signal reads one source (its system and clock); give one job per source");
     const auto system = c::createSystem(systemFrom(settings, sources));
     const auto dimension = system->initialState().size();
     if (dimension != 2) throw std::invalid_argument("reference_signal currently supports position-velocity targets");
@@ -114,7 +114,10 @@ std::filesystem::path runReferenceSignal(const std::vector<std::filesystem::path
     std::vector<double> clock;
     if (!settings.at("clock").isNull()) {
         if (sources.empty()) throw std::invalid_argument("reference_signal clock needs a source archive");
-        clock = c::readNpz(sources.front()).at(settings.at("clock").at("array").string("time")).doubles();
+        const auto record = c::readNpz(sources.front());
+        clock = record.at(settings.at("clock").at("array").string("time")).doubles();
+        const double scale = storedTimeScale({sources.front(), record.metadataJson(), {}});  // the model's own time
+        if (scale != 1) for (auto& t : clock) t /= scale;
     } else {
         const auto& time = settings.at("time");
         const double start = time.at("start").number(0.0), stop = time.at("stop").number(NAN), step = time.at("step").number(NAN);
@@ -124,15 +127,18 @@ std::filesystem::path runReferenceSignal(const std::vector<std::filesystem::path
     }
     const auto n = clock.size();
     std::vector<double> states(n * dimension), derivatives(n * dimension), drive(n), residual(n);
-    std::vector<double> free(dimension), unit(dimension);
+    std::vector<double> free(dimension), unit(dimension), twice(dimension);
     for (std::size_t k = 0; k < n; ++k) {
         const auto sample = jet(clock[k]);
         const std::vector<double> x{sample.position, sample.velocity}, xdot{sample.velocity, sample.acceleration};
         system->rhsWithInput(clock[k], x.data(), 0.0, free.data());
         system->rhsWithInput(clock[k], x.data(), 1.0, unit.data());
+        system->rhsWithInput(clock[k], x.data(), 2.0, twice.data());
         double gg = 0.0, gr = 0.0;
         for (std::size_t i = 0; i < dimension; ++i) {
             const double g = unit[i] - free[i];
+            if (!(std::abs(twice[i] - free[i] - 2 * g) <= 1e-8 * (std::abs(free[i]) + std::abs(g))))
+                throw std::invalid_argument("reference_signal: the system is not affine in its input, so no drive u = (x' - f) / g exists");
             gg += g * g; gr += g * (xdot[i] - free[i]);
         }
         if (!(gg > 0.0)) throw std::runtime_error("reference_signal: the input has no effect at this target state");
@@ -147,19 +153,25 @@ std::filesystem::path runReferenceSignal(const std::vector<std::filesystem::path
         drive[k] = u; residual[k] = std::sqrt(leftover);
         for (std::size_t i = 0; i < dimension; ++i) { states[k * dimension + i] = x[i]; derivatives[k * dimension + i] = xdot[i]; }
     }
+    json::Value::Object resolved;
+    for (const auto& [key, value] : system->configuration().parameters) resolved[key] = value;
     c::NpzRecord record;
     record.arrays["time"] = c::NpyArray::fromDoubles({n}, clock);
+    record.arrays["values"] = c::NpyArray::fromDoubles({n, dimension}, states);  // the record's series, as of any time_series
     record.arrays["target_values"] = c::NpyArray::fromDoubles({n, dimension}, states);
     record.arrays["target_derivative"] = c::NpyArray::fromDoubles({n, dimension}, derivatives);
     record.arrays["inverse_drive"] = c::NpyArray::fromDoubles({n, 1}, drive);
     record.arrays["matching_residual"] = c::NpyArray::fromDoubles({n}, residual);
     record.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(json::Value::Object{
-        {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value("reference-signal")},
+        {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value(stageMethod("reference_signal"))},
         {"label", json::Value(label)}, {"system", json::Value(system->descriptor().identifier)},
+        {"system_preset", json::Value(system->configuration().preset)}, {"resolved_system_parameters", json::Value(std::move(resolved))},
+        {"coordinate_provider", json::Value("target")}, {"value_space", json::Value("target")},
+        {"coordinate_names", json::parse(jsonStringArray(system->descriptor().stateNames))},
         {"target", targetSpec}, {"data_role", json::Value("reference_signal")}})));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::timeSeries);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(label + "__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(record, dynsyslab::core::object_kind::timeSeries, "reference-signal", {});
     c::writeNpzAtomicNew(path, record);
     return path;

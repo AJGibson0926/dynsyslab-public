@@ -1,0 +1,376 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "hodgkin_huxley",
+ "description": "Known Koopman spectrum of the Hodgkin-Huxley model as implemented (native time in seconds), as data: only the passive-membrane limit g_na = g_k = 0 has closed forms: the exact voltage mode V - V*, the gates' principal modes at rest, the global sink's L2 and C0 regions and its lattice. With active conductances the rest state's eigenvalues have no closed form and nothing is stated.",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597): section 6 (eigenfunctions at equilibria)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (principal eigenfunctions and their products on an attracting equilibrium's basin)",
+  "hh": "Hodgkin and Huxley (1952), J. Physiol. 117:500-544 (rate functions as implemented, shifted to rest -65 mV)"
+ },
+ "definitions": [
+  [
+   "hh_vs",
+   "e_l + bias_current/g_l"
+  ],
+  [
+   "hh_um",
+   "hh_vs + 40"
+  ],
+  [
+   "hh_em",
+   "exp((0 - hh_um)/10)"
+  ],
+  [
+   "hh_am",
+   "0.1*hh_um/(1 - hh_em)"
+  ],
+  [
+   "hh_dam",
+   "0.1*((1 - hh_em) - hh_um*hh_em/10)/(1 - hh_em)^2"
+  ],
+  [
+   "hh_bm",
+   "4*exp((0 - hh_vs - 65)/18)"
+  ],
+  [
+   "hh_dbm",
+   "0 - hh_bm/18"
+  ],
+  [
+   "hh_ah",
+   "0.07*exp((0 - hh_vs - 65)/20)"
+  ],
+  [
+   "hh_dah",
+   "0 - hh_ah/20"
+  ],
+  [
+   "hh_eh",
+   "exp((0 - hh_vs - 35)/10)"
+  ],
+  [
+   "hh_bh",
+   "1/(1 + hh_eh)"
+  ],
+  [
+   "hh_dbh",
+   "hh_eh/(10*(1 + hh_eh)^2)"
+  ],
+  [
+   "hh_un",
+   "hh_vs + 55"
+  ],
+  [
+   "hh_en",
+   "exp((0 - hh_un)/10)"
+  ],
+  [
+   "hh_an",
+   "0.01*hh_un/(1 - hh_en)"
+  ],
+  [
+   "hh_dan",
+   "0.01*((1 - hh_en) - hh_un*hh_en/10)/(1 - hh_en)^2"
+  ],
+  [
+   "hh_bn",
+   "0.125*exp((0 - hh_vs - 65)/80)"
+  ],
+  [
+   "hh_dbn",
+   "0 - hh_bn/80"
+  ],
+  [
+   "hh_minf",
+   "hh_am/(hh_am + hh_bm)"
+  ],
+  [
+   "hh_hinf",
+   "hh_ah/(hh_ah + hh_bh)"
+  ],
+  [
+   "hh_ninf",
+   "hh_an/(hh_an + hh_bn)"
+  ],
+  [
+   "hh_lv",
+   "0 - 1000*g_l/capacitance"
+  ],
+  [
+   "hh_lm",
+   "0 - 1000*(hh_am + hh_bm)"
+  ],
+  [
+   "hh_lh",
+   "0 - 1000*(hh_ah + hh_bh)"
+  ],
+  [
+   "hh_ln",
+   "0 - 1000*(hh_an + hh_bn)"
+  ],
+  [
+   "hh_jm",
+   "1000*(hh_dam*(1 - hh_minf) - hh_dbm*hh_minf)"
+  ],
+  [
+   "hh_jh",
+   "1000*(hh_dah*(1 - hh_hinf) - hh_dbh*hh_hinf)"
+  ],
+  [
+   "hh_jn",
+   "1000*(hh_dan*(1 - hh_ninf) - hh_dbn*hh_ninf)"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "passive_voltage",
+   "title": "V - V* (passive membrane), eigenvalue -1000 g_l/C",
+   "kind": "exact",
+   "psi": "V - hh_vs",
+   "eigenvalue": "hh_lv",
+   "conditions": "Unforced passive membrane: g_na = g_k = 0, g_l > 0, capacitance > 0. Then V' = (1000/C)(bias_current - g_l (V - e_l)) is closed and linear, V* = e_l + bias_current/g_l, and each gate q' = 1000 (alpha_q(V)(1 - q) - beta_q(V) q) relaxes at the rest voltage. With the sodium or potassium conductance on, the rest state is the root of a transcendental current balance and its eigenvalues have no closed form: not stated.",
+   "derivation": "V' = (1000/C)(bias_current - g_l (V - e_l)) = -(1000 g_l/C)(V - V*) exactly when g_na = g_k = 0 (native time in seconds, hence 1000).",
+   "references": [
+    "hh"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "g_na",
+     "g_k"
+    ],
+    "positive": [
+     "g_l",
+     "capacitance"
+    ]
+   }
+  },
+  {
+   "id": "passive_gate_m",
+   "title": "Gate m principal mode at rest (passive membrane), eigenvalue -1000 (alpha_m + beta_m)(V*)",
+   "kind": "principal",
+   "psi": "hh_jm/(hh_lm - hh_lv)*(V - hh_vs) + (m - hh_minf)",
+   "eigenvalue": "hh_lm",
+   "conditions": "Unforced passive membrane: g_na = g_k = 0, g_l > 0, capacitance > 0. Then V' = (1000/C)(bias_current - g_l (V - e_l)) is closed and linear, V* = e_l + bias_current/g_l, and each gate q' = 1000 (alpha_q(V)(1 - q) - beta_q(V) q) relaxes at the rest voltage. With the sodium or potassium conductance on, the rest state is the root of a transcendental current balance and its eigenvalues have no closed form: not stated. Requires L_m != L_V.",
+   "derivation": "The Jacobian at (V*, m_inf, h_inf, n_inf) is lower triangular: its first row is (-1000 g_l/C, 0, 0, 0), row q has J_q0 = 1000 (alpha_q'(V*)(1 - q_inf) - beta_q'(V*) q_inf) and diagonal L_q = -1000 (alpha_q + beta_q)(V*). Left eigenvector of L_q: w = (J_q0/(L_q - L_V), e_q), so psi = J_q0/(L_q - L_V) (V - V*) + (q - q_inf). Rate derivatives in closed form: alpha_m = 0.1 u/(1 - E), u = V + 40, E = exp(-u/10), alpha_m' = 0.1 ((1 - E) - u E/10)/(1 - E)^2 (likewise alpha_n with 0.01, u = V + 55); beta_m' = -beta_m/18, alpha_h' = -alpha_h/20, beta_h' = E_h/(10 (1 + E_h)^2) with E_h = exp(-(V + 35)/10), beta_n' = -beta_n/80. Linearization: exact at the rest state only (no drift expressions, so no series).",
+   "references": [
+    "hh",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "g_na",
+     "g_k"
+    ],
+    "positive": [
+     "g_l",
+     "capacitance",
+     "hh_um^2 - 1e-6",
+     "hh_un^2 - 1e-6",
+     "(hh_lm - hh_lv)^2"
+    ]
+   }
+  },
+  {
+   "id": "passive_gate_h",
+   "title": "Gate h principal mode at rest (passive membrane), eigenvalue -1000 (alpha_h + beta_h)(V*)",
+   "kind": "principal",
+   "psi": "hh_jh/(hh_lh - hh_lv)*(V - hh_vs) + (h - hh_hinf)",
+   "eigenvalue": "hh_lh",
+   "conditions": "Unforced passive membrane: g_na = g_k = 0, g_l > 0, capacitance > 0. Then V' = (1000/C)(bias_current - g_l (V - e_l)) is closed and linear, V* = e_l + bias_current/g_l, and each gate q' = 1000 (alpha_q(V)(1 - q) - beta_q(V) q) relaxes at the rest voltage. With the sodium or potassium conductance on, the rest state is the root of a transcendental current balance and its eigenvalues have no closed form: not stated. Requires L_h != L_V.",
+   "derivation": "The Jacobian at (V*, m_inf, h_inf, n_inf) is lower triangular: its first row is (-1000 g_l/C, 0, 0, 0), row q has J_q0 = 1000 (alpha_q'(V*)(1 - q_inf) - beta_q'(V*) q_inf) and diagonal L_q = -1000 (alpha_q + beta_q)(V*). Left eigenvector of L_q: w = (J_q0/(L_q - L_V), e_q), so psi = J_q0/(L_q - L_V) (V - V*) + (q - q_inf). Rate derivatives in closed form: alpha_m = 0.1 u/(1 - E), u = V + 40, E = exp(-u/10), alpha_m' = 0.1 ((1 - E) - u E/10)/(1 - E)^2 (likewise alpha_n with 0.01, u = V + 55); beta_m' = -beta_m/18, alpha_h' = -alpha_h/20, beta_h' = E_h/(10 (1 + E_h)^2) with E_h = exp(-(V + 35)/10), beta_n' = -beta_n/80. Linearization: exact at the rest state only (no drift expressions, so no series).",
+   "references": [
+    "hh",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "g_na",
+     "g_k"
+    ],
+    "positive": [
+     "g_l",
+     "capacitance",
+     "hh_um^2 - 1e-6",
+     "hh_un^2 - 1e-6",
+     "(hh_lh - hh_lv)^2"
+    ]
+   }
+  },
+  {
+   "id": "passive_gate_n",
+   "title": "Gate n principal mode at rest (passive membrane), eigenvalue -1000 (alpha_n + beta_n)(V*)",
+   "kind": "principal",
+   "psi": "hh_jn/(hh_ln - hh_lv)*(V - hh_vs) + (n - hh_ninf)",
+   "eigenvalue": "hh_ln",
+   "conditions": "Unforced passive membrane: g_na = g_k = 0, g_l > 0, capacitance > 0. Then V' = (1000/C)(bias_current - g_l (V - e_l)) is closed and linear, V* = e_l + bias_current/g_l, and each gate q' = 1000 (alpha_q(V)(1 - q) - beta_q(V) q) relaxes at the rest voltage. With the sodium or potassium conductance on, the rest state is the root of a transcendental current balance and its eigenvalues have no closed form: not stated. Requires L_n != L_V.",
+   "derivation": "The Jacobian at (V*, m_inf, h_inf, n_inf) is lower triangular: its first row is (-1000 g_l/C, 0, 0, 0), row q has J_q0 = 1000 (alpha_q'(V*)(1 - q_inf) - beta_q'(V*) q_inf) and diagonal L_q = -1000 (alpha_q + beta_q)(V*). Left eigenvector of L_q: w = (J_q0/(L_q - L_V), e_q), so psi = J_q0/(L_q - L_V) (V - V*) + (q - q_inf). Rate derivatives in closed form: alpha_m = 0.1 u/(1 - E), u = V + 40, E = exp(-u/10), alpha_m' = 0.1 ((1 - E) - u E/10)/(1 - E)^2 (likewise alpha_n with 0.01, u = V + 55); beta_m' = -beta_m/18, alpha_h' = -alpha_h/20, beta_h' = E_h/(10 (1 + E_h)^2) with E_h = exp(-(V + 35)/10), beta_n' = -beta_n/80. Linearization: exact at the rest state only (no drift expressions, so no series).",
+   "references": [
+    "hh",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "g_na",
+     "g_k"
+    ],
+    "positive": [
+     "g_l",
+     "capacitance",
+     "hh_um^2 - 1e-6",
+     "hh_un^2 - 1e-6",
+     "(hh_ln - hh_lv)^2"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "passive_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (passive rest state)",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the rest state",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -(L_V + L_m + L_h + L_n)/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0 - (hh_lv + hh_lm + hh_lh + hh_ln)/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced passive membrane: g_na = g_k = 0, g_l > 0, capacitance > 0. Then V' = (1000/C)(bias_current - g_l (V - e_l)) is closed and linear, V* = e_l + bias_current/g_l, and each gate q' = 1000 (alpha_q(V)(1 - q) - beta_q(V) q) relaxes at the rest voltage. With the sodium or potassium conductance on, the rest state is the root of a transcendental current balance and its eigenvalues have no closed form: not stated. The rest state attracts every state of R^4 (V relaxes, then each gate's linear equation has positive rate).",
+   "derivation": "As for any hyperbolic sink: G(phi_t(y)) = exp(mu t) h(y) on a fundamental domain is in L2 exactly when 2 Re mu + tr Df(x*) < 0 (Liouville's formula); tr Df(x*) = L_V + L_m + L_h + L_n.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "g_na",
+     "g_k"
+    ],
+    "positive": [
+     "g_l",
+     "capacitance",
+     "hh_um^2 - 1e-6",
+     "hh_un^2 - 1e-6"
+    ]
+   }
+  },
+  {
+   "id": "passive_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (passive membrane)",
+   "function_space": "continuous functions on R^4 (the rest state's basin)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants)",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced passive membrane: g_na = g_k = 0, g_l > 0, capacitance > 0. Then V' = (1000/C)(bias_current - g_l (V - e_l)) is closed and linear, V* = e_l + bias_current/g_l, and each gate q' = 1000 (alpha_q(V)(1 - q) - beta_q(V) q) relaxes at the rest voltage. With the sodium or potassium conductance on, the rest state is the root of a transcendental current balance and its eigenvalues have no closed form: not stated.",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a section crossed once by every orbit: continuous at the rest state exactly when Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "g_na",
+     "g_k"
+    ],
+    "positive": [
+     "g_l",
+     "capacitance",
+     "hh_um^2 - 1e-6",
+     "hh_un^2 - 1e-6"
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "passive_lattice",
+   "generators": [
+    "passive_voltage",
+    "passive_gate_m",
+    "passive_gate_h",
+    "passive_gate_n"
+   ],
+   "function_space": "smooth (C^infinity) functions on R^4",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced passive membrane: g_na = g_k = 0, g_l > 0, capacitance > 0. Then V' = (1000/C)(bias_current - g_l (V - e_l)) is closed and linear, V* = e_l + bias_current/g_l, and each gate q' = 1000 (alpha_q(V)(1 - q) - beta_q(V) q) relaxes at the rest voltage. With the sodium or potassium conductance on, the rest state is the root of a transcendental current balance and its eigenvalues have no closed form: not stated. No resonance L_i = sum n_j L_j (sum n_j >= 2) among the four rates (not checked here).",
+   "derivation": "The rest state is a global, hyperbolic sink with real rates; nonresonant principal eigenfunctions exist on the whole basin (Kvalheim and Revzen 2021) and their products have the summed eigenvalues.",
+   "references": [
+    "kvalheim",
+    "mezic",
+    "hh"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "g_na",
+     "g_k"
+    ],
+    "positive": [
+     "g_l",
+     "capacitance",
+     "hh_um^2 - 1e-6",
+     "hh_un^2 - 1e-6",
+     "(hh_lm - hh_lv)^2",
+     "(hh_lh - hh_lv)^2",
+     "(hh_ln - hh_lv)^2"
+    ]
+   }
+  }
+ ]
+}

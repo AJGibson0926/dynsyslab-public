@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 
@@ -140,76 +141,82 @@ std::string arrayName(const char* path) {
     return value.extension() == L".npy" ? value.stem().u8string() : std::string{};
 }
 
+// The next entry, or false at the end. Anything libarchive cannot read is an error, not the end of the file.
+bool nextEntry(archive* handle, archive_entry*& entry, const std::filesystem::path& path) {
+    const int status = archive_read_next_header(handle, &entry);
+    if (status == ARCHIVE_EOF) return false;
+    if (status == ARCHIVE_OK || status == ARCHIVE_WARN) return true;
+    throw std::runtime_error("unreadable NPZ archive " + path.u8string() + ": "
+        + (archive_error_string(handle) ? archive_error_string(handle) : "unknown error"));
+}
+
+std::vector<std::uint8_t> readEntry(archive* handle, std::size_t size, const std::filesystem::path& path) {
+    std::vector<std::uint8_t> bytes(size);
+    for (std::size_t offset = 0; offset < size;) {
+        const auto count = archive_read_data(handle, bytes.data() + offset, size - offset);
+        if (count <= 0) throw std::runtime_error("truncated or damaged NPZ entry in " + path.u8string());
+        offset += static_cast<std::size_t>(count);
+    }
+    return bytes;
+}
+
+void writeEntry(archive* handle, archive_entry* entry, const void* data, std::size_t size, const char* context) {
+    if (archive_write_header(handle, entry) != ARCHIVE_OK
+        || archive_write_data(handle, data, size) != static_cast<la_ssize_t>(size)
+        || archive_write_finish_entry(handle) != ARCHIVE_OK) archiveError(handle, context);
+}
+
+using Reader = std::unique_ptr<archive, int (*)(archive*)>;
+using Entry = std::unique_ptr<archive_entry, void (*)(archive_entry*)>;
+
+Reader openReader(const std::filesystem::path& path) {
+    // libarchive reads standard input for an empty name.
+    if (path.empty()) throw std::invalid_argument("no archive path was given");
+    Reader handle(archive_read_new(), archive_read_free);
+    if (!handle) throw std::runtime_error("unable to allocate archive reader");
+    archive_read_support_format_zip(handle.get());
+    archive_read_support_filter_all(handle.get());
+#ifdef _WIN32
+    const int opened = archive_read_open_filename_w(handle.get(), path.c_str(), 10240);
+#else
+    const int opened = archive_read_open_filename(handle.get(), path.c_str(), 10240);
+#endif
+    if (opened != ARCHIVE_OK) archiveError(handle.get(), "unable to open NPZ archive");
+    return handle;
+}
+
 }  // namespace
 
 NpzRecord readNpzStored(const std::filesystem::path& path) {
-    archive* handle = archive_read_new();
-    if (!handle) throw std::runtime_error("unable to allocate archive reader");
-    archive_read_support_format_zip(handle);
-    archive_read_support_filter_all(handle);
-#ifdef _WIN32
-    const int opened = archive_read_open_filename_w(handle, path.c_str(), 10240);
-#else
-    const int opened = archive_read_open_filename(handle, path.c_str(), 10240);
-#endif
-    if (opened != ARCHIVE_OK) { const std::string message = archive_error_string(handle); archive_read_free(handle); throw std::runtime_error(message); }
+    const auto handle = openReader(path);
     NpzRecord result;
     archive_entry* entry = nullptr;
-    while (archive_read_next_header(handle, &entry) == ARCHIVE_OK) {
+    while (nextEntry(handle.get(), entry, path)) {
         const std::string name = arrayName(archive_entry_pathname(entry));
         const auto size = archive_entry_size(entry);
-        if (name.empty() || size < 0) { archive_read_data_skip(handle); continue; }
-        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-        std::size_t offset = 0;
-        while (offset < bytes.size()) {
-            const auto count = archive_read_data(handle, bytes.data() + offset, bytes.size() - offset);
-            if (count < 0) { archive_read_free(handle); throw std::runtime_error("unable to read NPZ entry"); }
-            if (count == 0) break;
-            offset += static_cast<std::size_t>(count);
-        }
-        bytes.resize(offset);
-        result.arrays.emplace(name, parseNpy(bytes));
+        if (name.empty() || size < 0) { archive_read_data_skip(handle.get()); continue; }
+        result.arrays.emplace(name, parseNpy(readEntry(handle.get(), static_cast<std::size_t>(size), path)));
     }
-    archive_read_free(handle);
     return result;
 }
 
 bool NpzIndex::contains(const std::string& name) const {
-    return std::find(arrays.begin(),arrays.end(),name)!=arrays.end();
+    return std::find(arrays.begin(), arrays.end(), name) != arrays.end();
 }
 
 NpzIndex readNpzIndexStored(const std::filesystem::path& path) {
-    archive* handle=archive_read_new();
-    if (!handle) throw std::runtime_error("unable to allocate archive reader");
-    archive_read_support_format_zip(handle); archive_read_support_filter_all(handle);
-#ifdef _WIN32
-    const int opened=archive_read_open_filename_w(handle,path.c_str(),10240);
-#else
-    const int opened=archive_read_open_filename(handle,path.c_str(),10240);
-#endif
-    if (opened!=ARCHIVE_OK) {
-        const std::string message=archive_error_string(handle);
-        archive_read_free(handle); throw std::runtime_error(message);
-    }
-    NpzIndex result; archive_entry* entry=nullptr;
-    while (archive_read_next_header(handle,&entry)==ARCHIVE_OK) {
-        const std::string name=arrayName(archive_entry_pathname(entry));
-        const auto size=archive_entry_size(entry);
-        if (name.empty() || size<0) { archive_read_data_skip(handle); continue; }
+    const auto handle = openReader(path);
+    NpzIndex result;
+    archive_entry* entry = nullptr;
+    while (nextEntry(handle.get(), entry, path)) {
+        const std::string name = arrayName(archive_entry_pathname(entry));
+        const auto size = archive_entry_size(entry);
+        if (name.empty() || size < 0) { archive_read_data_skip(handle.get()); continue; }
         result.arrays.push_back(name);
-        if (name!="metadata_json") { archive_read_data_skip(handle); continue; }
-        std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
-        std::size_t offset=0;
-        while (offset<bytes.size()) {
-            const auto count=archive_read_data(handle,bytes.data()+offset,bytes.size()-offset);
-            if (count<0) { archive_read_free(handle);
-                throw std::runtime_error("unable to read NPZ metadata entry"); }
-            if (count==0) break;
-            offset+=static_cast<std::size_t>(count);
-        }
-        bytes.resize(offset); result.metadataJson=parseNpy(bytes).string();
+        if (name != "metadata_json") { archive_read_data_skip(handle.get()); continue; }
+        result.metadataJson = parseNpy(readEntry(handle.get(), static_cast<std::size_t>(size), path)).string();
     }
-    archive_read_free(handle); return result;
+    return result;
 }
 
 // Adds the active run provenance to metadata_json; numerical arrays are never touched.
@@ -231,7 +238,8 @@ static NpyArray withRunProvenance(const NpyArray& array) {
 
 void writeTextZip(const std::filesystem::path& path, const std::vector<std::pair<std::string, std::string>>& entries) {
     std::filesystem::create_directories(extendedLengthPath(path.parent_path()));
-    archive* handle = archive_write_new();
+    const std::unique_ptr<archive, int (*)(archive*)> owner(archive_write_new(), archive_write_free);
+    archive* const handle = owner.get();
     if (!handle) throw std::runtime_error("unable to allocate archive writer");
     archive_write_set_format_zip(handle);
     archive_write_set_options(handle, "zip:compression=deflate");
@@ -242,20 +250,15 @@ void writeTextZip(const std::filesystem::path& path, const std::vector<std::pair
 #endif
     if (opened != ARCHIVE_OK) archiveError(handle, "unable to create ZIP");
     for (const auto& [name, text] : entries) {
-        archive_entry* entry = archive_entry_new();
-        archive_entry_set_pathname(entry, name.c_str());
-        archive_entry_set_filetype(entry, AE_IFREG);
-        archive_entry_set_perm(entry, 0644);
-        archive_entry_set_size(entry, static_cast<la_int64_t>(text.size()));
-        archive_entry_set_mtime(entry, 315532800, 0);  // 1980-01-01, the ZIP epoch
-        if (archive_write_header(handle, entry) != ARCHIVE_OK
-            || archive_write_data(handle, text.data(), text.size()) < 0) {
-            archive_entry_free(entry); archiveError(handle, "unable to write ZIP entry");
-        }
-        archive_entry_free(entry);
+        const Entry entry(archive_entry_new(), archive_entry_free);
+        archive_entry_set_pathname(entry.get(), name.c_str());
+        archive_entry_set_filetype(entry.get(), AE_IFREG);
+        archive_entry_set_perm(entry.get(), 0644);
+        archive_entry_set_size(entry.get(), static_cast<la_int64_t>(text.size()));
+        archive_entry_set_mtime(entry.get(), 315532800, 0);  // 1980-01-01, the ZIP epoch
+        writeEntry(handle, entry.get(), text.data(), text.size(), "unable to write ZIP entry");
     }
-    archive_write_close(handle);
-    archive_write_free(handle);
+    if (archive_write_close(handle) != ARCHIVE_OK) archiveError(handle, "unable to finish ZIP");
 }
 
 // libarchive option for the ZIP codec (lzma is ZIP method 14, as written by Python's zipfile).
@@ -287,25 +290,24 @@ void writeNpz(const std::filesystem::path& path, const NpzRecord& record, const 
 #else
     const int opened = archive_write_open_filename(handle, temporary.c_str());
 #endif
-    if (opened != ARCHIVE_OK) archiveError(handle, "unable to create NPZ archive");
+    if (opened != ARCHIVE_OK) {
+        const std::string detail = archive_error_string(handle) ? archive_error_string(handle) : "unknown error";
+        archive_write_free(handle);
+        throw std::runtime_error("unable to create NPZ archive: " + detail);
+    }
     try {
         for (const auto& [name, array] : record.arrays) {
             const auto bytes = encodeNpy(name == "metadata_json" && options.addRunProvenance
                 ? withRunProvenance(array) : array);
-            archive_entry* entry = archive_entry_new();
-            archive_entry_set_pathname(entry, (name + ".npy").c_str());
-            archive_entry_set_filetype(entry, AE_IFREG);
-            archive_entry_set_perm(entry, 0644);
-            archive_entry_set_size(entry, static_cast<la_int64_t>(bytes.size()));
-            if (archive_write_header(handle, entry) != ARCHIVE_OK) {
-                archive_entry_free(entry); archiveError(handle, "unable to write NPZ header");
-            }
-            if (archive_write_data(handle, bytes.data(), bytes.size()) < 0) {
-                archive_entry_free(entry); archiveError(handle, "unable to write NPZ entry");
-            }
-            archive_entry_free(entry);
+            const Entry entry(archive_entry_new(), archive_entry_free);
+            archive_entry_set_pathname(entry.get(), (name + ".npy").c_str());
+            archive_entry_set_filetype(entry.get(), AE_IFREG);
+            archive_entry_set_perm(entry.get(), 0644);
+            archive_entry_set_size(entry.get(), static_cast<la_int64_t>(bytes.size()));
+            writeEntry(handle, entry.get(), bytes.data(), bytes.size(), "unable to write NPZ entry");
         }
-        archive_write_close(handle);
+        // Closing writes the last block and the central directory: a full disk shows up here.
+        if (archive_write_close(handle) != ARCHIVE_OK) archiveError(handle, "unable to finish NPZ archive");
         archive_write_free(handle);
         handle = nullptr;
 #ifdef _WIN32

@@ -11,6 +11,7 @@ There are two entry points:
 | Data | Command |
 |---|---|
 | An archive the Viewer catalogs (solutions, control runs, KROMs, post-processing) | `render` / `inspect` |
+| Signals across time windows or runs, side by side (a `figure_dataset` with a `"grid"`) | `render --view comparison_grid` ([settings](VIEWER_REPORTS_AND_EXPORT.md#pipeline-figure-data)) |
 | Arrays you saved yourself in an `.npz` (one clock, any curves) | `time-series` |
 
 Both write a PNG and print a `dynsyslab.viewer.render/v1` JSON report (page count,
@@ -54,8 +55,10 @@ An unknown view lists the archive's routes and panel labels in the error.
 | `phase` | `Phase space`, colored by time, with target and estimate |
 | `fourier` | one-sided amplitude spectrum of each state (mean removed, Hann window) |
 | `control_fourier` | the same for each control input |
+| `spectrogram`, `control_spectrogram` | the windowed Fourier transform: amplitude over time and frequency |
+| `time_frequency` | one state (`--component`), a page per position of the moving window: series, spectrogram and the window's spectrum |
 | `estimator` | `Measurement and estimator prediction` (the measured output against the estimator's predicted measurement) and `Innovation` |
-| `time_frequency`, `three_d`, `observable_time`, `observable_heatmap` | as in the desktop Viewer |
+| `three_d`, `observable_time`, `observable_heatmap` | as in the desktop Viewer |
 
 **Control is never filtered or resampled.** When a sampled controller archives the
 input it applied at every controller step (`applied_input` on `estimator_time`),
@@ -68,10 +71,16 @@ Nyquist frequency is shown. Otherwise they use `control_values` on the output gr
 |---|---|
 | `--start t --stop t` | time window in the archive's stored clock units (the `time` array, e.g. τ). Applies to every route: time series, phase space, **and spectra**, which are computed over the window only. Arrays on other clocks (e.g. `estimator_time`) are windowed on their own clock. |
 | `--coordinates dimensional\|dimensionless` | display coordinates. Dimensional spectra are in Hz when the archive records seconds per time unit (`time_scale_to_seconds`); dimensional RPE control is in Pa. |
+| `--window-length t`, `--overlap 0.75`, `--window hann\|gaussian\|blackman\|hamming\|rectangular`, `--component n` | the moving window of the spectrogram views ([details](TIME_SERIES_AND_FOURIER.md)); the length in stored clock units, by default eight periods of the dominant frequency |
 | `--scale auto\|linear\|log\|symlog` | ordinate scale; `log` on spectra shows the full dynamic range |
 | `--x-range low:high`, `--y-range low:high` | fixed axis ranges in display units. A missing range is fitted to the data; the ordinate is fitted to the samples inside `--x-range`. |
 | `--title text` | replaces the title of a single panel, or prefixes every panel title |
 | `--width`, `--height`, `--page`, `--figure` | image size, dashboard page, single figure (zero-based) |
+| `--font-scale x` | plot text size, 0.5 to 4 (default 2.3; comparison grids 1.5). In SVG and HTML the text scales by x over that default |
+
+Ranges, `--figure` and `--font-scale` apply to PNG, SVG and HTML alike. A range that cannot be shown
+(a nonpositive bound on a log ordinate, any range on a three-state view) and a missing
+page or figure are errors.
 
 ### Compare runs
 
@@ -95,6 +104,7 @@ later runs are dashed.
 
 | Route | Panels |
 |---|---|
+| `spectrum` | any archive that holds a spectrum (a krom, a spectral fit, a library load), whatever produced it: its pairs, its lattices to `--lattice-order` (default 4; smooth eigenfunctions), its regions with their function spaces (one colour per space, the first red; the outermost point region as a pale area when no pseudospectrum covers the plane, every edge and continuous spectrum as solid lines), bands on a grid, and its pseudospectrum when computed in the plane shown. `--time-domain continuous\|discrete` (default: as computed) and `--delta-t dt` choose λ or μ = e^{λΔt}; `--pseudospectrum off` hides it. The title names the system and the time domain ("RPE spectrum (continuous time)", "… (discrete time, Δt = 0.05)"), and each pair is a filled point labelled λⱼ beside it. In discrete time every label is in multipliers: pairs μⱼ, the lattice μ₀^{n₀}μ₁^{n₁}, and a region's Re λ ⋚ c as |μ| ⋚ e^{cΔt} (λ = 0 as μ = 1); a statement of another form keeps λ, prefixed by μ = e^{λΔt}. `--reference-spectrum other.npz` draws another archive's regions, lattices and pairs (a system's known spectrum, such as a library load) beneath this source's pseudospectrum and its eigenvalues, to compare a fit with the exact spectrum: the reference's pairs as black stars named in the legend, the fit's eigenvalues inside the window as bold blue crosses (more than 30, as from H-DMD: small dots, with the first-listed pair as crosses, "leading fitted pair"), and the leading fitted eigenvalue with its residual in a note at the top left. The pseudospectrum is drawn in 14 bands of reversed viridis (small residual bright) with thin contour lines, from the 1st percentile of log₁₀ residual to the largest (an exact eigenvalue's zero would otherwise set the scale); a lattice in the plane shown (μ for `residual_grid`, λ for `"rates": true`) is drawn as it is, and one in the other plane is resampled onto this one through λ = log μ/Δt, blank outside the computed region (`SpectrumPseudospectrum.hpp`). The legend sits below the plot; with both `--x-range` and `--y-range` the discrete plane fills the plot instead of keeping equal axes. Rendered images omit the interactive toolbar. A region's statement is listed among the warnings. On a K-ROM of two states it also draws eigenfunctions, each on its own page, on `--domain x0:x1,y0:y1`; `--domain x0:x1` takes the second axis from free runs started at rest on that range: the band that holds half their time over two periods, rounded up to 1, 2 or 5 times a power of ten (default: the training states); brightness saturates at the 95th percentile of |ψ|: pairs by `--modes`, and lattice members by `--lattice-functions 2,0;1,1` (powers of the first lattice's generators: the product ψ₀²ψ₁⁰, ψ₀ψ₁, with eigenvalue Σ nⱼλⱼ), in `--complex-display` |
 | `koopman_spectrum` | a krom's eigenvalues on the unit circle over its pseudospectrum (log10 of the minimum residual, when the fit's `residual_grid` is a rectangular lattice), then each selected mode's eigenfunction; `--figure 0` renders the eigenvalue panel alone |
 | `mode_weights` | stems of each observable's modal weight on the mu and lambda planes |
 | `spectral_measures` | a krom whose spectrum holds bands or measures: per observable output, the atoms \|c_j\|² as 3-D stems at the multipliers on the unit circle with each unit-circle band's density drawn around the circle, and every band's density against its parameter with the atoms as stems (bands of one observable overlay: a system's exact reference band beside Rigged DMD's); one-point bands (packet centres) are markers |
@@ -179,7 +189,11 @@ DynSysLabViewerCli time-series --source run.npz --output comparison.png `
 | `--right-axis-label`, `--right-axis-scale s`, `--right-axis-offset c` | right ordinate for a curve stored as `c + s * value`; its ticks show `(plotted - c) / s`. In a `viewer_figure` job: `"right_axis":{"label":...,"scale":s,"offset":c}` |
 | `--curve-axis left\|right` | per curve, after its `--curve`: a right-axis curve gets its own ordinate, fitted to span the left curves' range and labelled by `--right-axis-label` (do not give a scale or offset). In a job: `"axis":"right"` on the curve |
 | `--stack-axes` | with right-axis curves: the left curves in an upper band and the right curves in a band of the same height below, each band with its own ticks and title (for example Re ψ above, Im ψ below). In a job: `"stack_axes":true` |
-| `--legend auto\|top` | `auto` (default): inside the plot, in the first corner (top right, top left, bottom right, bottom left) with no data under it; a time or spectrum plot with data in every corner gets the legend as one row between the title and the plot instead. `top`: always that row. Entries keep the curve order, so list curves in the groups they belong to. Also for `render`. In a job: `"legend":"top"` |
+| `--legend` | `auto` (default): inside the plot, in the first corner with no data under it. With data in every corner the legend goes outside, in the arrangement that leaves the largest plot among: all entries in a band above the plot, all in a column beside it, or the widest entries above and the rest beside; each with long entries kept on one line or broken after their colon (a label may also break at `\n`). `top`, `bottom`: a band above the plot or under its abscissa. `right`, `left`: a column beside the plot, which narrows for it. `top-right`, `top-left`, `bottom-right`, `bottom-left`: inside, in that corner, on a light backing. `none`. A legend outside that would leave the plot less than about 60% of the panel goes inside instead. Entries keep the curve order. Also for `render`. In a job or payload: `"legend"` |
+| `--legends "top:0,1;right:2,3;wrap"` | several legends: each a placement (`top`, `bottom`, `right`, `left`) and its entries, as positions among the labelled curves; `wrap` breaks long entries after their colon. Payload: `"legends": [{"placement", "entries", "wrap"}]` |
+| `--legend-columns n` | entries per row of a top or bottom legend; columns of a side legend (default: as many as fit). Payload: `"legend_columns"` |
+| `--per-page n`, `--grid RxC` | figures on a page, and `R` rows of `C` columns (`R` x `C` figures a page); either replaces a view's own pages. Payload: `"per_page"`, `"layout_columns"` |
+| `--inset auto\|off` | `auto` (default): a time plot whose short burst would flatten the panel draws a detail inset, and the main panel keeps the settled range. `off`: no inset (automatic or stored), and the plot keeps its full range. Also for `render`. In a job: `"inset":"off"` |
 | `--spectrum [--frequency-scale k]` | replace each time curve by its one-sided amplitude spectrum over the window (mean removed, Hann; the archive convention). Frequency is cycles per clock unit × k, without the zero bin. Use `--time-label` for the frequency label. With `--x-range`, only the bins in that band are kept, before display thinning, so a zoom keeps full resolution. In a job: `"spectrum":true`, `"frequency_scale":k` |
 | `--scale`, `--x-range`, `--y-range`, `--title`, `--font-scale`, `--width`, `--height`, `--page` | as for archives. Plot text defaults to `--font-scale 2.3`; curves without `--line-width` use the Viewer default pens (3.6 pt curves, 3.0 pt targets) |
 

@@ -86,6 +86,16 @@ int main() {
         require(metadata.at("independent_archive").boolean()
             && metadata.at("system_configuration").at("identifier").string()=="duffing",
             "extracted KROM is not self-contained");
+        require(metadata.at("eigenvalue_lattice").at("error").isNull(),"the eigenvalue-lattice diagnostic failed");
+        {   // The same stage again in the same second: a second archive, never a replacement.
+            const auto again=dynsyslab::workflow::executeJob(job(source),root/"archives",{});
+            require(again.archives.front()!=result.archives.front()&&std::filesystem::is_regular_file(result.archives.front()),
+                "a repeated stage replaced an archive");
+        }
+        {   // What the stage read: the parent krom, once.
+            const auto inputs=metadata.at("data_object").at("produced_by").at("inputs");
+            require(inputs.array().size()==1&&!inputs.array()[0].at("sha256").string().empty(),"provenance inputs");
+        }
         const auto model=core::loadKoopmanModel(result.archives.front());
         require(model.liftedDimension()==1 && model.hasControlMap("constant")
             && model.hasControlMap("bilinear") && model.hasReconstruction("state"),

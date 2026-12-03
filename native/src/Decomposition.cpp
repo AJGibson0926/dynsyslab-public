@@ -1,4 +1,5 @@
 #include <dynsyslab/core/Decomposition.hpp>
+#include <dynsyslab/core/OneStepResidual.hpp>
 #include <dynsyslab/numerics/Eigensystem.hpp>
 #include <dynsyslab/numerics/LeastSquares.hpp>
 #include <dynsyslab/numerics/NormalEquations.hpp>
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <stdexcept>
 
 namespace dynsyslab::core {
@@ -107,9 +109,10 @@ void requireUniform(const std::vector<double>& time) {
     const double step=time[1]-time[0];
     if(!(step>0.0)||!std::isfinite(step))
         throw std::invalid_argument("HAVOK time must increase");
+    // Relative to the step (an absolute bound accepts any clock of microsecond steps), plus the rounding of t.
     for(std::size_t index=2;index<time.size();++index)
-        if(std::abs((time[index]-time[index-1])-step)
-            >1.0e-10*std::max(1.0,std::abs(step)))
+        if(std::abs((time[index]-time[index-1])-step)>1.0e-8*step
+            +8*std::numeric_limits<double>::epsilon()*std::max(std::abs(time[index]),std::abs(time[index-1])))
             throw std::invalid_argument("HAVOK requires uniform time steps");
 }
 
@@ -156,6 +159,10 @@ EDMDResult extendedDynamicModeDecomposition(
     if(options.dictionary.kind==DictionaryKind::polynomial)
         for(const auto& row:monomials(dimension,options.dictionary.polynomialDegree,options.dictionary.includeConstant))
             result.dictionaryExponents.insert(result.dictionaryExponents.end(),row.begin(),row.end());
+    const auto pairValues=std::ptrdiff_t((samples-1)*all.columns);
+    result.pairResiduals=oneStepResiduals(
+        {functions.values.begin(),functions.values.begin()+pairValues},
+        {functions.values.begin()+std::ptrdiff_t(all.columns),functions.values.end()},eigen.eigenvalues);
     result.eigenfunctionValues=functions.values;
     result.modes=modes.values;
     return result;

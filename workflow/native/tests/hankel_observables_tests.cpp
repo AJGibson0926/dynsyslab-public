@@ -92,7 +92,7 @@ void test(const std::filesystem::path& root) {
     }
     auto replay=job;
     replay.at("methods")=core::json::Value::Array{
-        core::json::Value::Object{{"name","hankel_matrix"},{"settings",channels}},
+        core::json::Value::Object{{"name","hankel_matrix"},{"settings",[&]{auto s=channels;s.object().erase("save_matrix");return s;}()}},
         core::json::Value::Object{{"name","hankel_svd"},{"settings",core::json::parse(R"({"use_previous_hankel":true,"center":true,"save_matrix":true})")}},
         core::json::Value::Object{{"name","hdmd"},{"settings",core::json::parse(R"({"use_previous_hankel":true,"rank":2,"save_matrix":true})")}}};
     const auto stored=workflow::executePostprocess(replay,root);

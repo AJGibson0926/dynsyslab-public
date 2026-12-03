@@ -133,8 +133,8 @@ publishes:
    - readouts C of the input channels (one per channel, and `reconstruction_matrix`) and of any
      catalog observables requested with `reconstruction_observables`.
 
-   Its eigenpairs have no residual (H-DMD computes none). Per-eigenfunction properties: value
-   error and Koopman residual of each representation, terminal modal amplitude and energy rank. The input's Hankel singular values are a property of the data the method read. The input
+   Each eigenpair carries its one-step residual on the window pairs. Per-eigenfunction properties: value
+   error of the evaluated representation, terminal modal amplitude and energy rank. The input's Hankel singular values are a property of the data the method read. The input
    series is referenced by its origin; no input values are copied.
 2. **matrix**, only with `save_matrix`: the Hankel matrix and its shifted pair.
 
@@ -152,21 +152,26 @@ publishes:
   coordinates.
   `sindy_dynamics` publishes a `dynamical_model`.
 - **DMD** (Schmid, *J. Fluid Mech.* 656, 2010; Tu et al., *J. Comput. Dyn.* 1, 2014) publishes a
-  **krom** with ψ = Φ⁺x as a linear expansion. The modes Φ and the reduced operator are properties.
+  **krom** with ψ = W⁻¹Uᵀx (the fitted operator's left eigenvectors) as a linear expansion, its
+  one-step residuals and a readout of every column. The modes Φ and the reduced operator are properties.
 - **EDMD** (Williams, Kevrekidis & Rowley, *J. Nonlinear Sci.* 25, 2015) publishes a **krom** in its
-  own dictionary. The modes and the operator are properties.
+  own dictionary, with its one-step residuals and a readout of every column. The modes and the operator
+  are properties.
 - **Spectral K-ROMs** (`koopman_spectral`; ResDMD: Colbrook & Townsend, *Comm. Pure Appl. Math.* 77,
-  2024) publish a **krom** with the frozen-dictionary expansion and an interpolation on the physical
-  states at the training columns; the one that is a function of the state is evaluated first. Each
+  2024) publish a **krom** with the frozen-dictionary expansion, an interpolation at the training columns
+  (on the physical states, or on the sampled columns of data without one) and a readout of every channel;
+  the representation that is a function of the state is evaluated first. Each
   eigenpair carries its one-step residual (`one-step`, `empirical-training`) of the frozen-dictionary
   expansion; a `residual_grid` becomes the spectrum's pseudospectrum; measures (mpEDMD, Rigged DMD,
   ResDMD; Colbrook, *SIAM J. Numer. Anal.* 61, 2023; Colbrook, Drysdale & Horning,
   arXiv:2405.00782) its spectral bands; the rest the krom's spectral diagnostics.
+- **`principal_eigenfunctions`** publishes a **krom** with the eigenvalues of the equations' linearization at the
+  attracting equilibrium its records reach, one expansion per mode and ψ at their samples
+  ([EIGENFUNCTION_OBJECTS.md](EIGENFUNCTION_OBJECTS.md#principal-eigenfunctions)).
 - **`eigenfunction_expansion`** publishes a **krom** with continuous eigenvalues only. Hand-given
   rates have no sampling interval.
 
-A DMD or EDMD fit whose eigenfunctions cannot be formed as an expansion publishes its spectrum,
-modes and operator as a `report`. With no producing system, a krom is coordinate-only.
+With no producing system, a krom is coordinate-only.
 
 ## Viewer
 

@@ -37,9 +37,34 @@ void writeSpectralEvidence(NpzRecord& archive, const Spectrum& spectrum) {
     }
 }
 
+// Regions and lattices: what a spectrum knows about sets of the plane, beside its pairs.
+void writeSpectralSets(NpzRecord& archive, const Spectrum& spectrum) {
+    if (!spectrum.regions().empty()) {
+        json::Value::Array regions;
+        for (const auto& r : spectrum.regions()) regions.push_back(spectralRegionJson(r));
+        archive.arrays["spectral_regions_json"] = NpyArray::fromString(json::dump(json::Value(std::move(regions))));
+    }
+    if (!spectrum.lattices().empty()) {
+        json::Value::Array lattices;
+        for (const auto& l : spectrum.lattices()) lattices.push_back(spectralLatticeJson(l));
+        archive.arrays["spectral_lattices_json"] = NpyArray::fromString(json::dump(json::Value(std::move(lattices))));
+    }
+}
+
 bool hasSpectralEvidence(const NpzRecord& archive) {
     return archive.contains("eigenpair_residual") || archive.contains("pseudospectrum_grid")
         || archive.contains("spectral_bands_json") || archive.contains("continuous_spectrum_json");
+}
+
+void readSpectralSets(const NpzRecord& archive, Spectrum& spectrum) {
+    if (archive.contains("spectral_regions_json")) {
+        const auto parsed = json::parse(archive.at("spectral_regions_json").string());
+        for (const auto& r : parsed.array()) spectrum.addRegion(spectralRegionFromJson(r));
+    }
+    if (archive.contains("spectral_lattices_json")) {
+        const auto parsed = json::parse(archive.at("spectral_lattices_json").string());
+        for (const auto& l : parsed.array()) spectrum.addLattice(spectralLatticeFromJson(l));
+    }
 }
 
 void readSpectralEvidence(const NpzRecord& archive, Spectrum& spectrum) {
@@ -130,6 +155,7 @@ void writeSpectrumArrays(NpzRecord& archive, const Spectrum& spectrum) {
     archive.arrays["eigenvalue_domain"] =
         NpyArray::fromString(spectrum.domain() == EigenvalueDomain::discreteTime ? "discrete" : "continuous");
     writeSpectralEvidence(archive, spectrum);
+    writeSpectralSets(archive, spectrum);
 }
 
 bool hasSpectrumArrays(const NpzRecord& archive) {
@@ -163,6 +189,7 @@ Spectrum readSpectrumArrays(const NpzRecord& archive, DataOrigin origin) {
         spectrum.setModeIds(std::move(ids));
     }
     readSpectralEvidence(archive, spectrum);
+    readSpectralSets(archive, spectrum);
     return spectrum;
 }
 

@@ -17,8 +17,8 @@ struct SindyDynamicsOptions {
     // Tikhonov ridge on the normalized problem, min ||A xi - b||^2 + ridge ||xi||^2 (ridge
     // regression: Hoerl & Kennard, Technometrics 12:55, 1970). Zero: plain least squares.
     double ridge{0.0};
-    // Per-sample weights on the instantaneous rows (empty: equal); a row's squared residual is
-    // multiplied by its weight.
+    // Per-sample weights (empty: equal); a row's squared residual is multiplied by its weight. A weak-form row
+    // takes the mean weight of its window.
     std::vector<double> sampleWeights;
     // Weak form: physical window lengths D (empty: instantaneous rows), windows starting every
     // `weakStride` samples. Only for a vector field (the response is the predictors' own rate).

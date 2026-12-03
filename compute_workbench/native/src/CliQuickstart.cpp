@@ -4,6 +4,7 @@
 #include "CliViewerFigures.hpp"
 
 #include <dynsyslab/workflow/Solve.hpp>
+#include <dynsyslab/core/Fourier.hpp>
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
 #include <dynsyslab/core/Json.hpp>

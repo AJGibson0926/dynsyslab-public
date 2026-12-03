@@ -1,5 +1,6 @@
 #include "PostprocessInternal.hpp"
-#include <dynsyslab/core/SpectrumArchive.hpp>
+#include "SpectrumSource.hpp"
+#include "TimeSeriesSource.hpp"
 #include "KromDatasetSupport.hpp"
 
 #include <dynsyslab/core/BoundaryEigenfunctions.hpp>
@@ -8,6 +9,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <memory>
 #include <stdexcept>
 
 namespace dynsyslab::workflow::postprocess_detail {
@@ -18,24 +20,14 @@ bool sameSystem(const dynsyslab::core::SystemConfiguration& left,
     return left.identifier==right.identifier&&left.parameters==right.parameters;
 }
 
-std::vector<std::complex<double>> spectrum(
-    const dynsyslab::core::NpzRecord& archive,const json::Value& metadata,
-    double& deltaTime) {
-    deltaTime=metadata.at("delta_t").number();
-    const auto spectrum=dynsyslab::core::readSpectrumArrays(archive);
-    if(!(deltaTime>0.0))deltaTime=spectrum.sampleInterval();
-    return spectrum.continuousRates();
-}
-
-std::vector<std::vector<std::size_t>> modeGroups(const json::Value& settings) {
-    std::vector<std::vector<std::size_t>> result;
-    for(const auto& group:settings.at("mode_groups").array()){
-        std::vector<std::size_t> row;
-        for(const auto& value:group.array())row.push_back(
-            static_cast<std::size_t>(value.number()));
-        result.push_back(std::move(row));
-    }
-    return result;
+// The given eigenvalues alone, in their own time domain, with their sample interval and logarithm branches.
+dynsyslab::core::Spectrum eigenvaluesOf(const dynsyslab::core::Spectrum& given,double recordInterval) {
+    using dynsyslab::core::Spectrum;
+    if(given.domain()==dynsyslab::core::EigenvalueDomain::discreteTime)
+        return Spectrum::fromStoredDiscrete(given.values(),given.sampleInterval(),given.logarithmBranches(),
+            given.continuousRates());
+    return Spectrum::fromContinuousRates(given.continuousRates(),
+        given.sampleInterval()>0.0?given.sampleInterval():recordInterval);
 }
 
 }  // namespace
@@ -44,21 +36,14 @@ std::filesystem::path runBoundaryEigenfunctions(
     const SourceData& primary,const json::Value& settings,
     const std::filesystem::path& precedingSpectrum,
     const std::filesystem::path& root,const std::string& label) {
-    auto spectrumPath=std::filesystem::u8path(settings.at("spectrum").string());
-    if(spectrumPath.empty())spectrumPath=precedingSpectrum;
-    if(spectrumPath.empty()||!std::filesystem::is_regular_file(spectrumPath))
-        throw std::invalid_argument(
-            "boundary eigenfunction fitting requires a spectrum archive");
-    const auto spectralArchive=dynsyslab::core::readNpz(spectrumPath);
-    const auto spectralMetadata=spectralArchive.metadataJson().empty()?json::Value{}:
-        json::parse(spectralArchive.metadataJson());
-    double deltaTime=0.0;const auto eigenvalues=spectrum(
-        spectralArchive,spectralMetadata,deltaTime);
-    const double trajectoryStep=uniformDeltaTime(primary);
-    if(!(deltaTime>0.0))deltaTime=trajectoryStep;
-    if(std::abs(deltaTime-trajectoryStep)>1.0e-9*std::max(1.0,trajectoryStep))
-        throw std::invalid_argument(
-            "boundary spectrum and trajectory sample intervals differ");
+    requireIntegrationStates(primary,"boundary_eigenfunctions");
+    // The continuous rates carry the boundary values along the record, whatever interval the spectrum was
+    // sampled at.
+    const double deltaTime=uniformDeltaTime(primary);
+    const auto given=givenSpectrum(settings,"spectrum",precedingSpectrum,deltaTime,"boundary_eigenfunctions");
+    const auto& spectrumPath=given.path;
+    const auto& spectralMetadata=given.metadata;
+    const auto eigenvalues=given.spectrum.continuousRates();
 
     std::vector<SourceData> sources;sources.push_back(primary);
     for(const auto& path:settings.at("additional_sources").array())
@@ -69,6 +54,7 @@ std::filesystem::path runBoundaryEigenfunctions(
     ensemble.trajectories=sources.size();ensemble.stateDimension=primary.dimension();
     json::Value::Array sourcePaths;
     for(const auto& source:sources){
+        requireIntegrationStates(source,"boundary_eigenfunctions");
         if(source.samples()!=ensemble.samples||source.dimension()!=ensemble.stateDimension
             ||source.time()!=ensemble.time
             ||!sameSystem(configuration,systemConfiguration(source)))
@@ -82,28 +68,35 @@ std::filesystem::path runBoundaryEigenfunctions(
     const auto observableCatalog=system->observableCatalog();
     const auto& observable=observableCatalog.at(observableName);
     dynsyslab::core::BoundaryEigenfunctionOptions options;
-    options.modeGroups=modeGroups(settings);
+    options.modeGroups=modeGroupSetting(settings,eigenvalues.size(),"boundary_eigenfunctions");
     options.interpolationNeighbors=static_cast<std::size_t>(
         settings.at("interpolation_neighbors").number(8.0));
     options.gradientRelativeStep=settings.at("gradient_relative_step").number(1.0e-6);
     options.singularValueTolerance=settings.at("svd_tolerance").number(1.0e-12);
+    options.recurrenceTolerance=settings.at("recurrence_tolerance").number(options.recurrenceTolerance);
     auto fit=dynsyslab::core::fitBoundaryEigenfunctions(
         eigenvalues,deltaTime,ensemble,observable,options);
-    dynsyslab::core::KoopmanModel model(std::move(fit.eigenfunctions),
-        dynsyslab::core::Spectrum::fromContinuousRates(fit.continuousEigenvalues),configuration);
+    // The values at the samples: times restart with each trajectory, rows count the records in origin order.
+    dynsyslab::core::EigenfunctionSamples samples;
+    samples.modes=fit.continuousEigenvalues.size();samples.values=fit.eigenfunctions.trainingValues;
+    for(std::size_t trajectory=0;trajectory<ensemble.trajectories;++trajectory)
+        for(std::size_t sample=0;sample<ensemble.samples;++sample){
+            samples.sampleIndices.push_back(samples.time.size());samples.time.push_back(ensemble.time[sample]);}
+    dynsyslab::core::DataOrigin origin{"boundary_eigenfunctions",settings,{}};
+    for(const auto& source:sources)origin.inputs.push_back(dataReference(source.path,"time_series"));
+    origin.inputs.push_back(dataReference(spectrumPath,"spectrum"));
+    dynsyslab::core::KoopmanModel model(eigenvaluesOf(given.spectrum,deltaTime),std::move(samples),std::move(origin),
+        {std::make_shared<const dynsyslab::core::FunctionInterpolation>(std::move(fit.eigenfunctions))});
+    model.bindSystem(configuration);
     for(const auto& source:sources)model.addDatasetReference({
         std::filesystem::absolute(source.path).lexically_normal().generic_u8string(),
         "training",datasetDynamics(source),{}});
     model.setReconstruction(observable.descriptor().name,
         std::move(fit.observableReconstruction));
 
-    std::vector<double> repeatedTime;repeatedTime.reserve(
-        ensemble.samples*ensemble.trajectories);
-    for(std::size_t trajectory=0;trajectory<ensemble.trajectories;++trajectory)
-        repeatedTime.insert(repeatedTime.end(),ensemble.time.begin(),ensemble.time.end());
+    // psi obeys psi(x_k) = exp(lambda k dt) psi(x_0) at its samples by construction, so a one-step residual there
+    // would be rounding error whatever the fit; the evidence is the fit of the observable below.
     std::map<std::string,dynsyslab::core::NpyArray> extra;
-    extra["training_time"]=dynsyslab::core::NpyArray::fromDoubles(
-        {repeatedTime.size()},repeatedTime);
     extra["fit_relative_residual_by_output"]=
         dynsyslab::core::NpyArray::fromDoubles(
             {fit.relativeResidualByOutput.size()},fit.relativeResidualByOutput);
@@ -112,7 +105,9 @@ std::filesystem::path runBoundaryEigenfunctions(
         +json::dump(json::Value(std::move(sourcePaths)))
         +",\"observable\":\""+escaped(observable.descriptor().name)
         +"\",\"trajectory_count\":"+std::to_string(ensemble.trajectories)
-        +",\"delta_t\":"+std::to_string(deltaTime)
+        +",\"delta_t\":"+jsonNumber(deltaTime)
+        +",\"recurrent_initial_states\":"+std::to_string(fit.recurrences)
+        +",\"recurrence_mismatch\":"+jsonNumber(fit.recurrenceMismatch)
         +",\"eigenvalue_algorithm\":\""
         +escaped(spectralMetadata.at("method").string("provided"))
         +"\",\"eigenfunction_representation\":\"scattered-interpolation\""

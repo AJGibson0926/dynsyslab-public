@@ -45,12 +45,39 @@ double linear(const std::vector<double>& xp, const std::vector<double>& fp, doub
     return fp[j] + (fp[j + 1] - fp[j]) * (x - xp[j]) / (xp[j + 1] - xp[j]);
 }
 
+// A run as it is scored: a run archived in physical units is read in the integration units its reference and
+// its estimator use.
+c::NpzRecord scoredRun(const std::filesystem::path& path) {
+    auto record = c::readNpz(path);
+    const auto meta = record.metadataJson().empty() ? json::Value{} : json::parse(record.metadataJson());
+    if (storedInDimensionalUnits(meta)) {
+        const auto source = loadSource(path);
+        record.arrays["time"] = c::NpyArray::fromDoubles({source.samples()}, source.time());
+        record.arrays["values"] = c::NpyArray::fromDoubles({source.samples(), source.dimension()}, source.values());
+        if (!source.inputs().empty())
+            record.arrays[source.record.inputsOnIntervals ? "control_interval_values" : "control_values"] = c::NpyArray::fromDoubles(
+                {source.inputs().size() / source.inputDimension(), source.inputDimension()}, source.inputs());
+    }
+    return record;
+}
+
+// The drive at each sample: an interval-held input holds its last interval to the end.
+std::vector<double> sampledDrive(const c::NpzRecord& record, std::size_t samples);
+
 std::vector<double> firstColumn(const c::NpyArray& array) {
     const auto values = array.doubles();
     if (array.shape.size() < 2) return values;
     std::vector<double> out(array.shape[0]);
     for (std::size_t r = 0; r < out.size(); ++r) out[r] = values[r * array.shape[1]];
     return out;
+}
+
+std::vector<double> sampledDrive(const c::NpzRecord& record, std::size_t samples) {
+    if (record.contains("control_values")) return firstColumn(record.at("control_values"));
+    if (!record.contains("control_interval_values")) throw std::invalid_argument("control_score runs need their applied input");
+    auto drive = firstColumn(record.at("control_interval_values"));
+    if (!drive.empty()) drive.resize(samples, drive.back());
+    return drive;
 }
 
 }  // namespace
@@ -68,7 +95,8 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
         const auto reference = c::readNpz(std::filesystem::u8path(referencePath));
         referenceTime = reference.at("time").doubles();
         referenceState = firstColumn(reference.at("target_values"));
-        referenceDrive = firstColumn(reference.at("inverse_drive"));
+        // A reference without a drive (a system with no inverse) leaves the drive-error metrics undefined.
+        if (reference.contains("inverse_drive")) referenceDrive = firstColumn(reference.at("inverse_drive"));
     }
     std::vector<Window> windows;
     for (const auto& [name, range] : settings.at("windows").object()) {
@@ -95,7 +123,7 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
         return static_cast<std::size_t>(std::find(metrics.begin(), metrics.end(), name) - metrics.begin()); };
     std::vector<double> compareTime, compareState;
     if (compareTo >= 0.0) {
-        const auto other = c::readNpz(sources[static_cast<std::size_t>(compareTo)]);
+        const auto other = scoredRun(sources[static_cast<std::size_t>(compareTo)]);
         compareTime = other.at("time").doubles(); compareState = firstColumn(other.at("values"));
     }
     const auto runs = sources.size(), columns = windows.size();
@@ -103,10 +131,19 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
     std::vector<double> endTime(runs);
     std::vector<std::int64_t> completed(runs);
     for (std::size_t run = 0; run < runs; ++run) {
-        const auto record = c::readNpz(sources[run]);
+        const auto record = scoredRun(sources[run]);
         const auto time = record.at("time").doubles();
         const auto state = firstColumn(record.at("values"));
-        const auto drive = hasReference ? firstColumn(record.at("control_values")) : std::vector<double>{};
+        const auto drive = hasReference ? sampledDrive(record, time.size()) : std::vector<double>{};
+        std::vector<std::vector<double>> components;  // the state histories an estimate is scored against
+        if (record.contains("estimator_time") && record.contains("state_estimate")) {
+            const auto values = record.at("values").doubles();
+            const std::size_t dim = record.at("values").shape.size() > 1 ? record.at("values").shape[1] : 1;
+            components.assign(dim, std::vector<double>(time.size()));
+            for (std::size_t r = 0; r < time.size(); ++r)
+                for (std::size_t j = 0; j < dim; ++j) components[j][r] = values[r * dim + j];
+        }
+        const bool hasDrive = !referenceDrive.empty();
         endTime[run] = time.empty() ? std::numeric_limits<double>::quiet_NaN() : time.back();
         const auto metadata = json::parse(record.metadataJson());
         completed[run] = metadata.at("integration_terminated").isNull() || !metadata.at("integration_terminated").boolean(false) ? 1 : 0;
@@ -118,7 +155,8 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
             std::size_t count = 0;
             for (std::size_t k = 0; k < time.size(); ++k) {
                 if (time[k] < windows[w].start || time[k] > windows[w].stop) continue;
-                const double xr = linear(referenceTime, referenceState, time[k]), ur = linear(referenceTime, referenceDrive, time[k]);
+                const double xr = linear(referenceTime, referenceState, time[k]),
+                             ur = hasDrive ? linear(referenceTime, referenceDrive, time[k]) : 0.0;
                 squares += (state[k] - xr) * (state[k] - xr);
                 driveError += (drive[k] - ur) * (drive[k] - ur); driveNorm += ur * ur;
                 peak = std::max(peak, std::abs(drive[k]));
@@ -127,9 +165,9 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
             if (!count) continue;
             const double n = static_cast<double>(count);
             table[0][run * columns + w] = std::sqrt(squares / n);
-            table[1][run * columns + w] = driveNorm > 0.0 ? std::sqrt(driveError / driveNorm) : std::numeric_limits<double>::quiet_NaN();
+            table[1][run * columns + w] = hasDrive && driveNorm > 0.0 ? std::sqrt(driveError / driveNorm) : std::numeric_limits<double>::quiet_NaN();
             const double denominator = std::sqrt((n * suu - su * su) * (n * srr - sr * sr));
-            table[2][run * columns + w] = denominator > 0.0 ? (n * sur - su * sr) / denominator : std::numeric_limits<double>::quiet_NaN();
+            table[2][run * columns + w] = hasDrive && denominator > 0.0 ? (n * sur - su * sr) / denominator : std::numeric_limits<double>::quiet_NaN();
             table[3][run * columns + w] = peak;
             // Window samples for the optional metrics.
             std::vector<double> t, x, e, u, ur;
@@ -137,7 +175,7 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
                 if (time[k] < windows[w].start || time[k] > windows[w].stop) continue;
                 t.push_back(time[k]); x.push_back(state[k]);
                 e.push_back(state[k] - linear(referenceTime, referenceState, time[k]));
-                u.push_back(drive[k]); ur.push_back(linear(referenceTime, referenceDrive, time[k]));
+                u.push_back(drive[k]); ur.push_back(hasDrive ? linear(referenceTime, referenceDrive, time[k]) : 0.0);
             }
             const auto cell = [&](const char* name) -> double& { return table[metricColumn(name)][run * columns + w]; };
             if (!tone.isNull() && t.size() > 3) {
@@ -156,16 +194,13 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
             if (record.contains("estimator_time") && record.contains("state_estimate")) {
                 const auto et = record.at("estimator_time").doubles();
                 const auto estimate = record.at("state_estimate").doubles();
-                const auto values = record.at("values").doubles();
-                const std::size_t dim = record.at("values").shape.size() > 1 ? record.at("values").shape[1] : 1;
+                const std::size_t dim = components.size();
                 const std::size_t edim = et.empty() ? 0 : estimate.size() / et.size();
                 double estimateSquares = 0.0; std::size_t estimateCount = 0;
                 for (std::size_t k = 0; k < et.size() && edim == dim; ++k) {
                     if (et[k] < windows[w].start || et[k] > windows[w].stop) continue;
                     for (std::size_t j = 0; j < dim; ++j) {
-                        std::vector<double> component(time.size());
-                        for (std::size_t r = 0; r < time.size(); ++r) component[r] = values[r * dim + j];
-                        const double truth = linear(time, component, et[k]);
+                        const double truth = linear(time, components[j], et[k]);
                         estimateSquares += (estimate[k * dim + j] - truth) * (estimate[k * dim + j] - truth); ++estimateCount;
                     }
                 }
@@ -218,21 +253,22 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
     c::NpzRecord record;
     for (std::size_t k = 0; k < metrics.size(); ++k) record.arrays[metrics[k]] = c::NpyArray::fromDoubles({runs, columns}, table[k]);
     record.arrays["run_end_time"] = c::NpyArray::fromDoubles({runs}, endTime);
+    record.arrays["run_completed"] = c::NpyArray::fromInt64s({runs}, completed);
+    record.arrays["selected_index"] = c::NpyArray::fromInt64s({1}, {selected});
     for (const auto& [name, values] : settings.at("run_values").object()) {  // a per-run abscissa for plots
+        if (record.contains(name)) throw std::invalid_argument("control_score run_values." + name + " has the name of a metric or array");
         if (values.array().size() != runs) throw std::invalid_argument("control_score run_values." + name + " needs one value per run");
         std::vector<double> column;
         for (const auto& value : values.array()) column.push_back(value.isNull() ? std::numeric_limits<double>::quiet_NaN() : value.number());
         record.arrays[name] = c::NpyArray::fromDoubles({runs}, column);
     }
-    record.arrays["run_completed"] = c::NpyArray::fromInt64s({runs}, completed);
-    record.arrays["selected_index"] = c::NpyArray::fromInt64s({1}, {selected});
     json::Value::Array windowNames;
     for (const auto& window : windows) windowNames.emplace_back(window.name);
     meta["windows"] = json::Value(std::move(windowNames));
     record.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::report);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(label + "__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(record, dynsyslab::core::object_kind::report, "control-score", {});
     c::writeNpzAtomicNew(path, record);
     return path;

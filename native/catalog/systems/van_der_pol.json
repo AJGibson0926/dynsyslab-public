@@ -1,0 +1,1181 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "van_der_pol",
+ "description": "Known Koopman eigenfunctions and spectral sets of the Van der Pol oscillator x'' - mu (1 - x^2) x' + x = 0, as data: the linear oscillator at mu = 0, the repelling focus's principal pair (0 < mu < 2) or the repelling node's slow and fast modes (mu > 2) as power series, first- and second-order averaged isostables and isochrons, and the limit cycle's lattice, whose frequency and Floquet exponent are computed (no closed form).",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597): sections 6 (equilibria) and 7 (limit cycles)",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables and isochrons as Koopman eigenfunctions)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions and linearizing conjugacies)",
+  "strogatz": "Strogatz (2015), Nonlinear Dynamics and Chaos, 2nd ed., sections 7.5-7.6 (relaxation oscillations, averaging)",
+  "dorodnitsyn": "Dorodnitsyn (1947), Prikl. Mat. Mekh. 11:313-328 (the period for large mu)",
+  "guckenheimer": "Guckenheimer and Holmes (1983), Nonlinear Oscillations, Dynamical Systems and Bifurcations of Vector Fields, section 1.5",
+  "averaging": "Sanders, Verhulst and Murdock (2007), Averaging Methods in Nonlinear Dynamical Systems, 2nd ed., ch. 2 (first-order averaging of weakly nonlinear oscillators)"
+ },
+ "definitions": [],
+ "eigenfunctions": [
+  {
+   "id": "harmonic",
+   "title": "Harmonic mode x + i v (mu = 0)",
+   "kind": "exact",
+   "psi": "position",
+   "psi_imag": "velocity",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-1",
+   "conditions": "mu = 0 and unforced: the linear oscillator x'' + x = 0.",
+   "derivation": "d(x + i v)/dt = v - i x = -i (x + i v).",
+   "references": [
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "mu",
+     "driver_amplitude"
+    ]
+   }
+  },
+  {
+   "id": "harmonic_conjugate",
+   "title": "Conjugate of harmonic",
+   "kind": "exact",
+   "psi": "position",
+   "psi_imag": "-velocity",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "1",
+   "conditions": "mu = 0 and unforced.",
+   "derivation": "The complex conjugate of harmonic.",
+   "references": [
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "mu",
+     "driver_amplitude"
+    ]
+   }
+  },
+  {
+   "kind": "principal",
+   "psi": "velocity - mu/2*position",
+   "eigenvalue": "mu/2",
+   "series": {
+    "equilibrium": [
+     "0",
+     "0"
+    ],
+    "requires": {
+     "zero": [
+      "driver_amplitude"
+     ],
+     "positive": [
+      "mu",
+      "4 - mu^2"
+     ]
+    }
+   },
+   "conditions": "0 < mu < 2, unforced: the origin is a repelling focus. Its principal eigenfunctions are defined on the interior of the limit cycle, the origin's basin in backward time: psi(x) = exp(lambda t) psi(phi_{-t}(x)). The power series is exact and converges on a disc set by psi's nearest complex singularity; |psi| grows without bound toward the cycle.",
+   "derivation": "Left eigenvectors of Df(0) = [[0, 1], [-1, mu]]: w = (-conj(lambda), 1) since |lambda| = 1; higher orders from grad(psi).f = lambda psi with the configured equations (EquilibriumSeries.hpp).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu",
+     "4 - mu^2"
+    ]
+   },
+   "id": "principal",
+   "title": "Principal mode of the repelling focus (power series)",
+   "psi_imag": "sqrt(1 - mu^2/4)*position",
+   "eigenvalue_imag": "sqrt(1 - mu^2/4)"
+  },
+  {
+   "kind": "principal",
+   "psi": "velocity - mu/2*position",
+   "eigenvalue": "mu/2",
+   "series": {
+    "equilibrium": [
+     "0",
+     "0"
+    ],
+    "requires": {
+     "zero": [
+      "driver_amplitude"
+     ],
+     "positive": [
+      "mu",
+      "4 - mu^2"
+     ]
+    }
+   },
+   "conditions": "0 < mu < 2, unforced: the origin is a repelling focus. Its principal eigenfunctions are defined on the interior of the limit cycle, the origin's basin in backward time: psi(x) = exp(lambda t) psi(phi_{-t}(x)). The power series is exact and converges on a disc set by psi's nearest complex singularity; |psi| grows without bound toward the cycle.",
+   "derivation": "Left eigenvectors of Df(0) = [[0, 1], [-1, mu]]: w = (-conj(lambda), 1) since |lambda| = 1; higher orders from grad(psi).f = lambda psi with the configured equations (EquilibriumSeries.hpp).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu",
+     "4 - mu^2"
+    ]
+   },
+   "id": "principal_conjugate",
+   "title": "Conjugate of principal",
+   "psi_imag": "-sqrt(1 - mu^2/4)*position",
+   "eigenvalue_imag": "-sqrt(1 - mu^2/4)"
+  },
+  {
+   "id": "principal_slow",
+   "title": "Slow principal mode of the repelling node (power series)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "ls",
+     "(mu - sqrt(mu^2 - 4))/2"
+    ],
+    [
+     "lf",
+     "(mu + sqrt(mu^2 - 4))/2"
+    ]
+   ],
+   "psi": "velocity - lf*position",
+   "eigenvalue": "ls",
+   "series": {
+    "equilibrium": [
+     "0",
+     "0"
+    ],
+    "requires": {
+     "zero": [
+      "driver_amplitude"
+     ],
+     "positive": [
+      "mu^2 - 4"
+     ]
+    }
+   },
+   "conditions": "mu > 2, unforced: the origin is a repelling node with real rates lambda_s < lambda_f, lambda_s lambda_f = 1 (so lambda_s ~ 1/mu and lambda_f ~ mu for large mu: the slow and fast time scales of the relaxation oscillation). Defined on the interior of the cycle by the backward flow, psi(x) = exp(lambda t) psi(phi_{-t}(x)). The slow mode is never resonant: (m - 1) lambda_s + n lambda_f = 0 has no solution with m + n >= 2.",
+   "derivation": "Left eigenvectors of Df(0) = [[0, 1], [-1, mu]]: w = (-1/lambda, 1) = (-lambda_other, 1), so psi = v - lambda_other x; higher orders from grad(psi).f = lambda psi (EquilibriumSeries.hpp). ",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu^2 - 4"
+    ]
+   }
+  },
+  {
+   "id": "principal_fast",
+   "title": "Fast principal mode of the repelling node (power series)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "ls",
+     "(mu - sqrt(mu^2 - 4))/2"
+    ],
+    [
+     "lf",
+     "(mu + sqrt(mu^2 - 4))/2"
+    ]
+   ],
+   "psi": "velocity - ls*position",
+   "eigenvalue": "lf",
+   "series": {
+    "equilibrium": [
+     "0",
+     "0"
+    ],
+    "requires": {
+     "zero": [
+      "driver_amplitude"
+     ],
+     "positive": [
+      "mu^2 - 4",
+      "sin(3.141592653589793*((mu + sqrt(mu^2 - 4))/2)^2)^2"
+     ]
+    }
+   },
+   "conditions": "mu > 2, unforced: the origin is a repelling node with real rates lambda_s < lambda_f, lambda_s lambda_f = 1 (so lambda_s ~ 1/mu and lambda_f ~ mu for large mu: the slow and fast time scales of the relaxation oscillation). Defined on the interior of the cycle by the backward flow, psi(x) = exp(lambda t) psi(phi_{-t}(x)). The fast mode is resonant when lambda_f / lambda_s = lambda_f^2 is an integer n >= 2, at mu = (n + 1)/sqrt(n) (2.121, 2.309, 2.5, 2.683, ...): there it has no power series (a logarithmic term appears; Poincare-Dulac) and the entry does not apply.",
+   "derivation": "Left eigenvectors of Df(0) = [[0, 1], [-1, mu]]: w = (-1/lambda, 1) = (-lambda_other, 1), so psi = v - lambda_other x; higher orders from grad(psi).f = lambda psi (EquilibriumSeries.hpp). A resonance n lambda_s = lambda_f makes the degree-n equation singular.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu^2 - 4",
+     "sin(3.141592653589793*((mu + sqrt(mu^2 - 4))/2)^2)^2"
+    ]
+   }
+  },
+  {
+   "id": "isostable_averaged",
+   "title": "Isostable of the cycle, 4/r^2 - 1 (first-order averaging)",
+   "kind": "approximate",
+   "psi": "4/(position^2 + velocity^2) - 1",
+   "eigenvalue": "vdp_cycle_floquet(mu)",
+   "conditions": "mu > 0 small, unforced: the cycle's isostable to relative O(mu) (zero on the cycle, positive inside, negative outside). The eigenvalue is the exact Floquet exponent kappa = -mu + O(mu^3).",
+   "derivation": "First-order averaging (Krylov and Bogoliubov; Sanders, Verhulst and Murdock 2007): with x = r cos(phi), v = -r sin(phi), r' = mu r (1 - r^2 cos^2 phi) sin^2 phi, whose average over phi is (mu/2) r (1 - r^2/4); phi' = 1 + O(mu^2) on average. Then g = 4/r^2 - 1 has g' = -mu g on average.",
+   "references": [
+    "strogatz",
+    "mauroy",
+    "averaging"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu"
+    ]
+   }
+  },
+  {
+   "id": "isochron_averaged",
+   "title": "Isochron phase of the cycle, e^{i phi} (first-order averaging)",
+   "kind": "approximate",
+   "psi": "position/sqrt((position^2 + velocity^2))",
+   "psi_imag": "-velocity/sqrt((position^2 + velocity^2))",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "vdp_cycle_frequency(mu)",
+   "conditions": "mu > 0 small, unforced: e^{i theta} to relative O(mu): at first order the isochrons are the radial lines. The eigenvalue is the exact i omega, omega = 1 - mu^2/16 + O(mu^4).",
+   "derivation": "First-order averaging (Krylov and Bogoliubov; Sanders, Verhulst and Murdock 2007): with x = r cos(phi), v = -r sin(phi), r' = mu r (1 - r^2 cos^2 phi) sin^2 phi, whose average over phi is (mu/2) r (1 - r^2/4); phi' = 1 + O(mu^2) on average. The phase phi = -atan2(v, x) advances uniformly on average, so e^{i phi} = (x - i v)/r.",
+   "references": [
+    "strogatz",
+    "mauroy",
+    "averaging"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu"
+    ]
+   }
+  },
+  {
+   "id": "principal_averaged",
+   "title": "Principal mode of the focus, (v + i x)/sqrt(1 - r^2/4) (first-order averaging)",
+   "kind": "approximate",
+   "psi": "velocity/sqrt(1 - (position^2 + velocity^2)/4)",
+   "psi_imag": "position/sqrt(1 - (position^2 + velocity^2)/4)",
+   "eigenvalue": "mu/2",
+   "eigenvalue_imag": "sqrt(1 - mu^2/4)",
+   "conditions": "0 < mu < 2 and small, unforced: the focus's principal eigenfunction on the interior of the cycle to relative O(mu); it blows up on the averaged cycle r = 2. The eigenvalue is exact.",
+   "derivation": "First-order averaging (Krylov and Bogoliubov; Sanders, Verhulst and Murdock 2007): with x = r cos(phi), v = -r sin(phi), r' = mu r (1 - r^2 cos^2 phi) sin^2 phi, whose average over phi is (mu/2) r (1 - r^2/4); phi' = 1 + O(mu^2) on average. Then h = r / sqrt(1 - r^2/4) has h' = (mu/2) h on average, and |psi|^-2 = rho/4 with the averaged isostable rho = 4/r^2 - 1: one averaged first integral gives both. In normal-form terms it is the resummed near-resonant part of the Poincare normal form: at mu = 0 the term |z|^2 z is resonant (2 lambda + conj(lambda) = lambda for lambda = i), for small mu its divisor is lambda + conj(lambda) = mu, and the cubic coefficient is O(mu) too, so their ratio is O(1).",
+   "references": [
+    "strogatz",
+    "mezic",
+    "averaging"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu",
+     "4 - mu^2"
+    ]
+   }
+  },
+  {
+   "id": "principal_averaged_conjugate",
+   "title": "Conjugate of principal_averaged",
+   "kind": "approximate",
+   "psi": "velocity/sqrt(1 - (position^2 + velocity^2)/4)",
+   "psi_imag": "-position/sqrt(1 - (position^2 + velocity^2)/4)",
+   "eigenvalue": "mu/2",
+   "eigenvalue_imag": "-sqrt(1 - mu^2/4)",
+   "conditions": "0 < mu < 2 and small, unforced: the focus's principal eigenfunction on the interior of the cycle to relative O(mu); it blows up on the averaged cycle r = 2. The eigenvalue is exact.",
+   "derivation": "First-order averaging (Krylov and Bogoliubov; Sanders, Verhulst and Murdock 2007): with x = r cos(phi), v = -r sin(phi), r' = mu r (1 - r^2 cos^2 phi) sin^2 phi, whose average over phi is (mu/2) r (1 - r^2/4); phi' = 1 + O(mu^2) on average. Then h = r / sqrt(1 - r^2/4) has h' = (mu/2) h on average, and |psi|^-2 = rho/4 with the averaged isostable rho = 4/r^2 - 1: one averaged first integral gives both. In normal-form terms it is the resummed near-resonant part of the Poincare normal form: at mu = 0 the term |z|^2 z is resonant (2 lambda + conj(lambda) = lambda for lambda = i), for small mu its divisor is lambda + conj(lambda) = mu, and the cubic coefficient is O(mu) too, so their ratio is O(1).",
+   "references": [
+    "strogatz",
+    "mezic",
+    "averaging"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu",
+     "4 - mu^2"
+    ]
+   }
+  },
+  {
+   "id": "isostable_second_order",
+   "title": "Isostable of the cycle to second order",
+   "kind": "approximate",
+   "definitions": [
+    [
+     "R2",
+     "(position^2 + velocity^2)"
+    ]
+   ],
+   "psi": "4/R2 - 1 + mu*position*velocity*(4 - position^2 + velocity^2)/R2^2",
+   "eigenvalue": "vdp_cycle_floquet(mu)",
+   "conditions": "mu > 0 small, unforced: the cycle's isostable to relative O(mu^2). Its zero set is the cycle to O(mu^2), no longer a circle. The eigenvalue is the exact Floquet exponent.",
+   "derivation": "Second-order multiple scales (derived for this entry): with x = a cos(theta), v = -a sin(theta), a' = mu a sin^2(theta) (1 - a^2 cos^2(theta)) and theta' = 1 + mu sin(theta) cos(theta) (1 - a^2 cos^2(theta)) exactly. Expanding the eigenfunction in mu and removing secular terms order by order: g = 4/a^2 - 1 + mu ((1/4) sin(4 theta) - (2/a^2) sin(2 theta)); the order-mu^2 condition adds no mean part (kappa_2 = 0). In the state, sin(2 theta) = -2 x v/a^2 and sin(4 theta) = -4 x v (x^2 - v^2)/a^4.",
+   "references": [
+    "averaging",
+    "mauroy",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu"
+    ]
+   }
+  },
+  {
+   "id": "isochron_second_order",
+   "title": "Isochron phase of the cycle to second order",
+   "kind": "approximate",
+   "definitions": [
+    [
+     "R2",
+     "(position^2 + velocity^2)"
+    ],
+    [
+     "Phi",
+     "atan2(-velocity, position) + mu*((1/4 - R2/8)*(position^2 - velocity^2)/R2 - (position^2 - velocity^2)^2/(16*R2) - 9*R2/64 + log(R2)/16)"
+    ]
+   ],
+   "psi": "cos(Phi)",
+   "psi_imag": "sin(Phi)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "vdp_cycle_frequency(mu)",
+   "conditions": "mu > 0 small, unforced: e^{i theta} to relative O(mu^2): the isochrons bend with amplitude (the ln a and a^2 terms) and with phase (the cos 2 theta and cos 4 theta terms).",
+   "derivation": "Second-order multiple scales (derived for this entry): with x = a cos(theta), v = -a sin(theta), a' = mu a sin^2(theta) (1 - a^2 cos^2(theta)) and theta' = 1 + mu sin(theta) cos(theta) (1 - a^2 cos^2(theta)) exactly. Expanding the eigenfunction in mu and removing secular terms order by order: Phi = theta + mu ((1/4 - a^2/8) cos(2 theta) - (a^2/32) cos(4 theta) - 11 a^2/64 + (1/8) ln a). The order-mu^2 solvability condition fixes the a-dependent part and gives omega_2 = -1/16, the Poincare-Lindstedt frequency correction, as a check. The constant of phase is chosen zero.",
+   "references": [
+    "averaging",
+    "mauroy",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "cycle_lattice",
+   "part": "point",
+   "space_label": "C^{\\infty}",
+   "label": "i n\\omega + m\\kappa  (basin of the cycle, m \u2264 3)",
+   "function_space": "smooth (C^infinity) functions on the cycle's basin, the plane without the origin",
+   "multiplicity": "1 each",
+   "description": "i n omega + m kappa, n integer, 0 <= m <= 3 shown: omega = 2 pi / T and kappa the cycle's Floquet exponent",
+   "pieces": [
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-4*vdp_cycle_frequency(mu)",
+      "-4*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-3*vdp_cycle_frequency(mu)",
+      "-3*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-2*vdp_cycle_frequency(mu)",
+      "-2*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-1*vdp_cycle_frequency(mu)",
+      "-1*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "0*vdp_cycle_frequency(mu)",
+      "0*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "1*vdp_cycle_frequency(mu)",
+      "1*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "2*vdp_cycle_frequency(mu)",
+      "2*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "3*vdp_cycle_frequency(mu)",
+      "3*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "0*vdp_cycle_floquet(mu)",
+      "0*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "4*vdp_cycle_frequency(mu)",
+      "4*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-4*vdp_cycle_frequency(mu)",
+      "-4*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-3*vdp_cycle_frequency(mu)",
+      "-3*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-2*vdp_cycle_frequency(mu)",
+      "-2*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-1*vdp_cycle_frequency(mu)",
+      "-1*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "0*vdp_cycle_frequency(mu)",
+      "0*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "1*vdp_cycle_frequency(mu)",
+      "1*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "2*vdp_cycle_frequency(mu)",
+      "2*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "3*vdp_cycle_frequency(mu)",
+      "3*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "1*vdp_cycle_floquet(mu)",
+      "1*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "4*vdp_cycle_frequency(mu)",
+      "4*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-4*vdp_cycle_frequency(mu)",
+      "-4*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-3*vdp_cycle_frequency(mu)",
+      "-3*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-2*vdp_cycle_frequency(mu)",
+      "-2*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-1*vdp_cycle_frequency(mu)",
+      "-1*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "0*vdp_cycle_frequency(mu)",
+      "0*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "1*vdp_cycle_frequency(mu)",
+      "1*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "2*vdp_cycle_frequency(mu)",
+      "2*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "3*vdp_cycle_frequency(mu)",
+      "3*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "2*vdp_cycle_floquet(mu)",
+      "2*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "4*vdp_cycle_frequency(mu)",
+      "4*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-4*vdp_cycle_frequency(mu)",
+      "-4*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-3*vdp_cycle_frequency(mu)",
+      "-3*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-2*vdp_cycle_frequency(mu)",
+      "-2*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "-1*vdp_cycle_frequency(mu)",
+      "-1*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "0*vdp_cycle_frequency(mu)",
+      "0*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "1*vdp_cycle_frequency(mu)",
+      "1*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "2*vdp_cycle_frequency(mu)",
+      "2*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "3*vdp_cycle_frequency(mu)",
+      "3*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "real": [
+      "3*vdp_cycle_floquet(mu)",
+      "3*vdp_cycle_floquet(mu)"
+     ],
+     "imag": [
+      "4*vdp_cycle_frequency(mu)",
+      "4*vdp_cycle_frequency(mu)"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "mu > 0, unforced: every state but the origin approaches the limit cycle.",
+   "derivation": "In isochron and isostable coordinates (theta, rho), theta' = omega and rho' = kappa rho, so e^{i n theta} rho^m is an eigenfunction with eigenvalue i n omega + m kappa; e^{i theta} and rho are the generators. omega and kappa have no closed form: vdp_cycle_frequency and vdp_cycle_floquet compute them from the cycle (VanDerPolCycle.hpp), kappa = (1/T) * integral of mu (1 - x^2) over a period. mu -> 0: omega = 1 - mu^2/16 + 17 mu^4/3072, kappa = -mu; mu -> infinity: T = (3 - 2 ln 2) mu + 7.014 mu^(-1/3).",
+   "references": [
+    "mauroy",
+    "mezic",
+    "strogatz",
+    "dorodnitsyn"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu"
+    ]
+   }
+  },
+  {
+   "id": "cycle_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0  (basin of the cycle)",
+   "function_space": "continuous functions on the cycle's basin (the plane without the origin)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0 (with the cycle's lattice on the imaginary axis): every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "mu > 0, unforced.",
+   "derivation": "With theta' = omega and rho' = kappa rho, G = rho^(mu/kappa) h(theta - (omega/kappa) ln rho), h any continuous 2 pi-periodic function (its argument is constant along trajectories), has G' = mu G. On the cycle (rho = 0) h oscillates without limit, so G is continuous there exactly when |rho^(mu/kappa)| -> 0: Re mu / kappa > 0, i.e. Re mu < 0 since kappa < 0.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu"
+    ]
+   }
+  },
+  {
+   "id": "interior_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda > 0 and \\lambda = 0  (inside the cycle)",
+   "function_space": "continuous functions on the interior of the cycle (the repelling origin's basin in backward time)",
+   "multiplicity": "infinite",
+   "description": "Re lambda > 0 and lambda = 0: every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      "0",
+      null
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "mu > 0, mu != 2 (a focus below 2, a node above), unforced.",
+   "derivation": "Focus: in w = psi the flow is w' = lambda_1 w, Re lambda_1 = mu/2 > 0, and |w|^(Re mu / Re lambda_1) times a function constant along the spirals is an eigenfunction with eigenvalue mu, continuous at the origin when Re mu > 0 (or a constant, mu = 0). Node: in (y_s, y_f) = (psi_slow, psi_fast), |y_s|^(mu/lambda_s) h(c), c = y_f |y_s|^(-lambda_f/lambda_s) constant along trajectories and h continuous with h(c) ~ |c|^(mu/lambda_f) toward the y_f axis, is continuous at the origin when Re mu > 0.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu",
+     "(mu^2 - 4)^2"
+    ]
+   }
+  },
+  {
+   "id": "interior_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda > -\\mathrm{tr}\\,Df(0)/2  (inside the cycle)",
+   "function_space": "L2 of a compact backward-invariant neighbourhood of the origin inside the cycle",
+   "multiplicity": "infinite",
+   "description": "Re lambda > -mu/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      "-mu/2",
+      null
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "mu > 0, mu != 2, unforced.",
+   "derivation": "As for interior_c0. Focus: square integrable at w = 0 when 2 Re mu / Re lambda_1 > -2. Node: with h supported on 1 < c < 2 the eigenfunction lives on a cusp |y_f| ~ |y_s|^(lambda_f/lambda_s), and integral |y_s|^(2 Re mu/lambda_s + lambda_f/lambda_s) dy_s is finite when 2 Re mu + lambda_f > -lambda_s. Both give Re mu > -(lambda_1 + lambda_2)/2 = -trace(Df(0))/2 = -mu/2.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu",
+     "(mu^2 - 4)^2"
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "lattice",
+   "generators": [
+    "principal",
+    "principal_conjugate"
+   ],
+   "function_space": "smooth (C^infinity) functions on the interior of the cycle",
+   "conditions": "0 < mu < 2, unforced.",
+   "derivation": "Products psi^m conj(psi)^n of the principal pair are eigenfunctions with eigenvalue m lambda + n conj(lambda); a focus is never resonant (sums of n >= 2 rates have real part n Re lambda != Re lambda).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu",
+     "4 - mu^2"
+    ]
+   },
+   "space_label": "C^{\\infty}"
+  },
+  {
+   "id": "node_lattice",
+   "generators": [
+    "principal_slow",
+    "principal_fast"
+   ],
+   "function_space": "smooth (C^infinity) functions on the interior of the cycle",
+   "conditions": "mu > 2, unforced, the fast mode not resonant (lambda_f^2 not an integer).",
+   "derivation": "Products psi_slow^m psi_fast^n are eigenfunctions with eigenvalue m lambda_s + n lambda_f, real: the node's spectrum inside the cycle has no oscillation.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "mu^2 - 4",
+     "sin(3.141592653589793*((mu + sqrt(mu^2 - 4))/2)^2)^2"
+    ]
+   },
+   "space_label": "C^{\\infty}"
+  }
+ ]
+}

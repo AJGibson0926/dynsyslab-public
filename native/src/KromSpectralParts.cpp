@@ -18,6 +18,14 @@ std::string key(const std::string& value) {
     for (const char c : value) out += (std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-') ? c : '_';
     return out;
 }
+
+// The array name for `value`: distinct values that spell the same key are numbered.
+std::string freshKey(const NpzRecord& archive, const std::string& prefix, const std::string& value) {
+    const auto base = prefix + key(value);
+    auto name = base;
+    for (int k = 2; archive.contains(name); ++k) name = base + "__" + std::to_string(k);
+    return name;
+}
 }  // namespace
 
 json::Value writeKromCompression(NpzRecord& archive, const KoopmanCompression& c) {
@@ -27,13 +35,13 @@ json::Value writeKromCompression(NpzRecord& archive, const KoopmanCompression& c
     archive.arrays["compression_action"] = NpyArray::fromDoubles({c.rank, c.rank}, c.action);
     json::Value::Object readouts;
     for (const auto& [name, readout] : c.readouts) {
-        const auto array = "compression_readout__" + key(name);
+        const auto array = freshKey(archive, "compression_readout__", name);
         archive.arrays[array] = NpyArray::fromDoubles({n, readout.outputs}, readout.coefficients);
         readouts[name] = json::Value::Object{{"array", array}, {"outputs", double(readout.outputs)},
                                              {"relative_training_error", readout.relativeTrainingError}};
     }
     return json::Value::Object{{"schema", "dynsyslab.koopman-compression/v1"}, {"dictionary", spectralDictionaryJson(c.dictionary)},
-        {"method", c.method}, {"assumptions", c.assumptions}, {"coordinate_contract", c.coordinateContract},
+        {"method", c.method}, {"operator_of_pairs", c.operatorOfPairs}, {"assumptions", c.assumptions}, {"coordinate_contract", c.coordinateContract},
         {"sample_interval", c.sampleInterval}, {"rank", double(c.rank)}, {"samples", double(c.samples)},
         {"basis", "compression_basis"}, {"action", "compression_action"}, {"readouts", json::Value(std::move(readouts))}};
 }
@@ -43,6 +51,7 @@ KoopmanCompression readKromCompression(const json::Value& block, const NpzRecord
     KoopmanCompression c;
     c.dictionary = spectralDictionaryFromJson(block.at("dictionary"));
     c.method = block.at("method").string(); c.assumptions = block.at("assumptions").string();
+    c.operatorOfPairs = block.at("operator_of_pairs").boolean(true);
     c.coordinateContract = block.at("coordinate_contract").string("measured");
     c.sampleInterval = block.at("sample_interval").number(); c.rank = std::size_t(block.at("rank").number());
     c.samples = std::size_t(block.at("samples").number());
@@ -60,7 +69,7 @@ json::Value::Array writeKromSpectralFunctions(NpzRecord& archive, const KoopmanM
     for (const auto& name : model.spectralFunctionKeys()) {
         if (ownOnly && !model.ownsSpectralFunction(name)) continue;
         const auto& function = *model.spectralFunction(name);
-        const auto array = "spectral_function__" + key(name);
+        const auto array = freshKey(archive, "spectral_function__", name);
         archive.arrays[array] = NpyArray::fromComplex({function.outputCount(), function.dictionary().size()}, function.coefficients());
         out.emplace_back(json::Value::Object{{"key", name}, {"dictionary", function.dictionary().describe()},
             {"domain", functionDomainJson(function.coordinates())}, {"coefficients", array}});

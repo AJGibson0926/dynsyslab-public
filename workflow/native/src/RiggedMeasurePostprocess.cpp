@@ -46,7 +46,7 @@ std::filesystem::path runRiggedMeasure(const std::filesystem::path& source, cons
         {"assumptions", "Rigged DMD of a unitary compression (Colbrook, Drysdale & Horning 2024)."}};
     const auto directory = kindFolder(root, c::object_kind::krom);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(kromPath.stem().u8string() + "__rigged-measure__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__rigged-measure__" + timestamp());
     c::saveKoopmanModel(path, model, withDataObject(json::dump(meta), c::object_kind::krom, {kromPath}));
     return path;
 }

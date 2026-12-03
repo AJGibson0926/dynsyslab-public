@@ -34,8 +34,6 @@ c::TimeSeries sampled(const c::TimeSeries& s,std::size_t stride) {
     }
     return {time,values,s.componentCount()};
 }
-// 8th-order central differences per component (Fornberg 1988 weights, one-sided at the ends;
-// core highOrderCentralDifference), on the samples of `series`.
 // Library of monomials prod_j q_j^{p_j} with integer (possibly negative, i.e. Laurent) exponents,
 // one row of exponents per term ("monomials": [[p_0, ..., p_{d-1}], ...]).
 c::Observable monomialLibrary(const json::Value& terms,std::size_t dimension) {
@@ -55,6 +53,8 @@ c::Observable monomialLibrary(const json::Value& terms,std::size_t dimension) {
     if(features.empty())throw std::invalid_argument("monomials need at least one term");
     return c::Observable::fromExpressions({"monomial_library","Monomial library","","model",names,false},std::move(features));
 }
+// 8th-order central differences per component (Fornberg 1988 weights, one-sided at the ends;
+// core highOrderCentralDifference), on the samples of `series`.
 c::TimeSeries highOrderRates(const c::TimeSeries& series) {
     const auto n=series.sampleCount(),d=series.componentCount();
     std::vector<double> rates(n*d),y(n);
@@ -263,18 +263,32 @@ json::Value evaluate(const c::SindyDynamicsModel& model,const Dataset& d,
     }
     result["rollouts"]=rollouts;return result;
 }
+// A model archive's field and metadata, refused unless it is a vector field in the source's own coordinates.
+c::SindyDynamicsModel modelInCoordinatesOf(const SourceData& source,const std::filesystem::path& path,const char* setting) {
+    const auto saved=c::readNpz(path);
+    if(!saved.contains("dynamics_model_json"))
+        throw std::invalid_argument(std::string("dynamics_validation ")+setting+" "+path.filename().u8string()
+            +" holds no dynamics_model_json (field_model, pod_galerkin and io_delay_model objects cannot be validated here)");
+    auto model=c::SindyDynamicsModel::fromDefinition(json::parse(saved.at("dynamics_model_json").string()));
+    const SourceData provenance{path,saved.metadataJson(),{c::TimeSeries({},{},model.dimension())}};
+    requireSameObservationSystem(source,provenance);
+    const auto sourceMeta=source.metadataJson.empty()?json::Value{}:json::parse(source.metadataJson);
+    const auto modelMeta=saved.metadataJson().empty()?json::Value{}:json::parse(saved.metadataJson());
+    if(modelMeta.at("schema").string()=="dynsyslab.spectral-submanifold/v1")
+        throw std::invalid_argument("An SSM model lives in its own chart coordinates; no record is in them, so it cannot be validated on one");
+    for(const char* key:{"coordinate_transform_kind","coordinate_transform_identity","coordinate_definition"})
+        if(json::dump(sourceMeta.at(key))!=json::dump(modelMeta.at(key)))
+            throw std::invalid_argument(std::string("Model validation requires the original coordinate transform (")+setting+")");
+    if(model.dimension()!=source.dimension())
+        throw std::invalid_argument(std::string("dynamics_validation ")+setting+": the model has "+std::to_string(model.dimension())
+            +" coordinates, the source "+std::to_string(source.dimension()));
+    return model;
+}
 }
 std::filesystem::path runDynamicsValidation(const SourceData& source,const json::Value& settings,
     const std::filesystem::path& root,const std::string& label) {
     const auto path=std::filesystem::u8path(settings.at("model_archive").string());
-    const auto saved=c::readNpz(path);
-    const auto model=c::SindyDynamicsModel::fromDefinition(json::parse(saved.at("dynamics_model_json").string()));
-    const SourceData provenance{path,saved.metadataJson(),{c::TimeSeries({},{},model.dimension())}};
-    requireSameObservationSystem(source,provenance);
-    const auto sourceMeta=json::parse(source.metadataJson),modelMeta=json::parse(saved.metadataJson());
-    for(const char* key:{"coordinate_transform_kind","coordinate_transform_identity","coordinate_definition"})
-        if(json::dump(sourceMeta.at(key))!=json::dump(modelMeta.at(key)))
-            throw std::invalid_argument("Model validation requires the original coordinate transform");
+    const auto model=modelInCoordinatesOf(source,path,"model_archive");
     const auto data=dataset(source);
     c::NpzRecord archive;
     auto meta=json::parse(metadata(source,"dynamics-validation",label,""));
@@ -282,14 +296,9 @@ std::filesystem::path runDynamicsValidation(const SourceData& source,const json:
     meta.object()["coordinate_dimension"]=double(source.dimension());
     meta.object()["validation"]=evaluate(model,data,archive,"validation_",settings);
     if(!settings.at("compare_model_archive").isNull()) {
-        const auto comparison=c::readNpz(std::filesystem::u8path(settings.at("compare_model_archive").string()));
-        const auto other=c::SindyDynamicsModel::fromDefinition(json::parse(comparison.at("dynamics_model_json").string()));
-        const auto otherMeta=json::parse(comparison.metadataJson());
-        const SourceData otherProvenance{{},comparison.metadataJson(),{c::TimeSeries({},{},other.dimension())}};
-        requireSameObservationSystem(source,otherProvenance);
-        for(const char* key:{"coordinate_transform_kind","coordinate_transform_identity","coordinate_definition"})
-            if(json::dump(sourceMeta.at(key))!=json::dump(otherMeta.at(key)))
-                throw std::invalid_argument("Comparison model uses different coordinates");
+        const auto other=modelInCoordinatesOf(source,std::filesystem::u8path(settings.at("compare_model_archive").string()),
+            "compare_model_archive");
+        if(other.outputs()!=model.outputs())throw std::invalid_argument("Comparison model predicts a different number of rates");
         meta.object()["model_comparison"]=c::dynamicsError(other.evaluate(data.q),model.evaluate(data.q)).toJson();
         meta.object()["comparison_model_archive"]=settings.at("compare_model_archive");
     }
@@ -313,6 +322,8 @@ std::filesystem::path runSindyDynamics(const SourceData& source,const json::Valu
     auto q=sampled(data.q,stride),dq=sampled(rates,stride);
     const auto family=settings.at("library_family").string("broad");
     std::vector<std::string> exclusions;
+    if(!settings.at("library").isNull()&&!settings.at("monomials").isNull())
+        throw std::invalid_argument("sindy_dynamics takes library expressions or monomials, not both");
     const auto library=[&] {
         if(!settings.at("library").isNull())return c::Observable::fromExpressionDefinition(settings.at("library"));
         if(!settings.at("monomials").isNull())return monomialLibrary(settings.at("monomials"),data.q.componentCount());
@@ -398,13 +409,15 @@ std::filesystem::path runSindyDynamics(const SourceData& source,const json::Valu
             if(json::dump(first.at(key))!=json::dump(next.at(key)))
                 throw std::invalid_argument("Validation coordinates must use the frozen training transform");
         if(s.dimension()!=source.dimension())throw std::invalid_argument("Validation coordinate dimension mismatch");
-        const auto validation=responsePath.empty()?dataset(s)
-            :paired(s,loadSource(std::filesystem::u8path(responses[index].string())));
+        const auto validation=responsePath.empty()?dataset(s):paired(s,[&]{
+            auto r=loadSource(std::filesystem::u8path(responses[index].string()));requireSameObservationSystem(source,r);return r;}());
         validations.push_back(evaluate(model,validation,archive,"validation_"+std::to_string(index++)+"_",settings));
     }
     meta.object()["validation"]=validations;
     meta.object()["model_type"]=model.isVectorField()&&responsePath.empty()?"autonomous-vector-field":"cross-coordinate-rate-law";
-    meta.object()["derivative_method"]=derivative;
+    // The weak form regresses state increments: the rates enter only its speed weights (and the scores).
+    meta.object()["derivative_method"]=options.weakDurations.empty()?derivative:std::string("weak_form");
+    if(!options.weakDurations.empty()&&settings.at("speed_scale").number(0.0)>0)meta.object()["speed_weight_derivative"]=derivative;
     archive.arrays["metadata_json"]=c::NpyArray::fromString(json::dump(meta));
     return publishObject(root, source, dynsyslab::core::object_kind::dynamicalModel, "sindy-dynamics",std::move(archive));
 }

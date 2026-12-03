@@ -1,4 +1,5 @@
 #include <dynsyslab/workflow/Solve.hpp>
+#include <dynsyslab/core/ArchivedDriver.hpp>
 #include <dynsyslab/core/OutputPath.hpp>
 #include "AnalyticArchive.hpp"
 #include <dynsyslab/workflow/ControlFactory.hpp>
@@ -178,7 +179,7 @@ std::string metadata(const json::Value& job, const dynsyslab::core::ODESystem& s
         << dynsyslab::core::equationsFingerprint(system.configuration())
         << "\",\"integration_form\":\"" << escaped(system.descriptor().preferredCoordinates)
         << "\",\"archive_coordinate_system\":\"" << escaped(system.descriptor().preferredCoordinates)
-        << "\",\"forcing_type\":\"" << (control ? "forced" : "free")
+        << "\",\"forcing_type\":\"" << (control || system.configuration().driver.amplitude != 0.0 ? "forced" : "free")
         << "\",\"controller_kind\":\"" << escaped(control.kind)
         << "\",\"controller_family\":\"" << escaped(control.family)
         << "\",\"control_evaluation\":\"" << escaped(control.evaluation)
@@ -424,8 +425,7 @@ SolveResult executeSolve(const json::Value& job,
             if (preset.processingJson != "{}") metaObject["preset_processing"] = json::parse(preset.processingJson);
         }
         if (configuration.driver.amplitude != 0.0)
-            metaObject["system_driver"] = json::Value::Object{{"amplitude", configuration.driver.amplitude},
-                {"frequency_hz", configuration.driver.frequencyHz}, {"phase_rad", configuration.driver.phaseRadians}};
+            metaObject["system_driver"] = dynsyslab::core::driverJson(configuration.driver);
         if (auto continued = detail::continuationMetadata(job, trajectory); !continued.object().empty())
             metaObject["continuation"] = std::move(continued);
         if (control.trajectoryMetadata) metaObject["input_design"] = control.trajectoryMetadata(trajectory);

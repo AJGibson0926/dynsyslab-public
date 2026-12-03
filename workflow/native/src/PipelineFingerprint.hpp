@@ -1,4 +1,6 @@
 #pragma once
+#include <dynsyslab/core/Json.hpp>
+
 #include <string>
 
 namespace dynsyslab::workflow::detail {
@@ -8,5 +10,9 @@ namespace dynsyslab::workflow::detail {
 // experiment reuses a stage only when the same pipeline computed it: change a method, rerun the same
 // experiment, and the changed stages recompute. Computed once per process.
 [[nodiscard]] const std::string& pipelineFingerprint();
+
+// The state of every existing file a job names (except its outputs, job_file and label): the content of
+// files up to 16 MiB, the size and modification time of larger ones. Part of a result's identity.
+[[nodiscard]] std::string inputFilesState(const core::json::Value& job);
 
 }  // namespace dynsyslab::workflow::detail

@@ -30,10 +30,15 @@ SpectralDictionary buildSpectralDictionary(const std::vector<double>& trainingPo
 struct KoopmanSpectralOptions {
     std::string method{"resdmd"}; // edmd, resdmd, mpedmd, hermitian_dmd, tlsdmd, multdmd, stochastic_resdmd
     std::size_t rank{};
-    double relativeTolerance{1e-10},sampleInterval{1};
+    double relativeTolerance{1e-10},sampleInterval{1}; // relativeTolerance: cutoff relative to sigma_1
     bool acknowledgeMeasurePreserving{},acknowledgeSelfAdjoint{};
     std::vector<std::complex<double>> residualGrid;
     std::string weightPolicy{"uniform"}; // uniform or smooth-birkhoff
+    // Fixed continuous-time eigenvalues (per unit time). When given, the fit's eigenpairs are these
+    // eigenvalues, each with the dictionary function minimizing its one-step residual at
+    // mu = exp(lambda * sampleInterval): the pseudospectrum minimizer there (Colbrook & Townsend 2024).
+    // A nonreal eigenvalue's conjugate is added, with the conjugate function, unless listed.
+    std::vector<std::complex<double>> fixedRates;
 };
 RkhsAdjointSpectrum rkhsAdjointSpectrum(const KoopmanSnapshotPairs&,double gaussianBandwidth,
     std::size_t rank=0,double tolerance=1e-10,const std::vector<std::complex<double>>& grid={});
@@ -58,6 +63,11 @@ SpectralInvariance koopmanInvariance(const std::vector<double>& x,const std::vec
 void fitFeatureReadout(KoopmanModel&,const std::string& name,
     const std::vector<double>& points,const std::vector<double>& outputs,std::size_t outputDimension,
     const std::vector<double>& weights={});
+// The normalized sample weights a fit uses: the given ones, or the policy's (uniform, smooth-birkhoff).
+std::vector<double> koopmanSampleWeights(std::size_t samples,const std::vector<double>& weights,
+    const std::string& policy="uniform");
+// A dictionary of scaled coordinates q_i = x_i / scale_i as the same functions of x itself.
+SpectralDictionary dictionaryOfUnscaledCoordinates(SpectralDictionary,const std::vector<double>& scale);
 // Rollout through the compressed operator: works for defective matrices and uses no future data.
 std::vector<double> rolloutCompression(const KoopmanCompression&,const std::string& readout,
     const std::vector<double>& initialPoint,std::size_t steps);

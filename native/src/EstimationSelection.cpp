@@ -6,7 +6,7 @@
 #include <stdexcept>
 namespace dynsyslab::core {
 namespace {
-// G = C Psi at every sample. Same product as reconstructObservable, kept local
+// G = offset + C Psi at every sample. Same product as reconstructObservable, kept local
 // so the feedback module does not link the reconstruction fitters.
 std::vector<std::complex<double>> evaluateReconstruction(const KoopmanModes& r,
     const std::vector<std::complex<double>>& psi,std::size_t samples) {
@@ -16,7 +16,13 @@ std::vector<std::complex<double>> evaluateReconstruction(const KoopmanModes& r,
     for(std::size_t mode=0;mode<r.modes;++mode)
         for(std::size_t output=0;output<r.outputs;++output)
             coefficients[mode*r.outputs+output]=r.matrix[output*r.modes+mode];
-    return numerics::multiply(psi,samples,r.modes,coefficients,r.outputs);
+    auto values=numerics::multiply(psi,samples,r.modes,coefficients,r.outputs);
+    if(!r.offset.empty()) {
+        if(r.offset.size()!=r.outputs)throw std::invalid_argument("observable reconstruction offset has the wrong size");
+        for(std::size_t k=0;k<samples;++k)for(std::size_t output=0;output<r.outputs;++output)
+            values[k*r.outputs+output]+=r.offset[output];
+    }
+    return values;
 }
 }  // namespace
 EstimationSubsetAssessment assessEstimationSubset(const KoopmanModel& model,
@@ -45,10 +51,10 @@ EstimationSubsetAssessment assessEstimationSubset(const KoopmanModel& model,
         result.modeScales[j]=std::max(1e-30,std::sqrt(energy/double(N)));
     }
     auto Cx=reconstructionSplitMatrix(model,rx),Cy=reconstructionSplitMatrix(model,ry);
-    std::vector<double> splitScales;
-    for(std::size_t j=0;j<m;++j) {
-        splitScales.push_back(result.modeScales[j]);
-        if(std::abs(model.continuousEigenvalues()[j].imag())>1e-12)splitScales.push_back(result.modeScales[j]);
+    std::vector<double> splitScales;  // a pair's two coordinates share the energy of one oscillator
+    for(const auto& block:model.splitModes()) {
+        const double scale=result.modeScales[block.mode]*(block.partner?std::sqrt(0.5):1.0);
+        splitScales.insert(splitScales.end(),block.real?1:2,scale);
     }
     for(std::size_t row=0;row<rx.outputs;++row)for(std::size_t col=0;col<n;++col)
         Cx[row*n+col]*=splitScales[col]/o.outputScales[row];

@@ -17,8 +17,9 @@
 // (orbits x observables x harmonics), angles, reference_density__<obs>, and, with orbits ordered by
 // frequency, reference_packet_rms__<obs>__<k>. With "krom", its child also gains the reference as a band
 // (method "orbit-fourier-reference") of measures named as that krom names the observables, and the
-// report's metadata "density_errors" gives the relative L2 error, on the common angle grid, of each
-// density that krom already has of those outputs (e.g. Rigged DMD's) against the reference.
+// report's metadata "density_errors" gives the relative L2 error of each density that krom already has of
+// those outputs (e.g. Rigged DMD's) against the reference smoothed by that band's own kernel on its angles.
+// Angles are per step, so the krom's sample interval must be sample_interval.
 //
 // packet_validation (pooled; held-out orbit records): a fitted krom's Rigged DMD wave packets evaluated
 // along each record's delay windows (the fit's own Hankel settings, checked against its coordinate
@@ -89,7 +90,10 @@ std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>
                                         const std::filesystem::path& root, const std::string& label) {
     if (paths.empty()) throw std::invalid_argument("band_projection needs orbit records");
     std::vector<SourceData> records;
-    for (const auto& path : paths) records.push_back(loadSource(path));
+    for (const auto& path : paths) {
+        records.push_back(loadSource(path));
+        (void)uniformDeltaTime(records.back());  // the weighted Birkhoff averages weigh samples by position
+    }
     const auto band = recordBand(records.front(), settings.at("band").string());
     const auto observables = strings(settings.at("observables"));
     if (observables.empty()) throw std::invalid_argument("band_projection needs observables");
@@ -127,9 +131,13 @@ std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>
     report.arrays["validation_frequency"] = c::NpyArray::fromDoubles({n}, sortedFrequency);
     J::Array masses;
     std::vector<c::SpectralMeasure> measures;
-    for (std::size_t i = 0; i < m; ++i) {
+    const auto weightedSpectra = [&](std::size_t i) {
         std::vector<math::WeightedOrbitSpectrum> spectra;
         for (std::size_t j = 0; j < n; ++j) spectra.push_back({orbits[j].channels[i], weights[j]});
+        return spectra;
+    };
+    for (std::size_t i = 0; i < m; ++i) {
+        const auto spectra = weightedSpectra(i);
         const auto smoothed = math::smoothOrbitSpectra(spectra, dt, angles, kernel);
         const auto key = safeArrayKey(observables[i]);
         report.arrays["reference_density__" + key] = c::NpyArray::fromDoubles({angles.size()}, smoothed.density);
@@ -152,6 +160,10 @@ std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>
     // The reference as a band of a krom's spectrum, beside the krom's own measures of the same observables.
     if (const auto kromPath = std::filesystem::u8path(settings.at("krom").string()); !kromPath.empty()) {
         auto model = c::loadKoopmanModel(kromPath);
+        const double step = model.compression() ? model.compression()->sampleInterval : model.spectrum().sampleInterval();
+        if (step > 0 && std::abs(step - dt) > 1e-8 * dt)
+            throw std::invalid_argument("band_projection: sample_interval differs from the krom's (" + std::to_string(step)
+                                        + "), so their angles per step are not comparable");
         c::SpectralBand reference;
         reference.name = settings.at("reference_band").string("fourier-reference");
         reference.method = "orbit-fourier-reference";
@@ -170,17 +182,16 @@ std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>
             measure.observable = item.at("as").string(name);
             measure.output = std::size_t(item.at("output").number(0));
             measure.band = reference.name;
-            // Relative L2 error on the common grid of every measure the krom already has of this output.
+            // Relative L2 error of every measure the krom already has of this output, on its own grid and kernel.
             for (const auto& fitted : spectrum.measures()) {
                 const auto* other = spectrum.band(fitted.band);
                 if (fitted.observable != measure.observable || fitted.output != measure.output || !other
-                    || other->grid.size() != angles.size() || fitted.density.size() != angles.size()) continue;
-                bool same = true;
-                for (std::size_t k = 0; k < angles.size() && same; ++k) same = std::abs(other->grid[k] - angles[k]) <= 1e-12;
-                if (!same) continue;
+                    || fitted.density.size() != other->grid.size() || !(other->bandwidth > 0) || !other->order || other->order > 8) continue;
+                const auto truth = math::smoothOrbitSpectra(weightedSpectra(std::size_t(at - observables.begin())), dt, other->grid,
+                                                            math::RationalCircleKernel(other->bandwidth, other->order)).density;
                 double error = 0, norm = 0;
-                for (std::size_t k = 0; k < angles.size(); ++k) {
-                    error += std::pow(fitted.density[k] - measure.density[k], 2); norm += std::pow(measure.density[k], 2);
+                for (std::size_t k = 0; k < truth.size(); ++k) {
+                    error += std::pow(fitted.density[k] - truth[k], 2); norm += std::pow(truth[k], 2);
                 }
                 densityErrors.emplace_back(J::Object{{"observable", name}, {"band", fitted.band},
                     {"density_relative_l2", norm > 0 ? J(std::sqrt(error / norm)) : J()},
@@ -193,7 +204,7 @@ std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>
                                  {"source_krom", kromPath.generic_u8string()}};
         const auto directory = kindFolder(root, c::object_kind::krom);
         std::filesystem::create_directories(directory);
-        const auto path = directory / c::wide(safeName(kromPath.stem().u8string() + "__band-projection__" + timestamp()) + ".npz");
+        const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__band-projection__" + timestamp());
         auto withInputs = inputs;
         withInputs.push_back(kromPath);
         c::saveKoopmanModel(path, model, withDataObject(json::dump(meta), c::object_kind::krom, withInputs));
@@ -211,10 +222,14 @@ std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>
 std::filesystem::path runPacketValidation(const std::vector<std::filesystem::path>& paths, const J& settings,
                                           const std::filesystem::path& root, const std::string& label) {
     if (paths.empty()) throw std::invalid_argument("packet_validation needs held-out orbit records");
-    const auto kromPath = std::filesystem::u8path(settings.at("krom").string());
+    const auto kromPath = std::filesystem::u8path(requiredText(settings, "krom", "packet_validation"));
     const auto model = c::loadKoopmanModel(kromPath);
     if (!model.compression()) throw std::invalid_argument("packet_validation needs a spectral fit's krom");
-    const auto contract = json::parse(model.compression()->coordinateContract);
+    json::Value contract;
+    try { contract = json::parse(model.compression()->coordinateContract); } catch (const std::exception&) {}
+    if (contract.at("delays").isNull() || contract.at("rows").isNull())
+        throw std::invalid_argument("packet_validation needs a fit on delay (Hankel) coordinates; this krom's coordinates are \""
+                                    + model.compression()->coordinateContract + "\"");
     std::vector<SourceData> records;
     for (const auto& path : paths) records.push_back(loadSource(path));
     const auto band = recordBand(records.front(), settings.at("band").string());
@@ -232,8 +247,15 @@ std::filesystem::path runPacketValidation(const std::vector<std::filesystem::pat
         windows.push_back(prepareHankel(r, sampling, false));
         const auto& p = windows.back().provenance;
         if (p.at("delays").number() != contract.at("delays").number() || p.at("rows").number() != contract.at("rows").number()
-            || json::dump(p.at("channels")) != json::dump(contract.at("channels")))
+            || json::dump(p.at("channels")) != json::dump(contract.at("channels"))
+            || p.at("sample_stride").number(1) != contract.at("sample_stride").number(1)
+            || p.at("delay_stride").number(1) != contract.at("delay_stride").number(1))
             throw std::invalid_argument("packet_validation: these Hankel settings do not rebuild the fit's delay coordinates");
+    }
+    for (const auto& r : records) {
+        const double step = uniformDeltaTime(r) * contract.at("sample_stride").number(1), fit = model.compression()->sampleInterval;
+        if (std::abs(step - fit) > 1e-8 * fit)
+            throw std::invalid_argument("packet_validation: a record's sample step differs from the fit's");
     }
     c::NpzRecord report;
     std::vector<double> frequency;

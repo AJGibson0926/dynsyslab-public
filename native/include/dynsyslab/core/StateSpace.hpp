@@ -1,4 +1,5 @@
 #pragma once
+// Textbook source: Chen, Linear System Theory and Design, 4th ed., 2013.
 // Classical linear time-invariant state-space toolkit.
 //
 //   continuous:  x' = A x + B u,        y = C x + D u

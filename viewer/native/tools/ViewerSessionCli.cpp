@@ -48,14 +48,15 @@ struct Options {
 Options parse(int argc,wchar_t** argv) {
     const std::set<std::wstring> keys{L"--project",L"--archives",L"--cache",L"--catalog",L"--focus",
         L"--id",L"--source",L"--view",L"--coordinates",L"--search",L"--parent",L"--output",
-        L"--mode",L"--options",L"--width",L"--height",L"--page",L"--figure",L"--workspace",L"--modes",L"--complex-display",L"--scale",L"--scroll-y",L"--benchmark-scroll",
-        L"--panel",L"--start",L"--stop",L"--title",L"--x-range",L"--y-range",L"--every",L"--legend"};
+        L"--mode",L"--options",L"--width",L"--height",L"--page",L"--figure",L"--workspace",L"--modes",L"--complex-display",L"--time-domain",L"--delta-t",L"--lattice-order",L"--pseudospectrum",L"--lattice-functions",L"--domain",L"--reference-spectrum",L"--scale",L"--scroll-y",L"--benchmark-scroll",
+        L"--panel",L"--start",L"--stop",L"--title",L"--x-range",L"--y-range",L"--every",L"--legend",L"--legends",L"--legend-columns",L"--per-page",L"--grid",L"--inset",L"--font-scale",
+        L"--window-length",L"--overlap",L"--window",L"--component"};
     Options result;
     const bool series=std::wstring(argv[1])==L"time-series";
     const std::set<std::wstring> seriesKeys{L"--source",L"--output",L"--width",L"--height",L"--page",
         L"--title",L"--time-key",L"--time-label",L"--start",L"--stop",L"--columns",L"--value-label",L"--font-scale",L"--x-label",
         L"--frequency-scale",L"--scale",L"--x-range",L"--y-range",L"--stem-baseline",
-        L"--right-axis-label",L"--right-axis-scale",L"--right-axis-offset",L"--legend"};
+        L"--right-axis-label",L"--right-axis-scale",L"--right-axis-offset",L"--legend",L"--legend-columns",L"--inset"};
     for (int i = 2; i < argc; ++i) {
         const std::wstring key = argv[i];
         if (series && key==L"--line-width") {
@@ -140,12 +141,85 @@ Options parse(int argc,wchar_t** argv) {
 }
 }
 
-// --legend auto|top: where every figure on the page draws its legend (Figure::legendPlacement).
+// --legend: where every figure on the page draws its legend (Figure::legendPlacement); --legend-columns n: entries per row of
+// a top or bottom legend, columns of a side one.
 void applyLegendPlacement(dsl::Payload& payload, const Options& args) {
-    if (!args.values.count(L"--legend")) return;
-    const auto placement = args.text(L"--legend");
-    if (placement != "auto" && placement != "top") throw std::invalid_argument("--legend must be auto or top");
-    for (auto& figure : payload.figures) figure.legendPlacement = placement == "auto" ? "" : placement;
+    if (args.values.count(L"--legend")) {
+        const auto placement = args.text(L"--legend");
+        static const std::vector<std::string> allowed{"auto", "top", "bottom", "right", "left", "top-right", "top-left",
+                                                      "bottom-right", "bottom-left", "none"};
+        if (std::find(allowed.begin(), allowed.end(), placement) == allowed.end())
+            throw std::invalid_argument("--legend must be auto, top, bottom, right, left, top-right, top-left, bottom-right, bottom-left or none");
+        for (auto& figure : payload.figures) figure.legendPlacement = placement == "auto" ? "" : placement;
+    }
+    // --per-page n: figures on a page; --grid RxC: R rows of C columns (R x C figures a page).
+    if (args.values.count(L"--per-page")) payload.perPage = static_cast<int>(args.number(L"--per-page", 0));
+    if (args.values.count(L"--grid")) {
+        const auto text = args.text(L"--grid");
+        const auto x = text.find_first_of("xX");
+        if (x == std::string::npos) throw std::invalid_argument("--grid is rows x columns, e.g. 1x2");
+        const int rows = std::stoi(text.substr(0, x)), columns = std::stoi(text.substr(x + 1));
+        if (rows < 1 || columns < 1) throw std::invalid_argument("--grid needs at least one row and one column");
+        payload.perPage = rows * columns; payload.layoutColumns = columns;
+    }
+    // --legends "top:0,1;right:2,3;wrap": several legends, each a placement and its entries (positions among the labelled curves).
+    if (args.values.count(L"--legends")) {
+        std::vector<dsl::Figure::LegendSpec> specs;
+        bool wrap = false;
+        std::stringstream parts(args.text(L"--legends")); std::string part;
+        while (std::getline(parts, part, ';')) {
+            if (part == "wrap") { wrap = true; continue; }
+            const auto colon = part.find(':');
+            if (colon == std::string::npos) throw std::invalid_argument("--legends takes placement:entries;... e.g. top:0,1;right:2,3");
+            dsl::Figure::LegendSpec spec{part.substr(0, colon), {}, false};
+            if (spec.placement != "top" && spec.placement != "bottom" && spec.placement != "right" && spec.placement != "left")
+                throw std::invalid_argument("--legends placements are top, bottom, right and left");
+            std::stringstream items(part.substr(colon + 1)); std::string item;
+            while (std::getline(items, item, ',')) spec.entries.push_back(std::stoull(item));
+            specs.push_back(std::move(spec));
+        }
+        for (auto& spec : specs) spec.wrap = wrap;
+        for (auto& figure : payload.figures) figure.legends = specs;
+    }
+    if (args.values.count(L"--legend-columns")) {
+        const auto columns = static_cast<int>(args.number(L"--legend-columns", 0));
+        for (auto& figure : payload.figures) figure.legendColumns = columns;
+    }
+}
+
+// --font-scale x: the payload's text size in every output (PNG, SVG, HTML, animation).
+void applyFontScale(dsl::Payload& payload, const Options& args) {
+    if (!args.values.count(L"--font-scale")) return;
+    const auto text=args.get(L"--font-scale"); std::size_t used=0;
+    const double scale=std::stod(text,&used);
+    if (used!=text.size() || !(scale>=0.5 && scale<=4.0)) throw std::invalid_argument("Font scale must be 0.5..4: "+dsl::narrow(text));
+    payload.fontScale=scale;
+}
+
+// Writes a page as SVG or every page as HTML; false for another extension.
+bool exportDocument(const dsl::Payload& payload, const std::filesystem::path& output, const dsl::PlotRenderOptions& options,
+                    const std::string& title, dsl::json::Value& result) {
+    const auto extension = output.extension().wstring();
+    if (extension != L".svg" && extension != L".html") return false;
+    const dsl::PlotExportOptions ranges{options.figure, options.xRange, options.yRange};
+    const auto text = extension == L".svg" ? dsl::payloadSvg(payload, options.page, options.width, options.height, ranges)
+                                           : dsl::payloadHtml(payload, title, ranges);
+    const auto path = dynsyslab::core::prepareOutputFile(output, "--output");
+    std::ofstream file(path, std::ios::binary);
+    file << text;
+    if (!file) throw std::runtime_error("Unable to write " + path.u8string());
+    result = dsl::json::Value::Object{{"schema","dynsyslab.viewer.render/v1"},{"output",path.u8string()},
+        {"format",extension == L".svg" ? "svg" : "html"},
+        {"page_count",static_cast<double>(options.figure ? 1 : dsl::pageCount(payload))}};
+    return true;
+}
+
+// --inset auto|off: off draws no detail inset, so every figure shows its full range unobstructed.
+void applyInsetChoice(dsl::Payload& payload, const Options& args) {
+    if (!args.values.count(L"--inset")) return;
+    const auto choice = args.text(L"--inset");
+    if (choice != "auto" && choice != "off") throw std::invalid_argument("--inset must be auto or off");
+    if (choice == "off") for (auto& figure : payload.figures) { figure.automaticInset = false; figure.inset.reset(); }
 }
 
 void viewerSessionUsage() {
@@ -157,15 +231,18 @@ void viewerSessionUsage() {
         << "         [--start t --stop t] [--coordinates dimensional|dimensionless] [--scale auto|linear|log|symlog]\n"
         << "         [--compare-source path | --compare-id id ...] [--label text ...] [--color #RRGGBB ...]\n"
         << "         [--title text] [--x-range low:high] [--y-range low:high] [--width 1100 --height 760] [--page 0 | --figure 0]\n"
-        << "         [--legend auto|top] auto: over the plot, top right unless that hides data; top: one row under the title\n"
+        << "         [--legend auto|top|bottom|right|left|top-right|top-left|bottom-right|bottom-left|none] [--legends top:0,1;right:2,3;wrap] [--legend-columns n] [--per-page n] [--grid RxC] auto: over the plot, top right unless that hides data; top: one row under the title\n"
+        << "         [--inset auto|off] off: no detail inset; the plot keeps its full range  [--font-scale x]\n"
         << "  animate (--id id | --source path) --output player.html [--view route] [--every n] [--width 1100 --height 620]\n"
         << "         every page (animation frame) in one self-contained HTML player with play/pause/step/stop\n"
         << "  inspect: same selection as render, JSON instead of PNG [--samples]\n"
         << "      Views: time, phase, fourier, control_fourier, estimator, ... or a label from panels.\n"
+        << "      spectrogram, control_spectrogram, time_frequency: [--window-length t --overlap 0.75 --window hann|gaussian|...]\n"
+        << "         lengths in archive clock units; time_frequency pans the window, one page per position [--component n --page k]\n"
         << "      --start/--stop: archive clock units; windows every route (spectra too).\n"
         << "      Comparisons overlay runs in order (selected first); --label/--color: one per run.\n"
         << "  time-series --source data.npz --curve key|xkey,ykey[=label] [--color #RRGGBB[,#RRGGBB per panel]] [--line-width points] [--line-style solid|dash|time-dash|sparse-dash|dot|dash-dot|stem] ... --output plot.png|plot.svg|plot.html\n"
-        << "      [--axis component-label ...] [--title text] [--time-key time] [--time-label Time] [--start t --stop t] [--columns n] [--value-label text] [--x-label text] [--font-scale x] [--width n --height n --page n] [--legend auto|top]\n"
+        << "      [--axis component-label ...] [--title text] [--time-key time] [--time-label Time] [--start t --stop t] [--columns n] [--value-label text] [--x-label text] [--font-scale x] [--width n --height n --page n] [--legend auto|top|bottom|right|left|top-right|top-left|bottom-right|bottom-left|none] [--legend-columns n] [--inset auto|off]\n"
         << "      [--curve-axis left|right] after a --curve: right-axis curves get their own fitted ordinate (label: --right-axis-label)\n"
         << "      [--stack-axes] the left curves in an upper band, the right curves in a band below, each with its own ticks\n"
         << "      [--spectrum [--frequency-scale k]] one-sided Hann amplitude spectra of the curves over [start, stop], frequency x k\n"
@@ -176,6 +253,10 @@ void viewerSessionUsage() {
         << "  phase-space (--id id | --source path) [--mode lookup|compute] [--options options.json]\n"
         << "  Workspace: --workspace main|observables (inspect/render)\n"
         << "  KROM: --modes 0,1|all|none --complex-display real-imaginary|magnitude-phase|domain-coloring\n"
+        << "  Spectrum (--view spectrum, any archive with a spectrum): --time-domain continuous|discrete --delta-t dt\n"
+        << "      --lattice-order 4 --pseudospectrum on|off --modes 0,1 --lattice-functions 2,0;1,1 (powers of the generators)\n"
+        << "      --reference-spectrum other.npz (its regions, lattices and pairs beneath this source's pseudospectrum and eigenvalues)\n"
+        << "      --domain x0:x1,y0:y1 (eigenfunction fields; default the K-ROM's training states) --complex-display ...\n"
         << "  Optional render profiling: --benchmark-scroll 60 (invisible redraws); scrolling workspaces: --scroll-y pixels\n"
         << "  Common: --project path --archives path --cache path --catalog path --focus path\n"
         << "  JSON output by default; tree/inspect/panels accept --output file.json.\n"
@@ -232,11 +313,6 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
             dsl::PlotRenderOptions options;
             options.width=args.number(L"--width",1100); options.height=args.number(L"--height",760);
             options.page=args.number(L"--page",0); options.toolbar=false;
-            if (args.values.count(L"--font-scale")) {
-                const auto text=args.get(L"--font-scale"); std::size_t used=0;
-                options.fontScale=std::stod(text,&used);
-                if (used!=text.size()) throw std::invalid_argument("Invalid font scale: "+dsl::narrow(text));
-            }
             options.xRange=args.range(L"--x-range"); options.yRange=args.range(L"--y-range");
             if (request.spectrum) request.frequencyRange=options.xRange;
             const bool fittedRight=std::any_of(request.curves.begin(),request.curves.end(),[](const auto& c){return c.rightAxis;});
@@ -244,21 +320,12 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                 throw std::runtime_error("--curve-axis right fits the right axis; drop --right-axis-scale and --right-axis-offset");
             if (request.stackAxes && !fittedRight) throw std::runtime_error("--stack-axes needs a curve with --curve-axis right");
             auto payload=dsl::timeSeriesOverlay(source,request,4ULL*options.width);
-            applyLegendPlacement(payload,args);
+            applyLegendPlacement(payload,args); applyInsetChoice(payload,args); applyFontScale(payload,args);
             if (args.values.count(L"--scale")) dsl::setValueScale(payload,args.text(L"--scale"));
-            const auto extension=std::filesystem::path(output).extension().wstring();
-            if (extension==L".svg" || extension==L".html") {  // vector / interactive export, as for render
-                const auto path=dynsyslab::core::prepareOutputFile(output,"--output");
-                std::ofstream file(path,std::ios::binary);
-                file << (extension==L".svg" ? dsl::payloadSvg(payload,options.page,options.width,options.height)
-                                            : dsl::payloadHtml(payload,request.title));
-                if (!file) throw std::runtime_error("Unable to write "+path.u8string());
-                std::cout << dsl::json::dump(dsl::json::Value::Object{{"schema","dynsyslab.viewer.render/v1"},{"output",path.u8string()},
-                    {"format",extension==L".svg"?"svg":"html"},{"page_count",static_cast<double>(dsl::pageCount(payload))}}) << '\n';
-                return 0;
-            }
-            std::cout << dsl::json::dump(dsl::renderPlotPng(payload,
-                dynsyslab::core::prepareOutputFile(output,"--output"),options)) << '\n';
+            dsl::json::Value written;
+            if (!exportDocument(payload,output,options,request.title,written))
+                written=dsl::renderPlotPng(payload,dynsyslab::core::prepareOutputFile(output,"--output"),options);
+            std::cout << dsl::json::dump(written) << '\n';
             return 0;
         }
         const auto paths = dsl::discoverRuntimePaths(L"Viewer",args.get(L"--project"),
@@ -314,6 +381,10 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                     return value;
                 };
                 request.window.start = limit(L"--start"); request.window.stop = limit(L"--stop");
+                if (const auto length = limit(L"--window-length")) request.fourier.windowLength = *length;
+                if (const auto overlap = limit(L"--overlap")) request.fourier.overlap = *overlap;
+                if (args.values.count(L"--window")) request.fourier.window = args.text(L"--window");
+                request.fourier.component = static_cast<std::size_t>(args.number(L"--component",0));
                 auto& krom = request.krom;
                 if (args.values.count(L"--complex-display")) krom.complexDisplay = args.text(L"--complex-display");
                 if (args.values.count(L"--modes")) {
@@ -332,12 +403,36 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                         }
                     }
                 }
-                if (!document && session.selected().kind != "krom" && (args.values.count(L"--modes") || args.values.count(L"--complex-display")))
+                if (args.values.count(L"--time-domain")) krom.timeDomain = args.text(L"--time-domain");
+                if (args.values.count(L"--delta-t")) krom.deltaT = std::stod(args.text(L"--delta-t"));
+                if (args.values.count(L"--lattice-order")) krom.latticeOrder = static_cast<std::size_t>(args.number(L"--lattice-order",4));
+                if (args.values.count(L"--pseudospectrum")) krom.pseudospectrum = args.text(L"--pseudospectrum") != "off";
+                if (args.values.count(L"--lattice-functions")) {   // "2,0;1,1"
+                    std::stringstream members(args.text(L"--lattice-functions")); std::string member;
+                    while (std::getline(members, member, ';')) {
+                        std::vector<std::size_t> powers; std::stringstream parts(member); std::string part;
+                        while (std::getline(parts, part, ',')) {
+                            if (part.empty() || part.find_first_not_of("0123456789") != std::string::npos)
+                                throw std::runtime_error("--lattice-functions takes powers like 2,0;1,1");
+                            powers.push_back(std::stoull(part));
+                        }
+                        krom.latticeFunctions.push_back(std::move(powers));
+                    }
+                }
+                if (args.values.count(L"--reference-spectrum")) krom.referenceSpectrum = std::filesystem::path(args.get(L"--reference-spectrum"));
+                if (args.values.count(L"--domain")) {   // "x0:x1,y0:y1"
+                    std::string text = args.text(L"--domain"); for (auto& ch : text) if (ch == ':' || ch == ',') ch = ' ';
+                    std::stringstream numbers(text); double v; while (numbers >> v) krom.domain.push_back(v);
+                }
+                if (!document && session.selected().kind != "krom" && args.text(L"--view") != "spectrum" && (args.values.count(L"--modes") || args.values.count(L"--complex-display")))
                     throw std::runtime_error("KROM options require a KROM data-tree item");
                 auto payload = document ? *document : session.workspace(request);
-                applyLegendPlacement(payload,args);
+                for (const auto* option : {L"--window-length",L"--overlap",L"--window",L"--component"})
+                    if (args.values.count(option) && !payload.fourier)
+                        throw std::runtime_error(dsl::narrow(option) + " applies to the windowed Fourier views (spectrogram, control_spectrogram, time_frequency)");
+                applyLegendPlacement(payload,args); applyInsetChoice(payload,args); applyFontScale(payload,args);
                 if (args.values.count(L"--title"))
-                    for (auto& figure : payload.figures)
+                    for (auto& figure : payload.figures) if (!figure.title.empty() || payload.figures.size() == 1)
                         figure.title = payload.figures.size() == 1 ? args.text(L"--title")
                                                                      : args.text(L"--title") + " | " + figure.title;
                 if (args.values.count(L"--scale")) dsl::setValueScale(payload,args.text(L"--scale"));
@@ -379,21 +474,16 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                     options.scrollY = args.number(L"--scroll-y",0);
                     options.benchmarkScrollSteps = args.number(L"--benchmark-scroll",0);
                     options.xRange = args.range(L"--x-range"); options.yRange = args.range(L"--y-range");
+                    options.toolbar = false;   // an exported image is the figure, without the interactive chrome
+                    // A spectrum window chosen on both axes fills the plot; the equal-aspect disc is for the default view.
+                    if (options.xRange && options.yRange)
+                        for (auto& figure : payload.figures) if (figure.kind == "spectrum") figure.square = false;
                     if (args.values.count(L"--figure")) {
                         if (args.values.count(L"--page")) throw std::runtime_error("Use --page or --figure, not both");
                         options.figure = static_cast<std::size_t>(args.number(L"--figure",0));
                     }
                     const auto output = args.get(L"--output");
-                    const auto extension = std::filesystem::path(output).extension().wstring();
-                    if (extension == L".svg" || extension == L".html") {  // vector / interactive export
-                        const auto path = dynsyslab::core::prepareOutputFile(output,"--output");
-                        std::ofstream file(path, std::ios::binary);
-                        file << (extension == L".svg" ? dsl::payloadSvg(payload, options.page, options.width, options.height)
-                                                      : dsl::payloadHtml(payload, payload.tileName.empty() ? payload.view : payload.tileName));
-                        if (!file) throw std::runtime_error("Unable to write " + path.u8string());
-                        result = dsl::json::Value::Object{{"schema","dynsyslab.viewer.render/v1"},{"output",path.u8string()},
-                            {"format",extension == L".svg" ? "svg" : "html"},{"page_count",static_cast<double>(dsl::pageCount(payload))}};
-                    } else
+                    if (!exportDocument(payload, output, options, payload.tileName.empty() ? payload.view : payload.tileName, result))
                     result = dsl::renderPlotPng(payload, output.empty() ? std::filesystem::path(output)
                         : dynsyslab::core::prepareOutputFile(output,"--output"), options);
                 } else result = dsl::inspectPlot(payload,args.samples);

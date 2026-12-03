@@ -38,9 +38,12 @@ double relErr(const std::vector<double>& est, const std::vector<double>& ref, st
 
 std::filesystem::path runDerivativeBenchmark(const std::vector<std::filesystem::path>& sources, const json::Value& settings,
                                              const std::filesystem::path& root, const std::string& label) {
-    if (sources.empty()) throw std::invalid_argument("derivative_benchmark needs a source record");
+    if (sources.size() != 1) throw std::invalid_argument("derivative_benchmark needs one source record per job");
     const auto source = loadSource(sources.front());
-    const auto catalog = c::createSystem(systemConfiguration(source))->observableCatalog();
+    const auto system = c::createSystem(systemConfiguration(source));
+    if (!isStateRecord(source) || source.dimension() != system->descriptor().stateDimension)
+        throw std::invalid_argument("derivative_benchmark evaluates observables of the system's full state; the source holds other coordinates");
+    const auto catalog = system->observableCatalog();
     const auto observable = settings.at("observable").string(), referenceName = settings.at("reference_derivative").string();
     if (observable.empty() || referenceName.empty()) throw std::invalid_argument("derivative_benchmark needs observable and reference_derivative");
     const auto& window = settings.at("time_window").array();
@@ -51,7 +54,9 @@ std::filesystem::path runDerivativeBenchmark(const std::vector<std::filesystem::
     }
     const std::size_t n = i1 - i0;
     if (n < 50) throw std::invalid_argument("derivative_benchmark window has too few samples");
-    const double dt = source.time()[i0 + 1] - source.time()[i0];
+    const double dt = uniformDeltaTime(withSeries(source, {source.time().begin() + std::ptrdiff_t(i0), source.time().begin() + std::ptrdiff_t(i1)},
+        {source.values().begin() + std::ptrdiff_t(i0 * source.dimension()), source.values().begin() + std::ptrdiff_t(i1 * source.dimension())},
+        source.dimension()));
     std::vector<double> y(n), ref(n), time(n);
     const auto& map = catalog.at(observable); const auto& refMap = catalog.at(referenceName);
     for (std::size_t i = 0; i < n; ++i) {
@@ -69,7 +74,8 @@ std::filesystem::path runDerivativeBenchmark(const std::vector<std::filesystem::
         t1 = t0; while (t1 < n && time[t1] <= tw[1].number()) ++t1;
     }
     const std::size_t T = t1 - t0;
-    std::vector<double> traceDerivative(noises.size() * methods.size() * T, 0.0), traceMeasured(noises.size() * T);
+    // NaN where a method failed at every cutoff.
+    std::vector<double> traceDerivative(noises.size() * methods.size() * T, NAN), traceMeasured(noises.size() * T);
     json::Value::Array results, best;
     for (std::size_t a = 0; a < noises.size(); ++a) {
         const auto noiseSpec = parseNoiseSpec(noises[a]);
@@ -110,8 +116,9 @@ std::filesystem::path runDerivativeBenchmark(const std::vector<std::filesystem::
                 if (err < bestErr) { bestErr = err; bestCut = cut; bestLagErr = lagErr; bestLag = lagTime; bestTrace = std::move(first); }
             }
             json::Value::Object row{{"noise", json::Value(noiseLabel)}, {"method", json::Value(methodLabel)}, {"causal", json::Value(causal)},
-                                    {"best_cutoff", json::Value(bestCut)}, {"derivative_error", json::Value(std::isfinite(bestErr) ? bestErr : -1.0)}};
-            if (causal) { row["lag_time"] = json::Value(bestLag); row["lag_compensated_error"] = json::Value(bestLagErr); }
+                                    {"best_cutoff", std::isfinite(bestErr) ? json::Value(bestCut) : json::Value()},
+                                    {"derivative_error", std::isfinite(bestErr) ? json::Value(bestErr) : json::Value()}};
+            if (causal && std::isfinite(bestErr)) { row["lag_time"] = json::Value(bestLag); row["lag_compensated_error"] = json::Value(bestLagErr); }
             best.emplace_back(std::move(row));
             if (!bestTrace.empty()) for (std::size_t k = 0; k < T; ++k) traceDerivative[(a * methods.size() + b) * T + k] = bestTrace[t0 + k];
         }
@@ -126,7 +133,8 @@ std::filesystem::path runDerivativeBenchmark(const std::vector<std::filesystem::
         archive.arrays["trace_measured"] = c::NpyArray::fromDoubles({noises.size(), T}, traceMeasured);
         archive.arrays["trace_derivative"] = c::NpyArray::fromDoubles({noises.size(), methods.size(), T}, traceDerivative);
     }
-    json::Value::Object meta{{"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value("derivative-benchmark")},
+    json::Value::Object meta{{"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value(stageMethod("derivative_benchmark"))},
+        {"best_cutoff_selection", json::Value("oracle: the cutoff with the smallest error against the exact derivative")},
         {"label", json::Value(label)}, {"source_archive", json::Value(sources.front().generic_u8string())},
         {"observable", json::Value(observable)}, {"reference_derivative", json::Value(referenceName)},
         {"delta_t", json::Value(dt)}, {"samples", json::Value(double(n))}, {"settings", settings},
@@ -134,9 +142,9 @@ std::filesystem::path runDerivativeBenchmark(const std::vector<std::filesystem::
     archive.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::report);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(sources.front().stem().u8string() + "__derivative-benchmark__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, sources.front().stem().u8string() + "__derivative-benchmark__" + timestamp());
     stampDataObject(archive, dynsyslab::core::object_kind::report, "derivative-benchmark", {});
-    c::writeNpzAtomic(path, archive);
+    c::writeNpzAtomicNew(path, archive);
     return path;
 }
 }  // namespace dynsyslab::workflow::postprocess_detail

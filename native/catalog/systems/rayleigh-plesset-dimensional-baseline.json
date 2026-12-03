@@ -1,0 +1,177 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "rayleigh-plesset-dimensional-baseline",
+ "description": "Known Koopman eigenfunctions and spectral sets of the dimensional Rayleigh-Plesset baseline rho (R R'' + 3/2 R'^2) = p_g0 (R0/R)^(3 kappa) + p_v - p_inf - 2 sigma/R - 4 mu R'/R (SI units, equilibrium R = R0 by construction), as data: the inviscid energy, the linear parts of the principal modes at R0 (underdamped pair, or overdamped slow and fast modes; no series, since the dimensional system gives no equations as expressions), and the same regions and lattice as the dimensionless rpe, rescaled by its time scale.",
+ "references": {
+  "plesset": "Plesset and Prosperetti (1977), Annu. Rev. Fluid Mech. 9:145-185 (the Rayleigh-Plesset equation, its energy and the linear natural frequency)",
+  "rayleigh": "Rayleigh (1917), Phil. Mag. 34:94-98; Plesset (1949), J. Appl. Mech. 16:277-282",
+  "brennen": "Brennen (1995), Cavitation and Bubble Dynamics, Oxford University Press, chapters 2 and 4 (energy integral; linear natural frequency and damping)",
+  "gibson": "Gibson, Calvisi and Yee (2022), SIAM J. Appl. Dyn. Syst. 21, doi:10.1137/21M1456078 (the scales of the dimensionless rpe)",
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597), sections 6 and 11 (eigenvalues of attracting equilibria in C0 and L2; twist and continuous spectrum)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin)",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables)"
+ },
+ "definitions": [
+  ["pg0", "ambient_pressure_pa - vapor_pressure_pa + 2*sigma_n_m/equilibrium_radius_m"],
+  ["w0sq", "(3*kappa*pg0 - 2*sigma_n_m/equilibrium_radius_m)/(rho_kg_m3*equilibrium_radius_m^2)"],
+  ["damp", "2*mu_pa_s/(rho_kg_m3*equilibrium_radius_m^2)"]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "energy",
+   "title": "Energy rho R^3 R'^2/2 + U(R)",
+   "kind": "exact",
+   "psi": "0.5*rho_kg_m3*radius^3*radial_velocity^2 - pg0*equilibrium_radius_m^(3*kappa)*radius^(3 - 3*kappa)/(3 - 3*kappa) + (ambient_pressure_pa - vapor_pressure_pa)*radius^3/3 + sigma_n_m*radius^2",
+   "eigenvalue": "0",
+   "conditions": "Inviscid (mu_pa_s = 0), unforced, kappa != 1; radius > 0. In joules per 4 pi steradians (the kinetic energy of the liquid is 2 pi rho R^3 R'^2).",
+   "derivation": "Multiplying the equation by R^2 R' gives d/dt(rho R^3 R'^2/2) = [p_g0 (R0/R)^(3 kappa) + p_v - p_inf - 2 sigma/R] R^2 R' - 4 mu R R'^2; with mu = 0 the right side is -dU/dt, U = -p_g0 R0^(3 kappa) R^(3 - 3 kappa)/(3 - 3 kappa) + (p_inf - p_v) R^3/3 + sigma R^2.",
+   "references": ["plesset", "brennen", "rayleigh"],
+   "requires": {"zero": ["driver_amplitude", "mu_pa_s"], "positive": ["(kappa - 1)^2"]}
+  },
+  {
+   "id": "principal",
+   "title": "Principal mode at R0 (linear part)",
+   "kind": "principal",
+   "definitions": [["wd", "sqrt(w0sq - damp^2)"]],
+   "psi": "damp*(radius - equilibrium_radius_m) + radial_velocity",
+   "psi_imag": "wd*(radius - equilibrium_radius_m)",
+   "eigenvalue": "-damp",
+   "eigenvalue_imag": "wd",
+   "conditions": "Viscous, unforced, underdamped (omega_0^2 > damp^2), with omega_0^2 = (3 kappa p_g0 - 2 sigma/R0)/(rho R0^2) and damp = 2 mu/(rho R0^2). The linearization only: accurate to O(|x - x*|^2) near (R0, 0). The dimensional system does not implement driftExpressions(), so no series; the rpe catalogue's series is the same function in R/R0 and dR/dtau.",
+   "derivation": "Df(R0, 0) = [[0, 1], [-omega_0^2, -2 damp]] (the pressure bracket vanishes at R0, so only its derivative -(3 kappa p_g0 - 2 sigma/R0)/R0 survives, divided by rho R0). Left eigenvector w = (lambda + 2 damp, 1) = (damp + i omega_d, 1) for lambda = -damp + i omega_d, omega_d = sqrt(omega_0^2 - damp^2). It is the rpe principal entry's linear part times R0/T (state scaled by R0 and R0/T, time by T = 1/f_0, f_0 = natural_frequency_hz = omega_0/(2 pi)).",
+   "references": ["plesset", "brennen", "mezic", "kvalheim"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu_pa_s", "w0sq - damp^2"]}
+  },
+  {
+   "id": "principal_conjugate",
+   "title": "Conjugate of principal",
+   "kind": "principal",
+   "definitions": [["wd", "sqrt(w0sq - damp^2)"]],
+   "psi": "damp*(radius - equilibrium_radius_m) + radial_velocity",
+   "psi_imag": "-wd*(radius - equilibrium_radius_m)",
+   "eigenvalue": "-damp",
+   "eigenvalue_imag": "-wd",
+   "conditions": "As principal.",
+   "derivation": "The complex conjugate of principal.",
+   "references": ["plesset", "mezic", "kvalheim"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu_pa_s", "w0sq - damp^2"]}
+  },
+  {
+   "id": "principal_slow",
+   "title": "Slow principal mode at R0, overdamped (linear part)",
+   "kind": "principal",
+   "definitions": [["q", "sqrt(damp^2 - w0sq)"]],
+   "psi": "(damp + q)*(radius - equilibrium_radius_m) + radial_velocity",
+   "eigenvalue": "-damp + q",
+   "conditions": "Unforced, overdamped (damp^2 > omega_0^2, e.g. very viscous liquids such as glycerol): a stable node at (R0, 0) with rates lambda_s = -damp + q > lambda_f = -damp - q, q = sqrt(damp^2 - omega_0^2). Linearization only (no series).",
+   "derivation": "Left eigenvector (lambda + 2 damp, 1) of Df(R0, 0) with lambda = lambda_s.",
+   "references": ["plesset", "brennen", "mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["w0sq", "damp^2 - w0sq"]}
+  },
+  {
+   "id": "principal_fast",
+   "title": "Fast principal mode at R0, overdamped (linear part)",
+   "kind": "principal",
+   "definitions": [["q", "sqrt(damp^2 - w0sq)"]],
+   "psi": "(damp - q)*(radius - equilibrium_radius_m) + radial_velocity",
+   "eigenvalue": "-damp - q",
+   "conditions": "As principal_slow. The smooth nonlinear continuation of the fast mode can fail at resonances lambda_f = n lambda_s; the linear part is always the left eigenvector.",
+   "derivation": "Left eigenvector (lambda + 2 damp, 1) with lambda = lambda_f.",
+   "references": ["plesset", "mezic", "kvalheim"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["w0sq", "damp^2 - w0sq"]}
+  }
+ ],
+ "regions": [
+  {
+   "id": "l2_eigenvalues",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < 2\\mu/(\\rho R_0^2)",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < damp = 2 mu/(rho R0^2) = -trace(Df)/2: every point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "damp"], "imag": [null, null], "open": [true, true, true, true]}
+   ],
+   "conditions": "Viscous, unforced, the equilibrium a hyperbolic sink (omega_0^2 > 0, damp^2 != omega_0^2).",
+   "derivation": "As in the rpe catalogue (l2_eigenvalues): |w|^(Re lambda/Re lambda_1) times functions constant along orbits, in the principal coordinates, is square integrable at the equilibrium when Re lambda < -trace(Df)/2; in dimensional time the bound is viscosity/(2 T) = damp.",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu_pa_s", "w0sq", "(w0sq - damp^2)^2"]}
+  },
+  {
+   "id": "l2_boundary",
+   "part": "continuous",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda = 2\\mu/(\\rho R_0^2)",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "description": "Re lambda = damp: limit points of the eigenvalues, not eigenvalues",
+   "pieces": [
+    {"real": ["damp", "damp"], "imag": [null, null], "open": [false, false, true, true]}
+   ],
+   "conditions": "As l2_eigenvalues.",
+   "derivation": "The spectrum is closed and contains the eigenvalues; on the line the integral at the equilibrium diverges logarithmically.",
+   "references": ["mezic"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu_pa_s", "w0sq", "(w0sq - damp^2)^2"]}
+  },
+  {
+   "id": "continuous_function_eigenvalues",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite (1 at 0: the constants)",
+   "description": "Re lambda < 0, and 0",
+   "pieces": [
+    {"real": [null, "0"], "imag": [null, null], "open": [true, true, true, true]},
+    {"real": ["0", "0"], "imag": ["0", "0"], "open": [false, false, false, false]}
+   ],
+   "conditions": "As l2_eigenvalues.",
+   "derivation": "The same functions are continuous at the equilibrium exactly when they vanish there: Re lambda < 0 (or constants).",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu_pa_s", "w0sq", "(w0sq - damp^2)^2"]}
+  },
+  {
+   "id": "inviscid_point",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\lambda = 0 (every f(E))",
+   "function_space": "L2(R, P) with P = rho R^3 R', the invariant (canonical) measure, on the bounded orbits",
+   "multiplicity": "infinite",
+   "description": "lambda = 0: every function of the energy E",
+   "pieces": [
+    {"real": ["0", "0"], "imag": ["0", "0"], "open": [false, false, false, false]}
+   ],
+   "conditions": "Inviscid, unforced, kappa = 4/3 (as in the rpe catalogue).",
+   "derivation": "E is conserved, so every square-integrable f(E) is an eigenfunction with eigenvalue 0.",
+   "references": ["mezic", "plesset"],
+   "requires": {"zero": ["driver_amplitude", "mu_pa_s"], "near": [["kappa - 4/3", 1e-12]], "positive": ["w0sq", "ambient_pressure_pa - vapor_pressure_pa"]}
+  },
+  {
+   "id": "inviscid_continuous",
+   "part": "continuous",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda = 0 (n\\Omega(E), all n)",
+   "function_space": "L2(R, P) with P = rho R^3 R', the invariant (canonical) measure, on the bounded orbits",
+   "description": "the imaginary axis: the union of n Omega(E) over n != 0 and the energies",
+   "pieces": [
+    {"real": ["0", "0"], "imag": [null, null], "open": [false, false, true, true]}
+   ],
+   "conditions": "Inviscid, unforced, kappa = 4/3.",
+   "derivation": "The dimensional flow is the rpe's under the linear change R = R0 r, R' = (R0/T) v, t = T tau, so its spectrum is the rpe's divided by T; the rpe's inviscid_continuous (Omega(E) falls strictly from omega_0 toward 0, Mezic 2020 section 11) carries over, the axis being invariant under the scaling.",
+   "references": ["mezic", "gibson"],
+   "requires": {"zero": ["driver_amplitude", "mu_pa_s"], "near": [["kappa - 4/3", 1e-12]], "positive": ["w0sq", "ambient_pressure_pa - vapor_pressure_pa"]}
+  }
+ ],
+ "lattices": [
+  {
+   "id": "lattice",
+   "generators": ["principal", "principal_conjugate"],
+   "space_label": "C^{\\infty}",
+   "function_space": "smooth (C^infinity) functions on the basin",
+   "conditions": "Viscous, unforced, underdamped. The generators here are linearizations; the lattice belongs to the exact principal pair they are the linear parts of.",
+   "derivation": "psi^m conj(psi)^n has eigenvalue m lambda + n conj(lambda); a focus is never resonant.",
+   "references": ["mezic", "kvalheim"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu_pa_s", "w0sq - damp^2"]}
+  }
+ ]
+}

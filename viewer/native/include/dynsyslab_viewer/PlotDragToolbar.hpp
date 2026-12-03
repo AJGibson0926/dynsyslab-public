@@ -11,7 +11,7 @@ public:
     HWND handle() const { return window_; }
     void setMode(PlotBackgroundDragMode mode);
     void updateCoordinates();
-    int rowCount() const { return canvas_ && (canvas_->isKrom() || !canvas_->complexDisplay().empty()) ? 3 : 2; }
+    int rowCount() const { return canvas_ && (canvas_->isKrom() || !canvas_->complexDisplay().empty() || canvas_->fourier()) ? 3 : 2; }
 
 private:
     HWND window_ = nullptr;
@@ -24,6 +24,9 @@ private:
     HWND dimensionless_ = nullptr;
     // Animation controls (shown for animated payloads) and the frame timer.
     HWND first_ = nullptr, back_ = nullptr, play_ = nullptr, forward_ = nullptr, stop_ = nullptr;
+    // The moving window of a windowed Fourier view: shorter, longer, less and more overlap, shape, next state.
+    HWND fourier_[6]{};
+    void changeFourier(int control);
     bool playing_ = false;
     const Payload* animated_ = nullptr;
     void setPlaying(bool playing);

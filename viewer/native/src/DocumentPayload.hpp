@@ -25,6 +25,9 @@ namespace dsl {
 [[nodiscard]] Payload buildDocumentPayload(const std::filesystem::path& source, const std::string& view);
 [[nodiscard]] Payload buildDocumentPayload(const dynsyslab::core::json::Value& document, const std::string& view,
                                            const std::string& source = {});
+// Adds a document outside the archive tree to the catalog (so the window can show it) and returns its
+// index, an existing one if it is already there; -1 when the file is not such a document.
+int addDocument(Catalog& catalog, const std::filesystem::path& path);
 // dynsyslab.research-figure/v1 documents (ResearchFigurePayload.cpp).
 [[nodiscard]] Payload buildResearchFigurePayload(const dynsyslab::core::json::Value& document);
 

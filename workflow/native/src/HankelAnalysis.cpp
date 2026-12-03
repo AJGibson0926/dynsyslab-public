@@ -24,6 +24,7 @@ std::size_t integer(const J& v,const char* key,std::size_t fallback,std::size_t 
 struct Signal {
     std::string name, base, derivative, units;
     std::vector<double> values;
+    std::size_t column{};  // of the input time series
 };
 
 // The Hankel module never evaluates physics: a channel is a column of the
@@ -38,22 +39,27 @@ public:
         if (order || selectorNeedsCoordinateChange(item,names))
             throw std::invalid_argument("Hankel channel "+json::dump(item)+" is not a column of the input time series ("
                 +join()+"); evaluate it with a coordinate_transform stage and pass that output to this method");
-        std::size_t k=0;
-        if (std::holds_alternative<double>(selector.storage())) {
-            k=integer(selector,"observable",0);
-            if (k>=source.dimension()) throw std::invalid_argument("Hankel column index exceeds the time-series width");
-        } else {
-            const auto name=selector.string();
-            const auto found=std::find(names.begin(),names.end(),name);
-            k=found!=names.end()?std::size_t(found-names.begin()):std::size_t(std::stoul(name.substr(6)));  // state_k alias
-        }
+        const auto k=column(selector);
         // Index selectors on a physical record keep the historical state_k label;
         // otherwise a channel carries its column name (state_0 -> position).
         const bool numeric=std::holds_alternative<double>(selector.storage());
-        Signal result{numeric&&!named?"state_"+std::to_string(k):names[k],names[k],"none",{},{}};
+        Signal result{numeric&&!named?"state_"+std::to_string(k):names[k],names[k],"none",{},{},k};
         result.values.reserve(source.samples());
         for (std::size_t i=0;i<source.samples();++i) result.values.push_back(source.values()[i*source.dimension()+k]);
         return result;
+    }
+    std::size_t column(const J& selector) const {
+        std::size_t k=0;
+        if (std::holds_alternative<double>(selector.storage())) k=integer(selector,"observable",0);
+        else {
+            const auto name=selector.string();
+            const auto found=std::find(names.begin(),names.end(),name);
+            if (found==names.end() && name.rfind("state_",0)!=0)
+                throw std::invalid_argument("Hankel channel "+name+" is not a column of the input time series ("+join()+")");
+            k=found!=names.end()?std::size_t(found-names.begin()):std::size_t(std::stoul(name.substr(6)));  // state_k alias
+        }
+        if (k>=source.dimension()) throw std::invalid_argument("Hankel column index exceeds the time-series width");
+        return k;
     }
 private:
     std::string join() const { std::string s; for (const auto& n:names) s+=(s.empty()?"":", ")+n; return s; }
@@ -62,6 +68,8 @@ private:
     bool named{};
 };
 }
+
+std::size_t hankelColumn(const SourceData& source,const J& selector) { return Columns(source).column(selector); }
 
 SourceData hankelTimeWindow(const SourceData& full,const J& settings,std::size_t& first) {
     first=0;
@@ -88,12 +96,12 @@ SourceData hankelTimeWindow(const SourceData& full,const J& settings,std::size_t
 
 HankelAnalysis prepareHankel(const SourceData& source,const J& settings,bool paired,bool windowHandled) {
     if (!windowHandled && !settings.at("time_window").isNull())
-        throw std::invalid_argument("time_window is supported only by hdmd among the Hankel methods");
+        throw std::invalid_argument("time_window is supported only by hdmd, hankel_svd and the spectral fits (resdmd and its family) among the Hankel methods");
     const auto& saved=settings.at("hankel_archive");
     if (!saved.isNull()) {
         if (saved.string().empty()) throw std::invalid_argument("expected a Hankel matrix archive path");
         for (auto key:{"observables","observable","window","window_alignment","matrix_size","sampling_window",
-                       "sample_stride","delay_stride","snapshot_stride","channel_scales"})
+                       "sample_stride","delay_stride","snapshot_stride","channel_scales","time_window"})
             if (!settings.at(key).isNull()) throw std::invalid_argument(std::string("stored Hankel layout already determines ")+key);
         return readHankel(source,std::filesystem::u8path(saved.string()),paired);
     }
@@ -119,7 +127,15 @@ HankelAnalysis prepareHankel(const SourceData& source,const J& settings,bool pai
         spec.columns=integer(settings.at("matrix_size"),"matrix_size",2000,2);
         spec.sampleStride=integer(settings.at("sample_stride"),"sample_stride",1,1);
         spec.snapshotStride=integer(settings.at("snapshot_stride"),"snapshot_stride",1,1);
+        if (integer(settings.at("delay_stride"),"delay_stride",1,1)!=1)
+            throw std::invalid_argument("delay_stride needs a window here: \"window\": {\"delays\", \"delay_stride\", ...}");
     } else {
+        // Without a window these methods read matrix_size (delays) and delay_stride only.
+        for (auto key:{"sample_stride","snapshot_stride"})
+            if (integer(settings.at(key),key,1,1)!=1)
+                throw std::invalid_argument(std::string(key)+" needs a window here: \"window\": {\"delays\", \""+key+"\", ...}");
+        if (!settings.at("sampling_window").isNull())
+            throw std::invalid_argument("sampling_window is H-DMD's delay count; give \"window\": {\"delays\": n} (or matrix_size)");
         spec.delays=integer(settings.at("matrix_size"),"matrix_size",10,2);
         spec.delayStride=integer(settings.at("delay_stride"),"delay_stride",1,1);
     }
@@ -178,7 +194,7 @@ HankelAnalysis prepareHankel(const SourceData& source,const J& settings,bool pai
             channels.push_back({index,lag,scale}); out.names.push_back(name); out.scales.push_back(scale);
             metadata.emplace_back(J::Object{{"name",name},{"base",s.base},{"observable",s.name},
                 {"derivative_order",double(order)},{"derivative_source",s.derivative},
-                {"units",s.units},{"selector",selector},{"measurement_column",double(index)},{"lag_samples",double(lag)},{"scale",scale}});
+                {"units",s.units},{"selector",selector},{"measurement_column",double(s.column)},{"lag_samples",double(lag)},{"scale",scale}});
             maxLag=std::max(maxLag,lag);
         }
     }

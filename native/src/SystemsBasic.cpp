@@ -93,10 +93,15 @@ std::unique_ptr<ODESystem> vanDerPol(SystemConfiguration configuration) {
         return std::vector<double>{0.0, 1.0, -2.0 * mu * x[0] * x[1] - 1.0,
                                    mu * (1.0 - x[0] * x[0])};
     };
+    // The equations as expressions too: the library's series and continuation need them (EquilibriumSeries.hpp).
+    const auto x = AnalyticExpression::state(2, 0), v = AnalyticExpression::state(2, 1);
     return std::make_unique<FunctionalSystem>(descriptorFor("van_der_pol"), configuration,
         selectedInitial(configuration, {0.1, 0.0}), rhs, jacobian,
         [](const double*) { return std::vector<double>{0.0, 1.0}; },
-        [](double, const double* x) { return genericInvalid(x, 2); });
+        [](double, const double* x) { return genericInvalid(x, 2); }, std::vector<double>{}, std::vector<Observable>{},
+        std::map<std::string, std::string>{}, std::map<std::string, std::vector<std::string>>{},
+        std::vector<AnalyticExpression>{v, mu * (1.0 - x * x) * v - x},
+        std::vector<AnalyticExpression>{AnalyticExpression::constant(0., 2), AnalyticExpression::constant(1., 2)});
 }
 
 std::unique_ptr<ODESystem> quadraticSaddleNode(SystemConfiguration configuration) {

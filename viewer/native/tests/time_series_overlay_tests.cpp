@@ -1,4 +1,7 @@
 #include "dynsyslab_viewer/TimeSeriesOverlay.hpp"
+#include "dynsyslab_viewer/PlotPresentation.hpp"
+#include "../src/ComparisonGridPayload.hpp"
+#include "../src/PlotSvg.hpp"
 #include <dynsyslab/core/Archive.hpp>
 #include <algorithm>
 #include <cmath>
@@ -61,6 +64,29 @@ int main() {
         const auto band=dsl::timeSeriesOverlay(wave,spectral).figures.front().traces.front();
         require(band.x.front()>=20 && band.x.back()<=40 && band.x.size()>=35,"Spectrum cropped to the band before binning");
         fs::remove(wave);
+        // Comparison grid: signals by window, with shaded spans, column array maps and shared ordinates.
+        core::NpzRecord gridded;
+        gridded.arrays["time"]=core::NpyArray::fromDoubles({2000},clock);
+        gridded.arrays["u"]=core::NpyArray::fromDoubles({2000},sine);
+        std::vector<double> twice(sine); for (auto& v:twice) v*=2;
+        gridded.arrays["u2"]=core::NpyArray::fromDoubles({2000},twice);
+        gridded.arrays[dsl::comparisonGridKey]=core::NpyArray::fromString(R"({"title":"G","x_label":"t","share_y":"row",
+            "columns":[{"title":"whole","spans":[{"start":10,"stop":20,"label":"kept","color":"#2E8B57"}]},
+                       {"title":"late","start":10,"stop":20},{"title":"other run","arrays":{"u":"u2"}},
+                       {"title":"spectrum","spectrum":true}],
+            "rows":[{"label":"u","curves":[{"series":"u","color":"#1F5FBF"}]},{"label":"2u","curves":[{"series":"u2"},{"series":"u","label":"u"}]}]})");
+        const auto grid=dsl::buildComparisonGridPayload("grid.npz",gridded);
+        require(grid.columns==4 && grid.figures.size()==8 && grid.layout=="grid","Grid shape");
+        require(grid.figures[0].title=="whole" && grid.figures[0].yLabel=="u" && grid.figures[0].xLabel.empty()
+                && grid.figures[4].xLabel=="t" && grid.figures[4].traces.size()==2,"Grid labels and curves");
+        require(grid.figures[0].spans.size()==1 && grid.figures[0].spans[0].label=="kept" && grid.figures[4].spans[0].label.empty()
+                && !grid.figures[0].automaticInset,"Grid spans");
+        require(grid.figures[1].traces[0].x.front()>=10 && grid.figures[1].traces[0].x.back()<=20,"Grid window");
+        require(*std::max_element(grid.figures[2].traces[0].y.begin(),grid.figures[2].traces[0].y.end())>5,"Grid column array map");
+        require(grid.figures[3].kind=="fourier","Grid spectrum column");
+        require(dsl::automaticAxisLimits(grid.figures[0]).yMax==dsl::automaticAxisLimits(grid.figures[2]).yMax
+                && dsl::automaticAxisLimits(grid.figures[0]).yMax>6,"Grid shared ordinate");
+        require(dsl::payloadSvg(grid,0,1200,800).find("kept")!=std::string::npos,"Grid SVG spans");
         // A run truncated on failure: NaN after the last computed sample is not drawn.
         const auto cut=fs::temp_directory_path()/("viewer-overlay-truncated-"+std::to_string(
             std::chrono::steady_clock::now().time_since_epoch().count())+".npz");

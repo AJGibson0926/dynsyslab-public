@@ -89,9 +89,9 @@ valued delays: Sauer, Yorke & Casdagli, *J. Stat. Phys.* 65, 1991.
 - **SVD driver**: any post-processing step's `svd_driver` (`gesdd`/`divide_and_conquer`, default, or
   `gesvd`/`jacobi`; Gu & Eisenstat 1995; Demmel & Veselić 1992). The dense kernels are Eigen, single
   threaded; `execution.max_threads` caps worker threads.
-- **POD amplitudes as functions of the state**: `svd`/`pca`/`pod` `amplitude_queries` interpolate
-  the modal amplitudes over the sample states (inverse distance, 8 neighbours; Shepard 1968) and
-  write phi(x) and the reconstruction at each query (Holmes, Lumley & Berkooz 1996).
+- **POD amplitudes as functions of the state**: `svd`/`pca`/`pod` `amplitude_queries` evaluate the
+  linear map phi_i(x) = (x - mean) . v_i and write phi(x) and the reconstruction at each query
+  (Holmes, Lumley & Berkooz 1996).
 - **Archive coordinates**: `"analysis_coordinates": "archive"` analyses the stored values
   (dimensional for an RPE archive) instead of the integration coordinates; the output records it.
   A model fitted this way is not in the system's integration coordinates.

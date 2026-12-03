@@ -3,7 +3,12 @@
 #include <dynsyslab/core/LongPath.hpp>
 
 #include <chrono>
+#include <cstdint>
+#include <map>
 #include <optional>
+#include <set>
+#include <utility>
+#include <variant>
 
 namespace dynsyslab::workflow::postprocess_detail {
 namespace c = dynsyslab::core;
@@ -14,17 +19,44 @@ namespace {
 struct Stage {
     std::string method;
     J settings;
+    std::vector<std::filesystem::path> sources;
     std::chrono::steady_clock::time_point started{std::chrono::steady_clock::now()};
 };
 thread_local std::vector<Stage> stages;
 thread_local std::vector<std::filesystem::path> additional;
 
+// SHA-256 of an archive, computed once while the file stays as it is.
+std::string inputDigest(const std::filesystem::path& path) {
+    struct Known { std::uintmax_t size; std::filesystem::file_time_type time; std::string digest; };
+    thread_local std::map<std::filesystem::path, Known> known;
+    const auto file = c::extendedLengthPath(path);
+    const auto size = std::filesystem::file_size(file);
+    const auto time = std::filesystem::last_write_time(file);
+    const auto found = known.find(path);
+    if (found != known.end() && found->second.size == size && found->second.time == time) return found->second.digest;
+    return known.insert_or_assign(path, Known{size, time, c::sha256File(path)}).first->second.digest;
+}
+
+// The archives a settings object names, with the setting that names each.
+void settingArchives(const J& value, const std::string& key, std::vector<std::pair<std::filesystem::path, std::string>>& out) {
+    if (const auto* text = std::get_if<std::string>(&value.storage())) {
+        if (text->size() > 4 && text->substr(text->size() - 4) == ".npz") out.emplace_back(std::filesystem::u8path(*text), key);
+    }
+    for (const auto& item : value.array()) settingArchives(item, key, out);
+    for (const auto& [name, item] : value.object()) settingArchives(item, name, out);
+}
+
 }  // namespace
 
-StageScope::StageScope(std::string method, J settings) { stages.push_back({std::move(method), std::move(settings)}); }
+StageScope::StageScope(std::string method, J settings, std::vector<std::filesystem::path> sources) {
+    if (stages.empty()) additional.clear();  // left by a step that failed
+    stages.push_back({std::move(method), std::move(settings), std::move(sources)});
+}
 StageScope::~StageScope() { stages.pop_back(); }
 
 std::string currentStageMethod() { return stages.empty() ? std::string() : stages.back().method; }
+
+std::string stageMethod(const std::string& name) { return stages.empty() ? name : stages.back().method; }
 
 std::filesystem::path kindFolder(const std::filesystem::path& root, const std::string& kind) {
     return c::objectDirectory(root, kind);
@@ -51,10 +83,18 @@ void stampDataObject(c::NpzRecord& archive, const std::string& kind, const std::
     if (sources.empty())
         for (const char* key : {"source_archive", "source_krom", "source_spectrum"})
             if (!meta.at(key).string().empty()) sources.push_back(std::filesystem::u8path(meta.at(key).string()));
-    for (const auto& input : sources) {
+    std::vector<std::pair<std::filesystem::path, std::string>> read;
+    for (const auto& input : sources) read.emplace_back(input, "input");
+    if (!stages.empty()) {
+        for (const auto& input : stages.back().sources) read.emplace_back(input, "input");
+        settingArchives(stages.back().settings, "", read);
+    }
+    std::set<std::filesystem::path> listed;
+    for (const auto& [input, role] : read) {
         if (input.empty() || !std::filesystem::is_regular_file(c::extendedLengthPath(input))) continue;
         const auto absolute = std::filesystem::absolute(input).lexically_normal();
-        info.producedBy.inputs.push_back({absolute.generic_u8string(), c::sha256File(absolute), "input"});
+        if (listed.insert(absolute).second)
+            info.producedBy.inputs.push_back({absolute.generic_u8string(), inputDigest(absolute), role});
     }
     info.properties = std::move(properties);
     meta.object()["data_object"] = c::dataObjectJson(info);

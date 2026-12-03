@@ -5,8 +5,8 @@
 //    regression of Efroymson 1960 ("Multiple regression analysis", in Mathematical Methods for
 //    Digital Computers, Wiley). Keys: r2_threshold (0.99), max_modes (groups, 8),
 //    minimum_relative_improvement (1e-4), control_authority_weight (0: scores weighted by
-//    1 + w |B_psi| at the system's initial state, normalised), states_source (an archive with
-//    "values"; default the K-ROM's training_states). Each step's R2 is reported.
+//    1 + w |B_psi| at the system's initial state, normalised), states_source (a trajectory;
+//    default the K-ROM's training states). Each step's R2 is reported.
 //  "nearest_frequency": modes whose continuous rate lies in "band" [low, high] of |Im lambda|,
 //    nearest first to "target_rate" [re, im] (or |Im| = "target_frequency"); "count" groups.
 //  "validation_score": modes ranked by the anchored relative error of psi_j(x(t)) against
@@ -14,6 +14,8 @@
 //    validation, Mezic 2005, Nonlinear Dyn. 41:309-325); optional "band"; "count" groups.
 // Conjugate partners are always completed.
 #include "KromModeRules.hpp"
+#include "PostprocessInternal.hpp"
+#include "SampledDomain.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/Text.hpp>
@@ -55,14 +57,12 @@ std::vector<std::vector<std::size_t>> groups(const std::vector<Complex>& spectru
     return result;
 }
 
-std::pair<std::vector<double>, std::size_t> loadStates(const std::string& path, const char* array,
-                                                       std::size_t dimension) {
-    const auto archive = c::readNpz(c::wide(path));
-    if (!archive.contains(array)) throw std::invalid_argument(std::string("mode_selection source lacks ") + array);
-    const auto& values = archive.at(array);
-    if (values.shape.size() != 2 || values.shape[1] != dimension)
+// A trajectory in the K-ROM's (integration) units.
+SourceData loadStates(const std::string& path, std::size_t dimension) {
+    auto source = loadSource(c::wide(path));
+    if (source.dimension() != dimension)
         throw std::invalid_argument("mode_selection states do not match the K-ROM state dimension");
-    return {values.doubles(), values.shape[0]};
+    return source;
 }
 
 bool inBand(const json::Value& rule, Complex rate) {
@@ -89,11 +89,17 @@ std::vector<std::size_t> stateObservability(const json::Value& rule, const c::Ko
                                             const c::NpzRecord& parentArchive, json::Value& report) {
     const std::size_t n = model.stateDimension();
     std::vector<double> states; std::size_t samples = 0;
-    if (!rule.at("states_source").isNull()) std::tie(states, samples) = loadStates(rule.at("states_source").string(), "values", n);
-    else if (parentArchive.contains("training_states")) {
+    if (!rule.at("states_source").isNull()) {
+        const auto source = loadStates(rule.at("states_source").string(), n);
+        states = source.values(); samples = source.samples();
+    } else if (parentArchive.contains("training_states")) {
         states = parentArchive.at("training_states").doubles(); samples = states.size() / n;
-    } else throw std::invalid_argument("state_observability needs states_source or K-ROM training_states");
-    const auto spectrum = model.spectrum().values();
+    } else {
+        auto found = trainingStates(model);  // through the eigenfunctions' origin
+        if (found.dimension != n) throw std::invalid_argument("state_observability: the training states do not match the K-ROM state dimension");
+        states = std::move(found.values); samples = states.size() / n;
+    }
+    const auto spectrum = model.spectrum().hasContinuousRates() ? model.spectrum().continuousRates() : model.spectrum().values();
     const auto all = groups(spectrum);
     // Features: [Re psi_j, Im psi_j] per mode at every state, centred; targets: centred states.
     const std::size_t modes = model.liftedDimension();
@@ -206,11 +212,8 @@ std::vector<std::size_t> validationScore(const json::Value& rule, const c::Koopm
     const std::size_t n = model.stateDimension(), modes = model.liftedDimension();
     std::vector<double> squares(modes, 0.0), norms(modes, 0.0);
     for (const auto& source : rule.at("validation_sources").array()) {
-        const auto archive = c::readNpz(c::wide(source.string()));
-        const auto time = archive.at("time").doubles();
-        const auto values = archive.at("values").doubles();
-        if (archive.at("values").shape.size() != 2 || archive.at("values").shape[1] != n)
-            throw std::invalid_argument("validation source does not match the K-ROM state dimension");
+        const auto run = loadStates(source.string(), n);
+        const auto &time = run.time(), &values = run.values();
         const auto first = model.evaluate(values.data());
         for (std::size_t k = 0; k < time.size(); ++k) {
             const auto psi = model.evaluate(values.data() + k * n);

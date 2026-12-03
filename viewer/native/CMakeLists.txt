@@ -51,12 +51,16 @@ add_library(dynsyslab_viewer_services STATIC
   src/SystemViewDefaults.cpp
   src/PlotSvg.cpp
   src/PlotHtml.cpp
+  src/PlotExportData.cpp
   src/ReportDocument.cpp
   src/ReportPdf.cpp
   src/DocumentPayload.cpp
+  src/ComparisonGridPayload.cpp
+  src/ArchiveArraysPayload.cpp
   src/ResearchFigurePayload.cpp
   src/ObservablePayload.cpp
   src/DomainFieldPayload.cpp
+  src/ComplexLandscape.cpp
   src/ObservablePhasePayload.cpp
   src/PayloadSampling.cpp
   src/AnimationPayload.cpp
@@ -68,6 +72,9 @@ add_library(dynsyslab_viewer_services STATIC
   src/SindyDynamicsPayload.cpp
   src/EigenvalueOptimizationPayload.cpp
   src/SpectralBandPayload.cpp
+  src/SpectrumView.cpp
+  src/SpectrumPseudospectrum.cpp
+  src/PlotLegendPlan.cpp
   src/ComplexStemPlot.cpp
   src/ModeWeightPayload.cpp
   src/LinearSystemsPayload.cpp
@@ -138,6 +145,12 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   add_executable(dynsyslab_document_export_tests tests/document_export_tests.cpp)
   target_link_libraries(dynsyslab_document_export_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_document_export_tests COMMAND dynsyslab_document_export_tests)
+  add_executable(dynsyslab_comparison_grid_tests tests/comparison_grid_tests.cpp)
+  target_link_libraries(dynsyslab_comparison_grid_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_comparison_grid_tests COMMAND dynsyslab_comparison_grid_tests)
+  add_executable(dynsyslab_plot_export_data_tests tests/plot_export_data_tests.cpp)
+  target_link_libraries(dynsyslab_plot_export_data_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_plot_export_data_tests COMMAND dynsyslab_plot_export_data_tests)
   add_executable(dynsyslab_time_series_overlay_tests tests/time_series_overlay_tests.cpp)
   target_link_libraries(dynsyslab_time_series_overlay_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_time_series_overlay_tests COMMAND dynsyslab_time_series_overlay_tests)
@@ -181,6 +194,9 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   add_executable(dynsyslab_plot_scale_scroll_tests tests/plot_scale_scroll_tests.cpp)
   target_link_libraries(dynsyslab_plot_scale_scroll_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_plot_scale_scroll_tests COMMAND dynsyslab_plot_scale_scroll_tests)
+  add_executable(dynsyslab_spectrum_view_tests tests/spectrum_view_tests.cpp)
+  target_link_libraries(dynsyslab_spectrum_view_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_spectrum_view_tests COMMAND dynsyslab_spectrum_view_tests)
   add_executable(dynsyslab_krom_workspace_tests tests/krom_workspace_tests.cpp)
   target_link_libraries(dynsyslab_krom_workspace_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_krom_workspace_tests COMMAND dynsyslab_krom_workspace_tests)

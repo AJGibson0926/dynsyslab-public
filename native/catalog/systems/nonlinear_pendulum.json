@@ -7,7 +7,9 @@
   "dlmf22": "https://dlmf.nist.gov/22.19",
   "jaffe": "Jaffe and Brumer (1984), J. Phys. Chem. 88:4829-4839, section II.F",
   "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)",
-  "mezic_linear": "Mezic (2005), Nonlinear Dyn. 41:309-325"
+  "mezic_linear": "Mezic (2005), Nonlinear Dyn. 41:309-325",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin)",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables), and Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 6 (eigenfunctions of attracting equilibria in function spaces)"
  },
  "definitions": [
   [
@@ -127,10 +129,11 @@
    "kind": "principal",
    "psi": "b_lin/2*angle + velocity",
    "eigenvalue": "-b_lin/2",
-   "conditions": "Zero driver; underdamped; near the hanging equilibrium",
-   "derivation": "left eigenvectors of Df(0) = [[0, 1], [-a, -b]], b = damping/(m l^2)",
+   "conditions": "Zero driver; underdamped. With damping: the power series about the hanging equilibrium, exact but convergent only near it. Without damping the mode is resonant and only its linearization exists.",
+   "derivation": "left eigenvectors of Df(0) = [[0, 1], [-a, -b]], b = damping/(m l^2); higher orders from grad(psi).f = lambda psi. Coordinates: x^2 = a(1 - cos theta), y^2 = v^2/2, so x^2 + y^2 is the energy",
    "references": [
-    "mezic_linear"
+    "mezic_linear",
+    "kvalheim"
    ],
    "requires": {
     "zero": [
@@ -139,6 +142,23 @@
     "positive": [
      "a_lin - b_lin^2/4"
     ]
+   },
+   "series": {
+    "equilibrium": [
+     "0",
+     "0"
+    ],
+    "requires": {
+     "positive": [
+      "damping_n_m_s"
+     ]
+    },
+    "coordinates": {
+     "expressions": [
+      "sqrt(2*a)*sin(angle/2)",
+      "velocity/sqrt(2)"
+     ]
+    }
    }
   },
   {
@@ -149,10 +169,11 @@
    "kind": "principal",
    "psi": "b_lin/2*angle + velocity",
    "eigenvalue": "-b_lin/2",
-   "conditions": "Zero driver; underdamped; near the hanging equilibrium",
-   "derivation": "left eigenvectors of Df(0) = [[0, 1], [-a, -b]], b = damping/(m l^2)",
+   "conditions": "Zero driver; underdamped. With damping: the power series about the hanging equilibrium, exact but convergent only near it. Without damping the mode is resonant and only its linearization exists.",
+   "derivation": "left eigenvectors of Df(0) = [[0, 1], [-a, -b]], b = damping/(m l^2); higher orders from grad(psi).f = lambda psi. Coordinates: x^2 = a(1 - cos theta), y^2 = v^2/2, so x^2 + y^2 is the energy",
    "references": [
-    "mezic_linear"
+    "mezic_linear",
+    "kvalheim"
    ],
    "requires": {
     "zero": [
@@ -161,7 +182,192 @@
     "positive": [
      "a_lin - b_lin^2/4"
     ]
+   },
+   "series": {
+    "equilibrium": [
+     "0",
+     "0"
+    ],
+    "requires": {
+     "positive": [
+      "damping_n_m_s"
+     ]
+    },
+    "coordinates": {
+     "expressions": [
+      "sqrt(2*a)*sin(angle/2)",
+      "velocity/sqrt(2)"
+     ]
+    }
    }
+  }
+ ],
+ "regions": [
+  {
+   "id": "l2_eigenvalues",
+   "part": "point",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < b_lin/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "b_lin/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (damped, underdamped, at the bottom).",
+   "derivation": "In the principal coordinate w = psi the flow is w' = lambda_1 w, lambda_1 = -b_lin/2 + i sqrt(a_lin - b_lin^2/4), b_lin = damping/(m l^2). For any mu, G(w) = |w|^(mu_r / Re lambda_1) e^(i k arg) times a function constant along the spiral is an eigenfunction with eigenvalue mu (one for each choice of that function: infinite multiplicity). Its square is integrable at w = 0, where the Jacobian of w is regular, exactly when 2 Re mu / Re lambda_1 > -2, i.e. Re mu < -Re lambda_1 = -trace(Df)/2 = b_lin/2. In discrete time with step dt: |z| < exp(b_lin/2 dt), slightly outside the unit circle.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_lin",
+     "a_lin - b_lin^2/4"
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < b/2"
+  },
+  {
+   "id": "l2_boundary",
+   "part": "continuous",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the equilibrium in its basin",
+   "description": "Re lambda = b_lin/2: limit points of the eigenvalues, not eigenvalues",
+   "pieces": [
+    {
+     "real": [
+      "b_lin/2",
+      "b_lin/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      false,
+      false,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (damped, underdamped, at the bottom).",
+   "derivation": "The spectrum is closed and contains the eigenvalues, so it contains their boundary; on it the integral at w = 0 diverges logarithmically, so none of its points is an eigenvalue.",
+   "references": [
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_lin",
+     "a_lin - b_lin^2/4"
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda = b/2"
+  },
+  {
+   "id": "continuous_function_eigenvalues",
+   "part": "point",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the equilibrium",
+   "multiplicity": "infinite (1 at 0: the constants)",
+   "description": "Re lambda < 0, and 0",
+   "pieces": [
+    {
+     "real": [
+      null,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (damped, underdamped, at the bottom).",
+   "derivation": "The same functions G(w) are continuous at w = 0 exactly when they vanish there, i.e. Re mu < 0 (or G is constant: mu = 0). In discrete time: the open unit disc and 1.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_lin",
+     "a_lin - b_lin^2/4"
+    ]
+   },
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0"
+  }
+ ],
+ "lattices": [
+  {
+   "id": "lattice",
+   "generators": [
+    "principal",
+    "principal_conjugate"
+   ],
+   "function_space": "smooth (C^\\infty) functions on the basin",
+   "conditions": "Unforced, the equilibrium attracting with a complex pair (damped, underdamped, at the bottom).",
+   "derivation": "Products psi^m conj(psi)^n of the principal pair are eigenfunctions with eigenvalue m lambda + n conj(lambda); every smooth eigenfunction is a polynomial in the principal ones when the pair is not resonant, which a focus never is (sums of n >= 2 rates have real part n Re lambda != Re lambda).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_lin",
+     "a_lin - b_lin^2/4"
+    ]
+   },
+   "space_label": "C^{\\infty}"
   }
  ]
 }

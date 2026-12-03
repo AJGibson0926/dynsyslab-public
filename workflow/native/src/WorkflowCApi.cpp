@@ -15,6 +15,7 @@
 #include <dynsyslab/workflow/Solve.hpp>
 
 #include <cstring>
+#include <initializer_list>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -63,214 +64,17 @@ dsl_status failed(dsl_status status, const std::string& message) {
     return status;
 }
 
-dsl_workflow_result_handle* resultHandle(dynsyslab::core::json::Value value) {
-    auto result = std::make_unique<dsl_workflow_result_handle>();
-    result->json = dynsyslab::core::json::dump(value);
-    return result.release();
-}
-}  // namespace
-
-extern "C" {
-
-uint32_t dsl_workflow_abi_version(void) { return DSL_WORKFLOW_ABI_VERSION; }
-
-dsl_status dsl_workflow_koopman_spectral_json(const char* query_json,dsl_workflow_result_handle** output) {
-    if(!query_json||!output)return failed(DSL_STATUS_INVALID_ARGUMENT,"Koopman query argument is null");
-    *output=nullptr;
-    try {
-        *output=resultHandle(dynsyslab::workflow::evaluateKoopmanSpectralQuery(dynsyslab::core::json::parse(query_json)));
-        lastError.clear();return DSL_STATUS_OK;
-    } catch(const std::invalid_argument& e) {return failed(DSL_STATUS_INVALID_ARGUMENT,e.what());}
-      catch(const std::exception& e) {return failed(DSL_STATUS_RUNTIME_ERROR,e.what());}
-      catch(...) {return failed(DSL_STATUS_RUNTIME_ERROR,"Unknown Koopman spectral query error");}
-}
-
-dsl_status dsl_workflow_observable_json(const char* query_json,
-                                      dsl_workflow_result_handle** output) {
-    if (!query_json || !output)
-        return failed(DSL_STATUS_INVALID_ARGUMENT, "observable query argument is null");
+// Runs `compute` and hands its JSON to *output, which is null whenever the status is not OK.
+template <class Compute>
+dsl_status answer(dsl_workflow_result_handle** output, std::initializer_list<const void*> required, Compute compute) {
+    if (!output) return failed(DSL_STATUS_INVALID_ARGUMENT, "the output handle is null");
     *output = nullptr;
+    for (const void* argument : required)
+        if (!argument) return failed(DSL_STATUS_INVALID_ARGUMENT, "a required argument is null");
     try {
-        *output = resultHandle(dynsyslab::workflow::evaluateObservableQuery(
-            dynsyslab::core::json::parse(query_json)));
-        lastError.clear();
-        return DSL_STATUS_OK;
-    } catch (const std::invalid_argument& error) {
-        return failed(DSL_STATUS_INVALID_ARGUMENT, error.what());
-    } catch (const std::exception& error) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, error.what());
-    } catch (...) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, "unknown observable query exception");
-    }
-}
-
-dsl_status dsl_workflow_krom_audit_json(const char* query_json,
-                                      dsl_workflow_result_handle** output) {
-    if (!output) return failed(DSL_STATUS_INVALID_ARGUMENT, "KROM audit output is null");
-    *output = nullptr;
-    if (!query_json) return failed(DSL_STATUS_INVALID_ARGUMENT, "KROM audit query is null");
-    try {
-        *output = resultHandle(dynsyslab::workflow::evaluateKromAuditQuery(
-            dynsyslab::core::json::parse(query_json)));
-        lastError.clear(); return DSL_STATUS_OK;
-    } catch (const std::invalid_argument& e) {
-        return failed(DSL_STATUS_INVALID_ARGUMENT, e.what());
-    } catch (const std::exception& e) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, e.what());
-    } catch (...) { return failed(DSL_STATUS_RUNTIME_ERROR, "Unknown KROM audit exception"); }
-}
-
-dsl_status dsl_workflow_lie_algebra_json(const char* query_json,
-                                      dsl_workflow_result_handle** output) {
-    if (!output) return failed(DSL_STATUS_INVALID_ARGUMENT, "Lie algebra output is null");
-    *output = nullptr;
-    if (!query_json) return failed(DSL_STATUS_INVALID_ARGUMENT, "Lie algebra query is null");
-    try {
-        *output = resultHandle(dynsyslab::workflow::evaluateLieAlgebraQuery(
-            dynsyslab::core::json::parse(query_json)));
-        lastError.clear(); return DSL_STATUS_OK;
-    } catch (const std::invalid_argument& e) {
-        return failed(DSL_STATUS_INVALID_ARGUMENT, e.what());
-    } catch (const std::exception& e) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, e.what());
-    } catch (...) { return failed(DSL_STATUS_RUNTIME_ERROR, "Unknown Lie algebra exception"); }
-}
-
-dsl_status dsl_workflow_analytic_json(const char* query_json,
-                                      dsl_workflow_result_handle** output) {
-    if (!query_json || !output)
-        return failed(DSL_STATUS_INVALID_ARGUMENT, "analytic query argument is null");
-    *output = nullptr;
-    try {
-        *output = resultHandle(dynsyslab::workflow::evaluateAnalyticQuery(
-            dynsyslab::core::json::parse(query_json)));
-        lastError.clear();
-        return DSL_STATUS_OK;
-    } catch (const std::invalid_argument& error) {
-        return failed(DSL_STATUS_INVALID_ARGUMENT, error.what());
-    } catch (const std::exception& error) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, error.what());
-    } catch (...) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, "unknown analytic query exception");
-    }
-}
-
-dsl_status dsl_workflow_special_function_json(const char* query_json,
-                                      dsl_workflow_result_handle** output) {
-    if (!query_json || !output)
-        return failed(DSL_STATUS_INVALID_ARGUMENT, "special_function query argument is null");
-    *output = nullptr;
-    try {
-        *output = resultHandle(dynsyslab::workflow::evaluateSpecialFunctionQuery(
-            dynsyslab::core::json::parse(query_json)));
-        lastError.clear();
-        return DSL_STATUS_OK;
-    } catch (const std::invalid_argument& error) {
-        return failed(DSL_STATUS_INVALID_ARGUMENT, error.what());
-    } catch (const std::exception& error) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, error.what());
-    } catch (...) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, "unknown special_function query exception");
-    }
-}
-
-dsl_status dsl_workflow_research_json(const char* query_json, const char* archive_root_utf8,
-    dsl_workflow_result_handle** output) {
-    if (!query_json || !archive_root_utf8 || !output)
-        return failed(DSL_STATUS_INVALID_ARGUMENT, "research argument is null");
-    *output = nullptr;
-    try {
-        *output = resultHandle(dynsyslab::workflow::evaluateResearchCatalogueQuery(
-            dynsyslab::core::json::parse(query_json),
-            std::filesystem::path(dynsyslab::core::wide(archive_root_utf8))));
-        lastError.clear(); return DSL_STATUS_OK;
-    } catch (const std::invalid_argument& e) {return failed(DSL_STATUS_INVALID_ARGUMENT, e.what());}
-    catch (const std::exception& e) {return failed(DSL_STATUS_RUNTIME_ERROR, e.what());}
-    catch (...) {return failed(DSL_STATUS_RUNTIME_ERROR, "unknown research exception");}
-}
-
-dsl_status dsl_workflow_phase_space_json(const char* query_json,const char* archive_root_utf8,
-    const dsl_execution_callbacks* callbacks,dsl_workflow_result_handle** output) {
-    if(!query_json||!archive_root_utf8||!output)return failed(DSL_STATUS_INVALID_ARGUMENT,"phase-space argument is null");
-    *output=nullptr;
-    try {
-        auto execution=context(callbacks);
-        *output=resultHandle(dynsyslab::workflow::evaluatePhaseSpaceQuery(
-            dynsyslab::core::json::parse(query_json),std::filesystem::path(dynsyslab::core::wide(archive_root_utf8)),&execution));
-        lastError.clear();return DSL_STATUS_OK;
-    } catch(const std::invalid_argument& e){return failed(DSL_STATUS_INVALID_ARGUMENT,e.what());}
-    catch(const std::exception& e){return failed(DSL_STATUS_RUNTIME_ERROR,e.what());}
-    catch(...){return failed(DSL_STATUS_RUNTIME_ERROR,"unknown phase-space exception");}
-}
-
-dsl_status dsl_workflow_plan_json(const char* job_json,
-                                  dsl_workflow_result_handle** output) {
-    if (!job_json || !output)
-        return failed(DSL_STATUS_INVALID_ARGUMENT, "workflow plan argument is null");
-    *output = nullptr;
-    try {
-        *output = resultHandle(dynsyslab::workflow::planJob(
-            dynsyslab::core::json::parse(job_json)));
-        lastError.clear();
-        return DSL_STATUS_OK;
-    } catch (const std::invalid_argument& error) {
-        return failed(DSL_STATUS_INVALID_ARGUMENT, error.what());
-    } catch (const std::exception& error) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, error.what());
-    } catch (...) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, "unknown workflow planning exception");
-    }
-}
-
-dsl_status dsl_workflow_generate_initial_conditions_json(
-    const char* solve_job_json, dsl_workflow_result_handle** output) {
-    if (!solve_job_json || !output)
-        return failed(DSL_STATUS_INVALID_ARGUMENT,
-            "initial-condition generation argument is null");
-    *output = nullptr;
-    try {
-        const auto job = dynsyslab::core::json::parse(solve_job_json);
-        if (job.at("kind").string() != "solve")
-            throw std::invalid_argument(
-                "initial-condition generation requires a solve job");
-        *output = resultHandle(dynsyslab::workflow::odeInitialConditionSetJson(
-            dynsyslab::workflow::resolveOdeInitialConditions(job)));
-        lastError.clear();
-        return DSL_STATUS_OK;
-    } catch (const std::invalid_argument& error) {
-        return failed(DSL_STATUS_INVALID_ARGUMENT, error.what());
-    } catch (const std::exception& error) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, error.what());
-    } catch (...) {
-        return failed(DSL_STATUS_RUNTIME_ERROR,
-            "unknown initial-condition generation exception");
-    }
-}
-
-dsl_status dsl_workflow_run_json(const char* job_json, const char* archive_root_utf8,
-                                 const char* progress_path_utf8,
-                                 const dsl_execution_callbacks* callbacks,
-                                 dsl_workflow_result_handle** output) {
-    if (!job_json || !archive_root_utf8 || !output)
-        return failed(DSL_STATUS_INVALID_ARGUMENT, "workflow argument is null");
-    *output = nullptr;
-    try {
-        const auto job = dynsyslab::core::json::parse(job_json);
-        const auto archiveRoot = std::filesystem::path(dynsyslab::core::wide(archive_root_utf8));
-        const auto progressPath = progress_path_utf8
-            ? std::filesystem::path(dynsyslab::core::wide(progress_path_utf8))
-            : std::filesystem::path{};
-        auto execution = context(callbacks);
-        const auto run = dynsyslab::workflow::executeJob(
-            job, archiveRoot, progressPath, &execution);
-        dynsyslab::core::json::Value::Object result;
-        result["schema"] = "dynsyslab.workflow-result/v1";
-        result["kind"] = run.kind;
-        result["archives"] = paths(run.archives);
-        if (!run.manifest.empty())
-            result[run.kind == "campaign" ? "manifest" : "hierarchy_manifest"] =
-                run.manifest.generic_u8string();
-        *output = resultHandle(dynsyslab::core::json::Value(std::move(result)));
+        auto result = std::make_unique<dsl_workflow_result_handle>();
+        result->json = dynsyslab::core::json::dump(compute());
+        *output = result.release();
         lastError.clear();
         return DSL_STATUS_OK;
     } catch (const dynsyslab::core::ExecutionCancelled& error) {
@@ -282,8 +86,86 @@ dsl_status dsl_workflow_run_json(const char* job_json, const char* archive_root_
     } catch (const std::exception& error) {
         return failed(DSL_STATUS_RUNTIME_ERROR, error.what());
     } catch (...) {
-        return failed(DSL_STATUS_RUNTIME_ERROR, "unknown workflow exception");
+        return failed(DSL_STATUS_RUNTIME_ERROR, "unknown native exception");
     }
+}
+
+using dynsyslab::core::json::parse;
+std::filesystem::path utf8Path(const char* text) {
+    return text ? std::filesystem::path(dynsyslab::core::wide(text)) : std::filesystem::path{};
+}
+}  // namespace
+
+extern "C" {
+
+uint32_t dsl_workflow_abi_version(void) { return DSL_WORKFLOW_ABI_VERSION; }
+
+dsl_status dsl_workflow_koopman_spectral_json(const char* query_json, dsl_workflow_result_handle** output) {
+    return answer(output, {query_json}, [&] { return dynsyslab::workflow::evaluateKoopmanSpectralQuery(parse(query_json)); });
+}
+
+dsl_status dsl_workflow_observable_json(const char* query_json, dsl_workflow_result_handle** output) {
+    return answer(output, {query_json}, [&] { return dynsyslab::workflow::evaluateObservableQuery(parse(query_json)); });
+}
+
+dsl_status dsl_workflow_krom_audit_json(const char* query_json, dsl_workflow_result_handle** output) {
+    return answer(output, {query_json}, [&] { return dynsyslab::workflow::evaluateKromAuditQuery(parse(query_json)); });
+}
+
+dsl_status dsl_workflow_lie_algebra_json(const char* query_json, dsl_workflow_result_handle** output) {
+    return answer(output, {query_json}, [&] { return dynsyslab::workflow::evaluateLieAlgebraQuery(parse(query_json)); });
+}
+
+dsl_status dsl_workflow_analytic_json(const char* query_json, dsl_workflow_result_handle** output) {
+    return answer(output, {query_json}, [&] { return dynsyslab::workflow::evaluateAnalyticQuery(parse(query_json)); });
+}
+
+dsl_status dsl_workflow_special_function_json(const char* query_json, dsl_workflow_result_handle** output) {
+    return answer(output, {query_json}, [&] { return dynsyslab::workflow::evaluateSpecialFunctionQuery(parse(query_json)); });
+}
+
+dsl_status dsl_workflow_research_json(const char* query_json, const char* archive_root_utf8,
+                                      dsl_workflow_result_handle** output) {
+    return answer(output, {query_json, archive_root_utf8}, [&] {
+        return dynsyslab::workflow::evaluateResearchCatalogueQuery(parse(query_json), utf8Path(archive_root_utf8));
+    });
+}
+
+dsl_status dsl_workflow_phase_space_json(const char* query_json, const char* archive_root_utf8,
+                                         const dsl_execution_callbacks* callbacks, dsl_workflow_result_handle** output) {
+    return answer(output, {query_json, archive_root_utf8}, [&] {
+        auto execution = context(callbacks);
+        return dynsyslab::workflow::evaluatePhaseSpaceQuery(parse(query_json), utf8Path(archive_root_utf8), &execution);
+    });
+}
+
+dsl_status dsl_workflow_plan_json(const char* job_json, dsl_workflow_result_handle** output) {
+    return answer(output, {job_json}, [&] { return dynsyslab::workflow::planJob(parse(job_json)); });
+}
+
+dsl_status dsl_workflow_generate_initial_conditions_json(const char* solve_job_json, dsl_workflow_result_handle** output) {
+    return answer(output, {solve_job_json}, [&] {
+        const auto job = parse(solve_job_json);
+        if (job.at("kind").string() != "solve")
+            throw std::invalid_argument("initial-condition generation requires a solve job");
+        return dynsyslab::workflow::odeInitialConditionSetJson(dynsyslab::workflow::resolveOdeInitialConditions(job));
+    });
+}
+
+dsl_status dsl_workflow_run_json(const char* job_json, const char* archive_root_utf8, const char* progress_path_utf8,
+                                 const dsl_execution_callbacks* callbacks, dsl_workflow_result_handle** output) {
+    return answer(output, {job_json, archive_root_utf8}, [&] {
+        auto execution = context(callbacks);
+        const auto run = dynsyslab::workflow::executeJob(parse(job_json), utf8Path(archive_root_utf8),
+                                                         utf8Path(progress_path_utf8), &execution);
+        dynsyslab::core::json::Value::Object result;
+        result["schema"] = "dynsyslab.workflow-result/v1";
+        result["kind"] = run.kind;
+        result["archives"] = paths(run.archives);
+        if (!run.manifest.empty())
+            result[run.kind == "campaign" ? "manifest" : "hierarchy_manifest"] = run.manifest.generic_u8string();
+        return dynsyslab::core::json::Value(std::move(result));
+    });
 }
 
 void dsl_workflow_result_destroy(dsl_workflow_result_handle* result) { delete result; }

@@ -7,6 +7,7 @@
 #include <dynsyslab/core/BalancedTruncation.hpp>
 #include <dynsyslab/core/ControlDesign.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/KoopmanStateSpace.hpp>
 #include <dynsyslab/core/ReducedOrderControl.hpp>
 #include <dynsyslab/core/ReducedOrderEstimation.hpp>
@@ -105,7 +106,7 @@ std::vector<double> symmetricEigenvalues(const std::vector<double>& W, std::size
 }
 
 StateSpaceModel sourceModel(const std::filesystem::path& path, const NpzRecord& archive,
-                            const json::Value& s, json::Value::Object& details) {
+                            const json::Value& s, json::Value::Object& details, std::optional<KoopmanModel>& krom) {
     const bool discrete = s.at("time_domain").string("continuous") == "discrete";
     if (s.at("time_domain").string("continuous") != "continuous" && !discrete)
         throw std::invalid_argument("time_domain must be continuous or discrete");
@@ -125,12 +126,16 @@ StateSpaceModel sourceModel(const std::filesystem::path& path, const NpzRecord& 
         std::vector<double> D;
         if (archive.contains("D")) D = archive.at("D").doubles();
         details["source_kind"] = "matrices";
+        const auto balancing = s.at("balancing_input").string();
+        if (!balancing.empty() && balancing != (m ? "control_map" : "none"))
+            throw std::invalid_argument("balancing_input " + balancing + " needs a K-ROM source; a matrix source is balanced with its B");
         return makeStateSpace(a.doubles(), B, C, D, n, m, p,
             discrete ? TimeDomain::discrete : TimeDomain::continuous, s.at("sample_time").number());
     }
     std::vector<std::size_t> selected;
     for (const auto& v : s.at("selected_modes").array()) selected.push_back(count(v, "selected mode"));
-    const auto model = loadKoopmanModel(path, selected);
+    krom = loadKoopmanModel(path, selected);
+    const auto& model = *krom;
     KoopmanStateSpaceOptions o;
     for (const auto& v : s.at("measurements").array()) o.measurements.push_back(v.string());
     if (!s.at("measurement").string().empty()) o.measurements.push_back(s.at("measurement").string());
@@ -143,12 +148,19 @@ StateSpaceModel sourceModel(const std::filesystem::path& path, const NpzRecord& 
     details["source_krom"] = path.generic_u8string();
     json::Value::Array names; for (const auto& n : o.measurements) names.push_back(n);
     details["measurements"] = names; details["control_map"] = o.controlMap;
+    json::Value::Array offsets;  // y = offset + C z: the linear system is the deviation from the intercepts
+    for (const auto& name : o.measurements) {
+        const auto& readout = model.reconstruction(name);
+        for (std::size_t k = 0; k < readout.outputs; ++k) offsets.push_back(readout.offset.empty() ? 0.0 : readout.offset[k]);
+    }
+    details["measurement_offsets"] = offsets;
     auto system = koopmanStateSpace(model, o);
     const auto balancing = s.at("balancing_input").string(o.controlMap.empty() ? "none" : "control_map");
     if (balancing == "process_noise") {  // unit disturbance on every lifted coordinate (estimation view)
         if (!o.controlMap.empty()) throw std::invalid_argument("balancing_input process_noise excludes control_map");
         system.inputs = system.states; system.B.assign(system.states * system.states, 0.0);
-        for (std::size_t i = 0; i < system.states; ++i) system.B[i * system.states + i] = 1.0;
+        const auto W = splitCovariance(model, {}, 1.0, "process noise");
+        for (std::size_t i = 0; i < system.states; ++i) system.B[i * system.states + i] = std::sqrt(W[i * system.states + i]);
         system.D.assign(system.outputs * system.inputs, 0.0);
     } else if (balancing != "none" && balancing != "control_map")
         throw std::invalid_argument("balancing_input must be control_map, process_noise or none");
@@ -188,8 +200,13 @@ std::filesystem::path runLinearSystems(const std::filesystem::path& sourcePath, 
     SourceData source; source.path = sourcePath; source.metadataJson = archive.metadataJson();
     json::Value::Object details;
     details["schema"] = "dynsyslab.linear-systems/v1";
-    const auto model = sourceModel(sourcePath, archive, s, details);
+    std::optional<KoopmanModel> krom;
+    const auto model = sourceModel(sourcePath, archive, s, details, krom);
     const std::size_t n = model.states;
+    // Scalar weights are per stored eigenfunction of a K-ROM (KoopmanSplit.hpp), per state of a matrix source.
+    const LinearWeights weights{
+        [&](double w) { return krom ? splitStateWeight(*krom, {}, w, "state weight") : scaledIdentity(n, w); },
+        [&](double w) { return krom ? splitCovariance(*krom, {}, w, "process weight") : scaledIdentity(n, w); }};
     details["time_domain"] = timeDomainName(model.domain);
     details["sample_time"] = model.sampleTime;
     details["states"] = double(n); details["inputs"] = double(model.inputs); details["outputs"] = double(model.outputs);
@@ -267,7 +284,7 @@ std::filesystem::path runLinearSystems(const std::filesystem::path& sourcePath, 
     }
     const double qWeight = s.at("lqr_state_weight").number(), rWeight = s.at("lqr_input_weight").number();
     if (qWeight > 0 && rWeight > 0 && model.inputs) {
-        const auto Q = scaledIdentity(n, qWeight), R = scaledIdentity(model.inputs, rWeight);
+        const auto Q = weights.state(qWeight), R = scaledIdentity(model.inputs, rWeight);
         const auto full = designLQR(model, Q, R);
         out.arrays["lqr_gain"] = NpyArray::fromDoubles({model.inputs, n}, full.gain);
         complexArray(out, "lqr_closed_loop_poles", full.closedLoopPoles);
@@ -280,7 +297,7 @@ std::filesystem::path runLinearSystems(const std::filesystem::path& sourcePath, 
     }
     const double wWeight = s.at("lqe_process_weight").number(), vWeight = s.at("lqe_measurement_weight").number();
     if (wWeight > 0 && vWeight > 0 && model.outputs) {
-        const auto W = scaledIdentity(n, wWeight), V = scaledIdentity(model.outputs, vWeight);
+        const auto W = weights.process(wWeight), V = scaledIdentity(model.outputs, vWeight);
         const auto full = designLQE(model, W, V);
         out.arrays["lqe_gain"] = NpyArray::fromDoubles({n, model.outputs}, full.gain);
         complexArray(out, "lqe_observer_poles", full.observerPoles);
@@ -295,8 +312,8 @@ std::filesystem::path runLinearSystems(const std::filesystem::path& sourcePath, 
     // feeding KLQR), at full order and, with a reduction, at reduced order closed
     // around the FULL model.
     if (qWeight > 0 && rWeight > 0 && wWeight > 0 && vWeight > 0 && model.inputs && model.outputs) {
-        const auto lqg = designLQG(model, scaledIdentity(n, qWeight), scaledIdentity(model.inputs, rWeight),
-                                   scaledIdentity(n, wWeight), scaledIdentity(model.outputs, vWeight));
+        const auto lqg = designLQG(model, weights.state(qWeight), scaledIdentity(model.inputs, rWeight),
+                                   weights.process(wWeight), scaledIdentity(model.outputs, vWeight));
         complexArray(out, "lqg_closed_loop_poles", lqg.closedLoopPoles);
         out.arrays["lqg_compensator_A"] = NpyArray::fromDoubles({n, n}, lqg.compensator.A);
         out.arrays["lqg_compensator_B"] = NpyArray::fromDoubles({n, model.outputs}, lqg.compensator.B);
@@ -306,8 +323,8 @@ std::filesystem::path runLinearSystems(const std::filesystem::path& sourcePath, 
         if (reduced && reduced->order) {
             const auto& red = *reduced;
             const std::size_t k = red.order;
-            const auto Q = projectedPenalty(red.lift, scaledIdentity(n, qWeight), n, k);
-            const auto W = projectedCovariance(red.projection, scaledIdentity(n, wWeight), n, k);
+            const auto Q = projectedPenalty(red.lift, weights.state(qWeight), n, k);
+            const auto W = projectedCovariance(red.projection, weights.process(wWeight), n, k);
             const auto small = designLQG(red.reduced, Q, scaledIdentity(model.inputs, rWeight), W,
                                          scaledIdentity(model.outputs, vWeight));
             const auto loop = closeCompensator(model, small.compensator);
@@ -321,21 +338,18 @@ std::filesystem::path runLinearSystems(const std::filesystem::path& sourcePath, 
         }
         details["output_feedback"] = std::move(feedback);
     }
-    appendLoopRobustness(out, details, model, s);
+    appendLoopRobustness(out, details, model, s, weights);
     if (!s.at("readouts").array().empty()) {  // K-ROM readouts (e.g. state) seen through the measurement
-        if (archive.contains("A")) throw std::invalid_argument("readouts need a K-ROM source");
-        std::vector<std::size_t> selected;
-        for (const auto& v : s.at("selected_modes").array()) selected.push_back(count(v, "selected mode"));
+        if (!krom) throw std::invalid_argument("readouts need a K-ROM source");
         KoopmanStateSpaceOptions ro;
         std::vector<std::string> readoutNames;
         for (const auto& v : s.at("readouts").array()) ro.measurements.push_back(v.string());
-        const auto krom = loadKoopmanModel(sourcePath, selected);
-        const auto readoutModel = koopmanStateSpace(krom, ro);
+        const auto readoutModel = koopmanStateSpace(*krom, ro);
         for (const auto& name : ro.measurements) {
-            const auto rows = krom.reconstruction(name).outputs;
+            const auto rows = krom->reconstruction(name).outputs;
             for (std::size_t k = 0; k < rows; ++k) readoutNames.push_back(rows > 1 ? name + "[" + std::to_string(k) + "]" : name);
         }
-        appendReadoutObservability(out, details, model, readoutModel, readoutNames, s);
+        appendReadoutObservability(out, details, model, readoutModel, readoutNames, s, weights);
     }  // classical margins of LQR, Kalman, LQG and LTR loops
     auto serialized = json::dump(json::Value(details));
     out.arrays["metadata_json"] = NpyArray::fromString(metadata(source, "linear-systems", label,

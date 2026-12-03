@@ -8,7 +8,7 @@ namespace dsl {
 namespace {
 
 std::vector<std::size_t> visibleIndices(const Payload& payload, int page) {
-    const bool dashboard = std::any_of(payload.figures.begin(), payload.figures.end(),
+    const bool dashboard = payload.perPage <= 0 && std::any_of(payload.figures.begin(), payload.figures.end(),
         [](const Figure& figure) { return figure.dashboardPage >= 0; });
     std::vector<std::size_t> result;
     if (dashboard) {
@@ -16,7 +16,7 @@ std::vector<std::size_t> visibleIndices(const Payload& payload, int page) {
             if (payload.figures[index].dashboardPage == page) result.push_back(index);
         return result;
     }
-    constexpr std::size_t perPage = 4;
+    const std::size_t perPage = payload.perPage > 0 ? static_cast<std::size_t>(payload.perPage) : 4;
     const std::size_t start = static_cast<std::size_t>(page) * perPage;
     for (std::size_t index = start;
          index < std::min(payload.figures.size(), start + perPage); ++index)
@@ -80,7 +80,8 @@ void PlotCanvas::ensureComposition() {
         figure.gridSpan = std::max(1, figure.gridSpan);
         figure.rowSpan = std::max(1, figure.rowSpan);
     }
-    payload_->pageLabels.clear(); payload_->columns = 0;
+    payload_->pageLabels.clear();
+    if (payload_->layout != "grid") payload_->columns = 0;  // a comparison grid keeps its cells
     axisLimits_ = std::move(visibleLimits); pinnedProbes_ = std::move(visibleProbes);
     cameras3D_ = std::move(visibleCameras);
     hoverProbe_.reset(); page_ = 0; composed_ = true;
@@ -90,7 +91,7 @@ void PlotCanvas::appendPanel(Figure figure) {
     const auto current = displayCoordinates();
     if (!current.empty()) changeDisplayCoordinates(figure, current);
     if (!payload_) payload_ = std::make_shared<Payload>();
-    ensureComposition(); figure.dashboardPage = -1;
+    ensureComposition(); figure.dashboardPage = -1; figure.gridRow = figure.gridColumn = -1;
     figure.gridSpan = std::max(1, figure.gridSpan);
     figure.rowSpan = std::max(1, figure.rowSpan);
     rasterCache_.reset(); payload_->figures.push_back(std::move(figure));

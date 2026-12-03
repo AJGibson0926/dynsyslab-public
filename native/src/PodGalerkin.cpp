@@ -66,6 +66,11 @@ PodGalerkinModel fitPodGalerkin(const std::vector<double>& snapshots, std::size_
     model.energyFraction = kept / total;
     for (std::size_t i = 0; i < n; ++i)
         for (std::size_t k = 0; k < rank; ++k) model.modes[i * rank + k] = svd.left[i * svd.rank + k];
+    std::vector<double> rate(n);
+    system.rhs(0.0, model.reference.data(), rate.data());
+    model.constant.assign(rank, 0.0);
+    for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t k = 0; k < rank; ++k) model.constant[k] += model.modes[i * rank + k] * rate[i];
     const auto J = system.jacobian(0.0, model.reference.data());
     model.A.assign(rank * rank, 0.0);
     for (std::size_t a = 0; a < rank; ++a)

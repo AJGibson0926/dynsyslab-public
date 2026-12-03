@@ -158,7 +158,17 @@ SystemDescriptor descriptorFor(const std::string& identifier, std::size_t dimens
     auto result = *found;
     if (dimensionOverride) {
         result.stateDimension = dimensionOverride;
-        if (identifier == "kuramoto") result.stateLabels = systemStateLabels(result, dimensionOverride);
+        if (identifier == "kuramoto") {
+            result.stateLabels = systemStateLabels(result, dimensionOverride);
+            result.stateNames.clear();
+            for (std::size_t j = 0; j < dimensionOverride; ++j) result.stateNames.push_back("theta_" + std::to_string(j + 1));
+        }
+        if (identifier == "fput") {  // q_1..q_N then p_1..p_N (the catalogue's names)
+            result.stateNames.clear();
+            for (const char* part : {"q_", "p_"})
+                for (std::size_t j = 0; j < dimensionOverride / 2; ++j) result.stateNames.push_back(part + std::to_string(j + 1));
+            result.stateLabels = result.stateNames;
+        }
     }
     return result;
 }

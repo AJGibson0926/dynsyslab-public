@@ -18,7 +18,7 @@ const std::set<std::string>& pooledNames() {
         "control_target", "derivative_benchmark", "mode_selection", "krom_recenter", "krom_readout",
         "reference_signal", "control_score", "figure_dataset", "bifurcation_points", "observable_spectrum_comparison",
         "io_delay_model", "animation", "ssm", "orbit_geometry", "run_invariant", "field_model", "pulse_response",
-        "control_map_audit", "band_projection", "packet_validation"};
+        "control_map_audit", "tracking_prediction", "band_projection", "packet_validation"};
     return names;
 }
 const std::set<std::string>& perSourceNames() {
@@ -29,7 +29,7 @@ const std::set<std::string>& perSourceNames() {
         "affine_dynamics", "prehistory", "clock_audit", "delay_pairs", "delay_consistency",
         "control_regression", "krom_extract", "rigged_measure", "koopman_validation", "observable_reconstruction",
         "history_projection", "coordinate_transform", "sindy_dynamics", "dynamics_validation",
-        "boundary_eigenfunctions", "eigenvalue_optimization", "observability", "klqe", "linear_analysis",
+        "boundary_eigenfunctions", "principal_eigenfunctions", "eigenvalue_optimization", "observability", "klqe", "linear_analysis",
         "linear_systems", "controllability", "empirical_observability"};
     return names;
 }
@@ -43,13 +43,37 @@ bool supported(const std::string& name) {
     return perSourceNames().count(name) != 0 || spectralFit(name) || pooled(name);
 }
 
+std::vector<std::string> names() {
+    std::set<std::string> all(perSourceNames());
+    all.insert(spectralFits().begin(), spectralFits().end());
+    all.insert(pooledNames().begin(), pooledNames().end());
+    for (const auto& name : postprocess_detail::kromToolMethods()) all.insert(name);
+    return {all.begin(), all.end()};
+}
+
+bool publishesSpectrum(const std::string& name) {
+    static const std::set<std::string> methods{"dmd", "hdmd", "hankel_dmd", "edmd", "dmdc", "edmdc", "sindy",
+        "eigenfunction_expansion", "boundary_eigenfunctions", "principal_eigenfunctions", "eigenvalue_optimization", "history_koopman",
+        "echo_history_koopman", "krom_refit", "krom_extract", "krom_recenter", "krom_readout", "observable_reconstruction",
+        "reconstruction_transfer", "input_map", "control_regression", "history_control_regression", "rigged_measure"};
+    return spectralFit(name) || methods.count(name) != 0;
+}
+
 bool usesHankel(const std::string& name) {
     return spectralFit(name) || name == "hdmd" || name == "hankel_dmd" || name == "hankel_svd" || name == "hankel_pod";
 }
 
+bool readsArchiveCoordinates(const std::string& name) {
+    static const std::set<std::string> names{"dmd", "hdmd", "hankel_dmd", "sindy", "control_regression", "koopman_validation",
+        "boundary_eigenfunctions", "eigenvalue_optimization", "edmd", "havok", "hankel_matrix", "hankel_pod", "hankel_svd",
+        "svd", "pca", "pod", "bagged_pca", "robust_pca"};
+    return spectralFit(name) || names.count(name) != 0 || !supported(name);
+}
+
 bool readsAdditionalSources(const std::string& name) {
     return spectralFit(name) || name == "hdmd" || name == "hankel_dmd" || name == "sindy"
-        || name == "eigenvalue_optimization" || name == "control_regression" || name == "boundary_eigenfunctions";
+        || name == "eigenvalue_optimization" || name == "control_regression" || name == "boundary_eigenfunctions"
+        || name == "principal_eigenfunctions";
 }
 
 }  // namespace dynsyslab::workflow::methods

@@ -1,4 +1,6 @@
 #pragma once
+// Principal component analysis (Pearson, Phil. Mag. 2, 1901; Jolliffe, 2002), its bagged form (Breiman, Mach. Learn.
+// 24, 1996) and robust PCA (Candes, Li, Ma & Wright, J. ACM 58, 2011).
 
 #include <cstddef>
 #include <cstdint>

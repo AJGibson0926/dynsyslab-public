@@ -68,7 +68,7 @@ add_executable(dynsyslab_compute WIN32
   src/DmdControlDialog.cpp src/SpectralKoopmanDialog.cpp
   src/PostprocessPanel.cpp src/Workbench.cpp src/WorkbenchArguments.cpp
   src/WorkbenchCheck.cpp src/WorkbenchChrome.cpp
-  src/WorkbenchLayout.cpp)
+  src/WorkbenchLayout.cpp src/AssistantAgent.cpp src/AssistantTranscript.cpp src/AssistantWindow.cpp)
 if(WIN32)
   target_sources(dynsyslab_compute PRIVATE
     ../../native_ui/windows/DynSysLabAppIcon.rc)

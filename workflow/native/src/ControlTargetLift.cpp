@@ -97,11 +97,14 @@ std::filesystem::path runControlTarget(const std::vector<std::filesystem::path>&
     }
 
     json::Value::Array names; for (const auto& n : model.coordinates().names) names.emplace_back(n);
+    if (names.empty() && model.coordinates().isPhysicalState())
+        for (const auto& n : system->descriptor().stateNames) names.emplace_back(n);
     json::Value::Object meta{
         {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value("control-target")},
         {"label", json::Value(label)}, {"source_krom", json::Value(kromPath.generic_u8string())},
         {"target_space", json::Value("observable")}, {"coordinate_names", json::Value(std::move(names))},
-        {"coordinate_kind", json::Value(history ? "causal-history" : "measured")},
+        {"coordinate_kind", json::Value(history ? "causal-history" : model.coordinates().isPhysicalState() ? "state"
+                                        : model.coordinates().computableFromState() ? "observable" : "measured")},
         {"state_target", settings.at("state_target")},
         {"computed", json::Value("offline")},
         {"provenance", json::Value(history
@@ -116,9 +119,9 @@ std::filesystem::path runControlTarget(const std::vector<std::filesystem::path>&
     record.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::timeSeries);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(kromPath.stem().u8string() + "__control-target__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__control-target__" + timestamp());
     stampDataObject(record, dynsyslab::core::object_kind::timeSeries, "control-target", {});
-    c::writeNpzAtomic(path, record);
+    c::writeNpzAtomicNew(path, record);
     return path;
 }
 

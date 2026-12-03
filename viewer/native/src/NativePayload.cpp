@@ -21,6 +21,8 @@
 #include "AnalyticOverlay.hpp"
 #include "FieldPayload.hpp"
 #include "SpectralBandPayload.hpp"
+#include "ComparisonGridPayload.hpp"
+#include "ArchiveArraysPayload.hpp"
 #include "ModeWeightPayload.hpp"
 #include "LinearSystemsPayload.hpp"
 #include "LinearSystemsLoopPayload.hpp"
@@ -400,7 +402,9 @@ Payload estimatorPayload(const std::filesystem::path& source, const std::string&
 }  // namespace
 
 Payload buildNativePayload(const std::filesystem::path& source, const std::string& view,
-                           const NpzRecord& record, const json::Value& metadata) {
+                           const NpzRecord& record, const json::Value& metadata, const FourierView& fourier) {
+    if (view == "comparison_grid") return buildComparisonGridPayload(source, record);
+    if (view == "archive_arrays") return buildArchiveArraysPayload(source, record, metadata);
     if (view == "domain_field") return buildDomainFieldPayload(source, record);
     if (view == "observable_phase") return buildObservablePhasePayload(source, record, metadata);
     if (view == "animation") return buildAnimationPayload(source, record);
@@ -419,20 +423,7 @@ Payload buildNativePayload(const std::filesystem::path& source, const std::strin
         return buildEigenvalueOptimizationPayload(source,view,record,metadata);
     if(view=="krom_control_campaign")
         return buildKromControlCampaignPayload(source,view,record,metadata);
-    if(view=="fourier") return buildFourierPayload(source,record,metadata);
-    if(view=="control_fourier")
-        return buildControlFourierPayload(source,record,metadata);
-    if(view=="time_frequency") {
-        auto payload = trajectoryPayload(source, "time", record, metadata);
-        auto fourier = buildFourierPayload(source, record, metadata);
-        payload.view = view;
-        payload.warnings.insert(payload.warnings.end(),
-            fourier.warnings.begin(), fourier.warnings.end());
-        payload.figures.insert(payload.figures.end(),
-            std::make_move_iterator(fourier.figures.begin()),
-            std::make_move_iterator(fourier.figures.end()));
-        return payload;
-    }
+    if (isFourierView(view)) return buildFourierPayload(source, view, record, metadata, fourier);
     if (view=="observability")
         return buildObservabilityPayload(source,view,record,metadata);
     if (view=="bifurcation") return buildBifurcationPayload(source,view,record,metadata);
@@ -450,11 +441,11 @@ Payload buildNativePayload(const std::filesystem::path& source, const std::strin
     return trajectoryPayload(source, view, record, metadata);
 }
 
-Payload buildNativePayload(const std::filesystem::path& source, const std::string& view) {
+Payload buildNativePayload(const std::filesystem::path& source, const std::string& view, const FourierView& fourier) {
     const NpzRecord record = composedKrom(source, dynsyslab::core::readNpz(source));
     json::Value metadata;
     if (!record.metadataJson().empty()) metadata = json::parse(record.metadataJson());
-    return buildNativePayload(source, view, record, metadata);
+    return buildNativePayload(source, view, record, metadata, fourier);
 }
 
 }  // namespace dsl

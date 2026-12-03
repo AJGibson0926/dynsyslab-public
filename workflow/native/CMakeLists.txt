@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dynsyslab_workflow VERSION 0.11.1 LANGUAGES CXX)
+project(dynsyslab_workflow VERSION 0.12.0 LANGUAGES CXX)
 
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
@@ -23,15 +23,15 @@ add_library(dynsyslab_workflow SHARED
   src/AnalyticQuery.cpp src/PhaseCoverQuery.cpp src/AnalyticHistoryQuery.cpp src/TorusQuery.cpp src/PeriodicQuery.cpp src/PeriodicControlQuery.cpp src/PeriodicSnapshotQuery.cpp src/PeriodicSpectralQuery.cpp src/AnalyticArchive.cpp src/LieAlgebraQuery.cpp src/KromAuditQuery.cpp src/KromTrajectoryAudit.cpp
   src/PhaseSpaceQuery.cpp src/PhaseSpaceSerialization.cpp src/PhaseForcingConfiguration.cpp
   src/KnowledgeSerialization.cpp src/ResearchCatalogue.cpp
-  src/LinearAnalysisPostprocess.cpp src/LinearSystemsPostprocess.cpp src/LinearSystemsClassical.cpp src/EmpiricalObservabilityPostprocess.cpp src/ReconstructionPostprocess.cpp src/HankelAnalysis.cpp src/HankelArchive.cpp src/HdmdPostprocess.cpp src/HdmdObjects.cpp src/HdmdPooled.cpp src/CoordinateDelayTaps.cpp src/SampledDomain.cpp src/SindyTraining.cpp src/ObjectPublishing.cpp src/TimeSeriesSource.cpp src/HankelSvdPostprocess.cpp src/MeasurementMap.cpp src/ExpansionArchive.cpp src/EigenfunctionExpansionPostprocess.cpp src/DictionaryTerms.cpp src/DomainFieldPostprocess.cpp src/LcsPostprocess.cpp src/SsmPostprocess.cpp src/OrbitGeometryPostprocess.cpp src/ExperimentSweep.cpp src/ReceiverPostprocess.cpp src/TrajectoryKernelsPostprocess.cpp src/DelayDiagnosticsPostprocess.cpp src/RunInvariantPostprocess.cpp src/FieldModelPostprocess.cpp src/PulseControlPostprocess.cpp src/AnimationManifest.cpp src/EigenfunctionErrorsPostprocess.cpp src/DmdPostprocess.cpp src/DmdControlPostprocess.cpp
+  src/LinearAnalysisPostprocess.cpp src/LinearSystemsPostprocess.cpp src/LinearSystemsClassical.cpp src/EmpiricalObservabilityPostprocess.cpp src/ReconstructionPostprocess.cpp src/HankelAnalysis.cpp src/HankelArchive.cpp src/HdmdPostprocess.cpp src/HdmdObjects.cpp src/HdmdPooled.cpp src/OperatorFitSupport.cpp src/CoordinateDelayTaps.cpp src/SampledDomain.cpp src/SindyTraining.cpp src/SindyCalibration.cpp src/ObjectPublishing.cpp src/TimeSeriesSource.cpp src/HankelSvdPostprocess.cpp src/MeasurementMap.cpp src/ExpansionArchive.cpp src/EigenfunctionExpansionPostprocess.cpp src/DictionaryTerms.cpp src/DomainFieldPostprocess.cpp src/LcsPostprocess.cpp src/SsmPostprocess.cpp src/OrbitGeometryPostprocess.cpp src/ExperimentSweep.cpp src/ReceiverPostprocess.cpp src/TrajectoryKernelsPostprocess.cpp src/DelayDiagnosticsPostprocess.cpp src/RunInvariantPostprocess.cpp src/FieldModelPostprocess.cpp src/PulseControlPostprocess.cpp src/TrackingPredictionPostprocess.cpp src/HistoryTrackingPrediction.cpp src/AnimationManifest.cpp src/EigenfunctionErrorsPostprocess.cpp src/DmdPostprocess.cpp src/DmdControlPostprocess.cpp
   src/KromControlSearch.cpp src/KromControlSearchSupport.cpp src/KromControlSearchVariants.cpp
   src/TrainingPreflight.cpp
   src/EchoHistoryKoopman.cpp src/ObservationSource.cpp src/HistoryControl.cpp src/MeasuredJetControl.cpp src/IoDelayControl.cpp src/IoDelayPostprocess.cpp src/HistoryControlRegression.cpp src/InputMap.cpp src/ModeSelection.cpp src/ModeSelectionData.cpp src/ModeSelectionScore.cpp src/EigenfunctionPolynomialFit.cpp src/KlqrAugmentation.cpp src/ControlTargetLift.cpp src/DerivativeBenchmark.cpp src/HistoryPostprocess.cpp src/CoordinateSindy.cpp
   src/EstimationPostprocess.cpp src/DecompositionPostprocess.cpp
-  src/CoordinateTransformPostprocess.cpp src/CoordinateChannels.cpp src/CoordinateChangeKinds.cpp src/CoordinateResample.cpp src/CoordinateDiagnostics.cpp src/CoordinateInverse.cpp src/HankelShorthand.cpp src/SindyDynamicsPostprocess.cpp
+  src/CoordinateTransformPostprocess.cpp src/CoordinateChannels.cpp src/CoordinateChangeKinds.cpp src/CoordinateMeasuredDerivatives.cpp src/CoordinateResample.cpp src/CoordinateDiagnostics.cpp src/CoordinateInverse.cpp src/HankelShorthand.cpp src/SindyDynamicsPostprocess.cpp
   src/PcaPostprocess.cpp src/KromPostprocess.cpp src/KromEvidence.cpp
   src/KoopmanSpectralQuery.cpp src/KoopmanSpectralPostprocess.cpp src/RiggedMeasurePostprocess.cpp
-  src/OrbitAverages.cpp src/BandProjectionPostprocess.cpp src/PostprocessPooling.cpp src/MethodCatalog.cpp src/ControlRegressionPostprocess.cpp)
+  src/OrbitAverages.cpp src/BandProjectionPostprocess.cpp src/PostprocessPooling.cpp src/MethodCatalog.cpp src/MethodSettings.cpp src/ControlRegressionPostprocess.cpp)
 target_sources(dynsyslab_workflow PRIVATE src/KromValidationPostprocess.cpp src/PeriodicIdentificationQuery.cpp src/PeriodicFeatureQuery.cpp src/PeriodicFeedback.cpp
   src/KoopmanFeedback.cpp src/EstimatedControl.cpp src/EstimatorFactory.cpp src/KlqeProcessCovariance.cpp
   src/HeldInputRecords.cpp src/BilinearCertificatePostprocess.cpp src/BilinearCertificateBinding.cpp
@@ -39,16 +39,16 @@ target_sources(dynsyslab_workflow PRIVATE src/KromValidationPostprocess.cpp src/
   src/JobGroup.cpp src/JobGroupGraph.cpp src/ArchiveDigest.cpp src/PngCompare.cpp src/ViewerFigureJob.cpp src/ViewerFigureSources.cpp
   src/DataPack.cpp src/DataPackLineage.cpp
   src/KromEditing.cpp src/ReferenceSignal.cpp src/ControlScore.cpp src/ControlScoreEstimation.cpp src/FigureDataset.cpp src/FigureDatasetOperations.cpp src/BifurcationPoints.cpp src/ObservableSpectrumComparison.cpp
-  src/BoundaryPostprocess.cpp src/EigenvalueOptimizationPostprocess.cpp
+  src/BoundaryPostprocess.cpp src/PrincipalEigenfunctionPostprocess.cpp src/EigenvalueOptimizationPostprocess.cpp src/SpectrumSource.cpp
   src/CampaignDesign.cpp src/HistoryPolicy.cpp src/JobTemplates.cpp src/PostprocessGeometry.cpp
   src/ClassicalEstimator.cpp src/KromDomainPolicy.cpp src/ControlFactoryClassical.cpp
   src/KromModeRules.cpp src/KromValidationWindows.cpp
   src/SolveHistory.cpp
-  src/InputMapPulses.cpp src/KromTools.cpp src/KlqeDesignReuse.cpp
+  src/InputMapPulses.cpp src/InputMapMemory.cpp src/KromTools.cpp src/KlqeDesignReuse.cpp
   src/LinearAnalysisModal.cpp src/KromTrainingPlan.cpp)
 target_include_directories(dynsyslab_workflow PUBLIC include)
 target_link_libraries(dynsyslab_workflow PUBLIC dynsyslab_core dynsyslab_delay
-  dynsyslab_lattice dynsyslab_pde PRIVATE dynsyslab_operations dynsyslab_lie dynsyslab_math)
+  dynsyslab_lattice dynsyslab_pde PRIVATE dynsyslab_operations dynsyslab_lie dynsyslab_math dynsyslab_numerics)
 target_compile_features(dynsyslab_workflow PUBLIC cxx_std_17)
 if(WIN32)
   target_link_libraries(dynsyslab_workflow PRIVATE windowscodecs ole32)
@@ -115,9 +115,19 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_executable(dynsyslab_sindy_inputs_tests tests/sindy_inputs_tests.cpp)
   target_link_libraries(dynsyslab_sindy_inputs_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_sindy_inputs_tests COMMAND dynsyslab_sindy_inputs_tests)
+  add_executable(dynsyslab_sindy_fixes_tests tests/sindy_fixes_tests.cpp)
+  target_link_libraries(dynsyslab_sindy_fixes_tests PRIVATE dynsyslab_workflow)
+  add_test(NAME dynsyslab_sindy_fixes_tests COMMAND dynsyslab_sindy_fixes_tests)
+  add_executable(dynsyslab_principal_postprocess_tests tests/principal_postprocess_tests.cpp)
+  target_link_libraries(dynsyslab_principal_postprocess_tests PRIVATE dynsyslab_workflow)
+  add_test(NAME dynsyslab_principal_postprocess_tests COMMAND dynsyslab_principal_postprocess_tests)
   add_executable(dynsyslab_resdmd_krom_tests tests/resdmd_krom_tests.cpp)
   target_link_libraries(dynsyslab_resdmd_krom_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_resdmd_krom_tests COMMAND dynsyslab_resdmd_krom_tests)
+  add_executable(dynsyslab_operator_fit_fixes_tests tests/operator_fit_fixes_tests.cpp)
+  target_link_libraries(dynsyslab_operator_fit_fixes_tests PRIVATE dynsyslab_workflow)
+  add_test(NAME dynsyslab_operator_fit_fixes_tests COMMAND dynsyslab_operator_fit_fixes_tests)
+  set_tests_properties(dynsyslab_operator_fit_fixes_tests PROPERTIES LABELS "workflow;native;spectral")
   add_executable(dynsyslab_band_projection_tests tests/band_projection_tests.cpp)
   target_link_libraries(dynsyslab_band_projection_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_band_projection_tests COMMAND dynsyslab_band_projection_tests)
@@ -200,6 +210,11 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_test(NAME dynsyslab_krom_postprocess_tests COMMAND dynsyslab_krom_postprocess_tests)
   set_tests_properties(dynsyslab_krom_postprocess_tests PROPERTIES
     LABELS "native;workflow;postprocess;krom")
+  add_executable(dynsyslab_krom_control_fixes_tests tests/krom_control_fixes_tests.cpp)
+  target_link_libraries(dynsyslab_krom_control_fixes_tests PRIVATE dynsyslab_workflow)
+  add_test(NAME dynsyslab_krom_control_fixes_tests COMMAND dynsyslab_krom_control_fixes_tests)
+  set_tests_properties(dynsyslab_krom_control_fixes_tests PROPERTIES
+    LABELS "native;workflow;postprocess;krom" TIMEOUT 300)
   add_executable(dynsyslab_krom_validation_tests tests/krom_validation_tests.cpp)
   target_link_libraries(dynsyslab_krom_validation_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_krom_validation_tests COMMAND dynsyslab_krom_validation_tests)
@@ -237,6 +252,9 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_executable(dynsyslab_coordinate_record_tests tests/coordinate_record_tests.cpp)
   target_link_libraries(dynsyslab_coordinate_record_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_coordinate_record_tests COMMAND dynsyslab_coordinate_record_tests)
+  add_executable(dynsyslab_coordinate_fixes_tests tests/coordinate_fixes_tests.cpp)
+  target_link_libraries(dynsyslab_coordinate_fixes_tests PRIVATE dynsyslab_workflow)
+  add_test(NAME dynsyslab_coordinate_fixes_tests COMMAND dynsyslab_coordinate_fixes_tests)
   add_executable(dynsyslab_hankel_svd_record_tests tests/hankel_svd_record_tests.cpp)
   target_link_libraries(dynsyslab_hankel_svd_record_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_hankel_svd_record_tests COMMAND dynsyslab_hankel_svd_record_tests)
@@ -289,6 +307,10 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_test(NAME dynsyslab_mode_selection_tests COMMAND dynsyslab_mode_selection_tests)
   set_tests_properties(dynsyslab_mode_selection_tests PROPERTIES
     LABELS "native;workflow;postprocess;mode-selection")
+  add_executable(dynsyslab_model_fit_fixes_tests tests/model_fit_fixes_tests.cpp)
+  target_link_libraries(dynsyslab_model_fit_fixes_tests PRIVATE dynsyslab_workflow)
+  add_test(NAME dynsyslab_model_fit_fixes_tests COMMAND dynsyslab_model_fit_fixes_tests)
+  set_tests_properties(dynsyslab_model_fit_fixes_tests PROPERTIES LABELS "native;workflow;postprocess;krom")
   add_executable(dynsyslab_boundary_postprocess_tests
     tests/boundary_postprocess_tests.cpp)
   target_link_libraries(dynsyslab_boundary_postprocess_tests PRIVATE dynsyslab_workflow)

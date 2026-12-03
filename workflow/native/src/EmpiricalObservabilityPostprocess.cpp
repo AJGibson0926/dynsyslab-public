@@ -1,6 +1,8 @@
 // `empirical_observability`: local observability of the archived nonlinear system
 // through a named observable (e.g. the far-field echo) at points along a recorded
 // trajectory, with the run's own applied input. One immutable derived archive.
+// The empirical Gramian: Lall, Marsden & Glavaski, Int. J. Robust Nonlinear Control 12 (2002) 519-535;
+// its local (perturbation) form: Krener & Ide, Proc. 48th IEEE CDC (2009) 6401-6406.
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/EmpiricalObservability.hpp>
@@ -17,23 +19,31 @@ using namespace dynsyslab::core;
 
 json::Value finiteOrNull(double v) { return std::isfinite(v) ? json::Value(v) : json::Value{}; }
 
-// Piecewise-constant input recorded with the run: the controller-clock applied
-// input when present, otherwise the control history on the output grid.
-std::function<double(double)> recordedInput(const NpzRecord& archive) {
+// The input recorded with the run, in the source's (integration) units: the controller-clock applied input
+// when the archive stores it in those units, otherwise the record's own input history, held per sample or
+// interval, and linear between samples when the solver evaluated the command continuously.
+std::function<double(double)> recordedInput(const NpzRecord& archive, const SourceData& source) {
     std::vector<double> t, u;
-    if (archive.contains("applied_input") && archive.contains("estimator_time")) {
+    const auto meta = source.metadataJson.empty() ? json::Value{} : json::parse(source.metadataJson);
+    bool linear = false;
+    if (archive.contains("applied_input") && archive.contains("estimator_time")
+        && !storedInDimensionalUnits(json::parse(archive.metadataJson().empty() ? "{}" : archive.metadataJson()))) {
         t = archive.at("estimator_time").doubles(); u = archive.at("applied_input").doubles();
-    } else if (archive.contains("control_values")) {
-        t = archive.at("time").doubles(); u = archive.at("control_values").doubles();
-        if (u.size() != t.size()) throw std::invalid_argument("empirical_observability needs one control per output sample");
+    } else if (!source.inputs().empty()) {
+        if (source.inputDimension() != 1) throw std::invalid_argument("empirical_observability supports one scalar input");
+        t = source.record.inputs->timeVector(); u = source.inputs();
+        const auto evaluation = meta.at("control_evaluation").string();
+        linear = !source.record.inputsOnIntervals && !evaluation.empty() && evaluation != "sampled";
     } else return {};
     if (t.size() != u.size() || t.empty()) throw std::invalid_argument("recorded input and its clock differ in length");
     auto times = std::make_shared<std::vector<double>>(std::move(t));
     auto values = std::make_shared<std::vector<double>>(std::move(u));
-    return [times, values](double time) {
+    return [times, values, linear](double time) {
         const auto it = std::upper_bound(times->begin(), times->end(), time);
         const std::size_t k = it == times->begin() ? 0 : std::size_t(it - times->begin()) - 1;
-        return (*values)[k];
+        if (!linear || k + 1 >= times->size() || time <= (*times)[k]) return (*values)[k];
+        const double w = (time - (*times)[k]) / ((*times)[k + 1] - (*times)[k]);
+        return (*values)[k] * (1.0 - w) + (*values)[k + 1] * w;
     };
 }
 
@@ -58,13 +68,13 @@ std::filesystem::path runEmpiricalObservability(const std::filesystem::path& sou
     const std::size_t p = observable.outputDimension();
 
     const auto& t = source.time();
-    const double start = s.at("start").number(t.front()), stop = s.at("stop").number(t.back());
-    const std::size_t points = static_cast<std::size_t>(s.at("points").number(41));
     EmpiricalObservabilityOptions o;
     o.horizon = s.at("horizon").number(1.0);
+    const double start = s.at("start").number(t.front()), stop = s.at("stop").number(t.back() - o.horizon);
+    const std::size_t points = static_cast<std::size_t>(s.at("points").number(41));
     o.samples = static_cast<std::size_t>(s.at("samples").number(201));
     o.substeps = static_cast<std::size_t>(s.at("substeps").number(20));
-    o.input = recordedInput(archive);
+    o.input = recordedInput(archive, source);
     const double V = s.at("noise_intensity").number(1e-4);
     if (points < 1 || !(stop > start) || !(o.horizon > 0) || !(V > 0))
         throw std::invalid_argument("empirical_observability needs points >= 1, stop > start, horizon > 0, noise_intensity > 0");

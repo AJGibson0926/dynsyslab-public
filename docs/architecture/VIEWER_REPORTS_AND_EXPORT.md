@@ -8,8 +8,9 @@ features added with them.
 ## Export: SVG and interactive HTML
 
 `DynSysLabViewerCli render ... --output plot.svg` writes the selected page as SVG 1.1. The
-traces, value scales (linear, log, symlog), focus ranges, heat maps (viridis) and three-state
-views (orthographic projection at the figure's camera) match the on-screen canvas.
+traces, value scales (linear, log, symlog), focus ranges, heat maps (viridis, each cell at its own
+coordinates, with a colour bar) and three-state views (orthographic projection at the figure's
+camera) match the on-screen canvas. A krom's eigenvalue plot is on every page.
 `--output plot.html` writes every page of the payload into one self-contained HTML file. The page
 holds the plotted samples and a short script: hover readout, wheel zoom, drag pan, double-click
 reset and page tabs. It opens offline in any browser. PNG output is unchanged (`--output plot.png`).
@@ -60,7 +61,7 @@ Failed, reused and not-run stages are marked. The spec stays beside the output a
 ## JSON result documents
 
 The Viewer opens these query results directly. Use `render --source file.json`, a report figure
-block, or a catalog entry.
+block, or a catalog entry. In the app, start it with `--source file.json` or drop the file on its window.
 
 | Document | Pages |
 |---|---|
@@ -101,13 +102,35 @@ van Dantzig 1930).
     `"part":"real|imag|abs|phase"`. Rows are physical states or the K-ROM's own coordinates; a
     causal-history K-ROM, ψ(ξ), takes coordinates only, for example ξ lifted from a run or its
     target by `control_target`. `"domain":"state|coordinates"` overrides the choice.
+- **Comparison grids:** `figure_dataset` setting `"grid"` lays its arrays out as panels, rows of
+  signals against columns of time windows or runs. The Viewer shows such an archive as the
+  `comparison_grid` view (app, `render` to PNG, SVG or HTML, reports, and `viewer_figure` jobs with
+  `"view":"comparison_grid"`).
+  - `"columns"`: `title`, `start`, `stop`, `x_label`, `spans`
+    (`[{"start","stop","label","color"}]`, shaded intervals), `arrays` (`{"echo":"echo_b"}` replaces
+    array names, so a column can be another run) and `spectrum` with `frequency_scale` (one-sided
+    amplitude spectra over the window).
+  - `"rows"`: `label` and `curves` (`series`, or `"xkey,ykey"` for a phase curve; `clock`, default
+    `time`; `label`, `color`, `line_style`, `line_width`).
+  - `"title"`, `"x_label"`, and `"share_y"`: `none` (default, every panel fits its own ordinate) or
+    `row` (one ordinate for the row's time panels, for comparing amplitudes).
+  - Every cell is named `column title / row label`. `panels`, `--panel` and + Panel list all of them.
+    Closing a cell in the app leaves its place empty; dragging one cell onto another swaps them.
+  - Spans are drawn on time panels only. A shared ordinate follows the value scale: a row with
+    nonpositive data is symmetric log in every panel when a log scale is asked for.
+  - A grid is drawn at a font scale of 1.5 in the app, in PNG and in PDF reports, and at the base text
+    size in SVG and HTML. A rendered grid has no toolbar. `render --font-scale x` (in a job
+    `"font_scale":x`) changes it everywhere; SVG and HTML text scales by x / 1.5.
+- **Archives without a view of their own:** a figure table or report (or any other archive with a
+  declared kind that no view presents) opens in `archive_arrays`: a table of the metadata's numbers
+  and the scalar arrays, then one panel per array, against the archive's clock when it lies on it.
 - **`viewer_figure` curve sources:**
   - Each curve may name its own `"source"` archive, `"clock"` and `"interpolation"`.
   - The figure's clock is `"figure.clock":{"source","array"}`.
   - `"figure.fit_y_to":[curve indices]` fits the ordinate to those curves only (a model-scale page);
     `"figure.time_key"` plots against another array (for example per-run values of a score table);
     `"figure.scale"` is linear, log or symlog.
-  - Presentation: `"figure.legend":"auto|top"`, `"figure.spectrum":true` with
+  - Presentation: `"figure.legend":"auto|top"`, `"figure.inset":"auto|off"`, `"figure.spectrum":true` with
     `"frequency_scale"`, `"figure.stack_axes":true`, and `"axis":"right"` on a curve, which the
     `right_axis.label` titles (docs/architecture/VIEWER_CLI.md).
   - Every curve is resampled onto that clock (linear by default, NaN outside its span) before

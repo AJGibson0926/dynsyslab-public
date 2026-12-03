@@ -1,100 +1,61 @@
 #include <optional>
-#include <dynsyslab/core/SpectrumArchive.hpp>
-#include "ExpansionArchive.hpp"
-#include "ObjectPublishing.hpp"
+#include "OperatorFitSupport.hpp"
 #include "TimeSeriesSource.hpp"
 #include "PostprocessInternal.hpp"
 
-#include <dynsyslab/core/Text.hpp>
-
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/Decomposition.hpp>
+#include <dynsyslab/core/ExpansionDictionary.hpp>
+#include <dynsyslab/core/FunctionExpansion.hpp>
 #include <dynsyslab/core/System.hpp>
 
 #include <algorithm>
-#include <chrono>
-#include <cctype>
-#include <ctime>
-#include <iomanip>
-#include <sstream>
 #include <stdexcept>
 
 namespace dynsyslab::workflow {
-namespace {
-dynsyslab::core::SystemConfiguration configuration(const std::string& text) {
-    if (text.empty()) throw std::invalid_argument("named decomposition observable requires system metadata");
-    const auto metadata=json::parse(text); dynsyslab::core::SystemConfiguration result;
-    result.identifier=postprocess_detail::systemIdentifier(metadata.at("system").string());
-    result.preset=metadata.at("system_preset").string(metadata.at("preset").string());
-    for (const auto& item:metadata.at("system_parameters").object())
-        result.parameters.emplace(item.first,item.second.number());
-    if (result.identifier.empty()) throw std::invalid_argument("source system is not native");
-    return result;
-}
-std::filesystem::path destination(const std::filesystem::path& root,
-    const std::filesystem::path& source,const std::string& method) {
-    return postprocess_detail::kindFolder(root, method == "havok" ? dynsyslab::core::object_kind::dynamicalModel : dynsyslab::core::object_kind::krom)/dynsyslab::core::wide(postprocess_detail::safeName(source.stem().u8string()
-        +"__"+method+"__"+postprocess_detail::timestamp())+".npz");
-}
-std::string decompositionMetadata(const std::filesystem::path& source,const std::string& method,
-    const std::string& label,const std::string& details) {
-    return "{\"schema\":\"dynsyslab.derived/v1\",\"label\":\""+postprocess_detail::escaped(label)
-        +"\",\"method\":\""+method+"\",\"source_archive\":\""
-        +postprocess_detail::escaped(source.u8string())+"\",\"execution_backend\":{\"name\":\"native-cpp\","
-         "\"compiled\":true,\"python_required\":false},"+details+"}";
-}
-double deltaTime(const std::vector<double>& time) {
-    if (time.size()<3) throw std::invalid_argument("decomposition requires three samples");
-    const double dt=time[1]-time[0];
-    for (std::size_t i=2;i<time.size();++i)
-        if (!(dt>0.0)||std::abs((time[i]-time[i-1])-dt)>1.0e-10*std::max(1.0,std::abs(dt)))
-            throw std::invalid_argument("decomposition requires uniform time steps");
-    return dt;
-}
-}  // namespace
 
 // The stage's own source (its coordinates, use_previous_output and normalisation applied), as every
 // other fit receives it.
 std::filesystem::path postprocess_detail::runDecompositionPostprocess(
     const std::string& method,const postprocess_detail::SourceData& input,
     const json::Value& settings,const std::filesystem::path& root,const std::string& label) {
-    const auto& sourcePath=input.path;
-    const std::string& metadataText=input.metadataJson;
+    using postprocess_detail::countSetting;
     const auto& states=input.values();
     const auto& time=input.time();
     const std::size_t samples=input.samples(),dimension=input.dimension();
     if (!samples||!dimension) throw std::invalid_argument("decomposition source must be samples by state");
     dynsyslab::core::NpzRecord output; std::string details;
-    std::optional<dynsyslab::core::EigenfunctionFitResult> expansion;
-    std::optional<dynsyslab::core::SystemConfiguration> expansionSystem;
-    std::string expansionReason;
-    std::vector<std::complex<double>> expansionValues;  // the eigenfunctions at the samples
+    std::optional<dynsyslab::core::KoopmanModel> krom;
     if (method=="edmd") {
+        if (const auto& dictionary=settings.at("dictionary");
+            !dictionary.isNull()&&!std::holds_alternative<std::string>(dictionary.storage()))
+            throw std::invalid_argument("edmd takes dictionary \"polynomial\" or \"rbf\"; for a dictionary object "
+                "({\"kind\": ...}) use koopman_spectral with \"method\": \"edmd\"");
         dynsyslab::core::EDMDOptions options;
         options.regularization=settings.at("regularization").number(0.0);
         const std::string kind=settings.at("dictionary").string("polynomial");
         if (kind=="polynomial") {
             options.dictionary.kind=dynsyslab::core::DictionaryKind::polynomial;
-            options.dictionary.polynomialDegree=static_cast<std::size_t>(
-                settings.at("polynomial_degree").number(2));
+            if (!settings.at("centers").array().empty())
+                throw std::invalid_argument("edmd centers belong to dictionary \"rbf\"");
+            options.dictionary.polynomialDegree=countSetting(settings,"polynomial_degree",2,1);
             options.dictionary.includeConstant=settings.at("include_constant").boolean(true);
         } else if (kind=="rbf") {
             options.dictionary.kind=dynsyslab::core::DictionaryKind::radialBasis;
             options.dictionary.radialBasisWidth=settings.at("width").number(1.0);
             for (const auto& center:settings.at("centers").array()) {
                 if (center.array().size()!=dimension) throw std::invalid_argument("EDMD RBF center dimension mismatch");
-                for (const auto& value:center.array()) options.dictionary.radialBasisCenters.push_back(value.number());
+                for (const auto& value:center.array()) {
+                    if (!std::holds_alternative<double>(value.storage())) throw std::invalid_argument("EDMD RBF centers must be numbers");
+                    options.dictionary.radialBasisCenters.push_back(value.number());
+                }
                 ++options.dictionary.centerCount;
             }
         } else throw std::invalid_argument("EDMD dictionary must be polynomial or rbf");
         const auto result=dynsyslab::core::extendedDynamicModeDecomposition(
-            states,samples,dimension,deltaTime(time),options);
-        dynsyslab::core::writeSpectrumArrays(output,result.spectrum);
+            states,samples,dimension,postprocess_detail::uniformDeltaTime(input),options);
         output.arrays["modes"]=dynsyslab::core::NpyArray::fromComplex(
             {dimension,result.featureCount},result.modes);
-        output.arrays["eigenfunction_values"]=dynsyslab::core::NpyArray::fromComplex(
-            {samples,result.featureCount},result.eigenfunctionValues);
-        expansionValues=result.eigenfunctionValues;
         output.arrays["eigenfunction_coefficients"]=dynsyslab::core::NpyArray::fromComplex(
             {result.featureCount,result.featureCount},result.eigenfunctionCoefficients);
         output.arrays["operator"]=dynsyslab::core::NpyArray::fromDoubles(
@@ -118,29 +79,38 @@ std::filesystem::path postprocess_detail::runDecompositionPostprocess(
         std::vector<std::complex<double>> coefficients(features*features);
         for (std::size_t j=0;j<features;++j)
             for (std::size_t k=0;k<features;++k) coefficients[j*features+k]=result.eigenfunctionCoefficients[k*features+j];
-        try {
-            std::optional<dynsyslab::core::SystemConfiguration> system;
-            try { system=configuration(metadataText); } catch (const std::exception&) {}
-            expansion.emplace(dynsyslab::core::EigenfunctionFitResult{
-                dynsyslab::core::FunctionExpansion(basis,std::move(coefficients),snapshotDomain(metadataText,dimension,system)),
-                result.spectrum,{}});
-            expansionSystem=system;
-        } catch (const std::exception& error) { expansionReason=error.what(); }
+        dynsyslab::core::FunctionDomain domain;
+        domain.dimension=dimension;
+        if (const auto identified=postprocess_detail::recordDomain(input)) domain=*identified;
+        dynsyslab::core::EigenfunctionSamples sampled;
+        sampled.modes=features; sampled.values=result.eigenfunctionValues; sampled.time=time;
+        for (std::size_t k=0;k<samples;++k) sampled.sampleIndices.push_back(k);
+        dynsyslab::core::DataOrigin origin{method,settings,{postprocess_detail::dataReference(input.path,"time_series")}};
+        auto spectrum=result.spectrum;
+        spectrum.withOrigin(origin);
+        krom.emplace(std::move(spectrum),std::move(sampled),std::move(origin),
+            std::vector<std::shared_ptr<const dynsyslab::core::FunctionRepresentation>>{
+                std::make_shared<const dynsyslab::core::FunctionExpansion>(basis,std::move(coefficients),std::move(domain))});
+        postprocess_detail::setOneStepResiduals(*krom,result.pairResiduals);
+        postprocess_detail::setColumnReadouts(*krom,input,result.modes);
         details="\"dictionary\":\""+kind+"\",\"feature_count\":"
-            +std::to_string(result.featureCount)+",\"regularization\":"
-            +std::to_string(options.regularization)+",\"eigenvalue_domain\":\"discrete-time\"";
+            +std::to_string(result.featureCount)+",\"rank\":"+std::to_string(result.featureCount)
+            +",\"delta_t\":"+postprocess_detail::jsonNumber(result.deltaTime)+",\"regularization\":"
+            +postprocess_detail::jsonNumber(options.regularization)+",\"eigenvalue_domain\":\"discrete-time\"";
     } else if (method=="havok") {
         dynsyslab::core::HAVOKOptions options;
-        options.delays=static_cast<std::size_t>(settings.at("delays").number(100));
-        options.rank=static_cast<std::size_t>(settings.at("rank").number(15));
-        options.observableIndex=static_cast<std::size_t>(settings.at("observable").number());
-        options.derivativeOrder=static_cast<std::size_t>(settings.at("derivative_order").number(2));
-        const std::string observableName=settings.at("observable").string();
+        options.delays=countSetting(settings,"delays",100,2);
+        options.rank=countSetting(settings,"rank",15,2);
+        options.derivativeOrder=countSetting(settings,"derivative_order",2,1);
+        const auto& observable=settings.at("observable");
+        const std::string observableName=observable.string();
+        if (observableName.empty()&&!std::holds_alternative<std::string>(observable.storage()))
+            options.observableIndex=countSetting(settings,"observable",0);
         dynsyslab::core::HAVOKResult result;
         if (observableName.empty())
             result=dynsyslab::core::havokDecomposition(states,time,samples,dimension,options);
         else {
-            auto system=dynsyslab::core::createSystem(configuration(metadataText));
+            auto system=dynsyslab::core::createSystem(postprocess_detail::systemConfiguration(input));
             const auto catalog=system->observableCatalog();
             result=dynsyslab::core::havokDecomposition(
                 states,time,samples,dimension,catalog.at(observableName),options);
@@ -164,27 +134,17 @@ std::filesystem::path postprocess_detail::runDecompositionPostprocess(
             {result.rank,result.embeddedSamples},result.rightSingularVectors);
         output.arrays["observable"]=dynsyslab::core::NpyArray::fromDoubles({samples},result.observable);
         details="\"delays\":"+std::to_string(result.delays)+",\"rank\":"
-            +std::to_string(result.rank)+",\"derivative_order\":"+std::to_string(options.derivativeOrder)+",\"observable\":\""
+            +std::to_string(result.rank)+",\"derivative_order\":"+std::to_string(options.derivativeOrder)
+            +",\"delta_t\":"+postprocess_detail::jsonNumber(result.deltaTime)+",\"time_label\":\"window start\",\"observable\":\""
             +postprocess_detail::escaped(observableName.empty()?std::to_string(options.observableIndex):observableName)+"\"";
     } else throw std::invalid_argument("unknown decomposition stage");
-    const auto meta=decompositionMetadata(sourcePath,method,label,details);
+    const auto meta=postprocess_detail::withTrainingReferences(
+        postprocess_detail::metadata(input,method,label,details),{input});
+    // EDMD (Williams, Kevrekidis & Rowley, J. Nonlinear Sci. 25, 2015) publishes a krom: the spectrum with its
+    // residuals, the expansion in the dictionary and the columns' readouts; modes and operator are properties.
+    if (krom) return postprocess_detail::publishKrom(root,input,*krom,method,meta,std::move(output.arrays),input.record.channels);
     output.arrays["metadata_json"]=dynsyslab::core::NpyArray::fromString(meta);
-    // EDMD (Williams, Kevrekidis & Rowley, J. Nonlinear Sci. 25, 2015) publishes its eigenfunctions as a
-    // data object: the spectrum and its expansion in the dictionary; modes and operator are properties.
-    std::string kind = method == "havok" ? dynsyslab::core::object_kind::dynamicalModel : dynsyslab::core::object_kind::krom;
-    if (expansion) {
-        dynsyslab::core::DataOrigin origin{method,settings,{postprocess_detail::dataReference(sourcePath,"time_series")}};
-        if (!writeExpansionKrom(output,*expansion,origin,time,expansionValues,{},meta,expansionReason)) expansion.reset();
-    }
-    if (method == "edmd" && !expansion) {  // no K-ROM: the spectrum, modes and operator as a report
-        kind = dynsyslab::core::object_kind::report;
-        output.arrays["expansion_contract_skipped"]=dynsyslab::core::NpyArray::fromString(expansionReason);
-    }
-    auto path=destination(root,sourcePath,method);
-    if (kind == dynsyslab::core::object_kind::report)
-        path = postprocess_detail::kindFolder(root, kind) / path.filename();
-    postprocess_detail::stampDataObject(output, kind, method, {});
-    dynsyslab::core::writeNpzAtomic(path,output); return path;
+    return postprocess_detail::publishObject(root,input,dynsyslab::core::object_kind::dynamicalModel,method,std::move(output));
 }
 
 }  // namespace dynsyslab::workflow

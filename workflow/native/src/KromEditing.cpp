@@ -1,15 +1,21 @@
 // Post-processing methods that derive a new K-ROM archive from an existing one.
 //
-// krom_recenter  {"target_state":[...]}: psi_new(x) = psi(x) - psi(x*), by exact re-expansion of
-//   the polynomial eigenfunctions about x* with the constant dropped. Readout intercepts absorb
-//   the constant, h0' = h0 + C psi(x*); gradients, and so the input map, are unchanged.
+// krom_recenter  {"target_state":[...], "equilibrium_tolerance":0.05}: psi_new(x) = psi(x) - psi(x*), by exact
+//   re-expansion of the polynomial eigenfunctions about x* (in their own coordinates) with the constant dropped.
+//   psi - c is an eigenfunction only where lambda c = 0, as at an equilibrium x*, where exact eigenfunctions of
+//   nonzero rate vanish (Mauroy, Mezic & Moehlis, Physica D 261, 2013). x* must be an equilibrium of the bound
+//   system, or |psi(x*)| of every mode with a nonzero rate at most equilibrium_tolerance times its size.
+//   Readout intercepts absorb the constant, h0' = h0 + C psi(x*), and so do bilinear input maps,
+//   b0' = b0 + sum_i B_i c_i; constant maps are unchanged. Residuals and the compressed operator describe the
+//   old functions and are dropped.
 // krom_readout   {"readouts":[{"name":N,"kind":"lifted_split"}]}: adds a named linear readout.
-//   lifted_split is the real split of the lifted state, [Re psi_1, Im psi_1, Re psi_2, ...],
-//   pairing each mode with its complex conjugate.
+//   lifted_split is the real split of the lifted state, [Re psi_1, Im psi_1, Re psi_2, ...], each mode with its
+//   conjugate partner psi_p = ratio conj(psi) (KoopmanModel::splitModes); an unpaired complex mode is refused.
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/Text.hpp>
 
 #include <algorithm>
@@ -41,7 +47,13 @@ Complex timesReal(const Complex& a, double w) {
 std::filesystem::path publish(const c::KoopmanModel& model, const std::filesystem::path& source, const std::filesystem::path& root,
                               const char* folder, const char* suffix, json::Value provenance, const std::string& label) {
     auto metadata = json::parse(c::readNpz(source).metadataJson());
-    metadata.object().erase("data_object");  // a new object, made by this edit from `source`
+    // A new object, made by this edit from `source`: what described the step that made the source goes.
+    for (const char* key : {"data_object", "timing", "reconstruction_quality", "validated", "refit_reconstructions",
+                            "mode_selection_report", "input_map"})
+        metadata.object().erase(key);
+    metadata.object()["extraction_algorithm"] = json::Value(
+        metadata.at("extraction_algorithm").string(metadata.at("method").string()));
+    metadata.object()["method"] = json::Value(folder);
     metadata.object()["label"] = json::Value(label);
     metadata.object()["source_krom"] = json::Value(source.generic_u8string());
     metadata.object()["krom_edit"] = std::move(provenance);
@@ -49,17 +61,48 @@ std::filesystem::path publish(const c::KoopmanModel& model, const std::filesyste
     stampDataObject(record, c::object_kind::krom, folder, {source});
     const auto directory = kindFolder(root, c::object_kind::krom);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(source.stem().u8string() + suffix + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, source.stem().u8string() + suffix + timestamp());
     c::writeNpzAtomicNew(path, record);
     return path;
 }
 
-// Carries a K-ROM's readouts, input maps and dataset references over to `to` (same modes).
-void carryOver(const c::KoopmanModel& from, c::KoopmanModel& to) {
-    for (const auto& item : from.reconstructions()) to.setReconstruction(item.first, item.second);
-    for (const auto& item : from.controlMaps()) to.setControlMap(item.first, item.second);
-    for (const auto& item : from.discreteInputMaps()) to.setDiscreteInputMap(item.first, item.second);
-    for (const auto& ref : from.datasetReferences()) to.addDatasetReference(ref);
+// The input maps of `from` for psi - c: constant maps keep their values, bilinear ones absorb the constant.
+void carryMaps(const c::KoopmanModel& from, c::KoopmanModel& to, const std::vector<Complex>& constant) {
+    if (!from.additiveInputMatrix().empty()) to.setAdditiveInputMatrix(from.additiveInputMatrix());
+    for (const auto& item : from.controlMaps()) {
+        auto map = item.second;
+        if (auto* bilinear = std::get_if<c::BilinearControlMap>(&map)) {
+            const auto m = bilinear->modes;
+            for (std::size_t input = 0; input < bilinear->inputs; ++input)
+                for (std::size_t row = 0; row < m; ++row)
+                    for (std::size_t column = 0; column < m; ++column) {
+                        const auto at = (input * m + row) * m + column;
+                        auto& offset = bilinear->offsets[row * bilinear->inputs + input];
+                        offset += bilinear->operators[at] * constant[column];
+                        if (!bilinear->conjugateOperators.empty())
+                            offset += bilinear->conjugateOperators[at] * std::conj(constant[column]);
+                    }
+        }
+        std::visit([](auto& value) { value.modelIdentity.clear(); value.provenance += "; recentred eigenfunctions"; }, map);
+        to.setControlMap(item.first, std::move(map));
+    }
+    for (const auto& item : from.discreteInputMaps()) {
+        auto map = item.second;
+        map.modelIdentity.clear();
+        to.setDiscreteInputMap(item.first, std::move(map));
+    }
+}
+
+// Is x* (in the eigenfunctions' coordinates) an equilibrium of the bound system?
+bool systemEquilibrium(const c::KoopmanModel& model, const std::vector<double>& target) {
+    if (!model.hasPhysicalSystem() || !model.coordinates().isPhysicalState()) return false;
+    const auto system = c::createSystem(model.systemConfiguration());
+    std::vector<double> velocity(target.size());
+    system->rhs(0.0, target.data(), velocity.data());
+    double speed = 0.0, size = 1.0;
+    for (const double v : velocity) speed = std::max(speed, std::abs(v));
+    for (const double v : target) size = std::max(size, std::abs(v));
+    return speed <= 1e-6 * size;
 }
 
 }  // namespace
@@ -117,13 +160,36 @@ std::filesystem::path runKromRecenter(const std::vector<std::filesystem::path>& 
             if (digit > dimension) break;
         }
     }
+    // Where psi(x*) is not (nearly) zero, psi - psi(x*) obeys z' = lambda z + lambda c, which no K-ROM states.
+    const double tolerance = settings.at("equilibrium_tolerance").number(0.05);
+    if (!systemEquilibrium(model, target)) {
+        const auto& values = model.spectrum().values();
+        const bool discrete = model.spectrum().domain() == c::EigenvalueDomain::discreteTime;
+        for (std::size_t m = 0; m < modes; ++m) {
+            const auto drift = discrete ? std::abs(values[m] - 1.0) : std::abs(values[m]);
+            if (drift <= 1e-12) continue;  // a conserved function may be shifted
+            double size = 0.0;             // the function's coefficient size on the normalized monomials
+            for (std::size_t i = 0; i < features; ++i) size += std::norm(coefficients[m * features + i]);
+            if (std::abs(constant[m]) > tolerance * std::sqrt(size))
+                throw std::invalid_argument("krom_recenter: target_state is not an equilibrium (|psi(x*)| of mode " + std::to_string(m)
+                    + " is " + std::to_string(std::abs(constant[m])) + "), so psi - psi(x*) is not an eigenfunction there; "
+                    "raise equilibrium_tolerance to accept it");
+        }
+    }
     // The re-expanded eigenfunctions (a new eigenfunctions object); readout intercepts absorb psi(x*).
     c::PolynomialDictionary recentred{dimension, table.exponents, target, scale};
     c::FunctionExpansion functions(std::move(recentred), std::move(updated), polynomial.coordinates());
+    const bool moved = std::any_of(constant.begin(), constant.end(), [](Complex value) { return value != Complex{}; });
+    auto spectrum = model.spectrum();
+    if (moved) {
+        spectrum.setResiduals({}, "", "");
+        spectrum.setCompression(nullptr);
+    }
     c::KoopmanModel edited = model.hasPhysicalSystem()
-        ? c::KoopmanModel(c::EigenfunctionFitResult{std::move(functions), model.spectrum(), {}}, model.systemConfiguration())
-        : c::KoopmanModel(c::EigenfunctionFitResult{std::move(functions), model.spectrum(), {}});
-    carryOver(model, edited);
+        ? c::KoopmanModel(c::EigenfunctionFitResult{std::move(functions), std::move(spectrum), {}}, model.systemConfiguration())
+        : c::KoopmanModel(c::EigenfunctionFitResult{std::move(functions), std::move(spectrum), {}}, model.inputDimension());
+    for (const auto& ref : model.datasetReferences()) edited.addDatasetReference(ref);
+    carryMaps(model, edited, constant);
     for (const auto& item : model.reconstructions()) {
         auto readout = item.second;
         if (readout.modes != modes) throw std::invalid_argument("krom_recenter: readout width differs from the mode count");
@@ -149,7 +215,7 @@ std::filesystem::path runKromReadout(const std::vector<std::filesystem::path>& s
     const auto& requested = settings.at("readouts").array();
     if (requested.empty()) throw std::invalid_argument("krom_readout lists no readouts");
     auto model = c::loadKoopmanModel(sources.front());  // the same eigenfunctions; only readouts are added
-    const auto eigenvalues = model.spectrum().continuousRates();
+    const auto& eigenvalues = model.spectrum().values();
     const auto m = eigenvalues.size();
     for (const auto& readout : requested) {
         const auto name = readout.at("name").string();
@@ -160,17 +226,26 @@ std::filesystem::path runKromReadout(const std::vector<std::filesystem::path>& s
         const double relative = readout.at("pair_relative_tolerance").number(1e-5);
         const double absolute = readout.at("pair_absolute_tolerance").number(1e-8);
         std::vector<Complex> rows(2 * m * m);
-        for (std::size_t k = 0; k < m; ++k) {
-            std::size_t conjugate = m;
-            const auto wanted = std::conj(eigenvalues[k]);
-            for (std::size_t i = 0; i < m && conjugate == m; ++i)
-                if (i != k && std::abs(eigenvalues[i] - wanted) <= absolute + relative * std::abs(wanted)) conjugate = i;
+        // conj(psi_k) as `weight` times the pair's other mode.
+        const auto write = [&](std::size_t k, std::size_t partner, Complex weight) {
             auto* re = &rows[2 * k * m];
             auto* im = &rows[(2 * k + 1) * m];
-            if (conjugate < m) {
-                re[k] = 0.5; im[k] = Complex(-0.0, -0.5);
-                re[conjugate] = 0.5; im[conjugate] = Complex(0.0, 0.5);
-            } else re[k] = 1.0;  // a real mode: Re = psi, Im = 0
+            re[k] = 0.5; im[k] = Complex(-0.0, -0.5);
+            re[partner] = 0.5 * weight; im[partner] = Complex(0.0, 0.5) * weight;
+        };
+        for (const auto& block : model.splitModes()) {
+            if (block.real) {  // psi = phase z: Re psi = Re(phase) z, Im psi = Im(phase) z
+                rows[2 * block.mode * m + block.mode] = block.phase.real() * std::conj(block.phase);
+                rows[(2 * block.mode + 1) * m + block.mode] = block.phase.imag() * std::conj(block.phase);
+                continue;
+            }
+            const auto wanted = std::conj(eigenvalues[block.mode]);
+            if (!block.partner || std::abs(eigenvalues[*block.partner] - wanted) > absolute + relative * std::abs(wanted))
+                throw std::invalid_argument("krom_readout lifted_split: complex mode " + std::to_string(block.mode)
+                    + " has no conjugate partner in this K-ROM, so Re psi and Im psi are not linear readouts of it");
+            const bool unit = block.ratio == Complex(1.0, 0.0);
+            write(block.mode, *block.partner, unit ? block.ratio : 1.0 / block.ratio);
+            write(*block.partner, block.mode, unit ? block.ratio : std::conj(block.ratio));
         }
         c::KoopmanModes lifted{std::move(rows), 2 * m, m, 0.0, 0.0, 0.0};
         lifted.offset.assign(2 * m, 0.0);

@@ -407,7 +407,7 @@ json::Value latticeCandidates(const dynsyslab::core::KoopmanModel& parent,const 
         json::Value::Array values;
         for(const auto index:indices)if(index<spectrum.size())
             values.emplace_back(json::Value::Array{spectrum[index].real(),spectrum[index].imag()});
-        const json::Value request=json::Value::Object{{"operation","eigenvalue_lattice"},{"eigenvalues",values},
+        const json::Value request=json::Value::Object{{"schema","dynsyslab.math-query/v1"},{"operation","eigenvalue_lattice"},{"eigenvalues",values},
             {"clock",continuous?"continuous":"discrete"}};
         return dynsyslab::math::evaluateQuery(request).at("result");
     } catch(const std::exception& error) {
@@ -420,6 +420,11 @@ std::filesystem::path runKromExtraction(
     const std::filesystem::path& root,const std::string& label) {
     if (!std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(source)))
         throw std::invalid_argument("KROM extraction source does not exist");
+    if (const auto named=settings.at("krom").string(); !named.empty()) {  // the source is the krom
+        std::error_code error;
+        if(!std::filesystem::equivalent(std::filesystem::u8path(named),source,error))
+            throw std::invalid_argument("krom_extract reads its source; settings \"krom\" names another archive");
+    }
     // The parent krom (with the binding's representation and interpolation choices); the reduced
     // K-ROM is its child: the selected modes and anything refitted here.
     auto binding = composedBinding(settings);
@@ -440,16 +445,18 @@ std::filesystem::path runKromExtraction(
     const auto refitReport=refitReconstructions(reduced,settings.at("refit_reconstructions"),parent,parentArchive,indices);
     const auto directory=kindFolder(root, dynsyslab::core::object_kind::krom);
     std::filesystem::create_directories(directory);
-    const auto path=directory/dynsyslab::core::wide(safeName(
-        source.stem().u8string()+"__krom-extract__"+timestamp())+".npz");
-    const auto inherited=inheritedSourceModes(parentArchive,indices,reduced.liftedDimension());
+    const auto path=unusedArchivePath(directory,source.stem().u8string()+"__krom-extract__"+timestamp());
+    const auto inherited=inheritedSourceModes(parentArchive,reduced,indices);
     std::vector<double> sourceIndices;
     for (const auto index : inherited) sourceIndices.push_back(static_cast<double>(index));
     std::map<std::string,dynsyslab::core::NpyArray> extra;
     extra["source_mode_indices"]=dynsyslab::core::NpyArray::fromDoubles(
         {sourceIndices.size()},sourceIndices);
     auto meta=extractionMetadata(source,label,indices,reduced,parentMetadata);
-    const auto origin=parentMetadata.at("extraction_algorithm").string(parentMetadata.at("method").string());
+    // The fit the eigenfunctions come from: steps between it and this one (input_map, ...) write their own method.
+    auto origin=parentMetadata.at("extraction_algorithm").string();
+    if(origin.empty())origin=parent.origin().method;
+    if(origin.empty())origin=parentMetadata.at("method").string();
     meta.object()["extraction_algorithm"]=origin;
     meta.object()["eigenvalue_lattice"]=latticeCandidates(parent,indices);
     meta.object()["eigenfunction_representation_name"]=reduced.representation().name;  // the one the K-ROM evaluates

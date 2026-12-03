@@ -18,7 +18,8 @@
 // Rates are fourth-order central differences of each record (two samples dropped at each end)
 // unless stored. Publishes a dynamical_model object: field_model_json (the definition), metadata
 // sections "training" and "validation" (rate relative L2, rollout relative RMS and completion) and,
-// when calibrated, "calibration"; with controls, "controls" (halved-step change, restart against
+// when calibrated, "calibration"; an output whose terms were all thresholded away is listed in "zero_outputs";
+// a score with nothing to compare (no rollout fitted in the record) is null. With controls, "controls" (halved-step change, restart against
 // the original rollout on common times, visit separations).
 #include "FieldModelPostprocess.hpp"
 #include "KromDatasetSupport.hpp"
@@ -137,7 +138,7 @@ J score(const c::Observable& field, const std::vector<c::FieldRecord>& records, 
             for (std::size_t j = 0; j < n; ++j) { e += std::pow(v[j] - rec.label[k * n + j], 2); w += std::pow(rec.label[k * n + j], 2); }
         }
         error += e; energy += w;
-        J::Object row{{"source", names[r]}, {"rate_relative_l2", w > 0 ? std::sqrt(e / w) : 0.0}};
+        J::Object row{{"source", names[r]}, {"rate_relative_l2", w > 0 ? J(std::sqrt(e / w)) : J()}};
         if (horizon > 0 && starts) {
             double re = 0, rw = 0;
             std::size_t done = 0, tried = 0;
@@ -163,16 +164,32 @@ J score(const c::Observable& field, const std::vector<c::FieldRecord>& records, 
                     }
             }
             rollError += re; rollEnergy += rw; completed += done; attempted += tried;
-            row["rollout_relative_rms"] = rw > 0 ? std::sqrt(re / rw) : 0.0;
+            row["rollout_relative_rms"] = rw > 0 ? J(std::sqrt(re / rw)) : J();
             row["rollouts_complete"] = double(done); row["rollouts"] = double(tried);
         }
         rows.push_back(J(std::move(row)));
     }
-    J::Object out{{"records", J(std::move(rows))}, {"rate_relative_l2", energy > 0 ? std::sqrt(error / energy) : 0.0}};
+    J::Object out{{"records", J(std::move(rows))}, {"rate_relative_l2", energy > 0 ? J(std::sqrt(error / energy)) : J()}};
     if (horizon > 0) {
-        out["rollout_relative_rms"] = rollEnergy > 0 ? std::sqrt(rollError / rollEnergy) : 0.0;
-        out["rollout_completion"] = attempted ? double(completed) / double(attempted) : 0.0;
+        out["rollout_relative_rms"] = rollEnergy > 0 ? J(std::sqrt(rollError / rollEnergy)) : J();
+        out["rollout_completion"] = attempted ? J(double(completed) / double(attempted)) : J();
     }
+    return J(std::move(out));
+}
+
+// The outputs the field predicts as zero at every training state although the rates are not (every term removed).
+J zeroOutputs(const c::Observable& field, const std::vector<c::FieldRecord>& records) {
+    std::vector<bool> predicted(field.outputDimension(), false), observed(field.outputDimension(), false);
+    for (const auto& rec : records)
+        for (std::size_t k = 0; k < rec.samples(); ++k) {
+            const auto v = field.evaluateReal(rec.state.data() + k * rec.dimension);
+            for (std::size_t j = 0; j < v.size(); ++j) {
+                if (v[j] != 0) predicted[j] = true;
+                if (rec.label[k * rec.dimension + j] != 0) observed[j] = true;
+            }
+        }
+    J::Array out;
+    for (std::size_t j = 0; j < predicted.size(); ++j) if (observed[j] && !predicted[j]) out.push_back(double(j));
     return J(std::move(out));
 }
 
@@ -293,6 +310,7 @@ std::filesystem::path runFieldModel(const std::vector<std::filesystem::path>& so
     meta["settings"] = settings;
     meta["field_kind"] = kind;
     meta["training"] = score(field, training, trainingNames, settings.at("rollout"));
+    meta["zero_outputs"] = zeroOutputs(field, training);
     if (!validation.empty()) meta["validation"] = score(field, validation, validationNames, settings.at("rollout"));
     if (!calibration.isNull()) meta["calibration"] = calibration;
     if (!settings.at("controls").isNull()) {

@@ -48,12 +48,13 @@ std::vector<std::size_t> figureIndices(const Payload& payload, int page,
         for (std::size_t index = 0; index < result.size(); ++index) result[index] = index;
         return result;
     }
-    if (dashboard || payload.layout == "krom") {
+    const std::size_t perPage = payload.perPage > 0 ? static_cast<std::size_t>(payload.perPage) : kFiguresPerPage;
+    if ((dashboard && payload.perPage <= 0) || payload.layout == "krom") {
         for (std::size_t index = 0; index < payload.figures.size(); ++index)
             if (payload.figures[index].dashboardPage == page) result.push_back(index);
     } else {
-        const std::size_t start = static_cast<std::size_t>(page * kFiguresPerPage);
-        const std::size_t end = std::min(payload.figures.size(), start + kFiguresPerPage);
+        const std::size_t start = static_cast<std::size_t>(page) * perPage;
+        const std::size_t end = std::min(payload.figures.size(), start + perPage);
         for (std::size_t index = start; index < end; ++index) result.push_back(index);
     }
     return result;
@@ -90,7 +91,7 @@ bool PlotCanvas::registerClass(HINSTANCE instance) {
 }
 
 bool PlotCanvas::create(HWND parent, const theme::Fonts& fonts) {
-    fonts_ = &fonts;
+    fonts_ = baseFonts_ = &fonts;
     window_ = CreateWindowExW(0, kClassName,
         L"Interactive scientific plots. Three-dimensional plots support rotation, movement, zoom, and keyboard control.",
         WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_CLIPSIBLINGS,
@@ -98,9 +99,22 @@ bool PlotCanvas::create(HWND parent, const theme::Fonts& fonts) {
     return window_ != nullptr;
 }
 
+// A payload with its own text size (a comparison grid) is drawn at that size in every window.
+void PlotCanvas::selectFonts() {
+    const bool own = payload_ && (payload_->fontScale || payload_->defaultFontScale != defaultPlotFontScale);
+    if (!own) { fonts_ = baseFonts_; payloadFonts_.reset(); payloadFontScale_ = 0; return; }
+    const double scale = payload_->plotFontScale();
+    if (!payloadFonts_ || payloadFontScale_ != scale) {
+        payloadFonts_ = std::make_unique<theme::Fonts>(scale);
+        payloadFontScale_ = scale;
+    }
+    fonts_ = payloadFonts_.get();
+}
+
 void PlotCanvas::setPayload(std::shared_ptr<Payload> payload) {
     stopScroll(); rasterCache_.reset();
     payload_ = std::move(payload);
+    selectFonts();
     scrollBar_.scrollBy(-scrollBar_.position());
     axisLimits_.clear(); cameras3D_.clear(); page_ = 0; composed_ = false; hitRegions_.clear();
     if (payload_) for (std::size_t index = 0; index < payload_->figures.size(); ++index)
@@ -116,7 +130,7 @@ void PlotCanvas::setPayload(std::shared_ptr<Payload> payload) {
 void PlotCanvas::setMessage(std::wstring title, std::wstring detail) {
     scrollBar_.scrollBy(-scrollBar_.position());
     stopScroll(); rasterCache_.reset();
-    payload_.reset(); axisLimits_.clear(); cameras3D_.clear(); page_ = 0; composed_ = false;
+    payload_.reset(); selectFonts(); axisLimits_.clear(); cameras3D_.clear(); page_ = 0; composed_ = false;
     hitRegions_.clear(); hoverProbe_.reset(); pinnedProbes_.clear();
     active3DFigure_.reset(); hovered3DFigure_.reset();
     hovered3DControl_ = Plot3DControl::none;
@@ -128,10 +142,12 @@ int PlotCanvas::pageCount() const {
     if (!payload_ || payload_->figures.empty()) return 1;
     if (composed_ || verticallyScrollable()) return 1;
     int greatest = -1;
-    for (const auto& figure : payload_->figures)
-        greatest = std::max(greatest, figure.dashboardPage);
+    if (payload_->perPage <= 0 || payload_->layout == "krom")
+        for (const auto& figure : payload_->figures)
+            greatest = std::max(greatest, figure.dashboardPage);
     if (greatest >= 0) return greatest + 1;
-    return static_cast<int>((payload_->figures.size() + kFiguresPerPage - 1) / kFiguresPerPage);
+    const int perPage = payload_->perPage > 0 ? payload_->perPage : kFiguresPerPage;
+    return static_cast<int>((payload_->figures.size() + static_cast<std::size_t>(perPage) - 1) / static_cast<std::size_t>(perPage));
 }
 
 std::wstring PlotCanvas::pageLabel(int page) const {
@@ -145,7 +161,7 @@ std::vector<AxisPanelState> PlotCanvas::currentAxisPanels() const {
     if (!payload_) return result;
     for (const auto index : figureIndices(*payload_, page_, composed_)) {
         const auto limits = automaticAxisLimits(payload_->figures[index]);
-        AxisPanelState panel{wide(payload_->figures[index].title),
+        AxisPanelState panel{wide(panelName(payload_->figures[index])),
             limits, std::nullopt};
         const auto found = axisLimits_.find(index);
         if (found != axisLimits_.end()) panel.manual = found->second;
@@ -323,11 +339,15 @@ void PlotCanvas::paint(HDC target, bool interactive) {
                      cardWidth, componentHeight});
             }
         } else {
-            const int columns = adaptivePanelColumns(displayed.size(), workspaceWidth, height);
+            const bool fixedGrid = payload_->layout == "grid" && payload_->columns > 0;  // comparison grids
+            const int columns = fixedGrid ? payload_->columns
+                : payload_->layoutColumns > 0 ? std::min(payload_->layoutColumns, std::max(1, static_cast<int>(displayed.size())))
+                : adaptivePanelColumns(displayed.size(), workspaceWidth, height);
             std::vector<PanelSpan> spans;
             spans.reserve(displayed.size());
             for (const auto& entry : displayed)
-                spans.push_back({entry.second->gridSpan, entry.second->rowSpan});
+                spans.push_back({entry.second->gridSpan, entry.second->rowSpan,
+                    fixedGrid ? entry.second->gridRow : -1, fixedGrid ? entry.second->gridColumn : -1});
             const auto placements = packPanelGrid(spans, columns);
             const int rows = packedPanelRows(placements);
             const float gap = 8.0f, margin = 8.0f;

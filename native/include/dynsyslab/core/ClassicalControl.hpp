@@ -1,4 +1,7 @@
 #pragma once
+// State-space LQR (Anderson & Moore, 1990), its state-dependent Riccati form (Cloutier, Proc. ACC, 1997; Cimen,
+// IFAC Proc. Vol. 41, 2008), model predictive control (Rawlings, Mayne & Diehl, Model Predictive Control, 2nd ed.,
+// 2017) and PID.
 
 #include <dynsyslab/core/LQR.hpp>
 #include <dynsyslab/core/PIDCompensator.hpp>

@@ -2,6 +2,7 @@
 
 #include <dynsyslab/core/Observability.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -80,6 +81,33 @@ bool klqrIsStateful(const json::Value& settings) {
 void applyKlqrAugmentations(core::KoopmanLQRController& controller, const core::KoopmanModel& model,
                             const json::Value& settings) {
     const auto m = model.inputDimension();
+    if (const auto& spec = settings.at("twist"); !spec.isNull() && !(std::holds_alternative<bool>(spec.storage()) && !spec.boolean(false))) {
+        core::KoopmanTwist twist;
+        twist.plant = core::createSystem(model.systemConfiguration());
+        if (std::holds_alternative<bool>(spec.storage())) {  // the K-ROM's own: principal_eigenfunctions
+            const auto& domain = model.coordinates();
+            const auto at = [&](const char* name) {
+                return std::size_t(std::find(domain.names.begin(), domain.names.end(), name) - domain.names.begin());
+            };
+            twist.real = at("twist_re");
+            twist.imag = at("twist_im");
+            if (!domain.stateMap || twist.real == domain.names.size() || twist.imag == domain.names.size())
+                throw std::invalid_argument("twist: true needs a K-ROM of principal_eigenfunctions with a twist; give {\"real\", \"imag\"} expressions otherwise");
+            twist.factor = domain.stateMap;
+        } else {
+            const auto& names = twist.plant->descriptor().stateNames;
+            const auto& constants = model.systemConfiguration().parameters;
+            twist.factor = std::make_shared<const core::Observable>(core::Observable::fromExpressions({"twist", "Twist", "", "dimensionless", {"twist_re", "twist_im"}, false},
+                {core::AnalyticExpression::parse(spec.at("real").string(), names, constants),
+                 core::AnalyticExpression::parse(spec.at("imag").string(), names, constants)}));
+        }
+        controller.setTwist(std::move(twist));
+    }
+    if (settings.at("feedforward").boolean(false)) controller.setFeedforward(true);
+    if (const auto rate = numbers(settings.at("loop_rate")); !rate.empty()) {
+        if (rate.size() > 2) throw std::invalid_argument("loop_rate must be a number or [low, high]");
+        controller.setLoopRate(rate.front(), rate.back());
+    }
     if (const auto& spec = settings.at("integral_action"); !spec.isNull()) {
         core::KoopmanIntegralAction action;
         action.channel = channel(model, spec, "integral_action");
@@ -105,6 +133,8 @@ void applyKlqrAugmentations(core::KoopmanLQRController& controller, const core::
 
 json::Value klqrAugmentationEvidence(const json::Value& settings) {
     json::Value::Object evidence;
+    for (const char* key : {"feedforward", "twist", "loop_rate"})
+        if (!settings.at(key).isNull()) evidence[key] = settings.at(key);
     if (!settings.at("integral_action").isNull()) evidence["integral_action"] = settings.at("integral_action");
     if (!settings.at("pid_correction").isNull()) evidence["pid_correction"] = settings.at("pid_correction");
     return json::Value(std::move(evidence));

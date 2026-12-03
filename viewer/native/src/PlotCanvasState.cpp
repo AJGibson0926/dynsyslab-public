@@ -20,6 +20,7 @@ void PlotCanvas::restoreState(PlotCanvasState state) {
     if (GetCapture() == window_) ReleaseCapture();
     rasterCache_.reset();
     payload_ = std::move(state.payload);
+    selectFonts();
     axisLimits_ = std::move(state.axisLimits);
     pinnedProbes_ = std::move(state.pinnedProbes);
     cameras3D_ = std::move(state.cameras3D);

@@ -11,6 +11,7 @@
 #include "CliQueue.hpp"
 #include <dynsyslab/workflow/JobGroup.hpp>
 #include <dynsyslab/math/Query.hpp>
+#include <dynsyslab/workflow/Postprocess.hpp>
 #include <dynsyslab/workflow/Run.hpp>
 #include <dynsyslab/workflow/Experiment.hpp>
 #include <dynsyslab/workflow/ObservableQuery.hpp>
@@ -28,6 +29,7 @@
 #include <dynsyslab/workflow/KromTrainingPlan.hpp>
 #include <dynsyslab/workflow/Queue.hpp>
 #include <dynsyslab/workflow/Solve.hpp>
+#include <dynsyslab/core/Fourier.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
@@ -61,13 +63,6 @@ std::string readText(const std::filesystem::path& path) {
     if (!stream) throw std::runtime_error("unable to open job manifest: " + path.u8string());
     std::ostringstream out; out << stream.rdbuf(); return out.str();
 }
-dynsyslab::core::FourierWindow fourierWindow(const std::string& value) {
-    if (value == "rectangular") return dynsyslab::core::FourierWindow::rectangular;
-    if (value == "hann") return dynsyslab::core::FourierWindow::hann;
-    if (value == "hamming") return dynsyslab::core::FourierWindow::hamming;
-    if (value == "blackman") return dynsyslab::core::FourierWindow::blackman;
-    throw std::invalid_argument("Fourier window must be rectangular, hann, hamming, or blackman");
-}
 void fourier(const Arguments& args) {
     if (args.positional.size() < 2)
         throw std::invalid_argument("fourier requires a trajectory NPZ archive");
@@ -77,34 +72,25 @@ void fourier(const Arguments& args) {
         {"time", "controlled_time", "control_time", "free_time"},
         {"values", "states", "controlled_states", "free_training_values"}};
     const auto series = dynsyslab::core::loadTimeSeries(archive, selection);
-    if (args.fourierComponent >= series.componentCount())
-        throw std::out_of_range("Fourier component index exceeds the TimeSeries dimension");
+    const auto window = dynsyslab::core::fourierWindowFromName(args.fourierWindow);
     dynsyslab::core::FourierOptions options;
-    options.oneSided=args.fourierOneSided;
-    options.removeMean=args.fourierRemoveMean;
-    options.window=fourierWindow(args.fourierWindow);
-    const auto transform=series.fourier().transform(options);
-    std::cout << std::setprecision(17)
-        << "{\"schema\":\"dynsyslab.fourier/v1\",\"source\":"
-        << json::dump(json::Value(
-            std::filesystem::path(args.positional[1]).generic_u8string()))
-        << ",\"component\":" << args.fourierComponent
-        << ",\"sample_count\":" << series.sampleCount()
-        << ",\"bin_count\":" << transform->binCount
-        << ",\"delta_t\":" << transform->deltaTime
-        << ",\"dominant_frequency\":"
-        << transform->dominantFrequency(args.fourierComponent)
-        << ",\"frequencies\":[";
-    for (std::size_t bin=0;bin<transform->binCount;++bin) {
-        if (bin) std::cout << ',';
-        std::cout << transform->frequencies[bin];
-    }
-    std::cout << "],\"amplitudes\":[";
-    for (std::size_t bin=0;bin<transform->binCount;++bin) {
-        if (bin) std::cout << ',';
-        std::cout << transform->amplitude(bin, args.fourierComponent);
-    }
-    std::cout << "]}\n";
+    if (args.fourierWindowLength) options = series.fourier().windows(*args.fourierWindowLength, args.fourierOverlap, window, args.fourierComponent);
+    options.window = window;
+    options.oneSided = args.fourierOneSided;
+    options.removeMean = args.fourierRemoveMean;
+    std::shared_ptr<const dynsyslab::core::FourierTransform> transform;
+    json::Value position;
+    if (args.fourierAt) {  // the window moved there, alone
+        if (!args.fourierWindowLength) throw std::invalid_argument("--at needs --window-length");
+        auto sliding = series.fourier().slide(options);
+        sliding.moveTo(*args.fourierAt);
+        transform = sliding.transform();
+        position = json::Value::Object{{"start", sliding.startTime()}, {"centre", sliding.centre()}, {"stop", sliding.stopTime()}};
+    } else transform = series.fourier().transform(options);
+    auto result = dynsyslab::core::fourierJson(*transform, args.fourierComponent);
+    result.object()["source"] = std::filesystem::path(args.positional[1]).generic_u8string();
+    if (!position.isNull()) result.object()["window_position"] = std::move(position);
+    std::cout << json::dump(result) << '\n';
 }
 
 void importData(const Arguments& args) {
@@ -213,15 +199,11 @@ void capabilities() {
               << dynsyslab::core::version
               << "\",\"compiled\":true,\"python_required\":false,\"controllers\":["
               << "\"waveform\",\"random_pulse\",\"pid\",\"lqr\",\"sdre\","
-              << "\"mpc\",\"klqr\",\"kmpc\"],\"postprocessing\":["
-              << "\"svd\",\"pca\",\"pod\",\"bagged_pca\",\"robust_pca\","
-              << "\"hankel_pod\",\"hankel_svd\",\"hankel_matrix\",\"dmd\",\"dmdc\",\"edmdc\",\"hdmd\",\"sindy\",\"edmd\","
-              << "\"koopman_spectral\",\"resdmd\",\"mpedmd\",\"hermitian_dmd\",\"tlsdmd\",\"multdmd\",\"stochastic_resdmd\",\"specrkhs\","
-              << "\"havok\",\"fourier\",\"control_regression\",\"krom_extract\","
-              << "\"koopman_validation\",\"boundary_eigenfunctions\","
-              << "\"eigenvalue_optimization\","
-              << "\"echo_history_koopman\",\"history_basis\",\"history_projection\","
-              << "\"observability\",\"klqe\",\"linear_analysis\",\"linear_systems\",\"mode_selection\",\"controllability\",\"observable_reconstruction\"],\"workflows\":[\"krom_control_search\"],\"desktop_ui\":{"
+              << "\"mpc\",\"klqr\",\"kmpc\"],\"postprocessing\":[";
+    const auto methods = dynsyslab::workflow::postprocessMethods();
+    for (std::size_t index = 0; index < methods.size(); ++index)
+        std::cout << (index ? ",\"" : "\"") << methods[index] << '"';
+    std::cout << "],\"workflows\":[\"krom_control_search\"],\"desktop_ui\":{"
               << "\"solver\":true,\"postprocessor\":true,\"viewer\":true,"
               << "\"native_jobs\":true,\"archive_tools\":true,"
               << "\"legacy_csv_import\":true,\"krom_control_search\":true,"

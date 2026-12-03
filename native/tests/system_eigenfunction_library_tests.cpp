@@ -3,6 +3,7 @@
 // integrals match reference values, the exact expression gradients match finite differences. Shell
 // entries are spectral bands: their profile satisfies grad(phi).f = i level(x) phi, with level(x) =
 // n Omega(H(x)), and propagates as exp(i level(x0) t) along an integrated orbit across its branch cut.
+#include <dynsyslab/core/SpectrumArchive.hpp>
 #include <dynsyslab/core/EllipticIntegrals.hpp>
 #include <dynsyslab/core/KnownEigenfunctions.hpp>
 #include <dynsyslab/core/PolynomialRoots.hpp>
@@ -206,6 +207,40 @@ int main() {
         require(bank.spectrum.size() == 1 && bank.spectrum.bands().size() == 1 && bank.spectrum.band("libration_phase")
                     && bank.spectrum.band("libration_phase")->eigenfunctions.levelSet(),
                 "the bank: the energy as an eigenpair, the libration phase as a band");
+        // Regions and lattices: the viscous RPE's L2 eigenvalues Re lambda < viscosity/2 = -Re lambda_1, its lattice
+        // of smooth eigenfunctions, and the inviscid one's continuous imaginary axis; they survive the archive.
+        {
+            const auto viscous = make("rpe", {});
+            const auto loaded = c::libraryEigenfunctionBank(*viscous, {"principal", "principal_conjugate"});
+            const auto& s = loaded.spectrum;
+            const auto half = -s.continuousRates()[0].real();
+            require(s.regions().size() == 3 && s.lattices().size() == 1 && s.lattices()[0].generators.size() == 2, "the viscous RPE's sets");
+            const auto* l2 = &s.regions()[0];
+            require(l2->name == "l2_eigenvalues" && l2->contains({0.99 * half, 40.0}) && !l2->contains({1.01 * half, 0.0})
+                    && s.regions()[1].part == "continuous" && s.regions()[1].contains({half, 3.0}) && !s.regions()[1].contains({0.99 * half, 3.0})
+                    && s.regions()[2].contains({0, 0}) && !s.regions()[2].contains({0, 1}) && s.regions()[2].contains({-1e-9, 1}),
+                    "the viscous RPE's regions");
+            const auto points = s.lattices()[0].exponents(3);
+            require(points.size() == 7 && std::abs(s.latticeRate(s.lattices()[0], {2, 1}) - (2. * s.continuousRates()[0] + s.continuousRates()[1])) < 1e-12,
+                    "the lattice to order 3: 3 + 4 points");
+            c::NpzRecord archive;
+            c::writeSpectrumArrays(archive, s);
+            const auto back = c::readSpectrumArrays(archive);
+            require(back.regions().size() == 3 && back.lattices().size() == 1 && back.regions()[0].pieces[0].realHigh == l2->pieces[0].realHigh
+                    && std::isinf(back.regions()[0].pieces[0].realLow) && back.regions()[0].references == l2->references, "regions through the archive");
+            require(s.extract({0}).lattices().empty() && s.extract({0}).regions().size() == 3, "a lattice needs all its generators");
+            // The series is summed as far as the states need.
+            c::LibrarySeriesOptions sum;
+            sum.states = {1.3, 0.0, 0.8, 0.5, 1.1, -0.9};
+            sum.tolerance = 1e-9;
+            const auto deep = c::libraryEigenfunctionBank(*viscous, {"principal", "principal_conjugate"}, sum);
+            require(deep.diagnostics.directFitCount >= 10 && deep.spectrum.residual(0) && deep.spectrum.residual(0)->value <= 1e-9,
+                    "the series to the order the states need: " + std::to_string(deep.diagnostics.directFitCount));
+            const auto inviscid = make("rpe", {{"mu_pa_s", 0.0}});
+            const auto still = c::libraryEigenfunctionBank(*inviscid, {"energy"}).spectrum;
+            require(still.regions().size() == 2 && still.regions()[1].part == "continuous" && still.regions()[1].contains({0, 123.0})
+                    && !still.regions()[1].contains({1e-6, 1.0}) && still.regions()[0].contains({0, 0}) && still.lattices().empty(), "the inviscid RPE's sets");
+        }
         bool rejected = false;
         try { (void)c::libraryEigenfunctions(*damped, {"energy"}); } catch (const std::invalid_argument&) { rejected = true; }
         require(rejected, "damped pendulum has no energy invariant");

@@ -35,13 +35,19 @@ std::vector<PanelGridPlacement> packPanelGrid(
         return true;
     };
 
+    // Panels with a cell of their own first, then the others into the free cells.
     std::vector<PanelGridPlacement> result;
     result.reserve(panels.size());
-    for (std::size_t index = 0; index < panels.size(); ++index) {
+    std::vector<std::size_t> order;
+    const auto fixed = [&](std::size_t index) { return panels[index].row >= 0 && panels[index].column >= 0; };
+    for (std::size_t index = 0; index < panels.size(); ++index) if (fixed(index)) order.push_back(index);
+    for (std::size_t index = 0; index < panels.size(); ++index) if (!fixed(index)) order.push_back(index);
+    for (const std::size_t index : order) {
         const int span = std::clamp(panels[index].columns, 1, columns);
         const int rows = std::clamp(panels[index].rows, 1, 8);
         int selectedRow = 0, selectedColumn = 0;
-        bool placed = false;
+        bool placed = fixed(index) && fits(panels[index].row, panels[index].column, rows, span);
+        if (placed) { selectedRow = panels[index].row; selectedColumn = panels[index].column; }
         for (int row = 0; !placed; ++row) {
             for (int column = 0; column + span <= columns; ++column) {
                 if (!fits(row, column, rows, span)) continue;
@@ -53,6 +59,7 @@ std::vector<PanelGridPlacement> packPanelGrid(
                 occupied[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)] = true;
         result.push_back({index, selectedColumn, selectedRow, span, rows});
     }
+    std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.panel < b.panel; });
     return result;
 }
 

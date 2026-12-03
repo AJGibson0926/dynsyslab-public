@@ -48,6 +48,7 @@ struct Catalog {
     std::size_t hiddenItemCount = 0;
     std::vector<CatalogItem> items;
     std::map<std::string, std::string> viewLabels;
+    std::string sourceFingerprint;  // the hierarchy and campaign manifests a stored catalog was built from
 
     static Catalog load(const std::wstring& path);
     static Catalog fromJson(const std::string& text);
@@ -95,6 +96,13 @@ struct Trace {
     // Drawn against the figure's right ordinate: y holds plotted = offset + scale * value
     // (Figure::RightAxis), so the value reads off the right-hand ticks.
     bool rightAxis = false;
+    // Scalar heat map colours: "" = the theme's ramp, "viridis", or "viridis-reversed" (low values bright, e.g. a
+    // pseudospectrum's residual). colorBands > 0 draws the range as that many equal bands with thin contour lines
+    // between them, interpolated to the screen (PlotHeatmapBands.hpp).
+    std::string colorMap;
+    int colorBands = 0;
+    // Fill the closed polygon (x, y) in `color` at `opacity` instead of drawing a curve (a region of the plane).
+    bool fillArea = false;
 };
 
 struct DetailInset {
@@ -126,7 +134,17 @@ struct Figure {
     std::string titleColor;
     // Legend placement: "" (or "auto") overlays it on the plot, top right unless that hides data;
     // "top" sets the entries in one horizontal row (wrapping if needed) between the title and the plot.
+    // Also "bottom", "right" and "left" (outside the plot, which shrinks to make room), "top-right", "top-left",
+    // "bottom-right", "bottom-left" (inside, in that corner) and "none". legendColumns: entries per row of a top or bottom
+    // legend, or the number of columns of a side legend (0: as many as fit).
     std::string legendPlacement;
+    int legendColumns = 0;
+    // Several legends: each a placement (top, bottom, right, left) and the positions of its entries among the labelled
+    // curves; `wrap` breaks entries after their colon. Replaces legendPlacement when set (PlotLegendPlan.hpp).
+    struct LegendSpec { std::string placement; std::vector<std::size_t> entries; bool wrap = false; };
+    std::vector<LegendSpec> legends;
+    // False: no automatic detail inset (automaticDetailInset); the main panel keeps its full range.
+    bool automaticInset = true;
     int dashboardPage = -1;
     int gridSpan = 1;
     int rowSpan = 1;
@@ -144,6 +162,11 @@ struct Figure {
         std::string label;
         bool equilibrium = false;
     };
+    // Text set beside points of the plot (e.g. an eigenvalue's name), in plot coordinates.
+    struct Annotation { double x = 0, y = 0; std::string label; };
+    std::vector<Annotation> annotations;
+    // Lines of text in a box at the plot's top left (e.g. fitted eigenvalues and their residuals); TeX allowed.
+    std::vector<std::string> notes;
     std::string coordinates;
     std::string colorLabel;
     std::optional<CoordinateAxes> alternateCoordinates;
@@ -170,6 +193,30 @@ struct Figure {
     // Initial abscissa range (e.g. a spectrum's dominant band); the ordinate is fitted inside it.
     // Resetting the axes returns to the full data range.
     std::optional<std::pair<double, double>> focusX;
+    // Shaded abscissa intervals behind the curves, each with an optional label.
+    struct Span { double start = 0, stop = 0; std::string label, color; };
+    std::vector<Span> spans;
+    // Data range the automatic ordinate covers (e.g. one range shared by a row of a comparison grid);
+    // the margin is added on the panel's value scale.
+    std::optional<std::pair<double, double>> ordinateLimits;
+    // Name of the panel when its title does not identify it (a comparison-grid cell); see panelName.
+    std::string identity;
+    // Fixed cell of a "grid" layout (-1: the next free cell), kept when other panels are closed.
+    int gridRow = -1, gridColumn = -1;
+    // A table of (name, value) rows; such a figure has no axes or traces.
+    std::vector<std::pair<std::string, std::string>> table;
+};
+
+// What lists of panels call a figure: its identity, else its title, else its ordinate.
+std::string panelName(const Figure& figure);
+
+// The moving window of the windowed Fourier views (FourierPayload.hpp).
+struct FourierView {
+    double windowLength = 0;      // in the archive's stored time units; 0: eight periods of the dominant frequency
+    double overlap = 0.75;        // of consecutive windows, as a fraction of their length
+    std::string window = "hann";  // rectangular, hann, hamming, blackman, gaussian
+    std::size_t component = 0;    // the state of the time_frequency view
+    std::size_t components = 0;   // how many there are (set by the view)
 };
 
 struct Payload {
@@ -183,6 +230,10 @@ struct Payload {
     std::string layout;
     std::string complexDisplay;
     std::vector<std::size_t> selectedModes;
+    // Figures on one page (0: the view's own pages, else four) and the columns they are set in (0: as fits); --per-page,
+    // --grid rows x columns. Either replaces a view's own pages.
+    int perPage = 0;
+    int layoutColumns = 0;
     // An animation: its pages are frames with the same panels, played in order by the plot
     // toolbar (first, back, play/pause, forward, stop).
     struct Animation {
@@ -191,6 +242,13 @@ struct Payload {
         bool autoplay = true;
     };
     std::optional<Animation> animation;
+    std::optional<FourierView> fourier;  // set by the windowed Fourier views
+    // Plot text size: the payload's own default, and the one asked for (--font-scale).
+    double defaultFontScale = defaultPlotFontScale;
+    std::optional<double> fontScale;
+    double plotFontScale() const { return fontScale.value_or(defaultFontScale); }
+    // SVG and HTML text relative to their base sizes.
+    double exportTextScale() const { return plotFontScale() / defaultFontScale; }
 
     static Payload load(const std::wstring& path);
 };

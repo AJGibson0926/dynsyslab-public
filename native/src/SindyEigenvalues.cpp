@@ -6,6 +6,7 @@
 #include <dynsyslab/core/SINDy.hpp>
 #include "SindyLibrary.hpp"
 #include <dynsyslab/numerics/Eigensystem.hpp>
+#include <dynsyslab/numerics/LeastSquares.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -17,27 +18,25 @@ namespace {
 
 using Complex = std::complex<double>;
 
-// K = A^-1 Bᵀ with A = ThetaᵀTheta, B = GammaᵀTheta (so Bᵀ = ThetaᵀGamma): Theta K ≈ Gamma.
-std::vector<double> libraryGenerator(const GramBlocks& g) {
-    const std::size_t n = g.n;
-    std::vector<double> K(n * n);
-    for (std::size_t column = 0; column < n; ++column) {
-        std::vector<Complex> a(g.A.begin(), g.A.end()), b(n);
-        for (std::size_t row = 0; row < n; ++row) b[row] = g.B[column * n + row];  // column of Bᵀ
-        const auto x = solveDense(std::move(a), std::move(b), n);
-        for (std::size_t row = 0; row < n; ++row) K[row * n + column] = x[row].real();
-    }
-    return K;
+// K = Theta^+ Gamma: Theta K ~ Gamma, with collinear directions of the library dropped.
+std::vector<double> libraryGenerator(const ReducedPair& pair) {
+    numerics::LeastSquaresOptions options;
+    options.method = numerics::LeastSquaresMethod::divideAndConquerSvd;
+    options.singularValueTolerance = 1e-10;
+    return numerics::solveLeastSquares(pair.theta, pair.rows, pair.n, pair.gamma, pair.n, options);
 }
 
-Complex rayleigh(const std::vector<double>& K, const std::vector<Complex>& xi) {
-    const std::size_t n = xi.size();
+// <Theta xi, Gamma xi> / <Theta xi, Theta xi>: the eigenvalue with the smallest residual for this function.
+Complex rayleigh(const ReducedPair& pair, const std::vector<Complex>& xi) {
     Complex numerator{}; double denominator = 0.0;
-    for (std::size_t i = 0; i < n; ++i) {
-        Complex row{};
-        for (std::size_t j = 0; j < n; ++j) row += K[i * n + j] * xi[j];
-        numerator += std::conj(xi[i]) * row;
-        denominator += std::norm(xi[i]);
+    for (std::size_t row = 0; row < pair.rows; ++row) {
+        Complex value{}, rate{};
+        for (std::size_t j = 0; j < pair.n; ++j) {
+            value += pair.theta[row * pair.n + j] * xi[j];
+            rate += pair.gamma[row * pair.n + j] * xi[j];
+        }
+        numerator += std::conj(value) * rate;
+        denominator += std::norm(value);
     }
     return numerator / denominator;
 }
@@ -73,14 +72,12 @@ KoopmanSINDyEigenvalueEstimate estimateKoopmanEigenvaluesInCoordinates(
     const std::size_t dimension = coordinates.outputDimension();
     const auto velocities = dynamicalVelocities.empty() ? finiteDifference(values, samples, dimension, time)
         : coordinates.pushForwardRealBatch(dynamicalStates, dynamicalVelocities, samples);
-    std::vector<double> center, scale;
-    normalization(values, samples, dimension, options.normalizeStates, center, scale);
-    const auto exponents = polynomialExponentTable(dimension, options.polynomialDegree, options.includeConstant);
-    const std::size_t features = exponents.size() / dimension;
-    const auto theta = featureMatrix(values, samples, dimension, exponents, center, scale);
-    const auto gamma = featureDerivative(values, velocities, samples, dimension, exponents, center, scale);
-    const auto gram = gramBlocks(theta, gamma, samples, features);
-    const auto K = libraryGenerator(gram);
+    const Library library(values, samples, dimension, options);
+    const std::size_t features = library.features;
+    const auto theta = library.theta(values, samples);
+    const auto gamma = library.gamma(values, velocities, samples, options);
+    const auto pair = reducePair(theta, gamma, samples, features);
+    const auto K = libraryGenerator(pair);
     const auto guesses = numerics::eigensystem(K, features, false).eigenvalues;
 
     KoopmanSINDyEigenvalueEstimate out;
@@ -92,14 +89,8 @@ KoopmanSINDyEigenvalueEstimate estimateKoopmanEigenvaluesInCoordinates(
         std::vector<Complex> xi;
         std::size_t steps = 0;
         for (; steps < estimate.refinementIterations; ++steps) {
-            auto fitted = sparseNullVectorGram(gram, lambda, options.threshold, options.maximumIterations);
-            if (!fitted) {
-                std::vector<Complex> generator(samples * features);
-                for (std::size_t i = 0; i < generator.size(); ++i) generator[i] = gamma[i] - lambda * theta[i];
-                fitted = sparseNullVector(generator, samples, features, options.threshold, options.maximumIterations);
-            }
-            xi = std::move(*fitted);
-            const Complex next = rayleigh(K, xi);
+            xi = nullVector(pair, lambda, options);
+            const Complex next = rayleigh(pair, xi);
             const bool settled = std::abs(next - lambda) <= estimate.refinementTolerance * std::max(1.0, std::abs(lambda));
             lambda = next;
             if (settled) { ++steps; break; }

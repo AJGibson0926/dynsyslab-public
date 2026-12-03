@@ -51,3 +51,14 @@ loop still uses only the estimator's measurement online). It is compared with co
 integration and recovery, LQI removing a constant-disturbance offset that LQR keeps.
 `dynsyslab_koopman_control_tests`: KLQR integral action and PID correction remove an
 unmodelled input offset on a scalar KROM.
+
+## Feedforward and twist (`klqr` with state feedback)
+
+| Key | Meaning |
+|---|---|
+| `feedforward: true` | adds u_d = argmin over u of the size of B_psi(x_d) u - (grad psi . x_d' - Lambda psi(x_d)), the input that keeps the K-ROM on a moving state target (x_d' by central difference). LQR alone needs a tracking error to produce any input on such a target. Exact when the K-ROM is exact and the target is reachable; otherwise its error is the K-ROM's own. |
+| `twist: true` or `{"real": ..., "imag": ...}` | for one conjugate pair with the exact map: feedback on z = psi/c instead of psi, c(x) the twist (how the phase and size of psi wind with amplitude; [EIGENFUNCTION_OBJECTS.md](EIGENFUNCTION_OBJECTS.md#principal-eigenfunctions)). Exactly z' = (lambda - (grad c . f)/c) z + (grad z . g) u, so the gain is solved with that state-dependent rate (a state-dependent Riccati equation: Cloutier 1997, Proc. ACC, 932-936; Cimen 2012, Annu. Rev. Control 36:32-47) and the error is z - z(target). It uses the system's equations f and g. `true` reads c from a `principal_eigenfunctions` K-ROM; expressions give c of the mode of positive frequency in the state names. |
+| `loop_rate: w` or `[low, high]` | R is scaled at each state so that the loop rate sqrt(tr R^-1 B'Q B) is w, or stays in [low, high] (R^-1 grows where \|B\| is small). R then sets only the inputs' relative cost. `[0, 0.5 / T]` keeps a clock T out of trouble ([TRACKING_PREDICTION.md](TRACKING_PREDICTION.md)). B = 0 with a positive low end is refused at that state. Where \|B\| is small the feedback input is large: it divides by \|B\|. |
+
+With a strong twist a small state error is a large phase error of psi, and the radius feedback of plain KLQR on psi
+changes sign along an orbit; on z it does not.

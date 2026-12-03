@@ -1,5 +1,7 @@
 #include <dynsyslab/core/DimensionalSystem.hpp>
 
+#include "DynamicalKnowledgeInternal.hpp"
+
 #include <stdexcept>
 #include <utility>
 
@@ -65,7 +67,12 @@ public:
         const auto x = model(state);
         return model_->invalid(time / scale_.secondsPerModelTime, x.data());
     }
-    DynamicalKnowledge dynamicalKnowledge() const override { return model_->dynamicalKnowledge(); }
+    // A published dimensional system has its own catalogue (in physical units); the model's is in model units.
+    DynamicalKnowledge dynamicalKnowledge() const override {
+        if (descriptor_.identifier != model_->descriptor().identifier)
+            return detail::builtInDynamicalKnowledge(descriptor_, configuration_);
+        return model_->dynamicalKnowledge();
+    }
     std::vector<AnalyticSolutionFamily> analyticSolutions() const override { return {}; }
 
 private:

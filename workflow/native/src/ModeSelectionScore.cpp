@@ -112,6 +112,29 @@ Readouts fitReadouts(const std::vector<Unit>& units, const std::vector<std::size
     return out;
 }
 
+ReadoutMaxima readoutMaxima(const std::vector<Unit>& units, const std::vector<std::size_t>& subset,
+                            const std::vector<Record>& records, const Readouts& readouts) {
+    const std::size_t k = width(units, subset), d = readouts.stateOffset.size();
+    const bool flagged = std::any_of(records.begin(), records.end(), [](const Record& r) { return r.readout; });
+    std::vector<double> f(k);
+    ReadoutMaxima out;
+    for (const auto& r : records) {
+        if (flagged ? !r.readout : r.forced) continue;
+        for (std::size_t i = 0; i < r.samples; ++i) {
+            features(units, subset, r, i, f.data());
+            double echo = readouts.echoOffset;
+            for (std::size_t a = 0; a < k; ++a) echo += readouts.echo[a] * f[a];
+            out.echo = std::max(out.echo, std::abs(r.echo[i] - echo));
+            for (std::size_t j = 0; j < d; ++j) {
+                double x = readouts.stateOffset[j];
+                for (std::size_t a = 0; a < k; ++a) x += readouts.state[j * k + a] * f[a];
+                out.state = std::max(out.state, std::abs(r.states[i * d + j] - x));
+            }
+        }
+    }
+    return out;
+}
+
 Score scoreSubset(const std::vector<Unit>& units, const std::vector<std::size_t>& subset,
                   const std::vector<Record>& records, const Options& options) {
     Score s;

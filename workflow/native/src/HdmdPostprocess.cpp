@@ -1,114 +1,130 @@
 #include "HankelAnalysis.hpp"
 #include "HdmdObjects.hpp"
+#include "OperatorFitSupport.hpp"
 #include "SampledDomain.hpp"
 #include "TimeSeriesSource.hpp"
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <algorithm>
 #include <dynsyslab/core/Spectral.hpp>
 #include <dynsyslab/core/Reconstruction.hpp>
+#include <optional>
 #include <set>
-#include <cmath>
-#include <limits>
 #include <stdexcept>
 namespace dynsyslab::workflow::postprocess_detail {
 namespace {
-std::size_t countSetting(const json::Value& settings,const char* name,double fallback,std::size_t minimum=0) {
-    const double value=settings.at(name).number(fallback);
-    if(!std::isfinite(value)||value<double(minimum)||std::floor(value)!=value
-        ||value>=double((std::numeric_limits<std::size_t>::max)()))
-        throw std::invalid_argument(std::string(name)+" must be a valid integer count");
-    return static_cast<std::size_t>(value);
-}
-}
-std::filesystem::path runHdmd(const SourceData& full, const json::Value& settings,
-                              const std::filesystem::path& root, const std::string& label) {
-    namespace c = dynsyslab::core;
-    // Several trajectories ("additional_sources"): one pooled fit (HdmdPooled.cpp).
-    if(!settings.at("additional_sources").array().empty())return runPooledHdmd(full,settings,root,label);
-    // Input: one or more time series on a common clock, and nothing else.
-    const auto view = joinedTimeSeries(full, settings);
-    const auto& record = view.record;
+namespace c = dynsyslab::core;
 
+c::HankelDMDOptions hdmdOptions(const json::Value& settings, const std::vector<HdmdMember>& members) {
+    const auto& lead=members.front().hankel;
     c::HankelDMDOptions options;
-    // "time_window" [start, stop] restricts the Hankel matrix to that stretch of the record.
-    std::size_t first=0;
-    const SourceData source=hankelTimeWindow(view,settings,first);
-    auto input=prepareHankel(source,settings,true,true);
-    if(!settings.at("time_window").isNull())input.provenance.object()["time_window"]=settings.at("time_window");
-    options.matrixSize=input.matrix.columns;
-    options.samplingWindow=countSetting(settings,"sampling_window",input.matrix.window.delays,1);
-    options.snapshotStride=input.matrix.window.snapshotStride;
-    options.sampleStride=input.matrix.window.sampleStride;
-    options.alignToWindowEnd=input.alignEnd;
-    options.channelScales=input.scales;
+    options.matrixSize=0;
+    for(const auto& m:members)options.matrixSize+=m.hankel.matrix.columns;
+    options.samplingWindow=lead.matrix.window.delays;
+    options.snapshotStride=lead.matrix.window.snapshotStride;
+    options.sampleStride=lead.matrix.window.sampleStride;
+    options.alignToWindowEnd=lead.alignEnd;
+    options.channelScales=lead.scales;
     options.rank=countSetting(settings,"rank",0);
     options.singularValueTolerance=settings.at("svd_tolerance").number(1.0e-10);
-    {   // "rank_rule": "optimal_hard_threshold" (Gavish-Donoho) truncates the noise floor of noisy data
-        const auto rule=settings.at("rank_rule").string("tolerance");
-        if(rule!="tolerance"&&rule!="optimal_hard_threshold")
-            throw std::invalid_argument("hdmd rank_rule must be tolerance or optimal_hard_threshold");
-        options.optimalHardThreshold=rule=="optimal_hard_threshold";
-    }
-    options.terminalAmplitudeEnergySort=settings.at("mode_sort").string("terminal-amplitude-energy")!="none";
-    // H-DMD publishes data objects only: its K-ROM (spectrum, eigenfunctions, the readouts C of its
-    // channels and requested observables) and on request the Hankel matrix it read.
-    c::NpzRecord archive, matrix;
-    if(settings.at("save_matrix").boolean()) matrix=hankelMatrixObject(source,input,label);
-    const std::size_t labelOffset=input.alignEnd?input.matrix.ends.at(0)-input.matrix.starts.at(0):0;
-    // The fit consumes the matrix data; input.matrix.window and input.provenance keep the layout.
-    const auto result=c::fitHankelDMD(std::move(input.matrix),input.names,uniformDeltaTime(source),options);
+    // "rank_rule": "optimal_hard_threshold" (Gavish-Donoho) truncates the noise floor of noisy data
+    const auto rule=settings.at("rank_rule").string("tolerance");
+    if(rule!="tolerance"&&rule!="optimal_hard_threshold")
+        throw std::invalid_argument("hdmd rank_rule must be tolerance or optimal_hard_threshold");
+    options.optimalHardThreshold=rule=="optimal_hard_threshold";
+    // The terminal amplitude belongs to one trajectory's last window; pooled modes keep DMD order unless asked.
+    options.terminalAmplitudeEnergySort=
+        settings.at("mode_sort").string(members.size()>1?"none":"terminal-amplitude-energy")!="none";
+    return options;
+}
 
-    const HdmdFitContext context{&record,first,labelOffset,&input,&settings};
-    auto set=hdmdEigenfunctions(result,context);
-    archive.arrays["sample_interval"]=c::NpyArray::fromDoubles({1},{result.deltaTime});
+// The stretch of a record its matrix reads: matrix_size and sampling_window can cover less of the time window
+// than it holds.
+json::Value timeRead(const HdmdMember& m) {
+    const auto& h=m.hankel.matrix;
+    const auto lastRead=h.ends.back()+h.window.sampleStride;
+    // A stored matrix's ticks and a windowed stretch's both index `windowed` (the two are never combined).
+    return json::Value::Object{{"start",m.windowed.time().at(h.starts.front())},
+        {"stop",m.windowed.time().at(std::min(lastRead,m.windowed.samples()-1))},
+        {"available_stop",m.windowed.time().back()}};
+}
 
-    // Errors of the default representation on its default domain (first in each list).
-    const auto errors=set.errors({}, &record);
-    archive.arrays["eigenfunction_value_error"]=c::NpyArray::fromDoubles({result.rank},errors.valueRelative);
-    // Each eigenpair carries H-DMD's one-step residual of the evaluated representation along the training
-    // trajectory, ||psi(x_k+1) - mu psi(x_k)|| / ||psi(x_k)|| (core/Eigenpair.hpp, "one-step"; Arbabi &
-    // Mezic, SIAM J. Appl. Dyn. Syst. 16, 2017; the residual of Colbrook & Townsend 2024).
-    for(std::size_t mode=0;mode<errors.koopmanResidual.size();++mode)
-        set.setResidual(mode,c::EigenpairResidual{errors.koopmanResidual[mode],c::residual_definition::oneStep,
-            c::residual_scope::empiricalTraining});
-    const json::Value errorBlock=json::Value::Object{{"representation",errors.representation},
-        {"domain",errors.domain},{"samples",double(errors.samples)},
-        {"arrays",json::Value::Array{json::Value("eigenfunction_value_error")}},{"residual","eigenpair_residual"}};
-
-    const auto channels=result.observableNames.size();
-    archive.arrays["reconstruction_matrix"]=c::NpyArray::fromComplex({channels,result.rank},result.reconstructionMatrix);
-    std::set<std::string> keys;
-    for(std::size_t channel=0;channel<channels;++channel) {  // C of each channel the matrix read
-        const auto& name=result.observableNames[channel];
-        if(!keys.insert(safeArrayKey(name)).second)throw std::invalid_argument("observable archive keys collide");
-        set.setReconstruction(name,{std::vector<std::complex<double>>(result.reconstructionMatrix.begin()+channel*result.rank,
-            result.reconstructionMatrix.begin()+(channel+1)*result.rank),1,result.rank});
-    }
-    if(!settings.at("reconstruction_observables").array().empty()) {
-        // Catalog observables are functions of the state, found through the input record's origin,
-        // never a copy carried by H-DMD.
-        const auto found=statesAtSamples(record,set.samples().time);
+// Readouts of catalogue observables of the state, found through each record's origin, never a copy
+// carried by H-DMD.
+void observableReadouts(c::KoopmanModel& set, const std::vector<HdmdMember>& members, const json::Value& settings,
+                        std::set<std::string>& keys) {
+    if(settings.at("reconstruction_observables").array().empty())return;
+    std::vector<std::vector<double>> times(members.size());
+    for(std::size_t k=0;k<set.samples().samples();++k)
+        times[hdmdRow(members,set.samples().sampleIndices[k]).first].push_back(set.samples().time[k]);
+    std::vector<double> states;
+    std::unique_ptr<c::ODESystem> system;
+    for(std::size_t i=0;i<members.size();++i) {
+        if(times[i].empty())continue;
+        const auto found=statesAtSamples(members[i].view.record,times[i]);
         if(!found)throw std::invalid_argument("reconstruction_observables needs the producing system's states; this input has none");
-        const auto& states=found->values;
-        auto system=c::createSystem(found->system);
-        const auto catalog=system->observableCatalog();
-        for(const auto& item:settings.at("reconstruction_observables").array()) {
-            const auto name=item.string();const auto key=safeArrayKey(name);
-            if(!keys.insert(key).second)throw std::invalid_argument("duplicate reconstruction name");
-            const auto& observable=catalog.at(name);
-            const auto real=observable.evaluateRealBatch(states,result.samples);
-            const std::vector<std::complex<double>> values(real.begin(),real.end());
-            const auto fitted=c::fitObservableReconstruction(result.coordinates,
-                result.samples,result.rank,values,observable.outputDimension(),
-                settings.at("reconstruction_ridge").number());
-            set.setReconstruction(name,fitted);
-        }
+        if(!system)system=c::createSystem(found->system);
+        states.insert(states.end(),found->values.begin(),found->values.end());
     }
-    archive.arrays["hankel_singular_values"]=c::NpyArray::fromDoubles({result.singularValues.size()},result.singularValues);
-    archive.arrays["terminal_modal_amplitudes"]=c::NpyArray::fromComplex({result.rank},result.modalAmplitudes);
+    const auto catalog=system->observableCatalog();
+    for(const auto& item:settings.at("reconstruction_observables").array()) {
+        const auto name=item.string();
+        if(!keys.insert(safeArrayKey(name)).second)throw std::invalid_argument("duplicate reconstruction name");
+        const auto& observable=catalog.at(name);
+        const auto real=observable.evaluateRealBatch(states,set.samples().samples());
+        set.setReconstruction(name,c::fitObservableReconstruction(set.samples().values,set.samples().samples(),
+            set.samples().modes,std::vector<std::complex<double>>(real.begin(),real.end()),observable.outputDimension(),
+            settings.at("reconstruction_ridge").number()));
+    }
+}
+}  // namespace
+
+// H-DMD of one record, or pooled over several ("additional_sources"; HdmdPooled.cpp). Input: one or more time
+// series on a common clock, and nothing else.
+std::filesystem::path runHdmd(const SourceData& full, const json::Value& settings,
+                              const std::filesystem::path& root, const std::string& label) {
+    if(!settings.at("interpolation_coordinate_observable").isNull())
+        throw std::invalid_argument("hdmd does not read interpolation_coordinate_observable; "
+            "name the coordinates in \"interpolation_domain\": [observables]");
+    auto members=hdmdMembers(full,settings,root,label);
+    const bool pooled=members.size()>1;
+    const auto& lead=members.front();
+    const auto& record=lead.view.record;
+    const auto options=hdmdOptions(settings,members);
+    json::Value::Array read;
+    std::vector<double> columns;
+    for(const auto& m:members){read.push_back(timeRead(m));columns.push_back(double(m.hankel.matrix.columns));}
+    // H-DMD publishes data objects only: its K-ROM (spectrum, eigenfunctions, the readouts C of its
+    // channels and requested observables) and on request the Hankel matrix of each record it read.
+    std::vector<c::NpzRecord> matrices;
+    if(settings.at("save_matrix").boolean())
+        for(const auto& m:members)matrices.push_back(hankelMatrixObject(m.windowed,m.hankel,label,m.first));
+    const std::size_t labelOffset=lead.hankel.alignEnd?lead.hankel.matrix.ends.at(0)-lead.hankel.matrix.starts.at(0):0;
+    const double sourceStep=uniformDeltaTime(lead.windowed);
+    // The fit consumes the matrix data; each member's window and provenance keep the layout.
+    const auto result=c::fitHankelDMD(hdmdPairs(members),lead.hankel.names,sourceStep,options);
+
+    const HdmdFitContext context{&members,labelOffset,&settings};
+    std::set<std::string> keys;
+    for(const auto& name:result.observableNames)
+        if(!keys.insert(safeArrayKey(name)).second)throw std::invalid_argument("observable archive keys collide");
+    // Each pair carries its one-step residual on the fit's own pairs, ||psi(y) - mu psi(x)|| / ||psi(x)|| with
+    // psi = W^-1 U^T on windows (Eigenpair.hpp; Arbabi & Mezic 2017; the residual of Colbrook & Townsend 2024).
+    auto set=hdmdEigenfunctions(result,context);
+    std::map<std::string,c::NpyArray> arrays;
+    arrays["sample_interval"]=c::NpyArray::fromDoubles({1},{result.deltaTime});
+    // Errors of the default representation on its default domain (first in each list).
+    arrays["eigenfunction_value_error"]=c::NpyArray::fromDoubles({result.rank},hdmdValueErrors(set,context));
+    const json::Value errorBlock=json::Value::Object{{"representation",set.representation().name},
+        {"domain",c::domainName(set.representation().function->coordinates())},{"samples",double(set.samples().samples())},
+        {"arrays",json::Value::Array{json::Value("eigenfunction_value_error")}},{"residual","eigenpair_residual"}};
+    arrays["reconstruction_matrix"]=c::NpyArray::fromComplex({result.observableNames.size(),result.rank},result.reconstructionMatrix);
+    observableReadouts(set,members,settings,keys);
+    arrays["hankel_singular_values"]=c::NpyArray::fromDoubles({result.singularValues.size()},result.singularValues);
+    arrays["terminal_modal_amplitudes"]=c::NpyArray::fromComplex({result.rank},result.modalAmplitudes);
     std::vector<double> indices; for (auto value : result.sourceModeIndices) indices.push_back(static_cast<double>(value));
-    archive.arrays["energy_sort_source_indices"]=c::NpyArray::fromDoubles({result.rank},indices);
-    auto meta=json::parse(metadata(source, "hankel-dmd", label,
+    arrays["energy_sort_source_indices"]=c::NpyArray::fromDoubles({result.rank},indices);
+    if(pooled)arrays["trajectory_columns"]=c::NpyArray::fromDoubles({columns.size()},columns);
+    auto meta=json::parse(metadata(lead.windowed, "hankel-dmd", label,
         "\"eigenvalue_domain\":\"discrete-time\",\"full_spectrum_retained\":"
         + std::string(result.rank==result.singularValues.size()?"true":"false")
         + ",\"mode_sort\":\"" + std::string(options.terminalAmplitudeEnergySort ? "terminal-amplitude-energy" : "none")
@@ -116,12 +132,12 @@ std::filesystem::path runHdmd(const SourceData& full, const json::Value& setting
         + ",\"observable\":\"" + escaped(result.observableName) + "\""
         + ",\"eigenfunction_representation\":\"scattered-interpolation\""
         + ",\"gradient_backend\":\"finite-difference\",\"interpolation_neighbors\":"
-        + std::to_string(std::size_t(settings.at("interpolation_neighbors").number(8)))
+        + std::to_string(countSetting(settings,"interpolation_neighbors",8,1))
         + ",\"gradient_relative_step\":0.000001"
         + ",\"eigenfunction_provenance\":\"H-DMD K-ROM (dynsyslab.krom/v1)\""
-        + ",\"hankel_window\":"+json::dump(input.provenance)
+        + ",\"hankel_window\":"+json::dump(lead.hankel.provenance)
         + ",\"delta_t\":" + json::dump(json::Value(result.deltaTime))
-        + ",\"sampling_window\":" + std::to_string(options.samplingWindow)
+        + ",\"sampling_window\":" + std::to_string(result.delayCount)
         + ",\"matrix_rows\":" + std::to_string(result.matrixRows)
         + ",\"matrix_columns\":" + std::to_string(result.matrixColumns)
         + ",\"hankel_contract\":\"joint-hankel/v1\",\"row_layout\":\"delay-major\""
@@ -132,6 +148,12 @@ std::filesystem::path runHdmd(const SourceData& full, const json::Value& setting
         + ",\"delay_count\":"+std::to_string(result.delayCount)
         + ",\"sample_stride\":"+std::to_string(options.sampleStride)
         + ",\"rank\":" + std::to_string(result.rank)));
+    // Without a window the history is shortened to leave matrix_size pairs: the delays asked for, when fewer were used.
+    if(const auto requested=countSetting(settings,"sampling_window",result.delayCount,1);requested!=result.delayCount)
+        meta.object()["requested_sampling_window"]=double(requested);
+    meta.object()["time_read"]=pooled?json::Value(read):read.front();
+    if(pooled)meta.object()["pooled"]=json::Value::Object{{"trajectories",double(members.size())},{"columns",double(result.matrixColumns)},
+        {"boundaries_preserved",true},{"sample_indices","rows of the input records concatenated in origin order"}};
     meta.object()["eigenfunction_errors"]=errorBlock;
     // Properties of the eigenfunctions as H-DMD produced them (per eigenfunction, except the input's
     // Hankel singular values, which describe the data the method read).
@@ -139,10 +161,12 @@ std::filesystem::path runHdmd(const SourceData& full, const json::Value& setting
         {"per_eigenfunction",json::Value::Array{"eigenfunction_value_error",
                                                  "terminal_modal_amplitudes","energy_sort_source_indices"}},
         {"of_input",json::Value::Array{"hankel_singular_values"}}};
-    const auto krom=publishKrom(root,source,set,"koopman-hankel-dmd",json::dump(meta),std::move(archive.arrays),record.channels);
-    if(!matrix.arrays.empty()){
-        registerAdditionalObject(publishObject(root, source, dynsyslab::core::object_kind::matrix, "hankel_matrix",std::move(matrix)));
-    }
+    std::vector<SourceData> training;
+    for(const auto& m:members)training.push_back(m.windowed);
+    const auto krom=publishKrom(root,lead.windowed,set,pooled?"koopman-hankel-dmd-pooled":"koopman-hankel-dmd",
+        withTrainingReferences(json::dump(meta),training),std::move(arrays),record.channels);
+    for(std::size_t i=0;i<matrices.size();++i)
+        registerAdditionalObject(publishObject(root,members[i].windowed,c::object_kind::matrix,"hankel_matrix",std::move(matrices[i])));
     return krom;
 }
 

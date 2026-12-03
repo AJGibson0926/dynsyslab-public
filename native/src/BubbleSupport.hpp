@@ -76,5 +76,6 @@ std::unique_ptr<ODESystem> makeRPE(SystemConfiguration configuration);
 std::unique_ptr<ODESystem> makeRPEDimensionalBaseline(const SystemConfiguration& configuration);
 std::unique_ptr<ODESystem> makeMarmottant(const SystemConfiguration& configuration);
 std::unique_ptr<ODESystem> makeReddySzeri(const SystemConfiguration& configuration);
+std::unique_ptr<ODESystem> makeLiu(const SystemConfiguration& configuration);
 
 }  // namespace dynsyslab::core::detail

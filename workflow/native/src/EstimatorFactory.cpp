@@ -7,6 +7,7 @@
 #include "KlqeDesignReuse.hpp"
 
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/ReducedOrderEstimation.hpp>
 #include <dynsyslab/core/ScientificCompatibility.hpp>
 #include <dynsyslab/core/Text.hpp>
@@ -56,6 +57,11 @@ struct Trace {
     }
 };
 }  // namespace
+
+std::vector<double> liftedMeasurement(const core::KoopmanModel& model, const std::vector<double>& sensed, std::size_t outputs) {
+    auto z = model.evaluateCoordinatesSplit(sensed.data());
+    return outputs == z.size() ? z : core::storedSplitValues(model, z);
+}
 
 KlqeBinding bindKlqe(const json::Value& spec, const core::KoopmanModel& model, const core::ODESystem& system) {
     KlqeBinding b;
@@ -107,11 +113,13 @@ KlqeBinding bindKlqe(const json::Value& spec, const core::KoopmanModel& model, c
         b.liftSensors = true;
         if (width != model.coordinateDimension())
             throw std::invalid_argument("Eigenfunction measurement needs one sensor output per KROM coordinate");
-        if (p != n) throw std::invalid_argument("Eigenfunction measurement needs a split-identity measurement reconstruction");
+        if (p != n && p != model.storedSplitDimension())
+            throw std::invalid_argument("Eigenfunction measurement needs a split-identity measurement reconstruction");
     } else if (transform != "none") {
         throw std::invalid_argument("measurement_transform must be none or eigenfunctions");
     } else if (width != p) throw std::invalid_argument("Simulated sensor outputs differ from C_y row count");
     b.initial = numbers(spec.at("initial_lifted"));
+    if (!b.initial.empty()) b.initial = core::splitCoordinates(model, std::move(b.initial), "initial_lifted");
     if (b.initial.empty()) {
         if (spec.at("initial_estimate").string("zero") != "zero")
             throw std::invalid_argument("estimator initial_estimate must be zero (or give initial_lifted)");
@@ -162,11 +170,11 @@ EstimatorSetup buildEstimator(const json::Value& spec, const json::Value& solver
     result.kind = kind; result.sampleTime = dt;
     const bool lift = bound.liftSensors;
     const auto liftModel = std::make_shared<const core::KoopmanModel>(model);
-    result.observe = [streams, sensor, lift, liftModel](std::size_t trajectory, double time, const double* state, double previous) {
+    result.observe = [streams, sensor, lift, liftModel, p](std::size_t trajectory, double time, const double* state, double previous) {
         auto& s = streams->at(trajectory);
         auto y = sensor->evaluate(state, previous); // sampled before the next command
         s.derivative.append(y, time);  // numerically differentiated sensor outputs
-        if (lift) y = liftModel->evaluateCoordinatesSplit(y.data());  // psi of the sensor values
+        if (lift) y = liftedMeasurement(*liftModel, y, p);  // psi of the sensor values
         const auto estimate = s.observer->observe(time, y, {previous});
         s.trace.append(estimate, y, previous);
         return estimate;

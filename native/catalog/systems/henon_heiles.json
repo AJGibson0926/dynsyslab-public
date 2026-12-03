@@ -1,0 +1,242 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "henon_heiles",
+ "description": "Known Koopman eigenfunctions of this system, as data: exact expressions in its state, parameter and dimensionless-group names, with the conditions under which they hold.",
+ "references": {
+  "arnold": "https://doi.org/10.1007/978-1-4757-2063-1",
+  "birkhoff": "Birkhoff (1927), Dynamical Systems, AMS Colloquium Publications 9, chapter III (normal form at an elliptic equilibrium)",
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)",
+  "mezic_linear": "Mezic (2005), Nonlinear Dyn. 41:309-325",
+  "budisic": "Budisic, Mohr and Mezic (2012), Applied Koopmanism, Chaos 22:047510"
+ },
+ "definitions": [
+  [
+   "H",
+   "(p_1^2 + p_2^2)/2 + (q_1^2 + q_2^2)/2 + lam*(q_1^2*q_2 - q_2^3/3)"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "energy",
+   "title": "Energy H",
+   "kind": "exact",
+   "psi": "H",
+   "eigenvalue": "0",
+   "conditions": "Zero driver",
+   "derivation": "H = (p1^2 + p2^2)/2 + (q1^2 + q2^2)/2 + lam (q1^2 q2 - q2^3/3); the configured field is q' = p, p' = -dH/dq, so H is conserved: eigenvalue 0",
+   "references": [
+    "henon",
+    "arnold"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ]
+   }
+  },
+  {
+   "id": "principal_x",
+   "title": "x oscillation p_1 + i q_1 (lambda = i)",
+   "kind": "principal",
+   "psi": "p_1",
+   "psi_imag": "q_1",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "1",
+   "conditions": "Zero driver. The linearization at the origin, where Df has the double eigenvalues +-i (1:1 resonance): the linear part of the Birkhoff normal form only, accurate to O(|x|^2) near the origin. Exact (a global eigenfunction) when lam = 0, where the field is two uncoupled unit oscillators.",
+   "derivation": "Df(0) = [[0, I], [-I, 0]]: d/dt (p_1 + i q_1) = -q_1 + i p_1 + O(|x|^2) = i (p_1 + i q_1) + O(|x|^2); the remainder is -2 lam q1 q2, zero when lam = 0.",
+   "references": [
+    "birkhoff",
+    "gustavson",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ]
+   }
+  },
+  {
+   "id": "principal_x_conjugate",
+   "title": "x oscillation p_1 - i q_1 (lambda = -i)",
+   "kind": "principal",
+   "psi": "p_1",
+   "psi_imag": "-q_1",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-1",
+   "conditions": "Zero driver. The linearization at the origin, where Df has the double eigenvalues +-i (1:1 resonance): the linear part of the Birkhoff normal form only, accurate to O(|x|^2) near the origin. Exact (a global eigenfunction) when lam = 0, where the field is two uncoupled unit oscillators.",
+   "derivation": "Df(0) = [[0, I], [-I, 0]]: d/dt (p_1 + i q_1) = -q_1 + i p_1 + O(|x|^2) = i (p_1 + i q_1) + O(|x|^2); the remainder is -2 lam q1 q2, zero when lam = 0.",
+   "references": [
+    "birkhoff",
+    "gustavson",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ]
+   }
+  },
+  {
+   "id": "principal_y",
+   "title": "y oscillation p_2 + i q_2 (lambda = i)",
+   "kind": "principal",
+   "psi": "p_2",
+   "psi_imag": "q_2",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "1",
+   "conditions": "Zero driver. The linearization at the origin, where Df has the double eigenvalues +-i (1:1 resonance): the linear part of the Birkhoff normal form only, accurate to O(|x|^2) near the origin. Exact (a global eigenfunction) when lam = 0, where the field is two uncoupled unit oscillators.",
+   "derivation": "Df(0) = [[0, I], [-I, 0]]: d/dt (p_2 + i q_2) = -q_2 + i p_2 + O(|x|^2) = i (p_2 + i q_2) + O(|x|^2); the remainder is -lam (q1^2 - q2^2), zero when lam = 0.",
+   "references": [
+    "birkhoff",
+    "gustavson",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ]
+   }
+  },
+  {
+   "id": "principal_y_conjugate",
+   "title": "y oscillation p_2 - i q_2 (lambda = -i)",
+   "kind": "principal",
+   "psi": "p_2",
+   "psi_imag": "-q_2",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-1",
+   "conditions": "Zero driver. The linearization at the origin, where Df has the double eigenvalues +-i (1:1 resonance): the linear part of the Birkhoff normal form only, accurate to O(|x|^2) near the origin. Exact (a global eigenfunction) when lam = 0, where the field is two uncoupled unit oscillators.",
+   "derivation": "Df(0) = [[0, I], [-I, 0]]: d/dt (p_2 + i q_2) = -q_2 + i p_2 + O(|x|^2) = i (p_2 + i q_2) + O(|x|^2); the remainder is -lam (q1^2 - q2^2), zero when lam = 0.",
+   "references": [
+    "birkhoff",
+    "gustavson",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ]
+   }
+  },
+  {
+   "id": "energy_x",
+   "title": "x-oscillator energy (lam = 0)",
+   "kind": "exact",
+   "psi": "(p_1^2 + q_1^2)/2",
+   "eigenvalue": "0",
+   "conditions": "lam = 0 and zero driver",
+   "derivation": "Two uncoupled unit oscillators: each energy is conserved",
+   "references": [
+    "arnold"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "lam"
+    ]
+   }
+  },
+  {
+   "id": "energy_y",
+   "title": "y-oscillator energy (lam = 0)",
+   "kind": "exact",
+   "psi": "(p_2^2 + q_2^2)/2",
+   "eigenvalue": "0",
+   "conditions": "lam = 0 and zero driver",
+   "derivation": "Two uncoupled unit oscillators: each energy is conserved",
+   "references": [
+    "arnold"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "lam"
+    ]
+   }
+  },
+  {
+   "id": "angular_momentum",
+   "title": "Angular momentum (lam = 0)",
+   "kind": "exact",
+   "psi": "q_1*p_2 - q_2*p_1",
+   "eigenvalue": "0",
+   "conditions": "lam = 0 and zero driver",
+   "derivation": "The isotropic oscillator is rotation invariant: d/dt (q1 p2 - q2 p1) = p1 p2 - q1 q2 - p2 p1 + q2 q1 = 0. For lam != 0 the cubic term leaves only the threefold symmetry and this is not conserved.",
+   "references": [
+    "arnold"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "lam"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "energy_functions",
+   "part": "point",
+   "function_space": "L2 of the invariant (Liouville) measure on the bounded component of an energy sublevel set H < E, E < 1/(6 lam^2) (any E when lam = 0)",
+   "multiplicity": "infinite",
+   "description": "lambda = 0: every function of the energy",
+   "pieces": [
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced. For lam != 0 below the saddle energy 1/(6 lam^2), where the bounded component of {H < E} is invariant.",
+   "derivation": "H is conserved, so every square-integrable f(H) is an eigenfunction with eigenvalue 0. For lam != 0 the system is not integrable (Ito 1985): no second analytic integral exists, and between E = 1/12 and 1/8 (lam = 1) chaos spreads over most of each shell (Henon and Heiles 1964), so no shells or further closed-form eigenfunctions are claimed. The KAM tori that remain carry quasi-periodic eigenfunctions supported on them, but not in closed form.",
+   "references": [
+    "henon",
+    "ito",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ]
+   },
+   "space_label": "L^2",
+   "label": "\\lambda = 0 (every f(H))"
+  }
+ ],
+ "lattices": [
+  {
+   "id": "linear_lattice",
+   "generators": [
+    "principal_x",
+    "principal_x_conjugate",
+    "principal_y",
+    "principal_y_conjugate"
+   ],
+   "function_space": "polynomials (and smooth functions) on R^4",
+   "conditions": "lam = 0 and unforced: two uncoupled unit oscillators.",
+   "derivation": "At lam = 0 the four generators are exact eigenfunctions with eigenvalues i, -i, i, -i; their monomials are eigenfunctions with eigenvalue i (m1 - n1 + m2 - n2): every integer multiple of i, each with infinite multiplicity.",
+   "references": [
+    "mezic_linear",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "lam"
+    ]
+   },
+   "space_label": "C^{\\infty}"
+  }
+ ]
+}

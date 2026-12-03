@@ -53,6 +53,7 @@ PlotTransform PlotCanvas::drawCachedPanel(Gdiplus::Graphics& g, std::size_t inde
         const int width = std::max(1,static_cast<int>(std::ceil(card.Width)));
         const int height = std::max(1,static_cast<int>(std::ceil(card.Height)));
         const auto bytes = static_cast<std::size_t>(width)*height*4;
+        const PlotAnalysisScope analysis(figure);  // limits and detail inset once per redraw
         if (bytes > budget || width > 16384 || height > 16384) {
             const auto transform = renderTransform(figure,card,limits,*fonts_);
             const Plot3DCamera camera(camera3D ? *camera3D : Plot3DCameraState{});

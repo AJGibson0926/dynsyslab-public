@@ -15,6 +15,7 @@
 
 #include <dynsyslab/core/EllipticIntegrals.hpp>
 #include <dynsyslab/core/PolynomialRoots.hpp>
+#include <dynsyslab/core/VanDerPolCycle.hpp>
 
 #include <boost/math/special_functions/airy.hpp>
 #include <boost/math/special_functions/bessel.hpp>
@@ -146,6 +147,15 @@ std::map<std::string, SpecialFunction> registry() {
     unary("dirac", [](double x) { return x == 0 ? nan : 0.0; }, [](const E& x, const E&) { return S("diracderiv", {C(1, x)}, {x}); });
     f["diracderiv"] = {1, 1, [](const P&, const A& a) { return a[0] == 0 ? nan : 0.0; },
                        [](const X& p, const X& a, const E&, std::size_t) { return S("diracderiv", {p[0] + 1}, {a[0]}); }};
+    // The Van der Pol limit cycle as functions of the constant mu (VanDerPolCycle.hpp: computed, no closed form): its
+    // period, frequency 2 pi / T and Floquet exponent. Parameters only, so no derivative is ever taken.
+    const auto cycle = [&](const std::string& name, double (*pick)(const VanDerPolCycle&)) {
+        f[name] = {1, 0, [pick](const P& p, const A&) { return guarded([&] { return pick(vanDerPolCycle(p[0])); }); },
+                   [name](const X&, const X&, const E&, std::size_t) -> E { throw std::invalid_argument(name + " has no state argument"); }};
+    };
+    cycle("vdp_cycle_period", [](const VanDerPolCycle& c) { return c.period; });
+    cycle("vdp_cycle_frequency", [](const VanDerPolCycle& c) { return c.frequency; });
+    cycle("vdp_cycle_floquet", [](const VanDerPolCycle& c) { return c.floquetExponent; });
     // Powers with an exponent free of the state (a summation variable): d x^p/dx = p x^(p-1).
     f["pow"] = {1, 1, [](const P& p, const A& a) { return guarded([&] { return std::pow(a[0], p[0]); }); },
                 [](const X& p, const X& a, const E&, std::size_t) { return p[0] * S("pow", {p[0] - 1}, {a[0]}); }};

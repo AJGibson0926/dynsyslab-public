@@ -101,6 +101,14 @@ void pathsAndRefit() {
     double residual = 1;
     const auto c = core::refitAtMultiplier(now, next, now.size() / 2, 2, 0.5, &residual);
     require(std::abs(c[1]) < 1e-8 && std::abs(std::abs(c[0]) - 1.0) < 1e-8 && residual < 1e-8, "fixed-multiplier refit");
+    // A term that is small everywhere (x^2 of small x) is not preferred for being small: x_{k+1} = 0.5 x_k + noise.
+    std::vector<double> small, successor;
+    for (int k = 1; k <= 40; ++k) {
+        const double x = 0.01 * k / 40, y = 0.5 * x + 1e-5 * ((k * 7) % 5 - 2);
+        small.insert(small.end(), {x, x * x}); successor.insert(successor.end(), {y, y * y});
+    }
+    const auto noisy = core::refitAtMultiplier(small, successor, 40, 2, 0.5, &residual);
+    require(std::abs(noisy[0] * 0.01) > 10 * std::abs(noisy[1] * 1e-4) && residual < 0.02, "refit measures the relative residual");
 }
 
 core::KoopmanModel duffingModel() {
@@ -126,13 +134,17 @@ void podAndPulses() {
 
     const auto model = duffingModel();
     std::vector<core::SymmetricPulseRun> runs;
-    const double dt = 1e-4, u = 0.5;
+    const double dt = 0.2, u = 0.5;
     for (std::size_t pair = 0; pair < 3; ++pair) {
         const std::vector<double> anchor{0.2 * double(pair) - 0.1, 0.05 * double(pair)};
         for (int polarity : {-1, 1}) {
-            std::vector<double> dx(2);
-            system->rhsWithInput(0.0, anchor.data(), polarity * u, dx.data());
-            runs.push_back({pair, polarity, anchor, {anchor[0] + dt * dx[0], anchor[1] + dt * dx[1]}, polarity * u, dt});
+            // Held pulses on psi' = lambda psi + B u with lambda = (-1, -2) and B = g = (0, 1).
+            std::vector<double> response(2);
+            for (int j = 0; j < 2; ++j) {
+                const double rate = j ? -2.0 : -1.0, gain = j ? 1.0 : 0.0;
+                response[j] = std::exp(rate * dt) * anchor[j] + gain * polarity * u * std::expm1(rate * dt) / rate;
+            }
+            runs.push_back({pair, polarity, anchor, response, polarity * u, dt});
         }
     }
     const auto samples = core::estimateSymmetricPulseControlMap(model, runs);

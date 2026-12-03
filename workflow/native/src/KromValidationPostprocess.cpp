@@ -2,12 +2,14 @@
 #include "PostprocessInternal.hpp"
 #include "ObjectPublishing.hpp"
 #include "KromDatasetSupport.hpp"
+#include "SampledDomain.hpp"
 
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/KoopmanValidation.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -25,6 +27,16 @@ void appendMetrics(std::vector<double>& target,
     const auto row=metrics(value);target.insert(target.end(),row.begin(),row.end());
 }
 
+std::pair<std::vector<double>,std::vector<double>> boundsOf(const std::vector<double>& values,std::size_t dimension) {
+    std::vector<double> minimum(dimension,std::numeric_limits<double>::infinity());
+    std::vector<double> maximum(dimension,-std::numeric_limits<double>::infinity());
+    for(std::size_t k=0;k<values.size();++k) {
+        minimum[k%dimension]=std::min(minimum[k%dimension],values[k]);
+        maximum[k%dimension]=std::max(maximum[k%dimension],values[k]);
+    }
+    return {minimum,maximum};
+}
+
 std::pair<std::vector<double>,std::vector<double>> trainingBounds(
     const dynsyslab::core::NpzRecord& archive,std::size_t dimension) {
     if(archive.contains("training_minimum")&&archive.contains("training_maximum"))
@@ -32,16 +44,7 @@ std::pair<std::vector<double>,std::vector<double>> trainingBounds(
     if(!archive.contains("training_states"))return {};
     const auto& states=archive.at("training_states");
     if(states.shape.size()!=2||states.shape[1]!=dimension||!states.shape[0])return {};
-    const auto values=states.doubles();
-    std::vector<double> minimum(dimension,std::numeric_limits<double>::infinity());
-    std::vector<double> maximum(dimension,-std::numeric_limits<double>::infinity());
-    for(std::size_t row=0;row<states.shape[0];++row)
-        for(std::size_t axis=0;axis<dimension;++axis){
-            const double value=values[row*dimension+axis];
-            minimum[axis]=std::min(minimum[axis],value);
-            maximum[axis]=std::max(maximum[axis],value);
-        }
-    return {std::move(minimum),std::move(maximum)};
+    return boundsOf(states.doubles(),dimension);
 }
 
 }  // namespace
@@ -63,7 +66,13 @@ std::filesystem::path runKromValidation(
     const auto source=validationSamples(inputSource,model,settings);
     model.addDatasetReference({std::filesystem::absolute(source.path).lexically_normal().generic_u8string(),
         role,"unforced",{}});
-    const auto bounds=trainingBounds(kromArchive,source.dimension());
+    auto bounds=trainingBounds(kromArchive,source.dimension());
+    if(bounds.first.empty()&&model.samples().samples()) {  // a child or a fit that keeps no state copy
+        try {
+            const auto states=trainingStates(model);
+            if(states.dimension==source.dimension())bounds=boundsOf(states.values,states.dimension);
+        } catch(const std::exception&) {}  // no producing states: the domain stays unknown, as reported
+    }
     const auto validation=dynsyslab::core::validateEigenfunctions(
         model,source.time(),source.values(),source.samples(),source.dimension(),
         dynsyslab::core::EigenfunctionValidationInput::physicalState,horizons,
@@ -72,7 +81,9 @@ std::filesystem::path runKromValidation(
     std::vector<std::complex<double>> eigenvalues;
     std::vector<double> oneStep,anchored,generator,horizonValues,changeRelative,changeDefined,rateAvailable;
     for(const auto& mode:validation.modes){
-        eigenvalues.push_back(mode.eigenvalue);appendMetrics(oneStep,mode.oneStep);
+        eigenvalues.push_back(mode.continuousRateAvailable?mode.eigenvalue
+            :std::complex<double>(std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::quiet_NaN()));
+        appendMetrics(oneStep,mode.oneStep);
         appendMetrics(anchored,mode.anchoredLongTerm);
         appendMetrics(generator,mode.generator);
         changeRelative.push_back(mode.oneStepChangeRelativeL2);
@@ -135,6 +146,7 @@ std::filesystem::path runKromValidation(
     // carrying the validation pointer rather than rewriting the parent archive.
     if(settings.at("retain_validation_pointer").boolean(true)) {
         auto linkedMeta=json::parse(kromArchive.metadataJson());
+        for(const char* key:{"data_object","timing"})linkedMeta.object().erase(key);  // this step's object, not the parent's
         linkedMeta.object()["extraction_algorithm"]=linkedMeta.at("extraction_algorithm").string(linkedMeta.at("method").string());
         linkedMeta.object()["method"]="krom-validation-link";
         linkedMeta.object()["source_krom"]=std::filesystem::absolute(kromPath).generic_u8string();
@@ -148,14 +160,14 @@ std::filesystem::path runKromValidation(
         if(kromArchive.contains("source_mode_indices"))evidence["source_mode_indices"]=kromArchive.at("source_mode_indices");
         const auto directory=kindFolder(root,dynsyslab::core::object_kind::krom);  // the validated K-ROM is a K-ROM
         std::filesystem::create_directories(directory);
-        const auto stem=safeName(source.path.stem().u8string()+"__krom-link__"+timestamp());
-        std::filesystem::path linked;
-        for(std::size_t suffix=0;suffix<10000;++suffix) {
-            auto candidate=directory/(stem+"__"+std::to_string(suffix)+".npz");
-            if(!std::filesystem::exists(candidate)){linked=std::move(candidate);break;}
-        }
-        if(linked.empty())throw std::runtime_error("Cannot allocate validation-linked KROM path");
-        dynsyslab::core::saveKoopmanModel(linked,model,withDataObject(json::dump(linkedMeta),dynsyslab::core::object_kind::krom,{}),std::move(evidence));
+        const auto linked=unusedArchivePath(directory,source.path.stem().u8string()+"__krom-link__"+timestamp());
+        // Held-out one-step residuals, for the pairs that have none of their own.
+        if(role!="training")for(std::size_t j=0;j<modes;++j)
+            if(!model.spectrum().residual(j)&&validation.modes[j].oneStep.samplePairs)
+                model.setResidual(j,dynsyslab::core::EigenpairResidual{validation.modes[j].oneStep.relativeL2,
+                    dynsyslab::core::residual_definition::oneStep,dynsyslab::core::residual_scope::empiricalHeldOut});
+        dynsyslab::core::saveKoopmanModel(linked,model,withDataObject(json::dump(linkedMeta),dynsyslab::core::object_kind::krom,
+            {kromPath,source.path}),std::move(evidence));
         registerAdditionalObject(linked);
         dynsyslab::core::indexArchiveFiles(root,{linked});
         validationMeta.object()["validated_krom"]=std::filesystem::absolute(linked).generic_u8string();

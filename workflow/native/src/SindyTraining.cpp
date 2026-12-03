@@ -3,7 +3,9 @@
 // generator equation needs only the rate at each state, Kaiser, Kutz & Brunton, Mach. Learn.: Sci.
 // Technol. 2:035023, 2021).
 #include "SindyTraining.hpp"
+#include "TimeSeriesSource.hpp"
 
+#include <dynsyslab/core/ScientificCompatibility.hpp>
 #include <dynsyslab/core/System.hpp>
 
 #include <cmath>
@@ -144,7 +146,11 @@ SindyTraining sindyTraining(const SourceData& source, const json::Value& setting
     }
     out.input = "trajectories";
     for (const auto& path : additional.array()) {
-        auto loaded = loadSource(std::filesystem::u8path(path.string()));
+        auto loaded = loadSource(std::filesystem::u8path(path.string()),
+            settings.at("analysis_coordinates").string() == "archive");
+        if (!isStateRecord(loaded))
+            throw std::invalid_argument("SINDy pools states, and " + loaded.path.filename().u8string() + " holds coordinates or measurements");
+        c::requireCompatibleSystems(systemConfiguration(source), systemConfiguration(loaded));
         append(out, sindyRows(loaded, settings), exactRates, includeInputTerms);
     }
     return out;

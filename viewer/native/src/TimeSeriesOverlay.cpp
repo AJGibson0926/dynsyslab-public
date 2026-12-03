@@ -1,4 +1,5 @@
 #include "dynsyslab_viewer/TimeSeriesOverlay.hpp"
+#include <dynsyslab/core/Fourier.hpp>
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/TimeSeries.hpp>
 #include <algorithm>
@@ -120,7 +121,13 @@ static void fitRightAxis(Figure& panel,const TimeSeriesOverlay& req) {
 
 Payload timeSeriesOverlay(const std::filesystem::path& source,const TimeSeriesOverlay& req,std::size_t horizontalBins) {
     if (req.curves.empty()) throw std::invalid_argument("Select at least one curve");
-    const auto record=dynsyslab::core::readNpz(source);
+    auto result=timeSeriesOverlay(dynsyslab::core::readNpz(source),req,horizontalBins);
+    result.source=std::filesystem::absolute(source).u8string();
+    return result;
+}
+
+Payload timeSeriesOverlay(const dynsyslab::core::NpzRecord& record,const TimeSeriesOverlay& req,std::size_t horizontalBins) {
+    if (req.curves.empty()) throw std::invalid_argument("Select at least one curve");
     const auto& clock=record.at(req.timeKey);
     if (clock.shape.size()!=1 || clock.shape[0]<2) throw std::invalid_argument("Expected a time vector with at least two samples");
     const auto times=clock.doubles();
@@ -134,7 +141,7 @@ Payload timeSeriesOverlay(const std::filesystem::path& source,const TimeSeriesOv
     const std::vector<double> t(first,last);
     const auto bins=timeBins(t,horizontalBins);
     Payload result;
-    result.source=std::filesystem::absolute(source).u8string(); result.view="time"; result.tileName=req.title;
+    result.view="time"; result.tileName=req.title;
     // One stem baseline for the whole figure: given, 0, or (log axis) a decade below the
     // smallest positive sample of any stem curve in the window.
     double stemBase=req.stemBaseline.value_or(0.0);
@@ -202,7 +209,7 @@ Payload timeSeriesOverlay(const std::filesystem::path& source,const TimeSeriesOv
                 const dynsyslab::core::TimeSeries series(t,std::move(column),1);
                 if (!series.uniformTimeSteps()) throw std::invalid_argument("Spectra need a uniform clock: "+curve.key);
                 dynsyslab::core::FourierOptions options;
-                options.oneSided=true; options.removeMean=true; options.window=dynsyslab::core::FourierWindow::hann;
+                options.removeMean=true; options.window=dynsyslab::core::FourierWindow::hann;
                 const auto transform=series.fourier().transform(options);
                 std::vector<double> frequency,amplitude;
                 for (std::size_t bin=1;bin<transform->binCount;++bin) {

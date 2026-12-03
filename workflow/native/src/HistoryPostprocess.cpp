@@ -113,7 +113,8 @@ std::filesystem::path runHistoryProjection(const std::filesystem::path& path,
             const auto& states=raw.at(stateKey);
             const auto width=states.shape.size()==2?states.shape[1]:0;
             if(width&&states.shape[0]==source.samples()&&(offset+windows-1)*stride<states.shape[0]) {
-                const auto all=states.doubles();
+                // `values` in the integration coordinates, as every other consumer reads them (source_states already are).
+                const auto all=stateKey=="values"?p::loadSource(path).values():states.doubles();
                 std::vector<double> carried;
                 for(std::size_t k=0;k<windows;++k){const auto row=(offset+k)*stride;carried.insert(carried.end(),all.begin()+std::ptrdiff_t(row*width),all.begin()+std::ptrdiff_t((row+1)*width));}
                 a.arrays["source_states"]=c::NpyArray::fromDoubles({windows,width},carried);

@@ -72,6 +72,25 @@ int main() {
         require(slope.size() == 399 && std::abs(slope[200] + std::sin(10.025)) < 1e-3, "diff per time is the derivative");
 
         bool rejected = false;
+        {   // a comparison grid travels with its table; a grid naming an unknown array is refused
+            auto gridded = json::parse(R"({"arrays":[{"name":"time","from":"run","array":"time"},
+                {"name":"x","from":"run","array":"values","column":0}],
+                "grid":{"columns":[{"title":"all \u03c4"},{"title":"late","start":10,"stop":15}],
+                        "rows":[{"label":"x","curves":[{"series":"x"}]}]}})");
+            gridded.at("inputs") = in;
+            auto job = postprocess("figure_dataset", gridded, {a});
+            job.object()["label"] = json::Value("grid-test");  // its own archive name
+            const auto archive = core::readNpz(workflow::executePostprocess(job, root).archives.front());
+            const auto stored = json::parse(archive.at("comparison_grid_json").string());
+            require(stored.at("columns").array().size() == 2, "the grid is archived");
+            require(stored.at("columns").array()[0].at("title").string() == gridded.at("grid").at("columns").array()[0].at("title").string(),
+                    "grid labels keep their Unicode text");
+            gridded.at("grid").at("rows").array()[0].at("curves").array()[0].object()["series"] = json::Value("missing");
+            bool refused = false;
+            try { (void)workflow::executePostprocess(postprocess("figure_dataset", gridded, {a}), root); }
+            catch (const std::exception&) { refused = true; }
+            require(refused, "a grid names arrays of its table");
+        }
         const auto points = core::readNpz(workflow::executePostprocess(postprocess("bifurcation_points",
             json::parse(R"({"parameter":"system_parameters.driver.amplitude","tail_fraction":0.5})"), {a, b}), root).archives.front());
         const auto parameter = points.at("parameter").doubles(), maximum = points.at("maximum").doubles();
@@ -97,15 +116,19 @@ int main() {
 
         {   // presentation options reach the Viewer CLI: top legend, right-axis curves, stacked axes, spectra
             const auto options = json::parse(R"({"kind":"viewer_figure","source":"t.npz","output":"x.png","figure":{
-                "legend":"top","stack_axes":true,"spectrum":true,"frequency_scale":2,"right_axis":{"label":"Im"},
+                "legend":"top","inset":"off","stack_axes":true,"spectrum":true,"frequency_scale":2,"right_axis":{"label":"Im"},
                 "curves":[{"series":"re","label":"Re"},{"series":"im","label":"Im","axis":"right"}]}})");
             const auto args = workflow::detail::viewerFigureArguments(options, root / "x.png");
             const auto has = [&](const std::vector<std::string>& run) {
                 return std::search(args.begin(), args.end(), run.begin(), run.end()) != args.end();
             };
-            require(has({"--legend", "top"}) && has({"--stack-axes"}) && has({"--spectrum"}) && has({"--frequency-scale", "2"})
+            require(has({"--legend", "top"}) && has({"--inset", "off"}) && has({"--stack-axes"}) && has({"--spectrum"}) && has({"--frequency-scale", "2"})
                     && has({"--curve", "im=Im"}) && has({"--curve-axis", "right"}) && has({"--right-axis-label", "Im"})
                     && std::count(args.begin(), args.end(), "--curve-axis") == 1, "viewer_figure passes its presentation options");
+            const auto page = workflow::detail::viewerFigureArguments(json::parse(R"({"kind":"viewer_figure","source":"t.npz","output":"x.png",
+                "figure":{"view":"comparison_grid","font_scale":1.2}})"), root / "x.png");
+            const std::vector<std::string> fonts{"--font-scale", "1.2"};
+            require(std::search(page.begin(), page.end(), fonts.begin(), fonts.end()) != page.end(), "archive views take a font scale");
             auto wrong = options; wrong.at("figure").at("curves").array()[1].object()["axis"] = json::Value("middle");
             bool refused = false;
             try { (void)workflow::detail::viewerFigureArguments(wrong, root / "x.png"); } catch (const std::invalid_argument&) { refused = true; }

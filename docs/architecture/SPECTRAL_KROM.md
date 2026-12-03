@@ -70,7 +70,26 @@ its eigenpairs (it stays valid even when a diagonal eigenmode representation is 
 
 - **The atomic part, on the spectrum.** The eigenpairs: values with stable mode ids (numbered in the
   operator's eigensystem order), each pair's one-step residual, and the eigenfunctions as an
-  expansion on the frozen dictionary (and an interpolation over physical states).
+  expansion on the frozen dictionary (and an interpolation over physical states). The expansion is
+  the one evaluated whenever its coordinates are identified, which needs one delay over all of a
+  record's columns. On a solve's full state it is a function of the state. On an analytic
+  coordinate change such as `{"kind":"observable","observable":"echo"}` it is a polynomial in that
+  observable, h(x) being its state map, exactly as SINDy's eigenfunctions are. On history or other
+  measured coordinates it is a function of those coordinates, with the frozen history transform as
+  its measurement map, so KLQR builds ξ from the measurement. Longer delay windows fall back to the
+  interpolation over physical states. The setting `eigenfunction_representation` chooses: `auto`
+  (the default, as just described), `expansion` (an error unless the coordinates are identified) or
+  `interpolation` (always the interpolation over physical states).
+- **Training window.** `time_window: [start, stop]` fits only the samples of each record within
+  that interval, as H-DMD's does (for example the settled oscillation after an initial transient).
+  It cannot be combined with a stored `hankel_archive`.
+- **Fixed eigenvalues.** `fixed_eigenvalues` replaces the fit's own eigenpairs with given
+  continuous-time eigenvalues, each with the dictionary function that minimizes its one-step
+  residual at μ = exp(λΔt): the pseudospectrum's approximate eigenfunction there (Colbrook &
+  Townsend 2024). Give `[[re, im], ...]`, or `{"krom": PATH, "modes": [...]}` to take another fit's
+  eigenvalues (all of them when `modes` is absent), for example an H-DMD spectrum. A nonreal
+  eigenvalue's conjugate is added with the conjugate function. Each pair's residual then says how
+  close that eigenvalue is to the operator's spectrum on this dictionary. Not for stochastic ResDMD.
 - **The continuous part and the observables, on the spectrum.** Rigged DMD's spectral bands (a named
   angle grid with its kernel) and, per observable, its Koopman modes and its measure on each
   band (density, moments, mass) with its wave packets as an expansion on the same dictionary
@@ -259,7 +278,7 @@ An observable given to Rigged DMD (or any measure) must lie in the fit's trial s
 modes are solved in two steps, z = basis⁺g on the whitened trial basis's orthogonal columns (the span
 test) and then V c = z on the action's eigenvectors, so the whitening's condition number
 σ_max/σ_min does not enter the solve. `residual_grid` also takes a lattice
-`{"real": [from, to, n], "imag": [from, to, n]}`, which the Viewer draws as the pseudospectrum.
+`{"real": [from, to, n], "imag": [from, to, n]}`, which the Viewer draws as the pseudospectrum. With `"rates": true` the lattice is in the continuous rate λ and each point is evaluated at μ = e^{λΔt} (Δt the fit's sample interval), so the Viewer draws it on the λ plane; keep |Im λ| < π/Δt, beyond which rates alias.
 
 ### A system's known spectrum against a fit: `band_projection` and `packet_validation`
 
@@ -309,8 +328,8 @@ shows a shared Hankel comparison and requires a real source path.
 
 Readout fitting is available directly through the C++ API and query `readouts`.
 The pipeline attaches a readout for the input coordinates by default.
-Each source is fitted independently; use explicit pooled X/Y pairs when fitting
-several trajectories jointly.
+Each source is fitted on its own unless the stage sets `"pool": true` (or `additional_sources`), which
+fits one model to the pairs of all records.
 
 ## Interpretation and validation
 

@@ -45,7 +45,7 @@ private:
     dsl::VerticalSplitter leftSplitter_; dsl::VerticalSplitter rightSplitter_;
     SolverPanel solver_; PostprocessPanel post_;
     HWND window_ = nullptr; HWND search_ = nullptr; HWND refresh_ = nullptr;
-    HWND solverTab_ = nullptr; HWND postTab_ = nullptr; HWND viewer_ = nullptr;
+    HWND solverTab_ = nullptr; HWND postTab_ = nullptr; HWND viewer_ = nullptr; HWND assistant_ = nullptr;
     HWND stageSystem_ = nullptr; HWND stageInitialConditions_ = nullptr;
     HWND stageControl_ = nullptr; HWND stageIntegrator_ = nullptr;
     HWND stageReview_ = nullptr;

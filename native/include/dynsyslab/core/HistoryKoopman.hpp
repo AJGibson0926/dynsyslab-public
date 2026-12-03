@@ -6,6 +6,7 @@
 
 #include <complex>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -58,14 +59,17 @@ struct PooledPolynomialEDMD {
     std::size_t coordinateDimension,
     const PooledPolynomialEDMDOptions& options = {});
 
+// Which eigenvalues are candidates. Unbounded by default: a search box belongs to the problem, not to the method.
 struct EDMDModeSearchOptions {
-    double minimumDiscreteMagnitude{0.90};
-    double maximumDiscreteMagnitude{1.005};
-    double minimumContinuousReal{-1.0};
-    double maximumContinuousReal{0.1};
-    double minimumContinuousImaginary{4.0};
-    double maximumContinuousImaginary{7.0};
-    bool positiveImaginaryOnly{true};
+    double minimumDiscreteMagnitude{0.0};
+    double maximumDiscreteMagnitude{std::numeric_limits<double>::infinity()};
+    double minimumContinuousReal{-std::numeric_limits<double>::infinity()};
+    double maximumContinuousReal{std::numeric_limits<double>::infinity()};
+    double minimumContinuousImaginary{-std::numeric_limits<double>::infinity()};
+    double maximumContinuousImaginary{std::numeric_limits<double>::infinity()};
+    bool positiveImaginaryOnly{true};  // one of each conjugate pair
+    bool realModes{false};             // with it, real eigenvalues too; functions constant on the data excluded
+                                       // (the constant has no residual and would always win)
 };
 
 struct EDMDModeCandidate {

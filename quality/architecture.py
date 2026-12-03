@@ -189,7 +189,7 @@ def _native_metrics(root: Path) -> dict:
     """Measure maintained C/C++ sources while excluding native build trees."""
     paths: set[Path] = set()
     for base in (root / "native", root / "native_ui", root / "viewer" / "native",
-                 root / "compute_workbench" / "native"):
+                 root / "workflow" / "native", root / "compute_workbench" / "native"):
         if not base.is_dir():
             continue
         for pattern in ("*.cpp", "*.hpp", "*.h"):

@@ -12,6 +12,8 @@ DynamicalKnowledge builtInDynamicalKnowledge(const SystemDescriptor &d,
     auto result = builtInFacts(d, c);
     auto library = catalogEigenfunctions(d, c);  // native/catalog/systems/<id>.json (SystemCatalog.cpp)
     result.eigenfunctions.insert(result.eigenfunctions.end(), library.begin(), library.end());
+    auto sets = catalogSpectralSets(d, c);
+    result.spectralSets.insert(result.spectralSets.end(), sets.begin(), sets.end());
     return result;
 }
 namespace {

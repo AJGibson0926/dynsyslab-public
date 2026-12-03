@@ -10,7 +10,8 @@ double positive(const json::Value& value,const char* key) {
 }
 }
 void decorateTrajectory(Payload& payload,const json::Value& metadata,
-    const DisplayCoordinateTransform& current,const std::vector<double>& time) {
+    const DisplayCoordinateTransform& current,const std::vector<double>& time,
+    std::optional<std::size_t> shownComponent) {
     const auto dimension=current.stateLabels.size();
     const auto other=displayCoordinateTransform(metadata,dimension,
         current.coordinates=="dimensionless"?"dimensional":"dimensionless");
@@ -25,20 +26,24 @@ void decorateTrajectory(Payload& payload,const json::Value& metadata,
         metadata.at("control_coordinate_system").string(current.coordinates)));
     std::size_t spectrumComponent=0;
     for(auto& figure:payload.figures) {
-        const bool spectrum=figure.kind=="fourier"||figure.kind=="control_fourier";
-        const bool control=figure.title=="Control history"||figure.kind=="control_fourier";
+        const bool map=figure.kind=="spectrogram"||figure.kind=="control_spectrogram";
+        const bool spectrum=map||figure.kind=="fourier"||figure.kind=="control_fourier";
+        const bool control=figure.title=="Control history"||figure.kind=="control_fourier"||figure.kind=="control_spectrogram";
         const bool phase=figure.kind=="phase";
         const bool spatial=phase||figure.kind=="three_d";
         const auto found=std::find(current.stateLabels.begin(),current.stateLabels.end(),figure.yLabel);
-        const auto component=spectrum?spectrumComponent++:found==current.stateLabels.end()?std::size_t(0):
+        const auto component=spectrum?shownComponent.value_or(spectrumComponent++):found==current.stateLabels.end()?std::size_t(0):
             static_cast<std::size_t>(found-current.stateLabels.begin());
         figure.coordinates=current.coordinates;
         if(control) {
             if(controlCoordinates!=current.coordinates&&inputScale>0) {
                 const auto scale=current.coordinates=="dimensional"?inputScale:1/inputScale;
-                for(auto& trace:figure.traces) for(auto& value:trace.y) value*=scale;
+                for(auto& trace:figure.traces) {
+                    for(auto& value:map?trace.z:trace.y) value*=scale;
+                    if(map&&trace.colorLimits) trace.colorLimits=std::make_pair(trace.colorLimits->first*scale,trace.colorLimits->second*scale);
+                }
             } else if(controlCoordinates!=current.coordinates) figure.coordinates=controlCoordinates;
-            figure.yLabel=spectrum?"control amplitude":bubble&&figure.coordinates=="dimensional"?"u\\; (Pa)":"u";
+            if(!map) figure.yLabel=spectrum?"control amplitude":bubble&&figure.coordinates=="dimensional"?"u\\; (Pa)":"u";
         }
         if(spatial&&!figure.traces.empty()) {
             figure.square=false;
@@ -64,10 +69,16 @@ void decorateTrajectory(Payload& payload,const json::Value& metadata,
         alternate.xLabel=spatial?other.stateLabels[0]:other.timeLabel;
         alternate.yLabel=control?(bubble&&other.coordinates=="dimensional"?"u\\; (Pa)":"u"):other.stateLabels[component];
         if(figure.kind=="three_d"&&dimension>=3) alternate.zLabel=other.stateLabels[2];
+        if(map) {  // amplitude over time (x) and frequency (y)
+            alternate.zScale=alternate.yScale;
+            alternate.xScale=alternate.timeScale; alternate.yScale=1/alternate.timeScale;
+        }
         if(spectrum) {
-            alternate.xLabel=other.coordinates=="dimensionless"?"frequency (cycles / tau)":
+            auto& frequency=map?alternate.yLabel:alternate.xLabel;
+            if(map) alternate.xLabel=other.timeLabel;
+            else alternate.yLabel=figure.yLabel;
+            frequency=other.coordinates=="dimensionless"?"frequency (cycles / tau)":
                 positive(metadata,"time_scale_to_seconds")>0?"frequency (Hz)":"frequency (cycles / time)";
-            alternate.yLabel=figure.yLabel;
         }
         for(const auto& trace:figure.traces)
             alternate.traceLabels.push_back(!spatial&&!control&&trace.role=="data"

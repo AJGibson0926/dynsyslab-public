@@ -21,7 +21,9 @@ std::vector<double> features(const std::vector<std::size_t>& exponents, std::siz
 }  // namespace
 
 double RunInvariant::evaluate(const double* x) const {
-    const auto theta = features(polynomialExponentTable(dimension, degree, true), dimension, x);
+    std::vector<double> z(dimension);
+    for (std::size_t j = 0; j < dimension; ++j) z[j] = (x[j] - center[j]) / scale[j];
+    const auto theta = features(polynomialExponentTable(dimension, degree, true), dimension, z.data());
     double s = 0;
     for (std::size_t f = 0; f < theta.size(); ++f) s += coefficients[f] * theta[f];
     return s;
@@ -33,15 +35,30 @@ RunInvariant fitRunInvariant(const std::vector<TimeSeries>& runs, std::size_t de
     if (!d || !degree || !stride) throw std::invalid_argument("run invariant: dimension, degree and stride must be positive");
     const auto exponents = polynomialExponentTable(d, degree, true);
     const auto F = exponents.size() / d, m = F - 1;  // feature 0 is the constant
+    std::vector<double> center(d, 0), scale(d, 0), point(d);
+    std::size_t samples = 0;
+    for (const auto& run : runs) {
+        if (run.componentCount() != d || run.sampleCount() < 2) throw std::invalid_argument("run invariant: runs differ in dimension or are too short");
+        for (std::size_t k = 0; k < run.sampleCount(); ++k, ++samples)
+            for (std::size_t j = 0; j < d; ++j) center[j] += run.value(k, j);
+    }
+    for (auto& v : center) v /= double(samples);
+    for (const auto& run : runs)
+        for (std::size_t k = 0; k < run.sampleCount(); ++k)
+            for (std::size_t j = 0; j < d; ++j) scale[j] += std::pow(run.value(k, j) - center[j], 2);
+    for (std::size_t j = 0; j < d; ++j) {
+        scale[j] = std::sqrt(scale[j] / double(samples));
+        if (!(scale[j] > 1e-12 * std::abs(center[j]))) scale[j] = 1;
+    }
     std::vector<std::vector<double>> means;
     std::vector<double> global(m, 0), within(m * m, 0), between(m * m, 0);
     std::size_t total = 0;
     for (const auto& run : runs) {
-        if (run.componentCount() != d || run.sampleCount() < 2) throw std::invalid_argument("run invariant: runs differ in dimension or are too short");
         std::vector<std::vector<double>> theta;
         std::vector<double> mean(m, 0);
         for (std::size_t k = 0; k < run.sampleCount(); ++k) {
-            theta.push_back(features(exponents, d, run.valuesData() + k * d));
+            for (std::size_t j = 0; j < d; ++j) point[j] = (run.value(k, j) - center[j]) / scale[j];
+            theta.push_back(features(exponents, d, point.data()));
             for (std::size_t a = 0; a < m; ++a) mean[a] += theta.back()[a + 1] / double(run.sampleCount());
         }
         for (const auto& t : theta)
@@ -110,6 +127,7 @@ RunInvariant fitRunInvariant(const std::vector<TimeSeries>& runs, std::size_t de
     if (c[pivot] < 0) for (auto& v : c) v = -v;
     RunInvariant out;
     out.dimension = d; out.degree = degree; out.separation = rho;
+    out.center = std::move(center); out.scale = std::move(scale);
     out.coefficients.assign(F, 0);
     double offset = 0;
     for (std::size_t a = 0; a < m; ++a) { out.coefficients[a + 1] = c[a]; offset += global[a] * c[a]; }

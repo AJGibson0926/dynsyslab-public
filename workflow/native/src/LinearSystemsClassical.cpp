@@ -100,7 +100,7 @@ void appendTransferFunctions(NpzRecord& out, json::Value::Object& details, const
 
 void appendReadoutObservability(NpzRecord& out, json::Value::Object& details, const StateSpaceModel& model,
                                 const StateSpaceModel& readouts, const std::vector<std::string>& names,
-                                const json::Value& s) {
+                                const json::Value& s, const LinearWeights& weights) {
     const std::size_t n = model.states, q = readouts.outputs;
     if (!n || !model.outputs || !q || readouts.states != n) return;
     if (!isAsymptoticallyStable(model)) throw std::invalid_argument("readout observability needs a stable model (infinite gramian)");
@@ -119,7 +119,11 @@ void appendReadoutObservability(NpzRecord& out, json::Value::Object& details, co
             signature[r * n + k] = v;
         }
     out.arrays["observability_gramian_full"] = NpyArray::fromDoubles({n, n}, Wo);
-    out.arrays["observability_singular_values"] = NpyArray::fromDoubles({n}, sv);
+    // As in linear_analysis: singular values are the square roots of the Gramian's eigenvalues.
+    std::vector<double> roots;
+    for (double v : sv) roots.push_back(std::sqrt(v));
+    out.arrays["observability_singular_values"] = NpyArray::fromDoubles({n}, roots);
+    out.arrays["observability_gramian_full_eigenvalues"] = NpyArray::fromDoubles({n}, sv);
     out.arrays["observability_directions"] = NpyArray::fromDoubles({n, n}, dirs);
     out.arrays["readout_direction_signature"] = NpyArray::fromDoubles({q, n}, signature);
     const double top = sv.front();
@@ -141,7 +145,7 @@ void appendReadoutObservability(NpzRecord& out, json::Value::Object& details, co
         {"readout_norm_fraction_unobservable", unobservedFraction}};
     const double w = s.at("lqe_process_weight").number(), v = s.at("lqe_measurement_weight").number();
     if (w > 0 && v > 0) {  // the model's own claim: steady-state Kalman readout uncertainty
-        const auto lqe = designLQE(model, identity(n, w), identity(model.outputs, v));
+        const auto lqe = designLQE(model, weights.process(w), identity(model.outputs, v));
         std::vector<double> stdv(q);
         json::Value::Array list;
         for (std::size_t r = 0; r < q; ++r) {
@@ -170,9 +174,8 @@ void appendReadoutObservability(NpzRecord& out, json::Value::Object& details, co
 }
 
 void appendLoopRobustness(NpzRecord& out, json::Value::Object& details, const StateSpaceModel& model,
-                          const json::Value& s) {
+                          const json::Value& s, const LinearWeights& weights) {
     if (model.inputs != 1 || !model.outputs) return;  // classical loops need a single control input
-    const std::size_t n = model.states;
     const double q = s.at("lqr_state_weight").number(), r = s.at("lqr_input_weight").number();
     const double w = s.at("lqe_process_weight").number(), v = s.at("lqe_measurement_weight").number();
     const std::size_t points = static_cast<std::size_t>(s.at("loop_frequency_points").number(2000));
@@ -180,24 +183,24 @@ void appendLoopRobustness(NpzRecord& out, json::Value::Object& details, const St
     const bool control = q > 0 && r > 0, estimation = w > 0 && v > 0, siso = model.outputs == 1;
     json::Value::Object loops; json::Value::Array order;
     if (control) {
-        const auto lqr = designLQR(model, identity(n, q), {r});
+        const auto lqr = designLQR(model, weights.state(q), {r});
         storeLoop(out, loops, order, "lqr_input", stateFeedbackInputLoop(model, lqr.gain), points);
     }
     if (estimation && siso) {
-        const auto lqe = designLQE(model, identity(n, w), {v});
+        const auto lqe = designLQE(model, weights.process(w), {v});
         storeLoop(out, loops, order, "kalman_output", estimatorOutputLoop(model, lqe.gain), points);
     }
     if (control && estimation) {
         const auto V = identity(model.outputs, v);
-        const auto lqg = designLQG(model, identity(n, q), {r}, identity(n, w), V);
+        const auto lqg = designLQG(model, weights.state(q), {r}, weights.process(w), V);
         storeLoop(out, loops, order, "lqg_input", outputFeedbackInputLoop(model, lqg.compensator), points);
         if (siso) storeLoop(out, loops, order, "lqg_output", outputFeedbackOutputLoop(model, lqg.compensator), points);
         std::size_t k = 0;
         for (const auto& item : s.at("ltr_weights").array()) {  // Doyle-Stein recovery at the input
             const double q2 = item.number(-1);
             if (!(q2 >= 0) || !std::isfinite(q2)) throw std::invalid_argument("ltr_weights must be nonnegative");
-            const auto W = loopTransferRecoveryCovariance(model, identity(n, w), q2);
-            const auto design = designLQG(model, identity(n, q), {r}, W, V);
+            const auto W = loopTransferRecoveryCovariance(model, weights.process(w), q2);
+            const auto design = designLQG(model, weights.state(q), {r}, W, V);
             storeLoop(out, loops, order, "ltr_" + std::to_string(k++) + "_input",
                       outputFeedbackInputLoop(model, design.compensator), points,
                       json::Value::Object{{"ltr_weight", q2}});

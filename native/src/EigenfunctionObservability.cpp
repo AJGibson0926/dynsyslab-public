@@ -1,5 +1,6 @@
 #include <dynsyslab/core/EigenfunctionObservability.hpp>
 #include <dynsyslab/core/ControlDesign.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/KoopmanStateSpace.hpp>
 #include <dynsyslab/core/ModalObservability.hpp>
 #include <dynsyslab/numerics/MatrixFunctions.hpp>
@@ -72,31 +73,16 @@ EigenfunctionObservability eigenfunctionObservability(const KoopmanModel& model,
         KoopmanStateSpaceOptions so; so.measurements = {measurement};
         const auto plant = koopmanStateSpace(model, so);
         const std::size_t ns = plant.states;
-        std::vector<double> W(ns * ns, 0.0), V(plant.outputs * plant.outputs, 0.0);
-        for (std::size_t k = 0; k < ns; ++k) W[k * ns + k] = o.processCovariance;
+        const auto W = splitCovariance(model, {}, o.processCovariance, "process covariance");
+        std::vector<double> V(plant.outputs * plant.outputs, 0.0);
         for (std::size_t k = 0; k < plant.outputs; ++k) V[k * plant.outputs + k] = o.noiseIntensity;
         const auto lqe = designLQE(plant, W, V);
-        // Split coordinates hold psi_m and its partner independently; their conjugate-inconsistent
-        // combinations are unobservable by construction. Use the conjugate-consistent estimate
-        // (psi_m + conj(psi_p)) / 2, the part a physical state determines.
-        const auto splitOf = [&](std::size_t m, Complex value) {
-            std::vector<Complex> unit(n, Complex{}); unit[m] = value;
-            return model.splitValues(unit);
-        };
-        const auto variance = [&](const std::vector<double>& c) {
-            double v = 0;
-            for (std::size_t i = 0; i < ns; ++i) for (std::size_t j = 0; j < ns; ++j) v += c[i] * lqe.covariance[i * ns + j] * c[j];
-            return std::max(v, 0.0);
-        };
-        for (std::size_t m = 0; m < n; ++m) {
-            const std::size_t p = r.partner[m];
-            // real part: (Re psi_m + Re psi_p) / 2; imaginary part: (Im psi_m - Im psi_p) / 2
-            auto re = splitOf(m, Complex(1.0, 0.0)), im = splitOf(m, Complex(0.0, 1.0));
-            if (p != m) {
-                const auto rp = splitOf(p, Complex(1.0, 0.0)), ip = splitOf(p, Complex(0.0, 1.0));
-                for (std::size_t s = 0; s < ns; ++s) { re[s] = 0.5 * (re[s] + rp[s]); im[s] = 0.5 * (im[s] - ip[s]); }
-            }
-            r.kalmanStd.push_back(std::sqrt(variance(re) + variance(im)));
+        r.kalmanStd.assign(n, 0.0);
+        for (const auto& block : model.splitModes()) {
+            double variance = std::max(lqe.covariance[block.coordinate * (ns + 1)], 0.0);
+            if (!block.real) variance += std::max(lqe.covariance[(block.coordinate + 1) * (ns + 1)], 0.0);
+            r.kalmanStd[block.mode] = std::sqrt(variance);
+            if (block.partner) r.kalmanStd[*block.partner] = std::abs(block.ratio) * std::sqrt(variance);
         }
     }
     return r;

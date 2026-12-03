@@ -19,11 +19,10 @@ struct KoopmanSINDyOptions {
     bool normalizeStates{true};
     bool includeConstant{true};
     bool reuseConjugateFits{true};
-    // Solve each thresholded null vector from feature-sized Gram blocks formed
-    // once (ThetaᵀTheta, GammaᵀTheta, GammaᵀGamma) instead of a tall SVD per
-    // eigenvalue and iteration. A mode whose Gram system is too ill-conditioned
-    // for its smallest eigenvector to be trusted falls back to the tall SVD.
-    bool gramNullspace{true};
+    // The point the polynomial library is written about (empty: the mean of the rows when normalizeStates,
+    // else 0). Without the constant term every fitted function vanishes there, so then it should be the
+    // equilibrium.
+    std::vector<double> center;
     // Anchored fit (optional). With reference values psi_j(k) of every eigenfunction at anchor states
     // x_k, each coefficient vector solves
     //   min_xi ||Theta(X_a) xi - psi_j||^2 + w ||(Gamma - lambda_j Theta) xi||^2
@@ -41,8 +40,9 @@ struct KoopmanSINDyOptions {
     // finite differences are taken within each trajectory, so no difference crosses a boundary. Rows
     // with supplied velocities and no trajectory (a state-space domain) are segments of one sample.
     std::vector<std::size_t> segments;
-    // How each null vector is sparsified: "iterative-relative" (sequential thresholding of the
-    // column-normalized generator, relative to its largest entry; the default) or "single-absolute"
+    // How each null vector is sparsified: "iterative-relative" (the minimizer of
+    // ||(Gamma - lambda Theta) xi|| / ||Theta xi||, refitted after dropping every term whose contribution
+    // |xi_j| ||theta_j|| is below `threshold` times the largest one; the default) or "single-absolute"
     // (the smallest right singular vector of the unnormalized generator once, then every entry below
     // `threshold` in magnitude zeroed, with no refit).
     std::string sparsification{"iterative-relative"};
@@ -65,7 +65,7 @@ struct KoopmanSINDyOptions {
 // continuous-time spectrum. Velocities may be supplied from the exact ODE;
 // otherwise second-order finite differences are used trajectory-locally.
 // The result is on the physical state of that dimension (fitSindyEigenfunctions names
-// another domain); its diagnostics are the generator residuals Dpsi(x) xdot - lambda psi(x).
+// another domain); its residuals are the relative generator residuals ||Dpsi xdot - lambda psi|| / ||psi||.
 [[nodiscard]] EigenfunctionFitResult fitKoopmanEigenfunctions(
     const std::vector<double>& states, std::size_t samples,
     std::size_t stateDimension, const std::vector<double>& time,
@@ -87,10 +87,11 @@ struct KoopmanSINDyOptions {
 // Kaiser, Kutz & Brunton, Mach. Learn.: Sci. Technol. 2:035023 (2021), Sec. 5.1, Algorithm 1:
 //   1. initial guesses: the eigenvalues of K = Theta^+ Gamma, the generator in the library
 //      (generator EDMD: Klus et al., Physica D 406:132416, 2020), formed from the Gram blocks as
-//      K = (ThetaᵀTheta)^-1 ThetaᵀGamma;
+//      K = Theta^+ Gamma (collinear library directions dropped);
 //   2. for each guess, the sparse null vector xi of (Gamma - lambda Theta) (here by sequential
 //      thresholding, as in the fits, in place of their alternating-directions sparse-vector search);
-//   3. the Rayleigh update lambda <- xi^H K xi / xi^H xi, repeated until lambda settles;
+//   3. the Rayleigh update lambda <- <Theta xi, Gamma xi> / <Theta xi, Theta xi> (in the inner product of
+//      the data, where it minimizes the residual of this xi), repeated until lambda settles;
 //   4. validation along the training series (their Eq. 47): the relative error of
 //      phi(x(t)) against c e^{lambda t}, with c fitted by least squares rather than taken from
 //      phi(x(0)). Eigenvalues above `validationTolerance` and the trivial lambda = 0 are dropped.

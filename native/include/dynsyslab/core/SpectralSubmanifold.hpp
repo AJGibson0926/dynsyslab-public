@@ -24,6 +24,7 @@
 // y = y0 + V eta + w(eta) by least squares, polynomial reduced dynamics eta' = r(eta) by regression
 // on numerical derivatives, and its normal form by the parameterization method above.
 #include <dynsyslab/core/AnalyticExpression.hpp>
+#include <dynsyslab/core/EquilibriumSeries.hpp>  // equilibriumNear
 #include <dynsyslab/core/NumericalDifferentiation.hpp>
 #include <dynsyslab/core/TimeSeries.hpp>
 
@@ -78,9 +79,6 @@ struct SpectralSubmanifold {
 [[nodiscard]] SpectralSubmanifold spectralSubmanifold(const std::vector<AnalyticExpression>& field,
                                                       const std::vector<double>& equilibrium,
                                                       const SpectralSubmanifoldOptions& options = {});
-
-// Newton's method for f(x) = 0 from `guess` with the symbolic Jacobian.
-[[nodiscard]] std::vector<double> equilibriumNear(const std::vector<AnalyticExpression>& field, std::vector<double> guess);
 
 // A polynomial vector field q' = sum_m c_m q^m as expressions (coefficients features x dimension
 // over polynomialExponentTable(dimension, degree, true)).

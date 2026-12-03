@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <charconv>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -249,8 +250,10 @@ void encode(std::ostringstream& out, const Value& value) {
     if (std::holds_alternative<Value::Array>(storage)) { out << "[]"; return; }
     if (std::holds_alternative<Value::Object>(storage)) { out << "{}"; return; }
     if (const auto* boolean = std::get_if<bool>(&storage)) out << (*boolean ? "true" : "false");
-    else if (const auto* number = std::get_if<double>(&storage))
-        out << std::setprecision(17) << *number;
+    else if (const auto* number = std::get_if<double>(&storage)) {
+        if (std::isfinite(*number)) out << std::setprecision(17) << *number;
+        else out << "null";  // JSON has no NaN or infinity (RFC 8259, section 6)
+    }
     else out << "null";
 }
 

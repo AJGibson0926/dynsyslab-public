@@ -2,6 +2,8 @@
 
 #include "PostprocessInternal.hpp"
 #include "ObservationSource.hpp"
+#include "KromDatasetSupport.hpp"
+#include "TimeSeriesSource.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/HistoryKoopman.hpp>
@@ -42,14 +44,14 @@ std::size_t positiveInteger(const json::Value& settings, const char* name,
 void requireUnforced(const SourceData& source, bool training) {
     if (source.metadataJson.empty())
         throw std::invalid_argument("echo-history data require provenance metadata");
-    const auto metadata = json::parse(source.metadataJson);
-    if (metadata.at("forcing_type").string() != "free"
-        || metadata.at("controller_kind").string() != "none")
+    if (postprocess_detail::datasetDynamics(source) != "unforced")  // as every other history stage decides it
         throw std::invalid_argument(
             "echo-history representation data must be unforced and uncontrolled");
-    if (training && metadata.at("data_role").string() != "free_training")
+    // A record archived for validation or testing is never trained on.
+    const auto role = json::parse(source.metadataJson).at("data_role").string();
+    if (training && (role.find("validation") != std::string::npos || role.find("test") != std::string::npos))
         throw std::invalid_argument(
-            "echo-history training sources must have data_role=free_training");
+            "echo-history training source " + source.path.filename().u8string() + " is archived as data_role=" + role);
 }
 
 ObservationRun loadObservation(const std::filesystem::path& path,
@@ -186,17 +188,28 @@ std::filesystem::path runEchoHistoryKoopman(
     edmdOptions.relativeRidge = settings.at("relative_ridge").number(1.0e-10);
     const auto edmd = dynsyslab::core::fitPooledPolynomialEDMD(
         fitValues, retainedRank, edmdOptions);
+    // history_koopman searches every oscillating mode (with include_real_modes, real eigenvalues too) unless its
+    // settings give a box; echo_history_koopman keeps the box of the echo-bubble study it was written for (Im lambda
+    // in [4, 7]).
     dynsyslab::core::EDMDModeSearchOptions search;
-    search.minimumDiscreteMagnitude = settings.at("minimum_discrete_magnitude").number(0.90);
-    search.maximumDiscreteMagnitude = settings.at("maximum_discrete_magnitude").number(1.005);
-    search.minimumContinuousReal = settings.at("minimum_continuous_real").number(-1.0);
-    search.maximumContinuousReal = settings.at("maximum_continuous_real").number(0.1);
-    search.minimumContinuousImaginary = settings.at("minimum_continuous_imaginary").number(4.0);
-    search.maximumContinuousImaginary = settings.at("maximum_continuous_imaginary").number(7.0);
+    if (postprocess_detail::currentStageMethod() == "echo_history_koopman") {
+        search.minimumDiscreteMagnitude = 0.90; search.maximumDiscreteMagnitude = 1.005;
+        search.minimumContinuousReal = -1.0; search.maximumContinuousReal = 0.1;
+        search.minimumContinuousImaginary = 4.0; search.maximumContinuousImaginary = 7.0;
+    }
+    search.realModes = settings.at("include_real_modes").boolean(false);
+    const auto bound = [&](const char* key, double& value) { value = settings.at(key).number(value); };
+    bound("minimum_discrete_magnitude", search.minimumDiscreteMagnitude);
+    bound("maximum_discrete_magnitude", search.maximumDiscreteMagnitude);
+    bound("minimum_continuous_real", search.minimumContinuousReal);
+    bound("maximum_continuous_real", search.maximumContinuousReal);
+    bound("minimum_continuous_imaginary", search.minimumContinuousImaginary);
+    bound("maximum_continuous_imaginary", search.maximumContinuousImaginary);
     const auto candidates = dynsyslab::core::selectPolynomialEDMDModes(
         edmd, fitValues, search);
     if (candidates.empty())
-        throw std::runtime_error("no admissible echo-history Koopman mode was found");
+        throw std::runtime_error("no admissible history Koopman mode was found among "
+            + std::to_string(edmd.discreteEigenvalues.size()) + " eigenvalues; widen the minimum_/maximum_ settings, or set include_real_modes for a non-oscillating one");
     const auto eigenfunction = dynsyslab::core::selectedPolynomialEigenfunction(
         edmd, candidates.front());
     const auto& bank=eigenfunction;
@@ -212,6 +225,11 @@ std::filesystem::path runEchoHistoryKoopman(
     const auto physical=postprocess_detail::observationSystem(training.front().source);
     auto model=physical?dynsyslab::core::KoopmanModel(functions,spectrum,*physical,diagnostics):
         dynsyslab::core::KoopmanModel(functions,spectrum,positiveInteger(settings,"input_dimension",1),diagnostics);
+
+    dynsyslab::core::DataOrigin origin{postprocess_detail::currentStageMethod(), settings, {}};
+    if (origin.method.empty()) origin.method = "history_koopman";
+    for (const auto& path : trainingSources) origin.inputs.push_back(postprocess_detail::dataReference(path, "time_series"));
+    model.setOrigin(std::move(origin));
 
     std::vector<double> trainingCoordinates, trainingTime, offsets;
     std::vector<double> trainingValidation;
@@ -258,6 +276,20 @@ std::filesystem::path runEchoHistoryKoopman(
         edmd.operatorMatrix);
     archive.arrays["edmd_feature_scale"] = dynsyslab::core::NpyArray::fromDoubles(
         {edmd.basis.featureCount()}, edmd.featureScale);
+    // Every candidate of the search, best first: its eigenvalue and scores.
+    std::vector<std::complex<double>> candidateEigenvalues;
+    std::vector<double> candidateResiduals, candidatePhase;
+    for (const auto& candidate : candidates) {
+        candidateEigenvalues.push_back(candidate.discreteEigenvalue);
+        candidateResiduals.push_back(candidate.meanPairResidual);
+        candidatePhase.push_back(candidate.minimumPhaseRSquared);
+    }
+    archive.arrays["candidate_discrete_eigenvalues"] =
+        dynsyslab::core::NpyArray::fromComplex({candidates.size()}, candidateEigenvalues);
+    archive.arrays["candidate_mean_pair_residual"] =
+        dynsyslab::core::NpyArray::fromDoubles({candidates.size()}, candidateResiduals);
+    archive.arrays["candidate_minimum_phase_r_squared"] =
+        dynsyslab::core::NpyArray::fromDoubles({candidates.size()}, candidatePhase);
     archive.arrays["training_states"] = dynsyslab::core::NpyArray::fromDoubles(
         {trainingTime.size(), retainedRank}, trainingCoordinates);
     archive.arrays["training_time"] = dynsyslab::core::NpyArray::fromDoubles(
@@ -297,7 +329,8 @@ std::filesystem::path runEchoHistoryKoopman(
     metadata["pair_stride"] = static_cast<double>(edmdOptions.pairStride);
     metadata["native_history_pipeline"] = true;
     metadata["selected_mean_pair_residual"]=candidates.front().meanPairResidual;
-    metadata["selected_minimum_phase_r_squared"]=candidates.front().minimumPhaseRSquared;
+    metadata["selected_minimum_phase_r_squared"]=std::isfinite(candidates.front().minimumPhaseRSquared)
+        ?json::Value(candidates.front().minimumPhaseRSquared):json::Value{};
     dynsyslab::core::writeFrozenHistoryTransform(archive,transform);
     return postprocess_detail::publishKrom(archiveRoot, training.front().source, model, "echo-history-koopman",
         json::dump(metadata), std::move(archive.arrays));

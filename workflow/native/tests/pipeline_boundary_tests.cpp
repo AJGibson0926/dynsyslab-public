@@ -45,11 +45,14 @@ int main(){std::filesystem::path root;try{
         a.arrays["metadata_json"]=c::NpyArray::fromString(R"({"forcing_type":"free","controller_kind":"none","data_role":"free_training"})");
         paths.push_back(root/("measured-"+std::to_string(run)+".npz"));c::writeNpzAtomic(paths.back(),a);
     }
-    auto settings=j::parse(R"({"observation_array":"echo","delays":80,"hankel_rank":2,"coordinate_rank":2,"hankel_oversampling":2,"hankel_subspace_iterations":6,"polynomial_degree":1,"pair_stride":2,"minimum_continuous_imaginary":4.5,"maximum_continuous_imaginary":5.5})");
+    auto settings=j::parse(R"({"observation_array":"echo","delays":80,"hankel_rank":2,"coordinate_rank":2,"hankel_oversampling":2,"hankel_subspace_iterations":6})");
+    auto fitSettings=settings;
+    for(const auto& [name,value]:j::parse(R"({"polynomial_degree":1,"pair_stride":2,"minimum_continuous_imaginary":4.5,"maximum_continuous_imaginary":5.5})").object())
+        fitSettings.object()[name]=value;
     const auto fitted=w::executeJob(job(paths,"history_basis",settings),root/"archives",{});
     check(fitted.archives.size()==1,"Pooled basis produced multiple archives");
     const auto transform=c::loadFrozenHistoryTransform(fitted.archives[0]);
-    auto projectionSettings=settings;projectionSettings.object()["transform"]=fitted.archives[0].generic_u8string();
+    auto projectionSettings=j::Value(j::Value::Object{{"observation_array","echo"}});projectionSettings.object()["transform"]=fitted.archives[0].generic_u8string();
     const auto projected=w::executeJob(job(paths,"history_projection",projectionSettings),root/"archives",{});
     checkPublicRun(job(paths,"history_basis",settings),root/"abi");
     checkPublicRun(job(paths,"history_projection",projectionSettings),root/"abi");
@@ -71,9 +74,9 @@ int main(){std::filesystem::path root;try{
     check(coordinateModel.requiresExternalCoordinates()&&!coordinateModel.hasPhysicalSystem(),"Coordinate SINDy invented physical state dependence");
     check(coordinateModel.inputDimension()==1,"Measured SINDy lost the declared actuator count");
     check(coordinateModel.coordinates().providerIdentity==transform.identity(),"SINDy did not retain the frozen projection identity");
-    const auto composed=w::executeJob(job(paths,"echo_history_koopman",settings),root/"archives",{});
+    const auto composed=w::executeJob(job(paths,"echo_history_koopman",fitSettings),root/"archives",{});
     const auto fitModel=c::loadKoopmanModel(composed.archives[0]);
-    checkPublicRun(job(paths,"echo_history_koopman",settings),root/"abi");
+    checkPublicRun(job(paths,"echo_history_koopman",fitSettings),root/"abi");
     check(!fitModel.hasPhysicalSystem()&&!fitModel.physicalStateDimension(),"Echo-only fitting invented an ODE or state");
     check(fitModel.coordinates().providerIdentity==c::loadFrozenHistoryTransform(composed.archives[0]).identity(),"KROM lost frozen basis binding");
     check(fitModel.datasetReferences().size()==2,"KROM lost pooled training pointers");

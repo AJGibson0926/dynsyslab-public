@@ -27,7 +27,7 @@ std::filesystem::path runHankelSvd(const std::string& method, const SourceData& 
     if (!(rankValue >= 0) || rankValue != std::floor(rankValue)) throw std::invalid_argument("hankel_svd rank must be a count");
     const auto scaling = c::hankelCoordinateScaling(settings.at("coordinate_scaling").string("energy"));
     c::NpzRecord archive;
-    archiveHankelLayout(archive, input, settings.at("save_matrix").boolean());
+    archiveHankelLayout(archive, input, settings.at("save_matrix").boolean(), first);
     const auto result = c::fitHankelPOD(input.matrix, std::size_t(rankValue), center);
     const auto& svd = result.decomposition;
     const std::size_t rank = svd.rank, rows = result.embeddedFeatures, windows = result.embeddedSamples;

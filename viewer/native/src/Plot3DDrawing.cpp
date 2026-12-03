@@ -8,6 +8,7 @@
 #include "dynsyslab_viewer/MathText.hpp"
 
 #include <algorithm>
+#include <complex>
 #include <array>
 #include <cmath>
 #include <iomanip>
@@ -317,9 +318,57 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
             }
     }
 
+    // Surfaces (ComplexLandscape.hpp): quads farthest first, each coloured by the mean phase of its corners, with a mesh of
+    // grid lines about every twentieth node; a quad with an undefined corner is left out.
+    struct Quad { double depth; std::size_t trace, row, column; };
+    std::vector<Quad> quads;
+    for (std::size_t index = 0; index < figure.traces.size(); ++index) {
+        const auto& trace = figure.traces[index];
+        if (trace.encoding != "surface-domain-color" || trace.zShape.size() != 2) continue;
+        const auto rows = static_cast<std::size_t>(trace.zShape[0]), columns = static_cast<std::size_t>(trace.zShape[1]);
+        if (rows < 2 || columns < 2 || trace.z.size() != rows * columns) continue;
+        for (std::size_t row = 0; row + 1 < rows; ++row)
+            for (std::size_t column = 0; column + 1 < columns; ++column) {
+                double depth = 0;
+                bool ok = true;
+                for (const auto k : {row * columns + column, row * columns + column + 1, (row + 1) * columns + column + 1, (row + 1) * columns + column}) {
+                    ok = ok && std::isfinite(trace.z[k]);
+                    if (ok) depth += camera.project({trace.x[k], trace.y[k], trace.z[k]}, bounds, viewport).depth;
+                }
+                if (ok) quads.push_back({depth, index, row, column});
+            }
+    }
+    std::sort(quads.begin(), quads.end(), [](const Quad& a, const Quad& b) { return a.depth < b.depth; });
+    for (const auto& q : quads) {
+        const auto& trace = figure.traces[q.trace];
+        const auto columns = static_cast<std::size_t>(trace.zShape[1]), rows = static_cast<std::size_t>(trace.zShape[0]);
+        const std::size_t corners[4]{q.row * columns + q.column, q.row * columns + q.column + 1,
+                                     (q.row + 1) * columns + q.column + 1, (q.row + 1) * columns + q.column};
+        Gdiplus::PointF polygon[4];
+        std::complex<double> phase = 0;
+        bool visible = true;
+        for (int c = 0; c < 4; ++c) {
+            const auto k = corners[c];
+            const auto p = camera.project({trace.x[k], trace.y[k], trace.z[k]}, bounds, viewport);
+            visible = visible && p.visible;
+            polygon[c] = point(p);
+            if (k < trace.colorValues.size() && std::isfinite(trace.colorValues[k])) phase += std::polar(1.0, trace.colorValues[k]);
+        }
+        if (!visible) continue;
+        Gdiplus::SolidBrush brush(domainColor(std::arg(phase), 1.0));
+        graphics.FillPolygon(&brush, polygon, 4);
+        Gdiplus::Pen hairline(domainColor(std::arg(phase), 0.8), 1.0f);   // closes the seams between quads
+        graphics.DrawPolygon(&hairline, polygon, 4);
+        const auto every = std::max<std::size_t>(1, std::max(rows, columns) / 20);
+        Gdiplus::Pen mesh(Gdiplus::Color(150, 20, 20, 20), 1.0f);
+        if (q.row % every == 0) graphics.DrawLine(&mesh, polygon[0], polygon[1]);
+        if (q.column % every == 0) graphics.DrawLine(&mesh, polygon[0], polygon[3]);
+    }
+
     std::vector<Segment> segments;
     for (std::size_t traceIndex = 0; traceIndex < figure.traces.size(); ++traceIndex) {
         const auto& trace = figure.traces[traceIndex];
+        if (trace.encoding == "surface-domain-color") continue;
         const auto count = std::min({trace.x.size(), trace.y.size(), trace.z.size()});
         for (std::size_t index = 1; index < count; ++index) {
             const Plot3DPoint firstValue{trace.x[index - 1], trace.y[index - 1], trace.z[index - 1]};

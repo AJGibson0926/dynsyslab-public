@@ -90,27 +90,31 @@ std::vector<double> trapezoidWeights(const TimeSeries& series) {
 namespace {
 // Regression rows: theta (rows x p) and targets (rows x d), each row with its weight.
 struct Rows { std::vector<double> theta,targets,weights;std::size_t count{}; };
+void checkWeights(const SindyDynamicsOptions& o,std::size_t samples) {
+    if(!o.sampleWeights.empty()&&o.sampleWeights.size()!=samples)throw std::invalid_argument("SINDy sample weights need one value per sample");
+    for(const double w:o.sampleWeights)
+        if(!(w>=0)||!std::isfinite(w))throw std::invalid_argument("SINDy sample weights must be nonnegative");
+}
 Rows instantaneousRows(const TimeSeries& q,const TimeSeries& rates,const Observable& library,const SindyDynamicsOptions& o) {
     const auto n=q.sampleCount(),p=library.outputDimension(),inputs=q.componentCount(),d=rates.componentCount();
-    if(!o.sampleWeights.empty()&&o.sampleWeights.size()!=n)throw std::invalid_argument("SINDy sample weights need one value per sample");
+    checkWeights(o,n);
     Rows r;r.count=n;r.theta.resize(n*p);r.targets.resize(n*d);r.weights.assign(n,1.0);
     for(std::size_t k=0;k<n;++k) {
         for(std::size_t j=0;j<inputs;++j)finite(q.value(k,j));
         const auto row=library.evaluateReal(q.valuesData()+k*inputs);
         for(std::size_t f=0;f<p;++f){finite(row[f]);r.theta[k*p+f]=row[f];}
         for(std::size_t j=0;j<d;++j){finite(rates.value(k,j));r.targets[k*d+j]=rates.value(k,j);}
-        if(!o.sampleWeights.empty()) {
-            if(!(o.sampleWeights[k]>=0)||!std::isfinite(o.sampleWeights[k]))throw std::invalid_argument("SINDy sample weights must be nonnegative");
-            r.weights[k]=o.sampleWeights[k];
-        }
+        if(!o.sampleWeights.empty())r.weights[k]=o.sampleWeights[k];
     }
     return r;
 }
 // Window averages of Theta over [t, t + D] and the mean rate (q(t + D) - q(t)) / D, exact for the
-// piecewise-linear interpolant of both.
+// piecewise-linear interpolant of both. A window's weight is the same average of the sample weights.
 Rows weakRows(const TimeSeries& q,const Observable& library,const SindyDynamicsOptions& o) {
     const auto n=q.sampleCount(),p=library.outputDimension(),d=q.componentCount();
     if(!o.weakStride)throw std::invalid_argument("SINDy weak_stride must be positive");
+    checkWeights(o,n);
+    const auto weight=[&](std::size_t k){return o.sampleWeights.empty()?1.0:o.sampleWeights[k];};
     std::vector<double> theta(n*p);
     for(std::size_t k=0;k<n;++k){const auto row=library.evaluateReal(q.valuesData()+k*d);
         for(std::size_t f=0;f<p;++f){finite(row[f]);theta[k*p+f]=row[f];}}
@@ -122,18 +126,21 @@ Rows weakRows(const TimeSeries& q,const Observable& library,const SindyDynamicsO
             if(end>q.time(n-1)*(1+1e-12)+1e-15)break;  // the window would cross the record's end
             std::vector<double> average(p,0),last(d);
             std::size_t k=i;
+            double weightIntegral=0;
             for(;k+1<n&&q.time(k+1)<=end;++k){const double h=q.time(k+1)-q.time(k);
+                weightIntegral+=h*(weight(k)+weight(k+1))/2;
                 for(std::size_t f=0;f<p;++f)average[f]+=h*(theta[k*p+f]+theta[(k+1)*p+f])/2;}
             double fraction=0;
             if(k+1<n&&end>q.time(k)){  // the partial interval up to the window end
                 const double h=q.time(k+1)-q.time(k),part=end-q.time(k);fraction=part/h;
+                weightIntegral+=part*(weight(k)+fraction*(weight(k+1)-weight(k))/2);
                 for(std::size_t f=0;f<p;++f){const double atEnd=theta[k*p+f]+fraction*(theta[(k+1)*p+f]-theta[k*p+f]);
                     average[f]+=part*(theta[k*p+f]+atEnd)/2;}
             }
             for(std::size_t j=0;j<d;++j)last[j]=q.value(k,j)+(fraction>0?fraction*(q.value(k+1,j)-q.value(k,j)):0.0);
             for(std::size_t f=0;f<p;++f)r.theta.push_back(average[f]/D);
             for(std::size_t j=0;j<d;++j)r.targets.push_back((last[j]-q.value(i,j))/D);
-            r.weights.push_back(1.0);++r.count;
+            r.weights.push_back(o.sampleWeights.empty()?1.0:weightIntegral/D);++r.count;
         }
     }
     if(!r.count)throw std::invalid_argument("SINDy weak windows are longer than the record");

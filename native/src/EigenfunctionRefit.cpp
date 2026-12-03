@@ -1,6 +1,6 @@
 #include <dynsyslab/core/EigenfunctionRefit.hpp>
 
-#include <dynsyslab/numerics/MatrixFunctions.hpp>
+#include "SindyLibrary.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,18 +13,21 @@ std::vector<std::complex<double>> refitAtMultiplier(const std::vector<double>& n
                                                     double* residual) {
     if (now.size() != pairs * terms || next.size() != pairs * terms || pairs < terms)
         throw std::invalid_argument("refitAtMultiplier needs at least as many sample pairs as dictionary terms");
-    // D^H D for D = next - mu now (complex, terms x terms); its smallest eigenvector is the fit.
-    std::vector<std::complex<double>> gram(terms * terms, 0.0);
-    std::vector<std::complex<double>> row(terms);
-    for (std::size_t p = 0; p < pairs; ++p) {
-        for (std::size_t k = 0; k < terms; ++k) row[k] = next[p * terms + k] - mu * now[p * terms + k];
-        for (std::size_t i = 0; i < terms; ++i)
-            for (std::size_t j = 0; j < terms; ++j) gram[i * terms + j] += std::conj(row[i]) * row[j];
+    // The same generalized problem as the SINDy fit, with Theta(q_{k+1}) in place of the library's rates.
+    auto coefficients = sindy_detail::sparseNullVector(sindy_detail::reducePair(now, next, pairs, terms), mu, 0.0, 1);
+    if (residual) {
+        double error = 0.0, size = 0.0;
+        for (std::size_t p = 0; p < pairs; ++p) {
+            std::complex<double> value{}, successor{};
+            for (std::size_t k = 0; k < terms; ++k) {
+                value += now[p * terms + k] * coefficients[k];
+                successor += next[p * terms + k] * coefficients[k];
+            }
+            error += std::norm(successor - mu * value);
+            size += std::norm(value);
+        }
+        *residual = std::sqrt(error / size);
     }
-    const auto eigen = numerics::hermitianEigensystem(gram, terms);
-    std::vector<std::complex<double>> coefficients(terms);
-    for (std::size_t k = 0; k < terms; ++k) coefficients[k] = eigen.eigenvectors[k * terms];  // column 0
-    if (residual) *residual = std::sqrt(std::max(0.0, eigen.eigenvalues.front()) / double(pairs));
     return coefficients;
 }
 

@@ -15,11 +15,13 @@
 // Per record: peak count, peak closure (median |z(p_{k+1}) - z(p_k)| / RMS radius), the area
 // enclosed by its representative cycle. Per pair of records: proper crossings of the two cycles in
 // the plane (coordinates scaled by the range of all cycles), each lifted to the higher coordinates
-// and to the physical states (scaled by their ranges), and the nearest separation of the cycles.
-// Summary: crossing totals by group pair, closure medians by group and the state ambiguity
-// (physical separation at crossings). Published as a report object; arrays cycles
-// (records x samples x width) and crossings (rows: record a, record b, x, y, state separation,
-// lifted separation per dimension).
+// and to the physical states (scaled by their ranges), and the nearest separation of the cycles in the plane
+// (nearest_separation) and in all coordinates (nearest_separation_lifted). Per record: the crossings of its own
+// cycle with itself (self_crossings; not where the cycle closes), the most common witness of a non-injective map.
+// Summary: cross-orbit crossing totals by group pair, self-crossing totals, closure medians by group and the state
+// ambiguity (physical separation at crossings; null where nothing crosses or no states are known). Published as a report object; arrays cycles
+// (records x samples x width), crossings (rows: record a, record b, x, y, state separation,
+// lifted separation per dimension) and self_crossings (the same rows, a = b).
 #include "GeometryPostprocess.hpp"
 #include "PostprocessInternal.hpp"
 
@@ -80,11 +82,20 @@ std::filesystem::path runOrbitGeometry(const std::vector<std::filesystem::path>&
     const auto role = settings.at("role").string("training");
     if (role != "training" && role != "validation") throw std::invalid_argument("orbit_geometry role is training or validation");
     const auto& axesSetting = settings.at("axes");
-    const std::size_t ax = axesSetting.isNull() ? 0 : std::size_t(axesSetting.array().at(0).number());
-    const std::size_t ay = axesSetting.isNull() ? 1 : std::size_t(axesSetting.array().at(1).number());
+    const auto index = [](double value, double least, const char* name) {
+        if (!(value >= least) || std::floor(value) != value || value > 1e9)
+            throw std::invalid_argument(std::string("orbit_geometry ") + name + " must be an integer of at least " + std::to_string(int(least)));
+        return std::size_t(value);
+    };
+    if (!axesSetting.isNull() && axesSetting.array().size() != 2) throw std::invalid_argument("orbit_geometry axes are two coordinate indices");
+    const std::size_t ax = axesSetting.isNull() ? 0 : index(axesSetting.array()[0].number(-1), 0, "axes");
+    const std::size_t ay = axesSetting.isNull() ? 1 : index(axesSetting.array()[1].number(-1), 0, "axes");
     const auto& peakSpec = settings.at("peaks");
-    const auto samples = std::size_t(settings.at("cycle_samples").number(400));
-    const auto which = std::size_t(settings.at("cycle").number(0));
+    const auto samples = index(settings.at("cycle_samples").number(400), 2, "cycle_samples");
+    const auto which = index(settings.at("cycle").number(0), 0, "cycle");
+    if (!settings.at("groups").isNull() && settings.at("groups").array().size() != sources.size())
+        throw std::invalid_argument("orbit_geometry groups need one label per source (" + std::to_string(settings.at("groups").array().size())
+                                    + " labels for " + std::to_string(sources.size()) + " sources)");
     std::vector<Orbit> orbits;
     for (std::size_t r = 0; r < sources.size(); ++r) {
         const auto source = loadSource(sources[r]);
@@ -129,28 +140,66 @@ std::filesystem::path runOrbitGeometry(const std::vector<std::filesystem::path>&
     std::vector<std::size_t> dimensions{2, width};
     if (!settings.at("dimensions").isNull()) {
         dimensions.clear();
-        for (const auto& d : settings.at("dimensions").array()) dimensions.push_back(std::min(width, std::size_t(d.number())));
+        for (const auto& d : settings.at("dimensions").array()) dimensions.push_back(std::min(width, index(d.number(-1), 1, "dimensions")));
     }
     std::vector<const std::vector<double>*> cycles, cycleStates;
-    for (const auto& o : orbits) { cycles.push_back(&o.cycle); if (o.stateWidth) cycleStates.push_back(&o.cycleStates); }
+    std::size_t stateWidth = 0;  // of the records that carry states
+    for (const auto& o : orbits) {
+        cycles.push_back(&o.cycle);
+        if (!o.stateWidth) continue;
+        if (stateWidth && o.stateWidth != stateWidth) throw std::invalid_argument("orbit_geometry sources differ in state dimension");
+        stateWidth = o.stateWidth;
+        cycleStates.push_back(&o.cycleStates);
+    }
     const auto scale = ranges(cycles, width);
-    const auto stateScale = cycleStates.empty() ? std::vector<double>{} : ranges(cycleStates, orbits.front().stateWidth);
+    const auto stateScale = cycleStates.empty() ? std::vector<double>{} : ranges(cycleStates, stateWidth);
 
     J::Array records, pairs;
     std::map<std::string, double> byGroup;
     std::map<std::string, std::vector<double>> closures;
-    std::vector<double> ambiguity, table;
-    double nearest = std::numeric_limits<double>::infinity();
-    for (const auto& o : orbits) {
-        records.push_back(J::Object{{"source", o.source}, {"group", o.group}, {"peaks", double(o.peaks)},
-            {"peak_closure", std::isfinite(o.closure) ? J(o.closure) : J()}, {"cycle_area", o.area}});
-        if (std::isfinite(o.closure)) closures[o.group].push_back(o.closure);
-    }
+    std::vector<double> ambiguity, selfAmbiguity, table, selfTable;
+    double nearest = std::numeric_limits<double>::infinity(), nearestLifted = nearest, selfTotal = 0;
+    const auto finite = [](double v) { return std::isfinite(v) ? J(v) : J(); };
+    const auto largest = [](const std::vector<double>& v) { return v.empty() ? J() : J(*std::max_element(v.begin(), v.end())); };
     const auto scaled = [&](const Orbit& o, std::size_t axis) {
         std::vector<double> out;
         for (std::size_t s = 0; s < samples; ++s) out.push_back(o.cycle[s * width + axis] / scale[axis]);
         return out;
     };
+    // Physical and lifted separations of two orbits where their cycles cross, one table row per crossing.
+    const auto separations = [&](std::size_t a, std::size_t b, const std::vector<c::CurveIntersection>& crossings, std::vector<double>& rows) {
+        const auto& A = orbits[a]; const auto& B = orbits[b];
+        std::vector<double> states;
+        for (const auto& x : crossings) {
+            const auto la = pointOn(A.cycle, width, x.first, x.u), lb = pointOn(B.cycle, width, x.second, x.v);
+            double state = std::numeric_limits<double>::quiet_NaN();
+            if (A.stateWidth && B.stateWidth)
+                state = scaledDistance(pointOn(A.cycleStates, stateWidth, x.first, x.u),
+                                       pointOn(B.cycleStates, stateWidth, x.second, x.v), stateScale, stateWidth);
+            if (std::isfinite(state)) states.push_back(state);
+            rows.insert(rows.end(), {double(a), double(b), x.x * scale[ax], x.y * scale[ay], state});
+            for (const auto d : dimensions) rows.push_back(scaledDistance(la, lb, scale, d));
+        }
+        return states;
+    };
+    const std::size_t closing = std::max<std::size_t>(2, samples / 50);
+    for (std::size_t a = 0; a < orbits.size(); ++a) {
+        const auto& o = orbits[a];
+        // Each pair of segments once; neighbours (around the closed cycle) meet by continuity, not by a crossing.
+        std::vector<c::CurveIntersection> own;
+        for (const auto& x : c::findCurveIntersections(scaled(o, ax), scaled(o, ay), scaled(o, ax), scaled(o, ay), 0)) {
+            const auto gap = x.second > x.first ? x.second - x.first : 0;
+            if (gap <= closing || gap + closing >= samples - 1) continue;
+            if (std::none_of(own.begin(), own.end(), [&](const auto& seen) { return std::hypot(seen.x - x.x, seen.y - x.y) < 2e-4; })) own.push_back(x);
+        }
+        const auto states = separations(a, a, own, selfTable);
+        selfAmbiguity.insert(selfAmbiguity.end(), states.begin(), states.end());
+        selfTotal += double(own.size());
+        records.push_back(J::Object{{"source", o.source}, {"group", o.group}, {"peaks", double(o.peaks)},
+            {"peak_closure", finite(o.closure)}, {"cycle_area", o.area}, {"self_crossings", double(own.size())},
+            {"self_state_ambiguity_maximum", largest(states)}});
+        if (std::isfinite(o.closure)) closures[o.group].push_back(o.closure);
+    }
     for (std::size_t a = 0; a < orbits.size(); ++a)
         for (std::size_t b = a + 1; b < orbits.size(); ++b) {
             const auto& A = orbits[a]; const auto& B = orbits[b];
@@ -162,22 +211,18 @@ std::filesystem::path runOrbitGeometry(const std::vector<std::filesystem::path>&
             }
             const double separation = c::nearestSeparation(sa, sb, 2);
             nearest = std::min(nearest, separation);
-            double worst = 0;
-            for (const auto& x : crossings) {
-                const auto la = pointOn(A.cycle, width, x.first, x.u), lb = pointOn(B.cycle, width, x.second, x.v);
-                double state = std::numeric_limits<double>::quiet_NaN();
-                if (A.stateWidth && A.stateWidth == B.stateWidth)
-                    state = scaledDistance(pointOn(A.cycleStates, A.stateWidth, x.first, x.u),
-                                           pointOn(B.cycleStates, B.stateWidth, x.second, x.v), stateScale, A.stateWidth);
-                if (std::isfinite(state)) { ambiguity.push_back(state); worst = std::max(worst, state); }
-                table.insert(table.end(), {double(a), double(b), x.x * scale[ax], x.y * scale[ay], state});
-                for (const auto d : dimensions) table.push_back(scaledDistance(la, lb, scale, d));
-            }
+            auto liftedA = A.cycle, liftedB = B.cycle;
+            for (std::size_t k = 0; k < liftedA.size(); ++k) { liftedA[k] /= scale[k % width]; liftedB[k] /= scale[k % width]; }
+            const double lifted = c::nearestSeparation(liftedA, liftedB, width);
+            nearestLifted = std::min(nearestLifted, lifted);
+            const auto states = separations(a, b, crossings, table);
+            ambiguity.insert(ambiguity.end(), states.begin(), states.end());
             auto groups = std::vector<std::string>{A.group, B.group};
             std::sort(groups.begin(), groups.end());
             byGroup[groups[0] + "_" + groups[1]] += double(crossings.size());
             pairs.push_back(J::Object{{"a", double(a)}, {"b", double(b)}, {"crossings", double(crossings.size())},
-                {"nearest_separation", separation}, {"state_ambiguity_maximum", worst}});
+                {"nearest_separation", separation}, {"nearest_separation_lifted", lifted},
+                {"state_ambiguity_maximum", largest(states)}});
         }
     J::Object groupCounts, groupClosure;
     double total = 0;
@@ -186,12 +231,12 @@ std::filesystem::path runOrbitGeometry(const std::vector<std::filesystem::path>&
     for (const auto& [k, v] : closures) { groupClosure[k] = median(v); allClosures.insert(allClosures.end(), v.begin(), v.end()); }
     J::Array dims;
     for (const auto d : dimensions) dims.push_back(double(d));
-    const auto finite = [](double v) { return std::isfinite(v) ? J(v) : J(); };
     J summary = J::Object{{"crossings", total}, {"crossings_by_group", groupCounts},
         {"peak_closure_median", finite(median(allClosures))}, {"peak_closure_median_by_group", groupClosure},
         {"state_ambiguity_median", finite(median(ambiguity))},
-        {"state_ambiguity_maximum", ambiguity.empty() ? J(0.0) : J(*std::max_element(ambiguity.begin(), ambiguity.end()))},
-        {"nearest_separation", finite(nearest)}, {"records", records}, {"pairs", pairs}, {"lifted_dimensions", dims}};
+        {"state_ambiguity_maximum", largest(ambiguity)},
+        {"self_crossings", selfTotal}, {"self_state_ambiguity_maximum", largest(selfAmbiguity)},
+        {"nearest_separation", finite(nearest)}, {"nearest_separation_lifted", finite(nearestLifted)}, {"records", records}, {"pairs", pairs}, {"lifted_dimensions", dims}};
 
     const auto first = loadSource(sources.front());
     auto meta = json::parse(metadata(first, "orbit-geometry", label, "\"schema\":\"dynsyslab.orbit-geometry/v1\"")).object();
@@ -209,6 +254,7 @@ std::filesystem::path runOrbitGeometry(const std::vector<std::filesystem::path>&
     archive.arrays["cycles"] = c::NpyArray::fromDoubles({orbits.size(), samples, width}, allCycles);
     const auto columns = 5 + dimensions.size();
     archive.arrays["crossings"] = c::NpyArray::fromDoubles({table.size() / columns, columns}, table);
+    archive.arrays["self_crossings"] = c::NpyArray::fromDoubles({selfTable.size() / columns, columns}, selfTable);
     archive.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(J(meta)));
     return publishObject(root, first, c::object_kind::report, "orbit-geometry", std::move(archive));
 }

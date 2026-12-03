@@ -20,8 +20,6 @@ std::string missingControlMap(const std::string& name) {
            "history_control_regression or DMDc/EDMDc) and use the krom that step publishes";
 }
 
-bool realMode(std::complex<double> value) { return std::abs(value.imag()) <= 1e-12; }
-
 void validate(const ConstantControlMap& value, std::size_t modes, std::size_t inputs) {
     finiteMapValues(value.matrix);finiteMapValues(value.discreteMatrix);
     if (value.modes != modes || value.inputs != inputs || value.matrix.size() != modes * inputs
@@ -86,11 +84,6 @@ std::size_t KoopmanModel::coordinateDimension() const noexcept {
 }
 std::size_t KoopmanModel::liftedDimension() const noexcept {
     return spectrum().size();
-}
-std::size_t KoopmanModel::splitDimension() const noexcept {
-    std::size_t result = 0;
-    for (std::size_t j=0;j<liftedDimension();++j) result += isRealMode(j) ? 1 : 2;
-    return result;
 }
 void KoopmanModel::setAdditiveInputMatrix(std::vector<double> matrix) {
     const std::size_t n = stateDimension();
@@ -177,26 +170,18 @@ std::vector<double> KoopmanModel::evaluateCoordinatesSplit(const double* coordin
 std::vector<double> KoopmanModel::splitValues(const std::vector<std::complex<double>>& values) const {
     if(values.size()!=eigenfunctionCount())throw std::invalid_argument("Eigenfunction value count differs from KROM");
     std::vector<double> result;result.reserve(splitDimension());
-    for(std::size_t mode=0;mode<liftedDimension();++mode) {
-        if(!std::isfinite(values[mode].real())||!std::isfinite(values[mode].imag()))
+    for(const auto value:values)
+        if(!std::isfinite(value.real())||!std::isfinite(value.imag()))
             throw std::invalid_argument("Eigenfunction values must be finite");
-        result.push_back(values[mode].real());
-        if(!isRealMode(mode))result.push_back(values[mode].imag());
+    for(const auto& block:splitModes_) {
+        result.push_back(block.real?(std::conj(block.phase)*values[block.mode]).real():values[block.mode].real());
+        if(!block.real)result.push_back(values[block.mode].imag());
     }
     return result;
 }
 
 std::vector<double> KoopmanModel::generatorSplit() const {
-    const std::size_t dimension = splitDimension();
-    std::vector<double> result(dimension * dimension, 0.0); std::size_t row = 0;
-    for (const auto value : continuousEigenvalues()) {
-        result[row * dimension + row] = value.real();
-        if (realMode(value)) { ++row; continue; }
-        result[row * dimension + row + 1] = -value.imag();
-        result[(row + 1) * dimension + row] = value.imag();
-        result[(row + 1) * dimension + row + 1] = value.real(); row += 2;
-    }
-    return result;
+    return splitDiagonal(continuousEigenvalues());
 }
 
 std::vector<std::complex<double>> KoopmanModel::valuesFromSplit(
@@ -206,11 +191,11 @@ std::vector<std::complex<double>> KoopmanModel::valuesFromSplit(
     for(double value:values)if(!std::isfinite(value))
         throw std::invalid_argument("Real lifted values must be finite");
     std::vector<std::complex<double>> result(liftedDimension());
-    std::size_t index=0;
-    for(std::size_t mode=0;mode<liftedDimension();++mode) {
-        const double real=values[index++];
-        const double imaginary=isRealMode(mode)?0.0:values[index++];
-        result[mode]={real,imaginary};
+    for(const auto& block:splitModes_) {
+        const auto value=block.real?block.phase*values[block.coordinate]
+            :std::complex<double>(values[block.coordinate],values[block.coordinate+1]);
+        result[block.mode]=value;
+        if(block.partner)result[*block.partner]=block.ratio*std::conj(value);
     }
     return result;
 }
@@ -301,17 +286,14 @@ std::vector<double> KoopmanModel::realControlMap(const std::vector<std::complex<
     if(complex.size()!=eigenfunctionCount()*inputs)throw std::invalid_argument("Input map dimensions differ from KROM");
     for(auto z:complex)if(!std::isfinite(z.real())||!std::isfinite(z.imag()))
         throw std::invalid_argument("Input map values must be finite");
-    std::vector<double> result(splitDimension() * inputs); std::size_t split = 0;
-    for (std::size_t mode = 0; mode < liftedDimension(); ++mode) {
-        for (std::size_t input = 0; input < inputs; ++input)
-            result[split * inputs + input] = complex[mode * inputs + input].real();
-        ++split;
-        if (!isRealMode(mode)) {
-            for (std::size_t input = 0; input < inputs; ++input)
-                result[split * inputs + input] = complex[mode * inputs + input].imag();
-            ++split;
+    std::vector<double> result(splitDimension() * inputs);
+    for (const auto& block : splitModes_)
+        for (std::size_t input = 0; input < inputs; ++input) {
+            auto value = complex[block.mode * inputs + input];
+            if (block.real) value *= std::conj(block.phase);
+            result[block.coordinate * inputs + input] = value.real();
+            if (!block.real) result[(block.coordinate + 1) * inputs + input] = value.imag();
         }
-    }
     return result;
 }
 

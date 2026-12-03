@@ -47,14 +47,6 @@ void trajectoryViews() {
     require(payload.figures.back().traces.size() == 3, "target and truth phase overlays");
     require(payload.figures.back().traces[1].lineStyle == "dash", "target line style");
     require(payload.figures.back().traces[2].role=="truth","truth trace role");
-    const auto combined = dsl::buildNativePayload(path, "time_frequency");
-    require(combined.figures.size() == 5
-            && combined.figures[0].title == "Control history"
-            && combined.figures[1].kind == "time"
-            && combined.figures[2].kind == "time"
-            && combined.figures[3].kind == "fourier"
-            && combined.figures[4].kind == "fourier",
-            "combined view must order control, time series, then Fourier spectra");
     const auto controlSpectrum = dsl::buildNativePayload(path, "control_fourier");
     require(controlSpectrum.figures.size() == 1
             && controlSpectrum.figures[0].kind == "control_fourier"
@@ -71,6 +63,50 @@ void trajectoryViews() {
             taggedControlSpectrum.figures[0].yLabel ==
                 "control amplitude",
             "legacy control-coordinate tag must determine Fourier units");
+    std::error_code ignored; std::filesystem::remove(path, ignored);
+}
+// A tone that changes frequency: the spectrogram's bright cells follow it, and a page per window pans over it.
+void spectrograms() {
+    const auto path = std::filesystem::temp_directory_path() / "dynsyslab-spectrogram-payload-test.npz";
+    constexpr std::size_t n = 2000;
+    std::vector<double> time(n), values(2 * n), input(n);
+    for (std::size_t k = 0; k < n; ++k) {
+        time[k] = 0.01 * double(k);
+        values[2 * k] = std::sin(6.283185307179586 * (time[k] < 10 ? 5.0 : 15.0) * time[k]);
+        values[2 * k + 1] = std::sin(6.283185307179586 * 8.0 * time[k]);
+        input[k] = std::sin(6.283185307179586 * 3.0 * time[k]);
+    }
+    dynsyslab::core::NpzRecord archive;
+    archive.arrays["time"] = dynsyslab::core::NpyArray::fromDoubles({n}, time);
+    archive.arrays["values"] = dynsyslab::core::NpyArray::fromDoubles({n, 2}, values);
+    archive.arrays["control_values"] = dynsyslab::core::NpyArray::fromDoubles({n, 1}, input);
+    archive.arrays["metadata_json"] = dynsyslab::core::NpyArray::fromString(R"({"label":"chirp","integration_form":"dimensionless"})");
+    dynsyslab::core::writeNpzAtomic(path, archive);
+    dsl::FourierView settings;
+    settings.windowLength = 2.0;
+    const auto payload = dsl::buildNativePayload(path, "spectrogram", settings);
+    require(payload.figures.size() == 2 && payload.fourier && std::abs(payload.fourier->windowLength - 2.0) < 1e-9
+            && payload.fourier->components == 2, "a spectrogram per state with its window");
+    const auto& figure = payload.figures.front(); const auto& map = figure.traces.front();
+    require(figure.kind == "spectrogram" && map.heatmap && map.z.size() == std::size_t(map.zShape[0] * map.zShape[1]), "spectrogram shape");
+    const auto brightest = [&](double t) {  // the frequency of the brightest cell in the column at time t
+        const int columns = map.zShape[1], rows = map.zShape[0];
+        const int c = int((t - map.x[0]) / (map.x[1] - map.x[0]) * columns);
+        int best = 0;
+        for (int r = 1; r < rows; ++r) if (map.z[std::size_t(r * columns + c)] > map.z[std::size_t(best * columns + c)]) best = r;
+        return map.y[1] * (best + 0.5) / rows;
+    };
+    require(std::abs(brightest(5.0) - 5.0) < 0.3 && std::abs(brightest(15.0) - 15.0) < 0.3, "the spectrogram follows the tone");
+    require(dsl::buildNativePayload(path, "control_spectrogram").figures.size() == 1, "control spectrogram");
+    settings.component = 1;
+    const auto pan = dsl::buildNativePayload(path, "time_frequency", settings);
+    require(pan.animation && pan.pageLabels.size() > 10 && pan.figures.size() == 3 * pan.pageLabels.size(), "a page per window position");
+    const auto& first = pan.figures[0]; const auto& second = pan.figures[3];
+    require(first.kind == "time" && first.spans.size() == 1 && std::abs(first.spans[0].stop - first.spans[0].start - 1.99) < 1e-9
+            && second.spans[0].start > first.spans[0].start && pan.figures[2].kind == "fourier", "the window moves forward");
+    bool refused = false;
+    try { settings.component = 2; (void)dsl::buildNativePayload(path, "time_frequency", settings); } catch (const std::invalid_argument&) { refused = true; }
+    require(refused, "a state that is not there");
     std::error_code ignored; std::filesystem::remove(path, ignored);
 }
 void dimensionalArchiveCoordinates() {
@@ -451,7 +487,8 @@ void klqeTrajectoryView() {
 
 int main() {
     try {
-        trajectoryViews(); dimensionalArchiveCoordinates(); transformedPhaseCoordinates(); observableViews();
+        trajectoryViews();
+        spectrograms(); dimensionalArchiveCoordinates(); transformedPhaseCoordinates(); observableViews();
         spectrumView(); modeWeightView(); kromDashboardView(); synchronizedComparisonView();
         controlErrorView(); observabilityView(); klqeTrajectoryView();
         recordWindowView(); controllerClockAndEstimatorView(); coloredComparisonView();

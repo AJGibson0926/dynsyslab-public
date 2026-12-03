@@ -9,7 +9,8 @@
 //                                                             "campaign_point_index"),
 //    "parameter_scale":1.0, "value_scale":1.0, "array":"values", "component":0,
 //    "tail_fraction":0.25}
-// The archive holds parameter, maximum and run_index arrays (one entry per point) and the run list.
+// The archive holds parameter, maximum, settled (1 where the point is a settled run's final value) and
+// run_index arrays (one entry per point) and the run list.
 // References: Strogatz (2015) sec. 10.2; Parlitz & Lauterborn, Phys. Rev. A 36, 1428 (1987).
 #include "PostprocessInternal.hpp"
 
@@ -17,6 +18,7 @@
 #include <dynsyslab/core/Extrema.hpp>
 #include <dynsyslab/core/Text.hpp>
 
+#include <cmath>
 #include <optional>
 #include <sstream>
 #include <variant>
@@ -50,11 +52,14 @@ std::filesystem::path runBifurcationPoints(const std::vector<std::filesystem::pa
     if (runs.empty()) throw std::invalid_argument("bifurcation_points needs sources or runs");
     const auto parameterPath = settings.at("parameter").string("campaign_point_index");
     const auto arrayName = settings.at("array").string("values");
-    const auto component = static_cast<std::size_t>(settings.at("component").number(0.0));
+    const double componentIndex = settings.at("component").number(0.0);
+    if (!(componentIndex >= 0) || componentIndex != std::floor(componentIndex))
+        throw std::invalid_argument("bifurcation_points: component must be a column index");
+    const auto component = static_cast<std::size_t>(componentIndex);
     const double tail = settings.at("tail_fraction").number(0.25);
     const double parameterScale = settings.at("parameter_scale").number(1.0);
     const double valueScale = settings.at("value_scale").number(1.0);
-    std::vector<double> parameters, maxima, runIndex;
+    std::vector<double> parameters, maxima, runIndex, settled;
     json::Value::Array runList;
     for (std::size_t r = 0; r < runs.size(); ++r) {
         const auto record = c::readNpz(runs[r].archive);
@@ -68,11 +73,13 @@ std::filesystem::path runBifurcationPoints(const std::vector<std::filesystem::pa
         std::vector<double> series(values.size() / columns);
         for (std::size_t row = 0; row < series.size(); ++row) series[row] = values[row * columns + component];
         auto peaks = c::postTransientMaxima(series, tail);
-        if (peaks.empty() && !series.empty()) peaks.push_back(series.size() - 1);  // settled: its final value
+        const bool rest = peaks.empty();
+        if (rest && !series.empty()) peaks.push_back(series.size() - 1);  // settled: its final value
         for (const auto row : peaks) {
             parameters.push_back(parameter);
             maxima.push_back(valueScale * series[row]);
             runIndex.push_back(static_cast<double>(r));
+            settled.push_back(rest ? 1.0 : 0.0);
         }
         runList.emplace_back(json::Value::Object{{"archive", json::Value(runs[r].archive.generic_u8string())},
             {"parameter", json::Value(parameter)}, {"points", json::Value(static_cast<double>(peaks.size()))}});
@@ -80,9 +87,10 @@ std::filesystem::path runBifurcationPoints(const std::vector<std::filesystem::pa
     c::NpzRecord out;
     out.arrays["parameter"] = c::NpyArray::fromDoubles({parameters.size()}, parameters);
     out.arrays["maximum"] = c::NpyArray::fromDoubles({maxima.size()}, maxima);
+    out.arrays["settled"] = c::NpyArray::fromDoubles({settled.size()}, settled);
     out.arrays["run_index"] = c::NpyArray::fromDoubles({runIndex.size()}, runIndex);
     out.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(json::Value::Object{
-        {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value("bifurcation-points")},
+        {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value(stageMethod("bifurcation_points"))},
         {"label", json::Value(label)}, {"parameter", json::Value(parameterPath)},
         {"parameter_label", json::Value(settings.at("parameter_label").string(parameterPath))},
         {"value_label", json::Value(settings.at("value_label").string(arrayName + "[" + std::to_string(component) + "]"))},
@@ -90,7 +98,7 @@ std::filesystem::path runBifurcationPoints(const std::vector<std::filesystem::pa
         {"runs", json::Value(std::move(runList))}, {"point_count", json::Value(static_cast<double>(parameters.size()))}})));
     const auto directory = kindFolder(root, c::object_kind::figure);
     std::filesystem::create_directories(directory);
-    const auto path = directory / c::wide(safeName(label + "__" + timestamp()) + ".npz");
+    const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(out, c::object_kind::figure, "bifurcation-points", {});
     c::writeNpzAtomicNew(path, out);
     return path;

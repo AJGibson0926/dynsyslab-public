@@ -1,0 +1,2554 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "toda_lattice",
+ "description": "Known Koopman eigenfunctions of this system, as data: exact expressions in its state, parameter and dimensionless-group names, with the conditions under which they hold.",
+ "references": {
+  "arnold": "https://doi.org/10.1007/978-1-4757-2063-1",
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)",
+  "budisic": "Budisic, Mohr and Mezic (2012), Applied Koopmanism, Chaos 22:047510"
+ },
+ "definitions": [],
+ "eigenfunctions": [
+  {
+   "id": "momentum_n2",
+   "title": "Total momentum (2 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2",
+   "eigenvalue": "-damping",
+   "conditions": "2 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 2"
+    ]
+   }
+  },
+  {
+   "id": "center_n2",
+   "title": "Damped centre of mass (2 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + (p_1 + p_2)/damping",
+   "eigenvalue": "0",
+   "conditions": "2 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 2"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n2",
+   "title": "Energy (2 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2)/2 + alpha^2*(exp(q_1 - q_2) + periodic*exp(q_2 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "2 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_2 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 2",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n3",
+   "title": "Total momentum (3 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3",
+   "eigenvalue": "-damping",
+   "conditions": "3 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 3"
+    ]
+   }
+  },
+  {
+   "id": "center_n3",
+   "title": "Damped centre of mass (3 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + (p_1 + p_2 + p_3)/damping",
+   "eigenvalue": "0",
+   "conditions": "3 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 3"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n3",
+   "title": "Energy (3 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + periodic*exp(q_3 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "3 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_3 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 3",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_3_n3",
+   "title": "Lax invariant tr L^3 (3 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "periodic*alpha/2*exp((q_3 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ]
+   ],
+   "psi": "b3^3 + b2^3 + b1^3 + 3*a3^2*b3 + 3*a3^2*b1 + 3*a2^2*b3 + 3*a2^2*b2 + 6*a1*a2*a3 + 3*a1^2*b2 + 3*a1^2*b1",
+   "eigenvalue": "0",
+   "conditions": "3 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 3",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n4",
+   "title": "Total momentum (4 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4",
+   "eigenvalue": "-damping",
+   "conditions": "4 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 4"
+    ]
+   }
+  },
+  {
+   "id": "center_n4",
+   "title": "Damped centre of mass (4 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + (p_1 + p_2 + p_3 + p_4)/damping",
+   "eigenvalue": "0",
+   "conditions": "4 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 4"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n4",
+   "title": "Energy (4 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + periodic*exp(q_4 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "4 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_4 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 4",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_3_n4",
+   "title": "Lax invariant tr L^3 (4 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "periodic*alpha/2*exp((q_4 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ]
+   ],
+   "psi": "b4^3 + b3^3 + b2^3 + b1^3 + 3*a4^2*b4 + 3*a4^2*b1 + 3*a3^2*b4 + 3*a3^2*b3 + 3*a2^2*b3 + 3*a2^2*b2 + 3*a1^2*b2 + 3*a1^2*b1",
+   "eigenvalue": "0",
+   "conditions": "4 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 4",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_4_n4",
+   "title": "Lax invariant tr L^4 (4 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "periodic*alpha/2*exp((q_4 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ]
+   ],
+   "psi": "b4^4 + b3^4 + b2^4 + b1^4 + 4*a4^2*b4^2 + 4*a4^2*b1*b4 + 4*a4^2*b1^2 + 2*a4^4 + 4*a3^2*b4^2 + 4*a3^2*b3*b4 + 4*a3^2*b3^2 + 4*a3^2*a4^2 + 2*a3^4 + 4*a2^2*b3^2 + 4*a2^2*b2*b3 + 4*a2^2*b2^2 + 4*a2^2*a3^2 + 2*a2^4 + 8*a1*a2*a3*a4 + 4*a1^2*b2^2 + 4*a1^2*b1*b2 + 4*a1^2*b1^2 + 4*a1^2*a4^2 + 4*a1^2*a2^2 + 2*a1^4",
+   "eigenvalue": "0",
+   "conditions": "4 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 4",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n5",
+   "title": "Total momentum (5 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5",
+   "eigenvalue": "-damping",
+   "conditions": "5 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 5"
+    ]
+   }
+  },
+  {
+   "id": "center_n5",
+   "title": "Damped centre of mass (5 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + (p_1 + p_2 + p_3 + p_4 + p_5)/damping",
+   "eigenvalue": "0",
+   "conditions": "5 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 5"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n5",
+   "title": "Energy (5 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + periodic*exp(q_5 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "5 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_5 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 5",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_3_n5",
+   "title": "Lax invariant tr L^3 (5 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "alpha/2*exp((q_4 - q_5)/2)"
+    ],
+    [
+     "a5",
+     "periodic*alpha/2*exp((q_5 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ],
+    [
+     "b5",
+     "-p_5/2"
+    ]
+   ],
+   "psi": "b5^3 + b4^3 + b3^3 + b2^3 + b1^3 + 3*a5^2*b5 + 3*a5^2*b1 + 3*a4^2*b5 + 3*a4^2*b4 + 3*a3^2*b4 + 3*a3^2*b3 + 3*a2^2*b3 + 3*a2^2*b2 + 3*a1^2*b2 + 3*a1^2*b1",
+   "eigenvalue": "0",
+   "conditions": "5 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 5",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_4_n5",
+   "title": "Lax invariant tr L^4 (5 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "alpha/2*exp((q_4 - q_5)/2)"
+    ],
+    [
+     "a5",
+     "periodic*alpha/2*exp((q_5 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ],
+    [
+     "b5",
+     "-p_5/2"
+    ]
+   ],
+   "psi": "b5^4 + b4^4 + b3^4 + b2^4 + b1^4 + 4*a5^2*b5^2 + 4*a5^2*b1*b5 + 4*a5^2*b1^2 + 2*a5^4 + 4*a4^2*b5^2 + 4*a4^2*b4*b5 + 4*a4^2*b4^2 + 4*a4^2*a5^2 + 2*a4^4 + 4*a3^2*b4^2 + 4*a3^2*b3*b4 + 4*a3^2*b3^2 + 4*a3^2*a4^2 + 2*a3^4 + 4*a2^2*b3^2 + 4*a2^2*b2*b3 + 4*a2^2*b2^2 + 4*a2^2*a3^2 + 2*a2^4 + 4*a1^2*b2^2 + 4*a1^2*b1*b2 + 4*a1^2*b1^2 + 4*a1^2*a5^2 + 4*a1^2*a2^2 + 2*a1^4",
+   "eigenvalue": "0",
+   "conditions": "5 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 5",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_5_n5",
+   "title": "Lax invariant tr L^5 (5 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "alpha/2*exp((q_4 - q_5)/2)"
+    ],
+    [
+     "a5",
+     "periodic*alpha/2*exp((q_5 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ],
+    [
+     "b5",
+     "-p_5/2"
+    ]
+   ],
+   "psi": "b5^5 + b4^5 + b3^5 + b2^5 + b1^5 + 5*a5^2*b5^3 + 5*a5^2*b1*b5^2 + 5*a5^2*b1^2*b5 + 5*a5^2*b1^3 + 5*a5^4*b5 + 5*a5^4*b1 + 5*a4^2*b5^3 + 5*a4^2*b4*b5^2 + 5*a4^2*b4^2*b5 + 5*a4^2*b4^3 + 10*a4^2*a5^2*b5 + 5*a4^2*a5^2*b4 + 5*a4^2*a5^2*b1 + 5*a4^4*b5 + 5*a4^4*b4 + 5*a3^2*b4^3 + 5*a3^2*b3*b4^2 + 5*a3^2*b3^2*b4 + 5*a3^2*b3^3 + 5*a3^2*a4^2*b5 + 10*a3^2*a4^2*b4 + 5*a3^2*a4^2*b3 + 5*a3^4*b4 + 5*a3^4*b3 + 5*a2^2*b3^3 + 5*a2^2*b2*b3^2 + 5*a2^2*b2^2*b3 + 5*a2^2*b2^3 + 5*a2^2*a3^2*b4 + 10*a2^2*a3^2*b3 + 5*a2^2*a3^2*b2 + 5*a2^4*b3 + 5*a2^4*b2 + 10*a1*a2*a3*a4*a5 + 5*a1^2*b2^3 + 5*a1^2*b1*b2^2 + 5*a1^2*b1^2*b2 + 5*a1^2*b1^3 + 5*a1^2*a5^2*b5 + 5*a1^2*a5^2*b2 + 10*a1^2*a5^2*b1 + 5*a1^2*a2^2*b3 + 10*a1^2*a2^2*b2 + 5*a1^2*a2^2*b1 + 5*a1^4*b2 + 5*a1^4*b1",
+   "eigenvalue": "0",
+   "conditions": "5 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 5",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n6",
+   "title": "Total momentum (6 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6",
+   "eigenvalue": "-damping",
+   "conditions": "6 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 6"
+    ]
+   }
+  },
+  {
+   "id": "center_n6",
+   "title": "Damped centre of mass (6 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6)/damping",
+   "eigenvalue": "0",
+   "conditions": "6 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 6"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n6",
+   "title": "Energy (6 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + periodic*exp(q_6 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "6 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_6 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 6",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_3_n6",
+   "title": "Lax invariant tr L^3 (6 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "alpha/2*exp((q_4 - q_5)/2)"
+    ],
+    [
+     "a5",
+     "alpha/2*exp((q_5 - q_6)/2)"
+    ],
+    [
+     "a6",
+     "periodic*alpha/2*exp((q_6 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ],
+    [
+     "b5",
+     "-p_5/2"
+    ],
+    [
+     "b6",
+     "-p_6/2"
+    ]
+   ],
+   "psi": "b6^3 + b5^3 + b4^3 + b3^3 + b2^3 + b1^3 + 3*a6^2*b6 + 3*a6^2*b1 + 3*a5^2*b6 + 3*a5^2*b5 + 3*a4^2*b5 + 3*a4^2*b4 + 3*a3^2*b4 + 3*a3^2*b3 + 3*a2^2*b3 + 3*a2^2*b2 + 3*a1^2*b2 + 3*a1^2*b1",
+   "eigenvalue": "0",
+   "conditions": "6 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 6",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_4_n6",
+   "title": "Lax invariant tr L^4 (6 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "alpha/2*exp((q_4 - q_5)/2)"
+    ],
+    [
+     "a5",
+     "alpha/2*exp((q_5 - q_6)/2)"
+    ],
+    [
+     "a6",
+     "periodic*alpha/2*exp((q_6 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ],
+    [
+     "b5",
+     "-p_5/2"
+    ],
+    [
+     "b6",
+     "-p_6/2"
+    ]
+   ],
+   "psi": "b6^4 + b5^4 + b4^4 + b3^4 + b2^4 + b1^4 + 4*a6^2*b6^2 + 4*a6^2*b1*b6 + 4*a6^2*b1^2 + 2*a6^4 + 4*a5^2*b6^2 + 4*a5^2*b5*b6 + 4*a5^2*b5^2 + 4*a5^2*a6^2 + 2*a5^4 + 4*a4^2*b5^2 + 4*a4^2*b4*b5 + 4*a4^2*b4^2 + 4*a4^2*a5^2 + 2*a4^4 + 4*a3^2*b4^2 + 4*a3^2*b3*b4 + 4*a3^2*b3^2 + 4*a3^2*a4^2 + 2*a3^4 + 4*a2^2*b3^2 + 4*a2^2*b2*b3 + 4*a2^2*b2^2 + 4*a2^2*a3^2 + 2*a2^4 + 4*a1^2*b2^2 + 4*a1^2*b1*b2 + 4*a1^2*b1^2 + 4*a1^2*a6^2 + 4*a1^2*a2^2 + 2*a1^4",
+   "eigenvalue": "0",
+   "conditions": "6 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 6",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_5_n6",
+   "title": "Lax invariant tr L^5 (6 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "alpha/2*exp((q_4 - q_5)/2)"
+    ],
+    [
+     "a5",
+     "alpha/2*exp((q_5 - q_6)/2)"
+    ],
+    [
+     "a6",
+     "periodic*alpha/2*exp((q_6 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ],
+    [
+     "b5",
+     "-p_5/2"
+    ],
+    [
+     "b6",
+     "-p_6/2"
+    ]
+   ],
+   "psi": "b6^5 + b5^5 + b4^5 + b3^5 + b2^5 + b1^5 + 5*a6^2*b6^3 + 5*a6^2*b1*b6^2 + 5*a6^2*b1^2*b6 + 5*a6^2*b1^3 + 5*a6^4*b6 + 5*a6^4*b1 + 5*a5^2*b6^3 + 5*a5^2*b5*b6^2 + 5*a5^2*b5^2*b6 + 5*a5^2*b5^3 + 10*a5^2*a6^2*b6 + 5*a5^2*a6^2*b5 + 5*a5^2*a6^2*b1 + 5*a5^4*b6 + 5*a5^4*b5 + 5*a4^2*b5^3 + 5*a4^2*b4*b5^2 + 5*a4^2*b4^2*b5 + 5*a4^2*b4^3 + 5*a4^2*a5^2*b6 + 10*a4^2*a5^2*b5 + 5*a4^2*a5^2*b4 + 5*a4^4*b5 + 5*a4^4*b4 + 5*a3^2*b4^3 + 5*a3^2*b3*b4^2 + 5*a3^2*b3^2*b4 + 5*a3^2*b3^3 + 5*a3^2*a4^2*b5 + 10*a3^2*a4^2*b4 + 5*a3^2*a4^2*b3 + 5*a3^4*b4 + 5*a3^4*b3 + 5*a2^2*b3^3 + 5*a2^2*b2*b3^2 + 5*a2^2*b2^2*b3 + 5*a2^2*b2^3 + 5*a2^2*a3^2*b4 + 10*a2^2*a3^2*b3 + 5*a2^2*a3^2*b2 + 5*a2^4*b3 + 5*a2^4*b2 + 5*a1^2*b2^3 + 5*a1^2*b1*b2^2 + 5*a1^2*b1^2*b2 + 5*a1^2*b1^3 + 5*a1^2*a6^2*b6 + 5*a1^2*a6^2*b2 + 10*a1^2*a6^2*b1 + 5*a1^2*a2^2*b3 + 10*a1^2*a2^2*b2 + 5*a1^2*a2^2*b1 + 5*a1^4*b2 + 5*a1^4*b1",
+   "eigenvalue": "0",
+   "conditions": "6 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 6",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "lax_trace_6_n6",
+   "title": "Lax invariant tr L^6 (6 sites)",
+   "kind": "exact",
+   "definitions": [
+    [
+     "a1",
+     "alpha/2*exp((q_1 - q_2)/2)"
+    ],
+    [
+     "a2",
+     "alpha/2*exp((q_2 - q_3)/2)"
+    ],
+    [
+     "a3",
+     "alpha/2*exp((q_3 - q_4)/2)"
+    ],
+    [
+     "a4",
+     "alpha/2*exp((q_4 - q_5)/2)"
+    ],
+    [
+     "a5",
+     "alpha/2*exp((q_5 - q_6)/2)"
+    ],
+    [
+     "a6",
+     "periodic*alpha/2*exp((q_6 - q_1)/2)"
+    ],
+    [
+     "b1",
+     "-p_1/2"
+    ],
+    [
+     "b2",
+     "-p_2/2"
+    ],
+    [
+     "b3",
+     "-p_3/2"
+    ],
+    [
+     "b4",
+     "-p_4/2"
+    ],
+    [
+     "b5",
+     "-p_5/2"
+    ],
+    [
+     "b6",
+     "-p_6/2"
+    ]
+   ],
+   "psi": "b6^6 + b5^6 + b4^6 + b3^6 + b2^6 + b1^6 + 6*a6^2*b6^4 + 6*a6^2*b1*b6^3 + 6*a6^2*b1^2*b6^2 + 6*a6^2*b1^3*b6 + 6*a6^2*b1^4 + 9*a6^4*b6^2 + 12*a6^4*b1*b6 + 9*a6^4*b1^2 + 2*a6^6 + 6*a5^2*b6^4 + 6*a5^2*b5*b6^3 + 6*a5^2*b5^2*b6^2 + 6*a5^2*b5^3*b6 + 6*a5^2*b5^4 + 18*a5^2*a6^2*b6^2 + 12*a5^2*a6^2*b5*b6 + 6*a5^2*a6^2*b5^2 + 12*a5^2*a6^2*b1*b6 + 6*a5^2*a6^2*b1*b5 + 6*a5^2*a6^2*b1^2 + 6*a5^2*a6^4 + 9*a5^4*b6^2 + 12*a5^4*b5*b6 + 9*a5^4*b5^2 + 6*a5^4*a6^2 + 2*a5^6 + 6*a4^2*b5^4 + 6*a4^2*b4*b5^3 + 6*a4^2*b4^2*b5^2 + 6*a4^2*b4^3*b5 + 6*a4^2*b4^4 + 6*a4^2*a5^2*b6^2 + 12*a4^2*a5^2*b5*b6 + 18*a4^2*a5^2*b5^2 + 6*a4^2*a5^2*b4*b6 + 12*a4^2*a5^2*b4*b5 + 6*a4^2*a5^2*b4^2 + 6*a4^2*a5^2*a6^2 + 6*a4^2*a5^4 + 9*a4^4*b5^2 + 12*a4^4*b4*b5 + 9*a4^4*b4^2 + 6*a4^4*a5^2 + 2*a4^6 + 6*a3^2*b4^4 + 6*a3^2*b3*b4^3 + 6*a3^2*b3^2*b4^2 + 6*a3^2*b3^3*b4 + 6*a3^2*b3^4 + 6*a3^2*a4^2*b5^2 + 12*a3^2*a4^2*b4*b5 + 18*a3^2*a4^2*b4^2 + 6*a3^2*a4^2*b3*b5 + 12*a3^2*a4^2*b3*b4 + 6*a3^2*a4^2*b3^2 + 6*a3^2*a4^2*a5^2 + 6*a3^2*a4^4 + 9*a3^4*b4^2 + 12*a3^4*b3*b4 + 9*a3^4*b3^2 + 6*a3^4*a4^2 + 2*a3^6 + 6*a2^2*b3^4 + 6*a2^2*b2*b3^3 + 6*a2^2*b2^2*b3^2 + 6*a2^2*b2^3*b3 + 6*a2^2*b2^4 + 6*a2^2*a3^2*b4^2 + 12*a2^2*a3^2*b3*b4 + 18*a2^2*a3^2*b3^2 + 6*a2^2*a3^2*b2*b4 + 12*a2^2*a3^2*b2*b3 + 6*a2^2*a3^2*b2^2 + 6*a2^2*a3^2*a4^2 + 6*a2^2*a3^4 + 9*a2^4*b3^2 + 12*a2^4*b2*b3 + 9*a2^4*b2^2 + 6*a2^4*a3^2 + 2*a2^6 + 12*a1*a2*a3*a4*a5*a6 + 6*a1^2*b2^4 + 6*a1^2*b1*b2^3 + 6*a1^2*b1^2*b2^2 + 6*a1^2*b1^3*b2 + 6*a1^2*b1^4 + 6*a1^2*a6^2*b6^2 + 6*a1^2*a6^2*b2*b6 + 6*a1^2*a6^2*b2^2 + 12*a1^2*a6^2*b1*b6 + 12*a1^2*a6^2*b1*b2 + 18*a1^2*a6^2*b1^2 + 6*a1^2*a6^4 + 6*a1^2*a5^2*a6^2 + 6*a1^2*a2^2*b3^2 + 12*a1^2*a2^2*b2*b3 + 18*a1^2*a2^2*b2^2 + 6*a1^2*a2^2*b1*b3 + 12*a1^2*a2^2*b1*b2 + 6*a1^2*a2^2*b1^2 + 6*a1^2*a2^2*a6^2 + 6*a1^2*a2^2*a3^2 + 6*a1^2*a2^4 + 9*a1^4*b2^2 + 12*a1^4*b1*b2 + 9*a1^4*b1^2 + 6*a1^4*a6^2 + 6*a1^4*a2^2 + 2*a1^6",
+   "eigenvalue": "0",
+   "conditions": "6 sites, zero damping and driver; periodic = 1 (periodic chain) or 0 (open chain)",
+   "derivation": "Flaschka variables a_j = (alpha/2) exp((q_j - q_(j+1))/2), b_j = -p_j/2 make the field the Lax equation dL/dt = [B, L] for the symmetric tridiagonal (periodic: with corners a_n) L = diag(b) + offdiag(a), so the spectrum of L, hence every tr L^k, is conserved: eigenvalue 0. tr L = -P/2 and tr L^2 = H/2 (+ a constant alpha^2/2 for two periodic sites); tr L^3 ... tr L^n complete the n independent integrals.",
+   "references": [
+    "flaschka",
+    "henon_toda",
+    "moser",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 6",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n7",
+   "title": "Total momentum (7 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7",
+   "eigenvalue": "-damping",
+   "conditions": "7 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 7"
+    ]
+   }
+  },
+  {
+   "id": "center_n7",
+   "title": "Damped centre of mass (7 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7)/damping",
+   "eigenvalue": "0",
+   "conditions": "7 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 7"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n7",
+   "title": "Energy (7 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + periodic*exp(q_7 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "7 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_7 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 7",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n8",
+   "title": "Total momentum (8 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8",
+   "eigenvalue": "-damping",
+   "conditions": "8 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 8"
+    ]
+   }
+  },
+  {
+   "id": "center_n8",
+   "title": "Damped centre of mass (8 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8)/damping",
+   "eigenvalue": "0",
+   "conditions": "8 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 8"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n8",
+   "title": "Energy (8 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + periodic*exp(q_8 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "8 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_8 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 8",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n9",
+   "title": "Total momentum (9 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9",
+   "eigenvalue": "-damping",
+   "conditions": "9 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 9"
+    ]
+   }
+  },
+  {
+   "id": "center_n9",
+   "title": "Damped centre of mass (9 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9)/damping",
+   "eigenvalue": "0",
+   "conditions": "9 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 9"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n9",
+   "title": "Energy (9 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + periodic*exp(q_9 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "9 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_9 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 9",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n10",
+   "title": "Total momentum (10 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10",
+   "eigenvalue": "-damping",
+   "conditions": "10 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 10"
+    ]
+   }
+  },
+  {
+   "id": "center_n10",
+   "title": "Damped centre of mass (10 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10)/damping",
+   "eigenvalue": "0",
+   "conditions": "10 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 10"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n10",
+   "title": "Energy (10 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + periodic*exp(q_10 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "10 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_10 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 10",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n11",
+   "title": "Total momentum (11 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11",
+   "eigenvalue": "-damping",
+   "conditions": "11 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 11"
+    ]
+   }
+  },
+  {
+   "id": "center_n11",
+   "title": "Damped centre of mass (11 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11)/damping",
+   "eigenvalue": "0",
+   "conditions": "11 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 11"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n11",
+   "title": "Energy (11 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + periodic*exp(q_11 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "11 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_11 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 11",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n12",
+   "title": "Total momentum (12 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12",
+   "eigenvalue": "-damping",
+   "conditions": "12 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 12"
+    ]
+   }
+  },
+  {
+   "id": "center_n12",
+   "title": "Damped centre of mass (12 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12)/damping",
+   "eigenvalue": "0",
+   "conditions": "12 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 12"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n12",
+   "title": "Energy (12 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + periodic*exp(q_12 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "12 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_12 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 12",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n13",
+   "title": "Total momentum (13 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13",
+   "eigenvalue": "-damping",
+   "conditions": "13 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 13"
+    ]
+   }
+  },
+  {
+   "id": "center_n13",
+   "title": "Damped centre of mass (13 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13)/damping",
+   "eigenvalue": "0",
+   "conditions": "13 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 13"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n13",
+   "title": "Energy (13 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + periodic*exp(q_13 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "13 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_13 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 13",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n14",
+   "title": "Total momentum (14 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14",
+   "eigenvalue": "-damping",
+   "conditions": "14 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 14"
+    ]
+   }
+  },
+  {
+   "id": "center_n14",
+   "title": "Damped centre of mass (14 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14)/damping",
+   "eigenvalue": "0",
+   "conditions": "14 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 14"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n14",
+   "title": "Energy (14 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + periodic*exp(q_14 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "14 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_14 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 14",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n15",
+   "title": "Total momentum (15 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15",
+   "eigenvalue": "-damping",
+   "conditions": "15 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 15"
+    ]
+   }
+  },
+  {
+   "id": "center_n15",
+   "title": "Damped centre of mass (15 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15)/damping",
+   "eigenvalue": "0",
+   "conditions": "15 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 15"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n15",
+   "title": "Energy (15 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + periodic*exp(q_15 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "15 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_15 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 15",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n16",
+   "title": "Total momentum (16 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16",
+   "eigenvalue": "-damping",
+   "conditions": "16 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 16"
+    ]
+   }
+  },
+  {
+   "id": "center_n16",
+   "title": "Damped centre of mass (16 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16)/damping",
+   "eigenvalue": "0",
+   "conditions": "16 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 16"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n16",
+   "title": "Energy (16 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + periodic*exp(q_16 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "16 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_16 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 16",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n17",
+   "title": "Total momentum (17 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17",
+   "eigenvalue": "-damping",
+   "conditions": "17 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 17"
+    ]
+   }
+  },
+  {
+   "id": "center_n17",
+   "title": "Damped centre of mass (17 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17)/damping",
+   "eigenvalue": "0",
+   "conditions": "17 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 17"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n17",
+   "title": "Energy (17 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + periodic*exp(q_17 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "17 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_17 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 17",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n18",
+   "title": "Total momentum (18 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18",
+   "eigenvalue": "-damping",
+   "conditions": "18 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 18"
+    ]
+   }
+  },
+  {
+   "id": "center_n18",
+   "title": "Damped centre of mass (18 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18)/damping",
+   "eigenvalue": "0",
+   "conditions": "18 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 18"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n18",
+   "title": "Energy (18 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + periodic*exp(q_18 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "18 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_18 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 18",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n19",
+   "title": "Total momentum (19 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19",
+   "eigenvalue": "-damping",
+   "conditions": "19 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 19"
+    ]
+   }
+  },
+  {
+   "id": "center_n19",
+   "title": "Damped centre of mass (19 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19)/damping",
+   "eigenvalue": "0",
+   "conditions": "19 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 19"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n19",
+   "title": "Energy (19 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + periodic*exp(q_19 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "19 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_19 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 19",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n20",
+   "title": "Total momentum (20 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20",
+   "eigenvalue": "-damping",
+   "conditions": "20 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 20"
+    ]
+   }
+  },
+  {
+   "id": "center_n20",
+   "title": "Damped centre of mass (20 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20)/damping",
+   "eigenvalue": "0",
+   "conditions": "20 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 20"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n20",
+   "title": "Energy (20 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + periodic*exp(q_20 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "20 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_20 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 20",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n21",
+   "title": "Total momentum (21 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21",
+   "eigenvalue": "-damping",
+   "conditions": "21 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 21"
+    ]
+   }
+  },
+  {
+   "id": "center_n21",
+   "title": "Damped centre of mass (21 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21)/damping",
+   "eigenvalue": "0",
+   "conditions": "21 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 21"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n21",
+   "title": "Energy (21 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + periodic*exp(q_21 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "21 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_21 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 21",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n22",
+   "title": "Total momentum (22 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22",
+   "eigenvalue": "-damping",
+   "conditions": "22 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 22"
+    ]
+   }
+  },
+  {
+   "id": "center_n22",
+   "title": "Damped centre of mass (22 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22)/damping",
+   "eigenvalue": "0",
+   "conditions": "22 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 22"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n22",
+   "title": "Energy (22 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + periodic*exp(q_22 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "22 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_22 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 22",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n23",
+   "title": "Total momentum (23 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23",
+   "eigenvalue": "-damping",
+   "conditions": "23 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 23"
+    ]
+   }
+  },
+  {
+   "id": "center_n23",
+   "title": "Damped centre of mass (23 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23)/damping",
+   "eigenvalue": "0",
+   "conditions": "23 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 23"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n23",
+   "title": "Energy (23 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + periodic*exp(q_23 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "23 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_23 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 23",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n24",
+   "title": "Total momentum (24 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24",
+   "eigenvalue": "-damping",
+   "conditions": "24 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 24"
+    ]
+   }
+  },
+  {
+   "id": "center_n24",
+   "title": "Damped centre of mass (24 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24)/damping",
+   "eigenvalue": "0",
+   "conditions": "24 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 24"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n24",
+   "title": "Energy (24 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + periodic*exp(q_24 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "24 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_24 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 24",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n25",
+   "title": "Total momentum (25 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25",
+   "eigenvalue": "-damping",
+   "conditions": "25 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 25"
+    ]
+   }
+  },
+  {
+   "id": "center_n25",
+   "title": "Damped centre of mass (25 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + q_25 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25)/damping",
+   "eigenvalue": "0",
+   "conditions": "25 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 25"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n25",
+   "title": "Energy (25 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2 + p_25^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + exp(q_24 - q_25) + periodic*exp(q_25 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "25 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_25 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 25",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n26",
+   "title": "Total momentum (26 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26",
+   "eigenvalue": "-damping",
+   "conditions": "26 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 26"
+    ]
+   }
+  },
+  {
+   "id": "center_n26",
+   "title": "Damped centre of mass (26 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + q_25 + q_26 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26)/damping",
+   "eigenvalue": "0",
+   "conditions": "26 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 26"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n26",
+   "title": "Energy (26 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2 + p_25^2 + p_26^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + exp(q_24 - q_25) + exp(q_25 - q_26) + periodic*exp(q_26 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "26 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_26 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 26",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n27",
+   "title": "Total momentum (27 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27",
+   "eigenvalue": "-damping",
+   "conditions": "27 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 27"
+    ]
+   }
+  },
+  {
+   "id": "center_n27",
+   "title": "Damped centre of mass (27 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + q_25 + q_26 + q_27 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27)/damping",
+   "eigenvalue": "0",
+   "conditions": "27 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 27"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n27",
+   "title": "Energy (27 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2 + p_25^2 + p_26^2 + p_27^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + exp(q_24 - q_25) + exp(q_25 - q_26) + exp(q_26 - q_27) + periodic*exp(q_27 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "27 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_27 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 27",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n28",
+   "title": "Total momentum (28 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28",
+   "eigenvalue": "-damping",
+   "conditions": "28 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 28"
+    ]
+   }
+  },
+  {
+   "id": "center_n28",
+   "title": "Damped centre of mass (28 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + q_25 + q_26 + q_27 + q_28 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28)/damping",
+   "eigenvalue": "0",
+   "conditions": "28 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 28"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n28",
+   "title": "Energy (28 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2 + p_25^2 + p_26^2 + p_27^2 + p_28^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + exp(q_24 - q_25) + exp(q_25 - q_26) + exp(q_26 - q_27) + exp(q_27 - q_28) + periodic*exp(q_28 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "28 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_28 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 28",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n29",
+   "title": "Total momentum (29 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28 + p_29",
+   "eigenvalue": "-damping",
+   "conditions": "29 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 29"
+    ]
+   }
+  },
+  {
+   "id": "center_n29",
+   "title": "Damped centre of mass (29 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + q_25 + q_26 + q_27 + q_28 + q_29 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28 + p_29)/damping",
+   "eigenvalue": "0",
+   "conditions": "29 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 29"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n29",
+   "title": "Energy (29 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2 + p_25^2 + p_26^2 + p_27^2 + p_28^2 + p_29^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + exp(q_24 - q_25) + exp(q_25 - q_26) + exp(q_26 - q_27) + exp(q_27 - q_28) + exp(q_28 - q_29) + periodic*exp(q_29 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "29 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_29 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 29",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n30",
+   "title": "Total momentum (30 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28 + p_29 + p_30",
+   "eigenvalue": "-damping",
+   "conditions": "30 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 30"
+    ]
+   }
+  },
+  {
+   "id": "center_n30",
+   "title": "Damped centre of mass (30 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + q_25 + q_26 + q_27 + q_28 + q_29 + q_30 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28 + p_29 + p_30)/damping",
+   "eigenvalue": "0",
+   "conditions": "30 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 30"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n30",
+   "title": "Energy (30 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2 + p_25^2 + p_26^2 + p_27^2 + p_28^2 + p_29^2 + p_30^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + exp(q_24 - q_25) + exp(q_25 - q_26) + exp(q_26 - q_27) + exp(q_27 - q_28) + exp(q_28 - q_29) + exp(q_29 - q_30) + periodic*exp(q_30 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "30 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_30 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 30",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n31",
+   "title": "Total momentum (31 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28 + p_29 + p_30 + p_31",
+   "eigenvalue": "-damping",
+   "conditions": "31 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 31"
+    ]
+   }
+  },
+  {
+   "id": "center_n31",
+   "title": "Damped centre of mass (31 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + q_25 + q_26 + q_27 + q_28 + q_29 + q_30 + q_31 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28 + p_29 + p_30 + p_31)/damping",
+   "eigenvalue": "0",
+   "conditions": "31 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 31"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n31",
+   "title": "Energy (31 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2 + p_25^2 + p_26^2 + p_27^2 + p_28^2 + p_29^2 + p_30^2 + p_31^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + exp(q_24 - q_25) + exp(q_25 - q_26) + exp(q_26 - q_27) + exp(q_27 - q_28) + exp(q_28 - q_29) + exp(q_29 - q_30) + exp(q_30 - q_31) + periodic*exp(q_31 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "31 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_31 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 31",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  },
+  {
+   "id": "momentum_n32",
+   "title": "Total momentum (32 sites)",
+   "kind": "exact",
+   "psi": "p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28 + p_29 + p_30 + p_31 + p_32",
+   "eigenvalue": "-damping",
+   "conditions": "32 sites, zero driver; any damping, periodic or open chain",
+   "derivation": "Each bond force acts with opposite signs on its two sites, so the bond terms cancel in the sum: dP/dt = -damping P. The input acts on p_1 only, so a driver breaks it.",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 32"
+    ]
+   }
+  },
+  {
+   "id": "center_n32",
+   "title": "Damped centre of mass (32 sites)",
+   "kind": "exact",
+   "psi": "q_1 + q_2 + q_3 + q_4 + q_5 + q_6 + q_7 + q_8 + q_9 + q_10 + q_11 + q_12 + q_13 + q_14 + q_15 + q_16 + q_17 + q_18 + q_19 + q_20 + q_21 + q_22 + q_23 + q_24 + q_25 + q_26 + q_27 + q_28 + q_29 + q_30 + q_31 + q_32 + (p_1 + p_2 + p_3 + p_4 + p_5 + p_6 + p_7 + p_8 + p_9 + p_10 + p_11 + p_12 + p_13 + p_14 + p_15 + p_16 + p_17 + p_18 + p_19 + p_20 + p_21 + p_22 + p_23 + p_24 + p_25 + p_26 + p_27 + p_28 + p_29 + p_30 + p_31 + p_32)/damping",
+   "eigenvalue": "0",
+   "conditions": "32 sites, zero driver, positive damping; periodic or open chain",
+   "derivation": "d(sum q)/dt = P and dP/dt = -damping P, so sum q + P/damping is conserved: the chain's final position.",
+   "references": [
+    "toda"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "sites - 32"
+    ],
+    "positive": [
+     "damping"
+    ]
+   }
+  },
+  {
+   "id": "energy_n32",
+   "title": "Energy (32 sites)",
+   "kind": "exact",
+   "psi": "(p_1^2 + p_2^2 + p_3^2 + p_4^2 + p_5^2 + p_6^2 + p_7^2 + p_8^2 + p_9^2 + p_10^2 + p_11^2 + p_12^2 + p_13^2 + p_14^2 + p_15^2 + p_16^2 + p_17^2 + p_18^2 + p_19^2 + p_20^2 + p_21^2 + p_22^2 + p_23^2 + p_24^2 + p_25^2 + p_26^2 + p_27^2 + p_28^2 + p_29^2 + p_30^2 + p_31^2 + p_32^2)/2 + alpha^2*(exp(q_1 - q_2) + exp(q_2 - q_3) + exp(q_3 - q_4) + exp(q_4 - q_5) + exp(q_5 - q_6) + exp(q_6 - q_7) + exp(q_7 - q_8) + exp(q_8 - q_9) + exp(q_9 - q_10) + exp(q_10 - q_11) + exp(q_11 - q_12) + exp(q_12 - q_13) + exp(q_13 - q_14) + exp(q_14 - q_15) + exp(q_15 - q_16) + exp(q_16 - q_17) + exp(q_17 - q_18) + exp(q_18 - q_19) + exp(q_19 - q_20) + exp(q_20 - q_21) + exp(q_21 - q_22) + exp(q_22 - q_23) + exp(q_23 - q_24) + exp(q_24 - q_25) + exp(q_25 - q_26) + exp(q_26 - q_27) + exp(q_27 - q_28) + exp(q_28 - q_29) + exp(q_29 - q_30) + exp(q_30 - q_31) + exp(q_31 - q_32) + periodic*exp(q_32 - q_1))",
+   "eigenvalue": "0",
+   "conditions": "32 sites, zero damping and driver; periodic = 1 for the periodic chain (bond q_32 - q_1), 0 for the open one",
+   "derivation": "H = sum p^2/2 + alpha^2 sum exp(q_j - q_(j+1)); the configured field is q' = p, p' = -dH/dq: eigenvalue 0",
+   "references": [
+    "toda",
+    "teschl"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping",
+     "sites - 32",
+     "periodic*(1 - periodic)"
+    ]
+   }
+  }
+ ]
+}

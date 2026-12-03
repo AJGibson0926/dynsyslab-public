@@ -55,23 +55,25 @@ json::Value renderPlotPng(const Payload& input, const std::filesystem::path& out
         payload->pageLabels.clear(); payload->layout.clear(); payload->view = "single_figure";
     }
     if (payload->figures.empty()) throw std::runtime_error("There are no figures to render");
-    if (!(options.fontScale >= 0.5 && options.fontScale <= 4.0))
+    if (options.fontScale) payload->fontScale = options.fontScale;
+    if (!(payload->plotFontScale() >= 0.5 && payload->plotFontScale() <= 4.0))
         throw std::runtime_error("Font scale must be 0.5..4");
+    const bool showToolbar = options.toolbar.value_or(input.layout != "grid");
     GraphicsRuntime runtime;
-    theme::Fonts fonts(options.fontScale);
+    theme::Fonts fonts(payload->plotFontScale());
     InvisibleSurface surface;
     PlotCanvas canvas; PlotDragToolbar toolbar;
     if (!surface.window || !PlotCanvas::registerClass(GetModuleHandleW(nullptr))
         || !canvas.create(surface.window,fonts)
-        || (options.toolbar && !toolbar.create(surface.window,canvas,fonts)))
+        || (showToolbar && !toolbar.create(surface.window,canvas,fonts)))
         throw std::runtime_error("Unable to create invisible plot surface");
     canvas.setPayload(payload);
     if (options.page < 0 || options.page >= canvas.pageCount()) throw std::runtime_error("Page index is out of range");
     canvas.setPage(options.page);
-    const int top = options.toolbar ? toolbar.rowCount()*40 : 0;
+    const int top = showToolbar ? toolbar.rowCount()*40 : 0;
     MoveWindow(surface.window,0,0,options.width,options.height,FALSE);
     MoveWindow(canvas.handle(),0,top,options.width,options.height-top,FALSE);
-    if (options.toolbar) {
+    if (showToolbar) {
         MoveWindow(toolbar.handle(),0,0,options.width,top,FALSE);
         toolbar.updateCoordinates();
     }
@@ -80,7 +82,7 @@ json::Value renderPlotPng(const Payload& input, const std::filesystem::path& out
     Gdiplus::Bitmap bitmap(options.width,options.height,PixelFormat32bppARGB);
     Gdiplus::Graphics graphics(&bitmap);
     HDC dc = graphics.GetHDC();
-    if (options.toolbar) SendMessageW(toolbar.handle(),WM_PRINT,reinterpret_cast<WPARAM>(dc),PRF_CLIENT | PRF_CHILDREN);
+    if (showToolbar) SendMessageW(toolbar.handle(),WM_PRINT,reinterpret_cast<WPARAM>(dc),PRF_CLIENT | PRF_CHILDREN);
     SetViewportOrgEx(dc,0,top,nullptr);
     const auto redraw = [&] {
         const auto start = std::chrono::steady_clock::now();
@@ -92,6 +94,7 @@ json::Value renderPlotPng(const Payload& input, const std::filesystem::path& out
         const auto visible = canvas.visibleFigureIndices();
         for (std::size_t panel = 0; panel < visible.size(); ++panel) {
             const auto& figure = payload->figures[visible[panel]];
+            if (figure.kind == "three_d") throw std::runtime_error("Axis ranges do not apply to three-state views");
             const bool logarithmic = ordinateScale(figure).kind == ValueScaleKind::logarithmic;
             constexpr double inf = std::numeric_limits<double>::infinity();
             double x0 = inf, x1 = -inf, y0 = inf, y1 = -inf;

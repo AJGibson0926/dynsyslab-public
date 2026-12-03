@@ -1,6 +1,8 @@
 // Queue submission: the `queue` job block (retry, dependencies, resources, side tray, spec
 // claims, identical-spec reuse, extension candidates) and campaign job arrays chunked by
 // `campaign.systems_per_job`.
+#include "PipelineFingerprint.hpp"
+#include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/workflow/Queue.hpp>
 
 #include <dynsyslab/core/CampaignRegistry.hpp>
@@ -85,7 +87,10 @@ dynsyslab::core::JobSubmission baseSubmission(const json::Value& job,
     result.resources.memoryBytes = resources.at("memory_mib").isNull() ? limits.maximumMemoryBytes
         : static_cast<std::size_t>(resources.at("memory_mib").number() * 1024.0 * 1024.0);
     result.reserved = queue.at("hold").boolean(false);
-    if (queue.at("spec_claim").boolean(true)) result.specKey = jobSpecKey(job);
+    if (queue.at("spec_claim").boolean(true)) {  // the same job, program and input files
+        result.specKey = jobSpecKey(job) + "|" + dynsyslab::core::sha256Text(
+            detail::pipelineFingerprint() + detail::inputFilesState(job)).substr(0, 16);
+    }
     return result;
 }
 

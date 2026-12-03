@@ -1,0 +1,1353 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "lorenz",
+ "description": "Known Koopman spectrum of the Lorenz system x' = sigma (y - x), y' = x (rho - z) - y, z' = x y - beta z, as data: the principal modes (linear parts) at the origin and at C+-, exact polynomial eigenfunctions on the integrable parameter families (Darboux polynomials with constant cofactor), the global sink's L2 and C0 regions and lattice for rho < 1, and, at the classical parameters, the mixing attractor's continuous spectrum on the imaginary axis in L2 of its SRB measure.",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597): section 6 (eigenfunctions at equilibria)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (principal eigenfunctions and their products on an attracting equilibrium's basin)",
+  "lorenz": "Lorenz (1963), J. Atmos. Sci. 20:130-141",
+  "sparrow": "Sparrow (1982), The Lorenz Equations, Springer Appl. Math. Sci. 41, ch. 2 and appendix C (global stability of the origin for rho < 1)",
+  "kus": "Kus (1983), J. Phys. A 16:L689-L691 (time-dependent integrals of the Lorenz system)",
+  "segur": "Segur (1982), in Mathematical Methods in Hydrodynamics and Integrability in Dynamical Systems, AIP Conf. Proc. 88:211-228",
+  "llibre": "Llibre and Zhang (2002), J. Math. Phys. 43:1622-1645 (invariant algebraic surfaces of the Lorenz system)",
+  "tucker": "Tucker (2002), Found. Comput. Math. 2:53-117 (a rigorous ODE solver and Smale's 14th problem: the Lorenz attractor exists at sigma = 10, rho = 28, beta = 8/3 and is robust and singular-hyperbolic, with an SRB measure)",
+  "lmp": "Luzzatto, Melbourne and Paccaut (2005), Commun. Math. Phys. 260:393-401 (the Lorenz attractor is mixing)",
+  "am": "Araujo and Melbourne (2016), Ann. Henri Poincare 17:2975-3004 (exponential decay of correlations for the classical Lorenz attractor)",
+  "halmos": "Halmos (1956), Lectures on Ergodic Theory, Math. Soc. Japan (an aperiodic measure-preserving map's unitary operator has the whole circle as spectrum; Rokhlin towers)"
+ },
+ "definitions": [
+  [
+   "lo_disc",
+   "(sigma - 1)^2 + 4*sigma*rho"
+  ],
+  [
+   "lo_lp",
+   "(sqrt(lo_disc) - sigma - 1)/2"
+  ],
+  [
+   "lo_lm",
+   "(0 - sqrt(lo_disc) - sigma - 1)/2"
+  ],
+  [
+   "lc_q",
+   "sqrt(beta*(rho - 1))"
+  ],
+  [
+   "cp_c2",
+   "sigma + beta + 1"
+  ],
+  [
+   "cp_c1",
+   "beta*(sigma + rho)"
+  ],
+  [
+   "cp_c0",
+   "2*sigma*beta*(rho - 1)"
+  ],
+  [
+   "cp_l0",
+   "polyroot(0, 1, cp_c2, cp_c1, cp_c0)"
+  ],
+  [
+   "cp_B",
+   "cp_c2 + cp_l0"
+  ],
+  [
+   "cp_C",
+   "cp_c1 + cp_l0*cp_B"
+  ],
+  [
+   "cp_D",
+   "cp_B^2 - 4*cp_C"
+  ],
+  [
+   "cp_al",
+   "(0 - cp_B)/2"
+  ],
+  [
+   "cp_om",
+   "sqrt(0 - cp_D)/2"
+  ],
+  [
+   "cp_l1",
+   "(sqrt(cp_D) - cp_B)/2"
+  ],
+  [
+   "cp_l2",
+   "(0 - sqrt(cp_D) - cp_B)/2"
+  ],
+  [
+   "cp_w00",
+   "(1)*(cp_l0)^2 + (2 + beta)*(cp_l0) + (2*beta)"
+  ],
+  [
+   "cp_w01",
+   "(1)*(cp_l0)^2 + (2*sigma + beta)*(cp_l0) + (2*sigma*beta)"
+  ],
+  [
+   "cp_w02",
+   "(0)*(cp_l0)^2 + (0 - lc_q)*(cp_l0) + (0 - 2*sigma*lc_q)"
+  ],
+  [
+   "cp_w10",
+   "(1)*(cp_l1)^2 + (2 + beta)*(cp_l1) + (2*beta)"
+  ],
+  [
+   "cp_w11",
+   "(1)*(cp_l1)^2 + (2*sigma + beta)*(cp_l1) + (2*sigma*beta)"
+  ],
+  [
+   "cp_w12",
+   "(0)*(cp_l1)^2 + (0 - lc_q)*(cp_l1) + (0 - 2*sigma*lc_q)"
+  ],
+  [
+   "cp_w20",
+   "(1)*(cp_l2)^2 + (2 + beta)*(cp_l2) + (2*beta)"
+  ],
+  [
+   "cp_w21",
+   "(1)*(cp_l2)^2 + (2*sigma + beta)*(cp_l2) + (2*sigma*beta)"
+  ],
+  [
+   "cp_w22",
+   "(0)*(cp_l2)^2 + (0 - lc_q)*(cp_l2) + (0 - 2*sigma*lc_q)"
+  ],
+  [
+   "cp_wc0_re",
+   "(1)*((cp_al)^2 - (cp_om)^2) + (2 + beta)*(cp_al) + (2*beta)"
+  ],
+  [
+   "cp_wc0_im",
+   "(2*(1)*(cp_al) + (2 + beta))*(cp_om)"
+  ],
+  [
+   "cp_wc1_re",
+   "(1)*((cp_al)^2 - (cp_om)^2) + (2*sigma + beta)*(cp_al) + (2*sigma*beta)"
+  ],
+  [
+   "cp_wc1_im",
+   "(2*(1)*(cp_al) + (2*sigma + beta))*(cp_om)"
+  ],
+  [
+   "cp_wc2_re",
+   "(0)*((cp_al)^2 - (cp_om)^2) + (0 - lc_q)*(cp_al) + (0 - 2*sigma*lc_q)"
+  ],
+  [
+   "cp_wc2_im",
+   "(2*(0)*(cp_al) + (0 - lc_q))*(cp_om)"
+  ],
+  [
+   "cp_d0",
+   "(x) - (lc_q)"
+  ],
+  [
+   "cp_d1",
+   "(y) - (lc_q)"
+  ],
+  [
+   "cp_d2",
+   "(z) - (rho - 1)"
+  ],
+  [
+   "cm_c2",
+   "sigma + beta + 1"
+  ],
+  [
+   "cm_c1",
+   "beta*(sigma + rho)"
+  ],
+  [
+   "cm_c0",
+   "2*sigma*beta*(rho - 1)"
+  ],
+  [
+   "cm_l0",
+   "polyroot(0, 1, cm_c2, cm_c1, cm_c0)"
+  ],
+  [
+   "cm_B",
+   "cm_c2 + cm_l0"
+  ],
+  [
+   "cm_C",
+   "cm_c1 + cm_l0*cm_B"
+  ],
+  [
+   "cm_D",
+   "cm_B^2 - 4*cm_C"
+  ],
+  [
+   "cm_al",
+   "(0 - cm_B)/2"
+  ],
+  [
+   "cm_om",
+   "sqrt(0 - cm_D)/2"
+  ],
+  [
+   "cm_l1",
+   "(sqrt(cm_D) - cm_B)/2"
+  ],
+  [
+   "cm_l2",
+   "(0 - sqrt(cm_D) - cm_B)/2"
+  ],
+  [
+   "cm_w00",
+   "(1)*(cm_l0)^2 + (2 + beta)*(cm_l0) + (2*beta)"
+  ],
+  [
+   "cm_w01",
+   "(1)*(cm_l0)^2 + (2*sigma + beta)*(cm_l0) + (2*sigma*beta)"
+  ],
+  [
+   "cm_w02",
+   "(0)*(cm_l0)^2 + (lc_q)*(cm_l0) + (2*sigma*lc_q)"
+  ],
+  [
+   "cm_w10",
+   "(1)*(cm_l1)^2 + (2 + beta)*(cm_l1) + (2*beta)"
+  ],
+  [
+   "cm_w11",
+   "(1)*(cm_l1)^2 + (2*sigma + beta)*(cm_l1) + (2*sigma*beta)"
+  ],
+  [
+   "cm_w12",
+   "(0)*(cm_l1)^2 + (lc_q)*(cm_l1) + (2*sigma*lc_q)"
+  ],
+  [
+   "cm_w20",
+   "(1)*(cm_l2)^2 + (2 + beta)*(cm_l2) + (2*beta)"
+  ],
+  [
+   "cm_w21",
+   "(1)*(cm_l2)^2 + (2*sigma + beta)*(cm_l2) + (2*sigma*beta)"
+  ],
+  [
+   "cm_w22",
+   "(0)*(cm_l2)^2 + (lc_q)*(cm_l2) + (2*sigma*lc_q)"
+  ],
+  [
+   "cm_wc0_re",
+   "(1)*((cm_al)^2 - (cm_om)^2) + (2 + beta)*(cm_al) + (2*beta)"
+  ],
+  [
+   "cm_wc0_im",
+   "(2*(1)*(cm_al) + (2 + beta))*(cm_om)"
+  ],
+  [
+   "cm_wc1_re",
+   "(1)*((cm_al)^2 - (cm_om)^2) + (2*sigma + beta)*(cm_al) + (2*sigma*beta)"
+  ],
+  [
+   "cm_wc1_im",
+   "(2*(1)*(cm_al) + (2*sigma + beta))*(cm_om)"
+  ],
+  [
+   "cm_wc2_re",
+   "(0)*((cm_al)^2 - (cm_om)^2) + (lc_q)*(cm_al) + (2*sigma*lc_q)"
+  ],
+  [
+   "cm_wc2_im",
+   "(2*(0)*(cm_al) + (lc_q))*(cm_om)"
+  ],
+  [
+   "cm_d0",
+   "(x) - ((0 - lc_q))"
+  ],
+  [
+   "cm_d1",
+   "(y) - ((0 - lc_q))"
+  ],
+  [
+   "cm_d2",
+   "(z) - (rho - 1)"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "origin_unstable",
+   "title": "Origin: principal mode of L+ = (-(sigma + 1) + sqrt((sigma - 1)^2 + 4 sigma rho))/2",
+   "kind": "principal",
+   "psi": "(lo_lp + 1)*x + sigma*y",
+   "eigenvalue": "lo_lp",
+   "conditions": "Unforced, at the origin (an equilibrium for every parameter). The Jacobian [[-sigma, sigma, 0], [rho, -1, 0], [0, 0, -beta]] has real eigenvalues when (sigma - 1)^2 + 4 sigma rho > 0. Linearization: exact at the origin only (the system implements no drift expressions, so no series). L+ > 0 for rho > 1 (the origin is a saddle), L+ < 0 for rho < 1.",
+   "derivation": "Left eigenvectors of the (x, y) block [[-sigma, sigma], [rho, -1]]: w = (L + 1, sigma), since the second column of w A = L w reads sigma w_1 - w_2 = L w_2. L solves L^2 + (sigma + 1) L - sigma (rho - 1) = 0. Check: d/dt[(L + 1) x + sigma y] = L[(L + 1) x + sigma y] - sigma x z, the remainder quadratic.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "sigma^2",
+     "lo_disc",
+     "lo_lp^2"
+    ]
+   }
+  },
+  {
+   "id": "origin_stable",
+   "title": "Origin: principal mode of L- = (-(sigma + 1) - sqrt((sigma - 1)^2 + 4 sigma rho))/2",
+   "kind": "principal",
+   "psi": "(lo_lm + 1)*x + sigma*y",
+   "eigenvalue": "lo_lm",
+   "conditions": "Unforced, at the origin (an equilibrium for every parameter). The Jacobian [[-sigma, sigma, 0], [rho, -1, 0], [0, 0, -beta]] has real eigenvalues when (sigma - 1)^2 + 4 sigma rho > 0. Linearization: exact at the origin only (the system implements no drift expressions, so no series).",
+   "derivation": "Left eigenvectors of the (x, y) block [[-sigma, sigma], [rho, -1]]: w = (L + 1, sigma), since the second column of w A = L w reads sigma w_1 - w_2 = L w_2. L solves L^2 + (sigma + 1) L - sigma (rho - 1) = 0. Check: d/dt[(L + 1) x + sigma y] = L[(L + 1) x + sigma y] - sigma x z, the remainder quadratic.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "sigma^2",
+     "lo_disc",
+     "lo_lm^2"
+    ]
+   }
+  },
+  {
+   "id": "origin_z",
+   "title": "Origin: principal mode z of L = -beta",
+   "kind": "principal",
+   "psi": "z",
+   "eigenvalue": "0 - beta",
+   "conditions": "Unforced, at the origin. Linearization: z' = -beta z + x y, the remainder quadratic.",
+   "derivation": "The Jacobian at the origin is block diagonal; (0, 0, 1) is the left eigenvector of -beta.",
+   "references": [
+    "lorenz",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta^2"
+    ]
+   }
+  },
+  {
+   "id": "darboux_beta_2sigma",
+   "title": "x^2 - 2 sigma z (beta = 2 sigma), eigenvalue -2 sigma",
+   "kind": "exact",
+   "psi": "x^2 - 2*sigma*z",
+   "eigenvalue": "0 - 2*sigma",
+   "conditions": "Unforced, beta = 2 sigma, any rho: (x^2 - 2 sigma z) exp(2 sigma t) is a time-dependent integral.",
+   "derivation": "d/dt(x^2 - 2 sigma z) = 2 sigma x (y - x) - 2 sigma (x y - beta z) = -2 sigma x^2 + 2 sigma beta z = -2 sigma (x^2 - 2 sigma z) when beta = 2 sigma.",
+   "references": [
+    "kus",
+    "segur",
+    "llibre"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "near": [
+     [
+      "beta - 2*sigma",
+      1e-12
+     ]
+    ],
+    "positive": [
+     "sigma^2"
+    ]
+   }
+  },
+  {
+   "id": "darboux_yz",
+   "title": "y^2 + z^2 (beta = 1, rho = 0), eigenvalue -2",
+   "kind": "exact",
+   "psi": "y^2 + z^2",
+   "eigenvalue": "0 - 2",
+   "conditions": "Unforced, beta = 1, rho = 0, any sigma.",
+   "derivation": "d/dt(y^2 + z^2) = 2 y (rho x - x z - y) + 2 z (x y - beta z) = 2 rho x y - 2 y^2 - 2 beta z^2 = -2 (y^2 + z^2) when rho = 0, beta = 1.",
+   "references": [
+    "kus",
+    "llibre"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "rho"
+    ],
+    "near": [
+     [
+      "beta - 1",
+      1e-12
+     ]
+    ]
+   }
+  },
+  {
+   "id": "darboux_sigma1",
+   "title": "rho x^2 - y^2 - z^2 (sigma = beta = 1), eigenvalue -2",
+   "kind": "exact",
+   "psi": "rho*x^2 - y^2 - z^2",
+   "eigenvalue": "0 - 2",
+   "conditions": "Unforced, sigma = 1, beta = 1, any rho (at rho = 0 it is -(y^2 + z^2)).",
+   "derivation": "d/dt(rho x^2 - y^2 - z^2) = 2 rho sigma x (y - x) - 2 rho x y + 2 y^2 + 2 beta z^2 = -2 (rho x^2 - y^2 - z^2) when sigma = beta = 1.",
+   "references": [
+    "kus",
+    "llibre"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "near": [
+     [
+      "sigma - 1",
+      1e-12
+     ],
+     [
+      "beta - 1",
+      1e-12
+     ]
+    ]
+   }
+  },
+  {
+   "id": "darboux_quartic_family",
+   "title": "Quartic Darboux polynomial (beta = 6 sigma - 2, rho = 2 sigma - 1), eigenvalue -4 sigma",
+   "kind": "exact",
+   "psi": "x^4 - 4*sigma*x^2*z + 8*sigma*(2*sigma - 1)*x*y - 4*sigma^2*y^2 - 4*(2*sigma - 1)^2*x^2",
+   "eigenvalue": "0 - 4*sigma",
+   "conditions": "Unforced, beta = 6 sigma - 2 and rho = 2 sigma - 1.",
+   "derivation": "Direct substitution: grad(F).f + 4 sigma F vanishes identically on beta = 6 sigma - 2, rho = 2 sigma - 1 (checked symbolically: research/koopman-catalog-2026-12-03/check/lorenz_darboux.m, the null space of F -> grad(F).f - K F over all monomials of degree <= 4 is one-dimensional).",
+   "references": [
+    "kus",
+    "segur",
+    "llibre"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "near": [
+     [
+      "beta - 6*sigma + 2",
+      1e-12
+     ],
+     [
+      "rho - 2*sigma + 1",
+      1e-12
+     ]
+    ],
+    "positive": [
+     "sigma^2"
+    ]
+   }
+  },
+  {
+   "id": "darboux_sigma_third",
+   "title": "Quartic Darboux polynomial (sigma = 1/3, beta = 0), eigenvalue -4/3",
+   "kind": "exact",
+   "psi": "x^4 - 4/3*x^2*z + 4/3*rho*x^2 - 8/9*x*y - 4/9*y^2",
+   "eigenvalue": "0 - 4/3",
+   "conditions": "Unforced, sigma = 1/3, beta = 0, any rho.",
+   "derivation": "Direct substitution (lorenz_darboux.m): grad(F).f = -(4/3) F identically when sigma = 1/3 and beta = 0.",
+   "references": [
+    "kus",
+    "segur",
+    "llibre"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "beta"
+    ],
+    "near": [
+     [
+      "sigma - 1/3",
+      1e-12
+     ]
+    ]
+   }
+  },
+  {
+   "id": "darboux_beta4",
+   "title": "Quartic Darboux polynomial (sigma = 1, beta = 4), eigenvalue -4",
+   "kind": "exact",
+   "psi": "x^4 - 4*x^2*z + 8*x*y - 4*y^2 - 4*rho*x^2 + 16*(rho - 1)*z",
+   "eigenvalue": "0 - 4",
+   "conditions": "Unforced, sigma = 1, beta = 4, any rho.",
+   "derivation": "Direct substitution (lorenz_darboux.m): grad(F).f = -4 F identically when sigma = 1 and beta = 4.",
+   "references": [
+    "kus",
+    "segur",
+    "llibre"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "near": [
+     [
+      "sigma - 1",
+      1e-12
+     ],
+     [
+      "beta - 4",
+      1e-12
+     ]
+    ]
+   }
+  },
+  {
+   "id": "cplus_real",
+   "title": "C+: principal mode of the largest real eigenvalue",
+   "kind": "principal",
+   "psi": "cp_w00*cp_d0 + cp_w01*cp_d1 + cp_w02*cp_d2",
+   "eigenvalue": "cp_l0",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair, or three distinct real roots.",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (0 - lc_q) L + (0 - 2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cp_D^2",
+     "cp_l0^2",
+     "(3*cp_l0^2 + 2*cp_c2*cp_l0 + cp_c1)^2",
+     "cp_w00^2 + cp_w01^2 + cp_w02^2"
+    ]
+   }
+  },
+  {
+   "id": "cplus_upper",
+   "title": "C+: principal mode of the middle real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "cp_w10*cp_d0 + cp_w11*cp_d1 + cp_w12*cp_d2",
+   "eigenvalue": "cp_l1",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (0 - lc_q) L + (0 - 2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cp_D",
+     "cp_l1^2",
+     "(3*cp_l1^2 + 2*cp_c2*cp_l1 + cp_c1)^2",
+     "cp_w10^2 + cp_w11^2 + cp_w12^2"
+    ]
+   }
+  },
+  {
+   "id": "cplus_lower",
+   "title": "C+: principal mode of the smallest real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "cp_w20*cp_d0 + cp_w21*cp_d1 + cp_w22*cp_d2",
+   "eigenvalue": "cp_l2",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (0 - lc_q) L + (0 - 2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cp_D",
+     "cp_l2^2",
+     "(3*cp_l2^2 + 2*cp_c2*cp_l2 + cp_c1)^2",
+     "cp_w20^2 + cp_w21^2 + cp_w22^2"
+    ]
+   }
+  },
+  {
+   "id": "cplus_focus",
+   "title": "C+: principal mode of the complex pair",
+   "kind": "principal",
+   "psi": "cp_wc0_re*cp_d0 + cp_wc1_re*cp_d1 + cp_wc2_re*cp_d2",
+   "psi_imag": "(cp_wc0_im*cp_d0 + cp_wc1_im*cp_d1 + cp_wc2_im*cp_d2)",
+   "eigenvalue": "cp_al",
+   "eigenvalue_imag": "cp_om",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (0 - lc_q) L + (0 - 2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "0 - cp_D",
+     "cp_al^2",
+     "cp_wc0_re^2 + cp_wc0_im^2 + cp_wc1_re^2 + cp_wc1_im^2 + cp_wc2_re^2 + cp_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "cplus_focus_conjugate",
+   "title": "C+: principal mode of the complex pair (conjugate)",
+   "kind": "principal",
+   "psi": "cp_wc0_re*cp_d0 + cp_wc1_re*cp_d1 + cp_wc2_re*cp_d2",
+   "psi_imag": "0 - (cp_wc0_im*cp_d0 + cp_wc1_im*cp_d1 + cp_wc2_im*cp_d2)",
+   "eigenvalue": "cp_al",
+   "eigenvalue_imag": "0 - cp_om",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (0 - lc_q) L + (0 - 2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om. Complex conjugate of the focus entry.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "0 - cp_D",
+     "cp_al^2",
+     "cp_wc0_re^2 + cp_wc0_im^2 + cp_wc1_re^2 + cp_wc1_im^2 + cp_wc2_re^2 + cp_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "cminus_real",
+   "title": "C-: principal mode of the largest real eigenvalue",
+   "kind": "principal",
+   "psi": "cm_w00*cm_d0 + cm_w01*cm_d1 + cm_w02*cm_d2",
+   "eigenvalue": "cm_l0",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair, or three distinct real roots.",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (lc_q) L + (2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cm_D^2",
+     "cm_l0^2",
+     "(3*cm_l0^2 + 2*cm_c2*cm_l0 + cm_c1)^2",
+     "cm_w00^2 + cm_w01^2 + cm_w02^2"
+    ]
+   }
+  },
+  {
+   "id": "cminus_upper",
+   "title": "C-: principal mode of the middle real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "cm_w10*cm_d0 + cm_w11*cm_d1 + cm_w12*cm_d2",
+   "eigenvalue": "cm_l1",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (lc_q) L + (2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cm_D",
+     "cm_l1^2",
+     "(3*cm_l1^2 + 2*cm_c2*cm_l1 + cm_c1)^2",
+     "cm_w10^2 + cm_w11^2 + cm_w12^2"
+    ]
+   }
+  },
+  {
+   "id": "cminus_lower",
+   "title": "C-: principal mode of the smallest real eigenvalue (three real roots)",
+   "kind": "principal",
+   "psi": "cm_w20*cm_d0 + cm_w21*cm_d1 + cm_w22*cm_d2",
+   "eigenvalue": "cm_l2",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). Three distinct real roots (D > 0).",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (lc_q) L + (2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cm_D",
+     "cm_l2^2",
+     "(3*cm_l2^2 + 2*cm_c2*cm_l2 + cm_c1)^2",
+     "cm_w20^2 + cm_w21^2 + cm_w22^2"
+    ]
+   }
+  },
+  {
+   "id": "cminus_focus",
+   "title": "C-: principal mode of the complex pair",
+   "kind": "principal",
+   "psi": "cm_wc0_re*cm_d0 + cm_wc1_re*cm_d1 + cm_wc2_re*cm_d2",
+   "psi_imag": "(cm_wc0_im*cm_d0 + cm_wc1_im*cm_d1 + cm_wc2_im*cm_d2)",
+   "eigenvalue": "cm_al",
+   "eigenvalue_imag": "cm_om",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (lc_q) L + (2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "0 - cm_D",
+     "cm_al^2",
+     "cm_wc0_re^2 + cm_wc0_im^2 + cm_wc1_re^2 + cm_wc1_im^2 + cm_wc2_re^2 + cm_wc2_im^2"
+    ]
+   }
+  },
+  {
+   "id": "cminus_focus_conjugate",
+   "title": "C-: principal mode of the complex pair (conjugate)",
+   "kind": "principal",
+   "psi": "cm_wc0_re*cm_d0 + cm_wc1_re*cm_d1 + cm_wc2_re*cm_d2",
+   "psi_imag": "0 - (cm_wc0_im*cm_d0 + cm_wc1_im*cm_d1 + cm_wc2_im*cm_d2)",
+   "eigenvalue": "cm_al",
+   "eigenvalue_imag": "0 - cm_om",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). Linearization: exact at the equilibrium only (no drift expressions, so no series). One real root and a complex pair (D < 0).",
+   "derivation": "At C+- the Jacobian is [[-sigma, sigma, 0], [1, -1, -s q], [s q, s q, -beta]] (s = +-1, rho - z = 1). Left eigenvector: the difference of the first two columns of w A = L w gives (L + 2) w_2 = (L + 2 sigma) w_1, the third gives w_3 = -s q w_2/(L + beta), so w = ((L + 2)(L + beta), (L + 2 sigma)(L + beta), -s q (L + 2 sigma)); the second column then reduces to the characteristic polynomial. At beta = 2 sigma, L = -beta is a root and this w vanishes there (the entry then does not apply). Characteristic polynomial L^3 + c2 L^2 + c1 L + c0 with c2 = sigma + beta + 1, c1 = beta*(sigma + rho), c0 = 2*sigma*beta*(rho - 1); left eigenvector (w A = L w) w_1 = (1) L^2 + (2 + beta) L + (2*beta); w_2 = (1) L^2 + (2*sigma + beta) L + (2*sigma*beta); w_3 = (0) L^2 + (lc_q) L + (2*sigma*lc_q). The largest real root is polyroot(0, 1, c2, c1, c0); dividing it out leaves L^2 + B L + C, B = c2 + l0, C = c1 + l0 B, whose roots are the other two. For L = al + i om: Re w = A (al^2 - om^2) + B al + C, Im w = (2 A al + B) om. Complex conjugate of the focus entry.",
+   "references": [
+    "lorenz",
+    "sparrow",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "0 - cm_D",
+     "cm_al^2",
+     "cm_wc0_re^2 + cm_wc0_im^2 + cm_wc1_re^2 + cm_wc1_im^2 + cm_wc2_re^2 + cm_wc2_im^2"
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "origin_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < (\\sigma + \\beta + 1)/2  (origin, \\rho < 1)",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of the origin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < (sigma + beta + 1)/2 = -trace(Df)/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "(sigma + beta + 1)/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, sigma > 0, beta > 0, -3 < rho < 1: the origin attracts every state (V = x^2/sigma + y^2 + z^2 has V' = -2x^2 + 2(1 + rho) x y - 2y^2 - 2 beta z^2 < 0).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y) on a fundamental domain D; its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k with det Dphi_k = exp(k div f) exactly, div f = -(sigma + 1 + beta) everywhere (Liouville). Finite exactly when Re mu < (sigma + 1 + beta)/2.",
+   "references": [
+    "mezic",
+    "sparrow"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "sigma",
+     "beta",
+     "1 - rho",
+     "rho + 3"
+    ]
+   }
+  },
+  {
+   "id": "origin_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (\\mathbb{R}^3, \\rho < 1)",
+   "function_space": "continuous functions on R^3 (the origin's basin)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants)",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, sigma > 0, beta > 0, -3 < rho < 1 (global attraction, as for origin_l2).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y) with h continuous on a level set of V; continuous at the origin exactly when Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "sparrow"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "sigma",
+     "beta",
+     "1 - rho",
+     "rho + 3"
+    ]
+   }
+  },
+  {
+   "id": "attractor_constants",
+   "part": "point",
+   "space_label": "L^2(\\mu)",
+   "label": "\\lambda = 0  (constants, SRB measure)",
+   "function_space": "L2 of the SRB measure mu of the Lorenz attractor",
+   "multiplicity": "1",
+   "description": "lambda = 0, simple: the constants (mu is ergodic)",
+   "pieces": [
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, the classical parameters sigma = 10, rho = 28, beta = 8/3 (where the attractor and its SRB measure are proved to exist).",
+   "derivation": "Tucker (2002) proves the attractor exists and is a robust singular-hyperbolic attractor with an ergodic SRB measure; Luzzatto, Melbourne and Paccaut (2005) prove the flow is mixing for it. Ergodicity makes 0 simple; mixing (hence weak mixing) excludes every other eigenvalue in L2(mu).",
+   "references": [
+    "tucker",
+    "lmp",
+    "am"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "near": [
+     [
+      "sigma - 10",
+      1e-09
+     ],
+     [
+      "rho - 28",
+      1e-09
+     ],
+     [
+      "beta - 8/3",
+      1e-09
+     ]
+    ]
+   }
+  },
+  {
+   "id": "attractor_continuous",
+   "part": "continuous",
+   "space_label": "L^2_0(\\mu)",
+   "label": "i\\mathbb{R}  (continuous, mixing Lorenz attractor)",
+   "function_space": "L2_0 of the SRB measure mu of the Lorenz attractor (zero-mean functions)",
+   "multiplicity": "",
+   "description": "the whole imaginary axis, purely continuous spectrum: no eigenvalues",
+   "pieces": [
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      false,
+      false,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, the classical parameters sigma = 10, rho = 28, beta = 8/3 only (proved there; robust to small perturbations, but no explicit neighbourhood is given).",
+   "derivation": "The Koopman group is unitary on L2(mu), so its generator's spectrum lies on the imaginary axis. Mixing (Luzzatto, Melbourne and Paccaut 2005; exponential mixing, Araujo and Melbourne 2016) implies weak mixing: no eigenfunction in L2_0, so the spectrum there is purely continuous. The flow on the attractor is aperiodic (mu gives no mass to the equilibrium or to any periodic orbit), so Rokhlin towers give approximate eigenfunctions at every frequency and the spectrum is the whole axis (Halmos 1956).",
+   "references": [
+    "tucker",
+    "lmp",
+    "am",
+    "halmos"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "near": [
+     [
+      "sigma - 10",
+      1e-09
+     ],
+     [
+      "rho - 28",
+      1e-09
+     ],
+     [
+      "beta - 8/3",
+      1e-09
+     ]
+    ]
+   }
+  },
+  {
+   "id": "cplus_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (C+ = (q, q, rho - 1))",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of C+ = (q, q, rho - 1) in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -trace(Df(x*))/2 = c2/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "cp_c2/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). The equilibrium attracts: all roots in Re L < 0 (Routh-Hurwitz: c2 > 0, c0 > 0, c2 c1 > c0).",
+   "derivation": "Take a fundamental domain D crossed once by every orbit entering the neighbourhood N and set G(phi_t(y)) = exp(mu t) h(y) for y on D and any bounded h: an eigenfunction with eigenvalue mu, one per h (infinite multiplicity). Its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k, and det Dphi_k is comparable to exp(k tr Df(x*)) (Liouville's formula), so G is in L2 exactly when 2 Re mu + tr Df(x*) < 0; tr Df(x*) = -c2.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cp_c2",
+     "cp_c0",
+     "cp_c2*cp_c1 - cp_c0"
+    ]
+   }
+  },
+  {
+   "id": "cplus_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (C+ = (q, q, rho - 1))",
+   "function_space": "continuous functions on the basin of C+ = (q, q, rho - 1)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants): every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). The equilibrium attracts (Routh-Hurwitz).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a sphere-like section S of the basin crossed once by every orbit (a level set of a Lyapunov function), is continuous on the basin without x*, and continuous at x* exactly when |G| -> 0 as t -> infinity, i.e. Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cp_c2",
+     "cp_c0",
+     "cp_c2*cp_c1 - cp_c0"
+    ]
+   }
+  },
+  {
+   "id": "cminus_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mathrm{tr}\\,Df/2  (C- = (-q, -q, rho - 1))",
+   "function_space": "L2 (Lebesgue) of a compact forward-invariant neighbourhood of C- = (-q, -q, rho - 1) in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -trace(Df(x*))/2 = c2/2: every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "cm_c2/2"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). The equilibrium attracts: all roots in Re L < 0 (Routh-Hurwitz: c2 > 0, c0 > 0, c2 c1 > c0).",
+   "derivation": "Take a fundamental domain D crossed once by every orbit entering the neighbourhood N and set G(phi_t(y)) = exp(mu t) h(y) for y on D and any bounded h: an eigenfunction with eigenvalue mu, one per h (infinite multiplicity). Its L2 norm is sum_k exp(2 Re(mu) k) integral_D |h|^2 det Dphi_k, and det Dphi_k is comparable to exp(k tr Df(x*)) (Liouville's formula), so G is in L2 exactly when 2 Re mu + tr Df(x*) < 0; tr Df(x*) = -c2.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cm_c2",
+     "cm_c0",
+     "cm_c2*cm_c1 - cm_c0"
+    ]
+   }
+  },
+  {
+   "id": "cminus_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (C- = (-q, -q, rho - 1))",
+   "function_space": "continuous functions on the basin of C- = (-q, -q, rho - 1)",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and lambda = 0 (the constants): every such point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "0"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      "0",
+      "0"
+     ],
+     "imag": [
+      "0",
+      "0"
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). The equilibrium attracts (Routh-Hurwitz).",
+   "derivation": "G(phi_t(y)) = exp(mu t) h(y), h continuous on a sphere-like section S of the basin crossed once by every orbit (a level set of a Lyapunov function), is continuous on the basin without x*, and continuous at x* exactly when |G| -> 0 as t -> infinity, i.e. Re mu < 0; mu = 0 leaves the constants.",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cm_c2",
+     "cm_c0",
+     "cm_c2*cm_c1 - cm_c0"
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "origin_lattice",
+   "generators": [
+    "origin_unstable",
+    "origin_stable",
+    "origin_z"
+   ],
+   "function_space": "smooth (C^infinity) functions on R^3 (the origin's basin for -3 < rho < 1)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, sigma > 0, beta > 0, -3 < rho < 1, real eigenvalues, and no resonance L_i = sum n_j L_j (sum n_j >= 2) among L+, L-, -beta (not checked here).",
+   "derivation": "On the basin of an attracting, nonresonant equilibrium each left eigenvector extends to a smooth principal eigenfunction (Kvalheim and Revzen 2021); products psi_+^k psi_-^m z-mode^n have eigenvalue k L+ + m L- - n beta.",
+   "references": [
+    "kvalheim",
+    "mezic",
+    "sparrow"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "sigma",
+     "beta",
+     "1 - rho",
+     "rho + 3",
+     "lo_disc"
+    ]
+   }
+  },
+  {
+   "id": "cplus_lattice_focus",
+   "generators": [
+    "cplus_real",
+    "cplus_focus",
+    "cplus_focus_conjugate"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of C+ = (q, q, rho - 1)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. One real root and a complex pair.",
+   "derivation": "Products psi_r^k psi^m conj(psi)^n of eigenfunctions are eigenfunctions with eigenvalue k L_r + m L + n conj(L) (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cp_c2",
+     "cp_c0",
+     "cp_c2*cp_c1 - cp_c0",
+     "0 - cp_D"
+    ]
+   }
+  },
+  {
+   "id": "cplus_lattice_real",
+   "generators": [
+    "cplus_real",
+    "cplus_upper",
+    "cplus_lower"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of C+ = (q, q, rho - 1)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C+ = (q, q, rho - 1), q = sqrt(beta (rho - 1)). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. Three distinct real roots.",
+   "derivation": "Products psi_0^k psi_1^m psi_2^n of eigenfunctions are eigenfunctions with eigenvalue k L_0 + m L_1 + n L_2 (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cp_c2",
+     "cp_c0",
+     "cp_c2*cp_c1 - cp_c0",
+     "cp_D"
+    ]
+   }
+  },
+  {
+   "id": "cminus_lattice_focus",
+   "generators": [
+    "cminus_real",
+    "cminus_focus",
+    "cminus_focus_conjugate"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of C- = (-q, -q, rho - 1)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. One real root and a complex pair.",
+   "derivation": "Products psi_r^k psi^m conj(psi)^n of eigenfunctions are eigenfunctions with eigenvalue k L_r + m L + n conj(L) (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cm_c2",
+     "cm_c0",
+     "cm_c2*cm_c1 - cm_c0",
+     "0 - cm_D"
+    ]
+   }
+  },
+  {
+   "id": "cminus_lattice_real",
+   "generators": [
+    "cminus_real",
+    "cminus_upper",
+    "cminus_lower"
+   ],
+   "function_space": "smooth (C^infinity) functions on the basin of C- = (-q, -q, rho - 1)",
+   "space_label": "C^{\\infty}",
+   "conditions": "Unforced, rho > 1, beta > 0: the equilibrium C- = (-q, -q, rho - 1), q = sqrt(beta (rho - 1)). The equilibrium attracts (Routh-Hurwitz) and its eigenvalues are not resonant (no L_i = sum_j n_j L_j with sum n_j >= 2); a resonance is not checked here. Three distinct real roots.",
+   "derivation": "Products psi_0^k psi_1^m psi_2^n of eigenfunctions are eigenfunctions with eigenvalue k L_0 + m L_1 + n L_2 (the generator is a derivation).",
+   "references": [
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "beta*(rho - 1)",
+     "sigma^2",
+     "cm_c2",
+     "cm_c0",
+     "cm_c2*cm_c1 - cm_c0",
+     "cm_D"
+    ]
+   }
+  }
+ ]
+}

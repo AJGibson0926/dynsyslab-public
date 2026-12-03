@@ -6,8 +6,6 @@
 //   resample(times)             values at new times (linear, cubic Hermite, monotone PCHIP or
 //   resampleOnto(reference)     nearest; outside the source span: error, hold the end value, or NaN)
 //   interpolationFromName(name) "linear" | "cubic" (alias "hermite") | "pchip" | "nearest"
-//   spectrum(options)           the Fourier transform (Fourier.cpp, cached on the series)
-//   fromSpectrum(transform)     back to the time domain (rectangular window, mean kept)
 //   WindowHistory               the window-history coordinate transformation, fixed by its window
 //                               length and shift: output sample k is crop(k * shift, window)
 //                               flattened oldest first, labelled at the window's last time.
@@ -35,10 +33,6 @@ namespace dynsyslab::core {
 [[nodiscard]] TimeSeries resampleOnto(const TimeSeries& source, const TimeSeries& reference, ResampleOptions options = {});
 [[nodiscard]] Interpolation interpolationFromName(const std::string& name);
 [[nodiscard]] const char* interpolationName(Interpolation method);
-// The time series a transform came from: exact for a rectangular window (mean removed or not; a
-// removed mean is not restored). Starts at `startTime`.
-[[nodiscard]] TimeSeries timeSeriesFromSpectrum(const FourierTransform& transform, double startTime = 0);
-
 class WindowHistory {
 public:
     enum class Label { end, start };

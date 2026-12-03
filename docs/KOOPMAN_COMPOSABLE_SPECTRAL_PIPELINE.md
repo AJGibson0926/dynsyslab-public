@@ -25,7 +25,7 @@ experiment stage, run with `dynsyslab-cli run` or the Post-processor:
 | Stage | Methods |
 |---|---|
 | Eigenvalues | `hdmd`, `eigenvalue_optimization`, or a supplied spectrum archive |
-| Eigenfunctions | `sindy`, `boundary_eigenfunctions` (H-DMD also supplies sampled eigenfunction values) |
+| Eigenfunctions | `sindy`, `boundary_eigenfunctions`, `principal_eigenfunctions` (H-DMD also supplies sampled eigenfunction values) |
 | Observable reconstruction | `observable_reconstruction` |
 | Control-map identification and error fields | `control_regression` |
 | Spectral extraction | `krom_extract` |

@@ -2,7 +2,12 @@
 #include <dynsyslab/core/EllipticIntegrals.hpp>
 #include <dynsyslab/core/PolynomialRoots.hpp>
 #include "ExpressionFunctions.hpp"
+#include <complex>
 #include <cstdint>
+#include <map>
+#include <memory>
+#include <unordered_map>
+#include <vector>
 #include <limits>
 #include <cmath>
 #include <functional>
@@ -176,7 +181,8 @@ AnalyticExpression AnalyticExpression::special(const std::string& name,std::vect
     if(parameters.size()!=f->parameters||args.size()!=f->arguments)
         throw std::invalid_argument(name+" takes "+std::to_string(f->parameters)+" parameter(s) and "+std::to_string(f->arguments)+" argument(s)");
     for(const auto& p:parameters)if(p.dependsOnState())throw std::invalid_argument(name+" parameters may not depend on the state");
-    const auto dimension=args.front().stateDimension();
+    if(args.empty()&&parameters.empty())throw std::invalid_argument(name+" needs a parameter or an argument");
+    const auto dimension=(args.empty()?parameters:args).front().stateDimension();  // a function of parameters alone (vdp_cycle_*)
     parameters.insert(parameters.end(),args.begin(),args.end());
     for(const auto& item:parameters)if(item.stateDimension()!=dimension)throw std::invalid_argument("expression dimensions differ");
     bool constantArguments=true;
@@ -399,6 +405,73 @@ AnalyticExpression AnalyticExpression::fromJson(const json::Value& value) {
     const double root=value.at("root").number(-1);
     if(root<0||root!=std::floor(root)||root>=double(built.size()))throw std::invalid_argument("invalid expression root");
     return built[std::size_t(root)];
+}
+// The tape: nodes in an order where each comes after its arguments, each evaluated once per call.
+AnalyticExpression::ComplexFunction AnalyticExpression::complexified(const std::vector<AnalyticExpression>& expressions) {
+    enum class Op { constant, state, negative, power, integerPower, powerOf, exp, log, sin, cos, tanh, sech, add, subtract, multiply, divide };
+    struct Step { Op op; std::size_t a{}, b{}; double scalar{}; };
+    static const std::map<std::string, Op> ops{{"constant",Op::constant},{"state",Op::state},{"negative",Op::negative},
+        {"power",Op::power},{"exp",Op::exp},{"log",Op::log},{"sin",Op::sin},{"cos",Op::cos},{"tanh",Op::tanh},{"sech",Op::sech},
+        {"add",Op::add},{"subtract",Op::subtract},{"multiply",Op::multiply},{"divide",Op::divide},{"pow",Op::powerOf}};  // pow: (exponent, base)
+    auto tape = std::make_shared<std::vector<Step>>();
+    std::unordered_map<const Node*, std::size_t> slot;
+    std::function<std::size_t(const AnalyticExpression&)> place = [&](const AnalyticExpression& e) -> std::size_t {
+        const auto& n = *e.node_;
+        if (const auto found = slot.find(&n); found != slot.end()) return found->second;
+        const auto op = ops.find(n.operation);
+        if (op == ops.end()) throw std::invalid_argument("expression operation " + n.operation + " has no complex extension here");
+        Step step{op->second};
+        if (step.op == Op::constant) step.scalar = n.scalar;
+        else if (step.op == Op::state) step.a = n.index;
+        else {
+            step.a = place(n.arguments[0]);
+            if (n.arguments.size() > 1) step.b = place(n.arguments[1]);
+            if (step.op == Op::power) {
+                step.scalar = n.scalar;
+                if (n.scalar == std::floor(n.scalar) && std::abs(n.scalar) <= 64) step.op = Op::integerPower;
+            }
+        }
+        tape->push_back(step);
+        return slot[&n] = tape->size() - 1;
+    };
+    auto roots = std::make_shared<std::vector<std::size_t>>();
+    for (const auto& e : expressions) roots->push_back(place(e));
+    static const auto integerPower = [](std::complex<double> base, double exponent) {
+        std::complex<double> r = 1;
+        for (int m = static_cast<int>(std::abs(exponent)); m; m >>= 1, base *= base) if (m & 1) r *= base;
+        return exponent < 0 ? 1.0 / r : r;
+    };
+    return [tape, roots](const std::complex<double>* x, std::complex<double>* out) {
+        thread_local std::vector<std::complex<double>> v;
+        v.resize(tape->size());
+        for (std::size_t k = 0; k < tape->size(); ++k) {
+            const auto& s = (*tape)[k];
+            switch (s.op) {
+            case Op::constant: v[k] = s.scalar; break;
+            case Op::state: v[k] = x[s.a]; break;
+            case Op::negative: v[k] = -v[s.a]; break;
+            case Op::power: v[k] = std::pow(v[s.a], s.scalar); break;
+            case Op::integerPower: v[k] = integerPower(v[s.a], s.scalar); break;
+            case Op::powerOf: {
+                const auto p = v[s.a];
+                v[k] = p.imag() == 0 && p.real() == std::floor(p.real()) && std::abs(p.real()) <= 64 ? integerPower(v[s.b], p.real())
+                                                                                                      : std::pow(v[s.b], p);
+                break;
+            }
+            case Op::exp: v[k] = std::exp(v[s.a]); break;
+            case Op::log: v[k] = std::log(v[s.a]); break;
+            case Op::sin: v[k] = std::sin(v[s.a]); break;
+            case Op::cos: v[k] = std::cos(v[s.a]); break;
+            case Op::tanh: v[k] = std::tanh(v[s.a]); break;
+            case Op::sech: v[k] = 1.0 / std::cosh(v[s.a]); break;
+            case Op::add: v[k] = v[s.a] + v[s.b]; break;
+            case Op::subtract: v[k] = v[s.a] - v[s.b]; break;
+            case Op::multiply: v[k] = v[s.a] * v[s.b]; break;
+            case Op::divide: v[k] = v[s.a] / v[s.b]; break;
+            }
+        }
+        for (std::size_t i = 0; i < roots->size(); ++i) out[i] = v[(*roots)[i]];
+    };
 }
 AnalyticExpression AnalyticExpression::operator+(const AnalyticExpression& b) const{return binary("add",b);}
 AnalyticExpression AnalyticExpression::operator-(const AnalyticExpression& b) const{return binary("subtract",b);}

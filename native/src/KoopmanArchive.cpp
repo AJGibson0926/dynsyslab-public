@@ -209,7 +209,7 @@ NpzRecord makeKoopmanArchive(const KoopmanModel& model, const std::string& metad
 
 void saveKoopmanModel(const std::filesystem::path& path, const KoopmanModel& model, const std::string& metadataJson,
                       std::map<std::string, NpyArray> extraArrays) {
-    writeNpzAtomic(path, makeKoopmanArchive(model, metadataJson, std::move(extraArrays)));
+    writeNpzAtomicNew(path, makeKoopmanArchive(model, metadataJson, std::move(extraArrays)));
 }
 
 }  // namespace dynsyslab::core

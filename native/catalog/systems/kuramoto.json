@@ -1,0 +1,2847 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "kuramoto",
+ "description": "Known Koopman eigenfunctions of this system, as data: exact expressions in its state, parameter and dimensionless-group names, with the conditions under which they hold.",
+ "references": {
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)",
+  "mezic_linear": "Mezic (2005), Nonlinear Dyn. 41:309-325",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions on an attracting equilibrium's basin)",
+  "budisic": "Budisic, Mohr and Mezic (2012), Applied Koopmanism, Chaos 22:047510"
+ },
+ "definitions": [],
+ "eigenfunctions": [
+  {
+   "id": "phase_sum_n2",
+   "title": "Phase sum (2 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2",
+   "eigenvalue": "0",
+   "conditions": "2 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n3",
+   "title": "Phase sum (3 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3",
+   "eigenvalue": "0",
+   "conditions": "3 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 3"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n4",
+   "title": "Phase sum (4 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4",
+   "eigenvalue": "0",
+   "conditions": "4 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 4"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n5",
+   "title": "Phase sum (5 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5",
+   "eigenvalue": "0",
+   "conditions": "5 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 5"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n6",
+   "title": "Phase sum (6 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6",
+   "eigenvalue": "0",
+   "conditions": "6 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 6"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n7",
+   "title": "Phase sum (7 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7",
+   "eigenvalue": "0",
+   "conditions": "7 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 7"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n8",
+   "title": "Phase sum (8 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8",
+   "eigenvalue": "0",
+   "conditions": "8 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 8"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n9",
+   "title": "Phase sum (9 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9",
+   "eigenvalue": "0",
+   "conditions": "9 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 9"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n10",
+   "title": "Phase sum (10 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10",
+   "eigenvalue": "0",
+   "conditions": "10 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 10"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n11",
+   "title": "Phase sum (11 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11",
+   "eigenvalue": "0",
+   "conditions": "11 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 11"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n12",
+   "title": "Phase sum (12 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12",
+   "eigenvalue": "0",
+   "conditions": "12 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 12"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n13",
+   "title": "Phase sum (13 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13",
+   "eigenvalue": "0",
+   "conditions": "13 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 13"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n14",
+   "title": "Phase sum (14 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14",
+   "eigenvalue": "0",
+   "conditions": "14 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 14"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n15",
+   "title": "Phase sum (15 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15",
+   "eigenvalue": "0",
+   "conditions": "15 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 15"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n16",
+   "title": "Phase sum (16 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16",
+   "eigenvalue": "0",
+   "conditions": "16 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 16"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n17",
+   "title": "Phase sum (17 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17",
+   "eigenvalue": "0",
+   "conditions": "17 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 17"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n18",
+   "title": "Phase sum (18 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18",
+   "eigenvalue": "0",
+   "conditions": "18 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 18"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n19",
+   "title": "Phase sum (19 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19",
+   "eigenvalue": "0",
+   "conditions": "19 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 19"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n20",
+   "title": "Phase sum (20 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20",
+   "eigenvalue": "0",
+   "conditions": "20 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 20"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n21",
+   "title": "Phase sum (21 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21",
+   "eigenvalue": "0",
+   "conditions": "21 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 21"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n22",
+   "title": "Phase sum (22 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22",
+   "eigenvalue": "0",
+   "conditions": "22 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 22"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n23",
+   "title": "Phase sum (23 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23",
+   "eigenvalue": "0",
+   "conditions": "23 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 23"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n24",
+   "title": "Phase sum (24 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24",
+   "eigenvalue": "0",
+   "conditions": "24 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 24"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n25",
+   "title": "Phase sum (25 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24 + theta_25",
+   "eigenvalue": "0",
+   "conditions": "25 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 25"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n26",
+   "title": "Phase sum (26 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24 + theta_25 + theta_26",
+   "eigenvalue": "0",
+   "conditions": "26 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 26"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n27",
+   "title": "Phase sum (27 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24 + theta_25 + theta_26 + theta_27",
+   "eigenvalue": "0",
+   "conditions": "27 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 27"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n28",
+   "title": "Phase sum (28 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24 + theta_25 + theta_26 + theta_27 + theta_28",
+   "eigenvalue": "0",
+   "conditions": "28 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 28"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n29",
+   "title": "Phase sum (29 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24 + theta_25 + theta_26 + theta_27 + theta_28 + theta_29",
+   "eigenvalue": "0",
+   "conditions": "29 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 29"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n30",
+   "title": "Phase sum (30 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24 + theta_25 + theta_26 + theta_27 + theta_28 + theta_29 + theta_30",
+   "eigenvalue": "0",
+   "conditions": "30 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 30"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n31",
+   "title": "Phase sum (31 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24 + theta_25 + theta_26 + theta_27 + theta_28 + theta_29 + theta_30 + theta_31",
+   "eigenvalue": "0",
+   "conditions": "31 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 31"
+    ]
+   }
+  },
+  {
+   "id": "phase_sum_n32",
+   "title": "Phase sum (32 oscillators)",
+   "kind": "exact",
+   "psi": "theta_1 + theta_2 + theta_3 + theta_4 + theta_5 + theta_6 + theta_7 + theta_8 + theta_9 + theta_10 + theta_11 + theta_12 + theta_13 + theta_14 + theta_15 + theta_16 + theta_17 + theta_18 + theta_19 + theta_20 + theta_21 + theta_22 + theta_23 + theta_24 + theta_25 + theta_26 + theta_27 + theta_28 + theta_29 + theta_30 + theta_31 + theta_32",
+   "eigenvalue": "0",
+   "conditions": "32 oscillators, zero driver; any coupling and spread",
+   "derivation": "d/dt sum theta = sum omega_j + (K/N) sum_(j,k) sin(theta_k - theta_j); the double sum is antisymmetric and vanishes, and the configured frequencies omega_j = -s + 2 s (j - 1)/(N - 1) sum to zero: eigenvalue 0 (also exp(i m sum theta), integer m, on the torus)",
+   "references": [
+    "kuramoto",
+    "strogatz"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "oscillators - 32"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_4",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 4)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_4)/2)/(sin((theta_1 - theta_4)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 4 oscillators, zero driver; any coupling; phases 1, 2, 3, 4 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 4"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_5",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 5)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_5)/2)/(sin((theta_1 - theta_5)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 5 oscillators, zero driver; any coupling; phases 1, 2, 3, 5 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 5"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_6",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 6)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_6)/2)/(sin((theta_1 - theta_6)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 6 oscillators, zero driver; any coupling; phases 1, 2, 3, 6 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 6"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_7",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 7)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_7)/2)/(sin((theta_1 - theta_7)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 7 oscillators, zero driver; any coupling; phases 1, 2, 3, 7 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 7"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_8",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 8)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_8)/2)/(sin((theta_1 - theta_8)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 8 oscillators, zero driver; any coupling; phases 1, 2, 3, 8 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 8"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_9",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 9)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_9)/2)/(sin((theta_1 - theta_9)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 9 oscillators, zero driver; any coupling; phases 1, 2, 3, 9 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 9"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_10",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 10)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_10)/2)/(sin((theta_1 - theta_10)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 10 oscillators, zero driver; any coupling; phases 1, 2, 3, 10 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 10"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_11",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 11)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_11)/2)/(sin((theta_1 - theta_11)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 11 oscillators, zero driver; any coupling; phases 1, 2, 3, 11 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 11"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_12",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 12)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_12)/2)/(sin((theta_1 - theta_12)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 12 oscillators, zero driver; any coupling; phases 1, 2, 3, 12 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 12"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_13",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 13)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_13)/2)/(sin((theta_1 - theta_13)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 13 oscillators, zero driver; any coupling; phases 1, 2, 3, 13 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 13"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_14",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 14)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_14)/2)/(sin((theta_1 - theta_14)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 14 oscillators, zero driver; any coupling; phases 1, 2, 3, 14 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 14"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_15",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 15)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_15)/2)/(sin((theta_1 - theta_15)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 15 oscillators, zero driver; any coupling; phases 1, 2, 3, 15 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 15"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_16",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 16)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_16)/2)/(sin((theta_1 - theta_16)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 16 oscillators, zero driver; any coupling; phases 1, 2, 3, 16 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 16"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_17",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 17)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_17)/2)/(sin((theta_1 - theta_17)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 17 oscillators, zero driver; any coupling; phases 1, 2, 3, 17 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 17"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_18",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 18)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_18)/2)/(sin((theta_1 - theta_18)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 18 oscillators, zero driver; any coupling; phases 1, 2, 3, 18 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 18"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_19",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 19)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_19)/2)/(sin((theta_1 - theta_19)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 19 oscillators, zero driver; any coupling; phases 1, 2, 3, 19 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 19"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_20",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 20)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_20)/2)/(sin((theta_1 - theta_20)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 20 oscillators, zero driver; any coupling; phases 1, 2, 3, 20 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 20"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_21",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 21)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_21)/2)/(sin((theta_1 - theta_21)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 21 oscillators, zero driver; any coupling; phases 1, 2, 3, 21 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 21"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_22",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 22)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_22)/2)/(sin((theta_1 - theta_22)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 22 oscillators, zero driver; any coupling; phases 1, 2, 3, 22 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 22"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_23",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 23)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_23)/2)/(sin((theta_1 - theta_23)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 23 oscillators, zero driver; any coupling; phases 1, 2, 3, 23 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 23"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_24",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 24)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_24)/2)/(sin((theta_1 - theta_24)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 24 oscillators, zero driver; any coupling; phases 1, 2, 3, 24 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 24"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_25",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 25)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_25)/2)/(sin((theta_1 - theta_25)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 25 oscillators, zero driver; any coupling; phases 1, 2, 3, 25 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 25"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_26",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 26)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_26)/2)/(sin((theta_1 - theta_26)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 26 oscillators, zero driver; any coupling; phases 1, 2, 3, 26 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 26"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_27",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 27)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_27)/2)/(sin((theta_1 - theta_27)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 27 oscillators, zero driver; any coupling; phases 1, 2, 3, 27 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 27"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_28",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 28)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_28)/2)/(sin((theta_1 - theta_28)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 28 oscillators, zero driver; any coupling; phases 1, 2, 3, 28 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 28"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_29",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 29)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_29)/2)/(sin((theta_1 - theta_29)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 29 oscillators, zero driver; any coupling; phases 1, 2, 3, 29 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 29"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_30",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 30)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_30)/2)/(sin((theta_1 - theta_30)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 30 oscillators, zero driver; any coupling; phases 1, 2, 3, 30 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 30"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_31",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 31)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_31)/2)/(sin((theta_1 - theta_31)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 31 oscillators, zero driver; any coupling; phases 1, 2, 3, 31 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 31"
+    ]
+   }
+  },
+  {
+   "id": "cross_ratio_32",
+   "title": "Watanabe-Strogatz cross ratio (1, 2; 3, 32)",
+   "kind": "exact",
+   "psi": "sin((theta_1 - theta_3)/2)*sin((theta_2 - theta_32)/2)/(sin((theta_1 - theta_32)/2)*sin((theta_2 - theta_3)/2))",
+   "eigenvalue": "0",
+   "conditions": "Identical oscillators (zero frequency spread), at least 32 oscillators, zero driver; any coupling; phases 1, 2, 3, 32 distinct",
+   "derivation": "With equal frequencies theta_j' = omega + Im(H e^(-i theta_j)), H = K Z, Z = (1/N) sum e^(i theta_k): every oscillator moves by one Mobius map of the disc (Watanabe-Strogatz; Marvel, Mirollo and Strogatz 2009), which preserves cross ratios of the z_j = e^(i theta_j). (z1 - z3)(z2 - zj)/((z1 - zj)(z2 - z3)) is real on the circle, z_a - z_b = 2i e^(i(theta_a + theta_b)/2) sin((theta_a - theta_b)/2), which gives this form. The N - 3 ratios with j = 4..N are independent: eigenvalue 0.",
+   "references": [
+    "watanabe",
+    "marvel"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "nonnegative": [
+     "oscillators - 32"
+    ]
+   }
+  },
+  {
+   "id": "rotation_1",
+   "title": "Uncoupled rotation exp(i theta_1)",
+   "kind": "exact",
+   "psi": "cos(theta_1)",
+   "psi_imag": "sin(theta_1)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*0/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 2 oscillators",
+   "derivation": "Uncoupled, theta_1' = omega_1 = -s + 2 s (1 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 1",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_2",
+   "title": "Uncoupled rotation exp(i theta_2)",
+   "kind": "exact",
+   "psi": "cos(theta_2)",
+   "psi_imag": "sin(theta_2)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*1/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 2 oscillators",
+   "derivation": "Uncoupled, theta_2' = omega_2 = -s + 2 s (2 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 2",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_3",
+   "title": "Uncoupled rotation exp(i theta_3)",
+   "kind": "exact",
+   "psi": "cos(theta_3)",
+   "psi_imag": "sin(theta_3)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*2/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 3 oscillators",
+   "derivation": "Uncoupled, theta_3' = omega_3 = -s + 2 s (3 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 3",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_4",
+   "title": "Uncoupled rotation exp(i theta_4)",
+   "kind": "exact",
+   "psi": "cos(theta_4)",
+   "psi_imag": "sin(theta_4)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*3/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 4 oscillators",
+   "derivation": "Uncoupled, theta_4' = omega_4 = -s + 2 s (4 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 4",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_5",
+   "title": "Uncoupled rotation exp(i theta_5)",
+   "kind": "exact",
+   "psi": "cos(theta_5)",
+   "psi_imag": "sin(theta_5)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*4/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 5 oscillators",
+   "derivation": "Uncoupled, theta_5' = omega_5 = -s + 2 s (5 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 5",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_6",
+   "title": "Uncoupled rotation exp(i theta_6)",
+   "kind": "exact",
+   "psi": "cos(theta_6)",
+   "psi_imag": "sin(theta_6)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*5/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 6 oscillators",
+   "derivation": "Uncoupled, theta_6' = omega_6 = -s + 2 s (6 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 6",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_7",
+   "title": "Uncoupled rotation exp(i theta_7)",
+   "kind": "exact",
+   "psi": "cos(theta_7)",
+   "psi_imag": "sin(theta_7)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*6/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 7 oscillators",
+   "derivation": "Uncoupled, theta_7' = omega_7 = -s + 2 s (7 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 7",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_8",
+   "title": "Uncoupled rotation exp(i theta_8)",
+   "kind": "exact",
+   "psi": "cos(theta_8)",
+   "psi_imag": "sin(theta_8)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*7/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 8 oscillators",
+   "derivation": "Uncoupled, theta_8' = omega_8 = -s + 2 s (8 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 8",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_9",
+   "title": "Uncoupled rotation exp(i theta_9)",
+   "kind": "exact",
+   "psi": "cos(theta_9)",
+   "psi_imag": "sin(theta_9)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*8/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 9 oscillators",
+   "derivation": "Uncoupled, theta_9' = omega_9 = -s + 2 s (9 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 9",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_10",
+   "title": "Uncoupled rotation exp(i theta_10)",
+   "kind": "exact",
+   "psi": "cos(theta_10)",
+   "psi_imag": "sin(theta_10)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*9/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 10 oscillators",
+   "derivation": "Uncoupled, theta_10' = omega_10 = -s + 2 s (10 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 10",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_11",
+   "title": "Uncoupled rotation exp(i theta_11)",
+   "kind": "exact",
+   "psi": "cos(theta_11)",
+   "psi_imag": "sin(theta_11)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*10/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 11 oscillators",
+   "derivation": "Uncoupled, theta_11' = omega_11 = -s + 2 s (11 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 11",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_12",
+   "title": "Uncoupled rotation exp(i theta_12)",
+   "kind": "exact",
+   "psi": "cos(theta_12)",
+   "psi_imag": "sin(theta_12)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*11/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 12 oscillators",
+   "derivation": "Uncoupled, theta_12' = omega_12 = -s + 2 s (12 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 12",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_13",
+   "title": "Uncoupled rotation exp(i theta_13)",
+   "kind": "exact",
+   "psi": "cos(theta_13)",
+   "psi_imag": "sin(theta_13)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*12/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 13 oscillators",
+   "derivation": "Uncoupled, theta_13' = omega_13 = -s + 2 s (13 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 13",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_14",
+   "title": "Uncoupled rotation exp(i theta_14)",
+   "kind": "exact",
+   "psi": "cos(theta_14)",
+   "psi_imag": "sin(theta_14)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*13/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 14 oscillators",
+   "derivation": "Uncoupled, theta_14' = omega_14 = -s + 2 s (14 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 14",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_15",
+   "title": "Uncoupled rotation exp(i theta_15)",
+   "kind": "exact",
+   "psi": "cos(theta_15)",
+   "psi_imag": "sin(theta_15)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*14/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 15 oscillators",
+   "derivation": "Uncoupled, theta_15' = omega_15 = -s + 2 s (15 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 15",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_16",
+   "title": "Uncoupled rotation exp(i theta_16)",
+   "kind": "exact",
+   "psi": "cos(theta_16)",
+   "psi_imag": "sin(theta_16)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*15/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 16 oscillators",
+   "derivation": "Uncoupled, theta_16' = omega_16 = -s + 2 s (16 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 16",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_17",
+   "title": "Uncoupled rotation exp(i theta_17)",
+   "kind": "exact",
+   "psi": "cos(theta_17)",
+   "psi_imag": "sin(theta_17)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*16/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 17 oscillators",
+   "derivation": "Uncoupled, theta_17' = omega_17 = -s + 2 s (17 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 17",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_18",
+   "title": "Uncoupled rotation exp(i theta_18)",
+   "kind": "exact",
+   "psi": "cos(theta_18)",
+   "psi_imag": "sin(theta_18)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*17/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 18 oscillators",
+   "derivation": "Uncoupled, theta_18' = omega_18 = -s + 2 s (18 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 18",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_19",
+   "title": "Uncoupled rotation exp(i theta_19)",
+   "kind": "exact",
+   "psi": "cos(theta_19)",
+   "psi_imag": "sin(theta_19)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*18/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 19 oscillators",
+   "derivation": "Uncoupled, theta_19' = omega_19 = -s + 2 s (19 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 19",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_20",
+   "title": "Uncoupled rotation exp(i theta_20)",
+   "kind": "exact",
+   "psi": "cos(theta_20)",
+   "psi_imag": "sin(theta_20)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*19/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 20 oscillators",
+   "derivation": "Uncoupled, theta_20' = omega_20 = -s + 2 s (20 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 20",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_21",
+   "title": "Uncoupled rotation exp(i theta_21)",
+   "kind": "exact",
+   "psi": "cos(theta_21)",
+   "psi_imag": "sin(theta_21)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*20/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 21 oscillators",
+   "derivation": "Uncoupled, theta_21' = omega_21 = -s + 2 s (21 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 21",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_22",
+   "title": "Uncoupled rotation exp(i theta_22)",
+   "kind": "exact",
+   "psi": "cos(theta_22)",
+   "psi_imag": "sin(theta_22)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*21/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 22 oscillators",
+   "derivation": "Uncoupled, theta_22' = omega_22 = -s + 2 s (22 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 22",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_23",
+   "title": "Uncoupled rotation exp(i theta_23)",
+   "kind": "exact",
+   "psi": "cos(theta_23)",
+   "psi_imag": "sin(theta_23)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*22/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 23 oscillators",
+   "derivation": "Uncoupled, theta_23' = omega_23 = -s + 2 s (23 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 23",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_24",
+   "title": "Uncoupled rotation exp(i theta_24)",
+   "kind": "exact",
+   "psi": "cos(theta_24)",
+   "psi_imag": "sin(theta_24)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*23/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 24 oscillators",
+   "derivation": "Uncoupled, theta_24' = omega_24 = -s + 2 s (24 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 24",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_25",
+   "title": "Uncoupled rotation exp(i theta_25)",
+   "kind": "exact",
+   "psi": "cos(theta_25)",
+   "psi_imag": "sin(theta_25)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*24/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 25 oscillators",
+   "derivation": "Uncoupled, theta_25' = omega_25 = -s + 2 s (25 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 25",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_26",
+   "title": "Uncoupled rotation exp(i theta_26)",
+   "kind": "exact",
+   "psi": "cos(theta_26)",
+   "psi_imag": "sin(theta_26)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*25/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 26 oscillators",
+   "derivation": "Uncoupled, theta_26' = omega_26 = -s + 2 s (26 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 26",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_27",
+   "title": "Uncoupled rotation exp(i theta_27)",
+   "kind": "exact",
+   "psi": "cos(theta_27)",
+   "psi_imag": "sin(theta_27)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*26/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 27 oscillators",
+   "derivation": "Uncoupled, theta_27' = omega_27 = -s + 2 s (27 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 27",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_28",
+   "title": "Uncoupled rotation exp(i theta_28)",
+   "kind": "exact",
+   "psi": "cos(theta_28)",
+   "psi_imag": "sin(theta_28)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*27/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 28 oscillators",
+   "derivation": "Uncoupled, theta_28' = omega_28 = -s + 2 s (28 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 28",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_29",
+   "title": "Uncoupled rotation exp(i theta_29)",
+   "kind": "exact",
+   "psi": "cos(theta_29)",
+   "psi_imag": "sin(theta_29)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*28/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 29 oscillators",
+   "derivation": "Uncoupled, theta_29' = omega_29 = -s + 2 s (29 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 29",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_30",
+   "title": "Uncoupled rotation exp(i theta_30)",
+   "kind": "exact",
+   "psi": "cos(theta_30)",
+   "psi_imag": "sin(theta_30)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*29/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 30 oscillators",
+   "derivation": "Uncoupled, theta_30' = omega_30 = -s + 2 s (30 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 30",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_31",
+   "title": "Uncoupled rotation exp(i theta_31)",
+   "kind": "exact",
+   "psi": "cos(theta_31)",
+   "psi_imag": "sin(theta_31)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*30/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 31 oscillators",
+   "derivation": "Uncoupled, theta_31' = omega_31 = -s + 2 s (31 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 31",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "rotation_32",
+   "title": "Uncoupled rotation exp(i theta_32)",
+   "kind": "exact",
+   "psi": "cos(theta_32)",
+   "psi_imag": "sin(theta_32)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-frequency_spread + 2*frequency_spread*31/(oscillators - 1)",
+   "conditions": "Zero coupling and driver, at least 32 oscillators",
+   "derivation": "Uncoupled, theta_32' = omega_32 = -s + 2 s (32 - 1)/(N - 1), so d/dt e^(i theta) = i omega e^(i theta)",
+   "references": [
+    "mezic_linear",
+    "kuramoto"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 32",
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_2",
+   "title": "Transverse synchrony mode theta_2 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_2 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 2 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 2"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_3",
+   "title": "Transverse synchrony mode theta_3 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_3 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 3 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 3"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_4",
+   "title": "Transverse synchrony mode theta_4 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_4 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 4 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 4"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_5",
+   "title": "Transverse synchrony mode theta_5 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_5 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 5 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 5"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_6",
+   "title": "Transverse synchrony mode theta_6 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_6 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 6 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 6"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_7",
+   "title": "Transverse synchrony mode theta_7 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_7 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 7 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 7"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_8",
+   "title": "Transverse synchrony mode theta_8 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_8 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 8 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 8"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_9",
+   "title": "Transverse synchrony mode theta_9 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_9 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 9 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 9"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_10",
+   "title": "Transverse synchrony mode theta_10 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_10 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 10 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 10"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_11",
+   "title": "Transverse synchrony mode theta_11 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_11 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 11 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 11"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_12",
+   "title": "Transverse synchrony mode theta_12 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_12 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 12 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 12"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_13",
+   "title": "Transverse synchrony mode theta_13 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_13 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 13 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 13"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_14",
+   "title": "Transverse synchrony mode theta_14 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_14 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 14 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 14"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_15",
+   "title": "Transverse synchrony mode theta_15 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_15 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 15 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 15"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_16",
+   "title": "Transverse synchrony mode theta_16 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_16 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 16 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 16"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_17",
+   "title": "Transverse synchrony mode theta_17 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_17 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 17 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 17"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_18",
+   "title": "Transverse synchrony mode theta_18 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_18 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 18 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 18"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_19",
+   "title": "Transverse synchrony mode theta_19 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_19 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 19 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 19"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_20",
+   "title": "Transverse synchrony mode theta_20 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_20 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 20 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 20"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_21",
+   "title": "Transverse synchrony mode theta_21 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_21 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 21 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 21"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_22",
+   "title": "Transverse synchrony mode theta_22 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_22 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 22 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 22"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_23",
+   "title": "Transverse synchrony mode theta_23 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_23 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 23 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 23"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_24",
+   "title": "Transverse synchrony mode theta_24 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_24 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 24 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 24"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_25",
+   "title": "Transverse synchrony mode theta_25 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_25 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 25 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 25"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_26",
+   "title": "Transverse synchrony mode theta_26 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_26 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 26 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 26"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_27",
+   "title": "Transverse synchrony mode theta_27 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_27 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 27 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 27"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_28",
+   "title": "Transverse synchrony mode theta_28 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_28 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 28 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 28"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_29",
+   "title": "Transverse synchrony mode theta_29 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_29 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 29 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 29"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_30",
+   "title": "Transverse synchrony mode theta_30 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_30 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 30 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 30"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_31",
+   "title": "Transverse synchrony mode theta_31 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_31 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 31 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 31"
+    ]
+   }
+  },
+  {
+   "id": "sync_difference_32",
+   "title": "Transverse synchrony mode theta_32 - theta_1 (lambda = -K)",
+   "kind": "principal",
+   "psi": "theta_32 - theta_1",
+   "eigenvalue": "-coupling",
+   "conditions": "Identical oscillators (zero spread), positive coupling, zero driver, at least 32 oscillators. The linearization at the synchronous state (all phases equal, a line of equilibria), accurate near it only: the remainder is O(|d theta|^3) since sin is odd (no series: the system has no drift expressions).",
+   "derivation": "At theta_j = c, Df = (K/N)(1 1^T - N I): eigenvalue 0 along 1 (the phase shift) and -K on 1-perp, with every w, w.1 = 0, a left eigenvector; theta_j - theta_1 is one. The -K modes are nonresonant on the quotient by the phase shift (sums of n >= 2 of them are -nK).",
+   "references": [
+    "kvalheim",
+    "strogatz",
+    "mezic_linear"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "frequency_spread"
+    ],
+    "positive": [
+     "coupling"
+    ],
+    "nonnegative": [
+     "oscillators - 32"
+    ]
+   }
+  }
+ ]
+}

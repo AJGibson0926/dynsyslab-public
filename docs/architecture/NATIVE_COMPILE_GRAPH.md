@@ -80,7 +80,7 @@ transmission zeros, balanced truncation, DARE doubling, H-infinity) are
 Numerics has one Lyapunov/Stein solver and one finite-horizon gramian kernel;
 the observability gramians in `MatrixFunctions.hpp` call them.
 
-All three Eigen targets use a shared precompiled-header configuration and a three-job Ninja pool.
+All four Eigen targets use a shared precompiled-header configuration and a three-job Ninja pool.
 This avoids redundant parsing and memory contention while allowing ordinary
 targets to continue compiling in parallel. The cache variable
 `DYNSYSLAB_EIGEN_COMPILE_JOBS` permits a lower value on memory-constrained

@@ -394,7 +394,7 @@ void solveAndArchive() {
         + jsonEscape(result.archives.front().u8string()) + "\"],\"methods\":[{"
         "\"name\":\"klqe\",\"enabled\":true,\"settings\":{\"krom\":\""
         + jsonEscape(kromPath.u8string()) + "\",\"measurement\":\"velocity\","
-        "\"state_reconstruction\":\"state\",\"process_variance\":1,"
+        "\"state_reconstruction\":\"state\",\"control_map\":\"none\",\"process_variance\":1,"
         "\"measurement_variance\":0.1,"
         "\"observability_method\":\"continuous-infinite-gramian\"}}],"
         "\"archive\":{\"enabled\":true}}";

@@ -1,0 +1,708 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "reddy_szeri",
+ "description": "Known Koopman spectrum of the Reddy-Szeri model (radial, translational and shape modes 2-5) at its equilibrium r* < 1, as data: the linear parts of the principal eigenfunctions and their eigenvalues (the radial pair, the translation's 0 and -4.5 Eu nu/r*^2, and the undamped shape pairs +-i omega_n). Derivation: research/koopman-catalog-2026-12-03/reddy_szeri.md.",
+ "references": {
+  "reddy_szeri_translation": "Reddy and Szeri (2002), J. Acoust. Soc. Am. 112:1346-1352 (coupled translation and collapse)",
+  "reddy_szeri_shape": "Reddy and Szeri (2002), Phys. Fluids 14:2216-2224 (shape stability of unsteadily translating bubbles)",
+  "prosperetti": "Prosperetti (1977), Q. Appl. Math. 34:339-352 (viscous shape modes; their damping, absent here)",
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597), section 6 (eigenfunctions of attracting equilibria, their function spaces)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (principal eigenfunctions of an attracting hyperbolic equilibrium, smooth on its basin)",
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables as Koopman eigenfunctions)"
+ },
+ "definitions": [
+  [
+   "r_q",
+   "polyroot(0, 1, capillarity, 0, 0, -gas_pressure_ratio)"
+  ],
+  [
+   "r_n1",
+   "r_q*exp(-(log(gas_pressure_ratio) - 3*kappa*log(r_q) - log(1 + capillarity/r_q))/(capillarity/(r_q + capillarity) - 3*kappa))"
+  ],
+  [
+   "r_n2",
+   "r_n1*exp(-(log(gas_pressure_ratio) - 3*kappa*log(r_n1) - log(1 + capillarity/r_n1))/(capillarity/(r_n1 + capillarity) - 3*kappa))"
+  ],
+  [
+   "r_n3",
+   "r_n2*exp(-(log(gas_pressure_ratio) - 3*kappa*log(r_n2) - log(1 + capillarity/r_n2))/(capillarity/(r_n2 + capillarity) - 3*kappa))"
+  ],
+  [
+   "r_eq",
+   "r_n3*exp(-(log(gas_pressure_ratio) - 3*kappa*log(r_n3) - log(1 + capillarity/r_n3))/(capillarity/(r_n3 + capillarity) - 3*kappa))"
+  ],
+  [
+   "d_r",
+   "r_eq + euler*liquid_mach*viscosity + 3*kappa*euler*gas_pressure_ratio*gas_mach*liquid_mach*exp(-(3*kappa + 1)/2*log(r_eq))"
+  ],
+  [
+   "k_r",
+   "euler*(3*kappa*gas_pressure_ratio*exp(-(3*kappa + 1)*log(r_eq)) - capillarity/r_eq^2)/d_r"
+  ],
+  [
+   "c_r",
+   "euler*(3*kappa*gas_pressure_ratio*liquid_mach*exp(-3*kappa*log(r_eq)) + 3*kappa*gas_pressure_ratio*gas_mach*exp(-1.5*(kappa + 1)*log(r_eq)) - capillarity*liquid_mach/r_eq + viscosity/r_eq)/d_r"
+  ],
+  [
+   "beta_t",
+   "4.5*euler*viscosity/r_eq^2"
+  ],
+  [
+   "omega_2",
+   "sqrt(6*euler*capillarity/r_eq^3)"
+  ],
+  [
+   "omega_3",
+   "sqrt(20*euler*capillarity/r_eq^3)"
+  ],
+  [
+   "omega_4",
+   "sqrt(45*euler*capillarity/r_eq^3)"
+  ],
+  [
+   "omega_5",
+   "sqrt(84*euler*capillarity/r_eq^3)"
+  ]
+ ],
+ "eigenfunctions": [
+  {
+   "id": "radial",
+   "title": "Radial mode",
+   "kind": "principal",
+   "psi": "c_r/2*(radius - r_eq) + radial_velocity",
+   "psi_imag": "sqrt(k_r - c_r^2/4)*(radius - r_eq)",
+   "eigenvalue": "-c_r/2",
+   "eigenvalue_imag": "sqrt(k_r - c_r^2/4)",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). Underdamped (4 k_r > c_r^2). The radial pair depends on (r, dr/dtau) only: the radial principal eigenfunction of the 2-D radial system, analytic within about 1 - r* of the equilibrium, continued by the flow (piecewise analytic where trajectories visit r > 1). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Radial Jacobian at (r*, 0): v' = N(r, v)/D(r, v) with N(r*, 0) = 0, so dv'/dr = N_r/D, dv'/dv = N_v/D: D = r* + Eu Ma nu + 3 kappa Eu G M_g Ma r*^(-(3 kappa + 1)/2), k_r = Eu (3 kappa G r*^(-3 kappa - 1) - Cap/r*^2)/D, c_r = Eu (3 kappa G Ma r*^(-3 kappa) + 3 kappa G M_g r*^(-3(kappa + 1)/2) - Cap Ma/r* + nu/r*)/D (Eu = euler, Cap = capillarity, nu = viscosity, Ma = liquid_mach, M_g = gas_mach). The Jacobian is block diagonal at x*: radial, translation, and one 2x2 block per shape mode. Left eigenvector of [[0, 1], [-k_r, -c_r]] for l = -c_r/2 + i w: (c_r/2 + i w, 1). Defaults (R0 = 2 um, air-water 20 C, incompressible): r* = 0.99620772, l = -0.25698 + 6.35431 i.",
+   "references": [
+    "reddy_szeri_translation",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq",
+     "k_r - c_r^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "radial_conjugate",
+   "title": "Radial mode (conjugate)",
+   "kind": "principal",
+   "psi": "c_r/2*(radius - r_eq) + radial_velocity",
+   "psi_imag": "-sqrt(k_r - c_r^2/4)*(radius - r_eq)",
+   "eigenvalue": "-c_r/2",
+   "eigenvalue_imag": "-sqrt(k_r - c_r^2/4)",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). Underdamped (4 k_r > c_r^2). The radial pair depends on (r, dr/dtau) only: the radial principal eigenfunction of the 2-D radial system, analytic within about 1 - r* of the equilibrium, continued by the flow (piecewise analytic where trajectories visit r > 1). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Complex conjugate of the radial entry.",
+   "references": [
+    "reddy_szeri_translation",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq",
+     "k_r - c_r^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "radial_slow",
+   "title": "Radial slow mode (overdamped)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "l_s",
+     "-c_r/2 + sqrt(c_r^2/4 - k_r)"
+    ],
+    [
+     "l_f",
+     "-c_r/2 - sqrt(c_r^2/4 - k_r)"
+    ]
+   ],
+   "psi": "radial_velocity - l_f*(radius - r_eq)",
+   "eigenvalue": "l_s",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). Overdamped radial motion (c_r^2 > 4 k_r), e.g. a very viscous liquid. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Radial Jacobian at (r*, 0): v' = N(r, v)/D(r, v) with N(r*, 0) = 0, so dv'/dr = N_r/D, dv'/dv = N_v/D: D = r* + Eu Ma nu + 3 kappa Eu G M_g Ma r*^(-(3 kappa + 1)/2), k_r = Eu (3 kappa G r*^(-3 kappa - 1) - Cap/r*^2)/D, c_r = Eu (3 kappa G Ma r*^(-3 kappa) + 3 kappa G M_g r*^(-3(kappa + 1)/2) - Cap Ma/r* + nu/r*)/D (Eu = euler, Cap = capillarity, nu = viscosity, Ma = liquid_mach, M_g = gas_mach). The Jacobian is block diagonal at x*: radial, translation, and one 2x2 block per shape mode. Left eigenvectors of [[0, 1], [-k_r, -c_r]] for the real roots l_s > l_f: (-l_other, 1).",
+   "references": [
+    "reddy_szeri_translation",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq",
+     "c_r^2/4 - k_r"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "radial_fast",
+   "title": "Radial fast mode (overdamped)",
+   "kind": "principal",
+   "definitions": [
+    [
+     "l_s",
+     "-c_r/2 + sqrt(c_r^2/4 - k_r)"
+    ],
+    [
+     "l_f",
+     "-c_r/2 - sqrt(c_r^2/4 - k_r)"
+    ]
+   ],
+   "psi": "radial_velocity - l_s*(radius - r_eq)",
+   "eigenvalue": "l_f",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). Overdamped, l_f/l_s not an integer. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Radial Jacobian at (r*, 0): v' = N(r, v)/D(r, v) with N(r*, 0) = 0, so dv'/dr = N_r/D, dv'/dv = N_v/D: D = r* + Eu Ma nu + 3 kappa Eu G M_g Ma r*^(-(3 kappa + 1)/2), k_r = Eu (3 kappa G r*^(-3 kappa - 1) - Cap/r*^2)/D, c_r = Eu (3 kappa G Ma r*^(-3 kappa) + 3 kappa G M_g r*^(-3(kappa + 1)/2) - Cap Ma/r* + nu/r*)/D (Eu = euler, Cap = capillarity, nu = viscosity, Ma = liquid_mach, M_g = gas_mach). The Jacobian is block diagonal at x*: radial, translation, and one 2x2 block per shape mode. Left eigenvectors of [[0, 1], [-k_r, -c_r]] for the real roots l_s > l_f: (-l_other, 1).",
+   "references": [
+    "reddy_szeri_translation",
+    "mezic",
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq",
+     "c_r^2/4 - k_r",
+     "sin(3.141592653589793*(c_r/2 + sqrt(c_r^2/4 - k_r))/(c_r/2 - sqrt(c_r^2/4 - k_r)))^2"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "translation_final_position",
+   "title": "Final position x_inf",
+   "kind": "principal",
+   "psi": "translation + translation_velocity/beta_t",
+   "eigenvalue": "0",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). Translation enabled. The translation equation is x'' = -(3 r'/r + 4.5 Eu nu/r^2) x', linear in x' and blind to x (translation invariance). The exact eigenfunction is the final position x_inf = x + integral_0^inf x'(t) dt (eigenvalue 0: constant along trajectories; it exists because x' decays exponentially); no closed form in general. Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Translation block of Df(x*): [[0, 1], [0, -beta]], beta = 4.5 Eu nu/r*^2; left eigenvector for 0: (1, 1/beta). With the radius at rest x' = x'(0) e^(-beta t) and x_inf = x + x'/beta exactly.",
+   "references": [
+    "reddy_szeri_translation",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq",
+     "translation_enabled^2"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "translation_velocity_mode",
+   "title": "Translation velocity mode",
+   "kind": "principal",
+   "psi": "translation_velocity",
+   "eigenvalue": "-beta_t",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). Translation enabled. The translation equation is x'' = -(3 r'/r + 4.5 Eu nu/r^2) x', linear in x' and blind to x (translation invariance). The exact eigenfunction is psi = x' (r/r*)^3 exp(4.5 Eu nu integral_0^inf (r*^-2 - r(s)^-2) ds), the radial history entering through r(s) only (from (r^3 x')' = -4.5 Eu nu r x'). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Translation block of Df(x*): [[0, 1], [0, -beta]], beta = 4.5 Eu nu/r*^2; left eigenvector for -beta: (0, 1). Defaults: -beta = -2.312817.",
+   "references": [
+    "reddy_szeri_translation",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq",
+     "translation_enabled^2"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "translation_frozen_position",
+   "title": "Position (translation disabled)",
+   "kind": "exact",
+   "psi": "translation",
+   "eigenvalue": "0",
+   "conditions": "translation_enabled = 0: the code sets dx/dtau = d(dx/dtau)/dtau = 0, so x is constant.",
+   "derivation": "f_translation = 0 identically.",
+   "references": [
+    "reddy_szeri_translation"
+   ],
+   "requires": {
+    "zero": [
+     "translation_enabled"
+    ]
+   }
+  },
+  {
+   "id": "translation_frozen_velocity",
+   "title": "Translation velocity (translation disabled)",
+   "kind": "exact",
+   "psi": "translation_velocity",
+   "eigenvalue": "0",
+   "conditions": "translation_enabled = 0: the code sets dx/dtau = d(dx/dtau)/dtau = 0, so dx/dtau is constant (and the shape equations see a zero relative velocity).",
+   "derivation": "f_translation_velocity = 0 identically.",
+   "references": [
+    "reddy_szeri_translation"
+   ],
+   "requires": {
+    "zero": [
+     "translation_enabled"
+    ]
+   }
+  },
+  {
+   "id": "shape_2",
+   "title": "Shape mode 2 (undamped)",
+   "kind": "principal",
+   "psi": "shape_2_velocity",
+   "psi_imag": "omega_2*shape_2",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "omega_2",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). The shape equations are linear in the shape states (with one source, -2.25 x'^2/r, in a_2) and their only damping, 3 r'/r, vanishes at rest, so each mode is an undamped oscillator at x*: eigenvalues +-i omega_n on the imaginary axis, point spectrum. The coefficients that couple the modes and the source decay exponentially with the radial and translational motion, so the exact eigenfunction psi_n = lim exp(-i omega_n t) (a_n' + i omega_n a_n)(t) exists, affine in the shape states; |psi_n|^2 is a conserved quantity (the final shape energy, eigenvalue 0). On the invariant set where the radius rests at r* and x' = 0 the modes decouple exactly and a_n' + i omega_n a_n is exact there. The model has no viscous shape damping (Prosperetti 1977 would move these into the left half-plane). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Mode-2 block of Df(x*): [[0, 1], [-omega_2^2, 0]], omega_2^2 = k_2(x*) = (1/2) Eu Cap (n - 1)(n + 1)(n + 2)/r*^3 = 6 Eu Cap/r*^3 (the -(n - 1) r''/r and (x'/r)^2 terms of k_n and every coupling vanish at x*); left eigenvector for i omega_2: (i omega_2, 1). Defaults: omega_2..5 = 5.34421, 9.75715, 14.63572, 19.99621.",
+   "references": [
+    "reddy_szeri_shape",
+    "mezic",
+    "prosperetti"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "shape_2_conjugate",
+   "title": "Shape mode 2 (undamped) (conjugate)",
+   "kind": "principal",
+   "psi": "shape_2_velocity",
+   "psi_imag": "-omega_2*shape_2",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-omega_2",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). The shape equations are linear in the shape states (with one source, -2.25 x'^2/r, in a_2) and their only damping, 3 r'/r, vanishes at rest, so each mode is an undamped oscillator at x*: eigenvalues +-i omega_n on the imaginary axis, point spectrum. The coefficients that couple the modes and the source decay exponentially with the radial and translational motion, so the exact eigenfunction psi_n = lim exp(-i omega_n t) (a_n' + i omega_n a_n)(t) exists, affine in the shape states; |psi_n|^2 is a conserved quantity (the final shape energy, eigenvalue 0). On the invariant set where the radius rests at r* and x' = 0 the modes decouple exactly and a_n' + i omega_n a_n is exact there. The model has no viscous shape damping (Prosperetti 1977 would move these into the left half-plane). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Complex conjugate of the shape_2 entry.",
+   "references": [
+    "reddy_szeri_shape",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "shape_3",
+   "title": "Shape mode 3 (undamped)",
+   "kind": "principal",
+   "psi": "shape_3_velocity",
+   "psi_imag": "omega_3*shape_3",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "omega_3",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). The shape equations are linear in the shape states (with one source, -2.25 x'^2/r, in a_2) and their only damping, 3 r'/r, vanishes at rest, so each mode is an undamped oscillator at x*: eigenvalues +-i omega_n on the imaginary axis, point spectrum. The coefficients that couple the modes and the source decay exponentially with the radial and translational motion, so the exact eigenfunction psi_n = lim exp(-i omega_n t) (a_n' + i omega_n a_n)(t) exists, affine in the shape states; |psi_n|^2 is a conserved quantity (the final shape energy, eigenvalue 0). On the invariant set where the radius rests at r* and x' = 0 the modes decouple exactly and a_n' + i omega_n a_n is exact there. The model has no viscous shape damping (Prosperetti 1977 would move these into the left half-plane). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Mode-3 block of Df(x*): [[0, 1], [-omega_3^2, 0]], omega_3^2 = k_3(x*) = (1/2) Eu Cap (n - 1)(n + 1)(n + 2)/r*^3 = 20 Eu Cap/r*^3 (the -(n - 1) r''/r and (x'/r)^2 terms of k_n and every coupling vanish at x*); left eigenvector for i omega_3: (i omega_3, 1). Defaults: omega_2..5 = 5.34421, 9.75715, 14.63572, 19.99621.",
+   "references": [
+    "reddy_szeri_shape",
+    "mezic",
+    "prosperetti"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "shape_3_conjugate",
+   "title": "Shape mode 3 (undamped) (conjugate)",
+   "kind": "principal",
+   "psi": "shape_3_velocity",
+   "psi_imag": "-omega_3*shape_3",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-omega_3",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). The shape equations are linear in the shape states (with one source, -2.25 x'^2/r, in a_2) and their only damping, 3 r'/r, vanishes at rest, so each mode is an undamped oscillator at x*: eigenvalues +-i omega_n on the imaginary axis, point spectrum. The coefficients that couple the modes and the source decay exponentially with the radial and translational motion, so the exact eigenfunction psi_n = lim exp(-i omega_n t) (a_n' + i omega_n a_n)(t) exists, affine in the shape states; |psi_n|^2 is a conserved quantity (the final shape energy, eigenvalue 0). On the invariant set where the radius rests at r* and x' = 0 the modes decouple exactly and a_n' + i omega_n a_n is exact there. The model has no viscous shape damping (Prosperetti 1977 would move these into the left half-plane). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Complex conjugate of the shape_3 entry.",
+   "references": [
+    "reddy_szeri_shape",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "shape_4",
+   "title": "Shape mode 4 (undamped)",
+   "kind": "principal",
+   "psi": "shape_4_velocity",
+   "psi_imag": "omega_4*shape_4",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "omega_4",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). The shape equations are linear in the shape states (with one source, -2.25 x'^2/r, in a_2) and their only damping, 3 r'/r, vanishes at rest, so each mode is an undamped oscillator at x*: eigenvalues +-i omega_n on the imaginary axis, point spectrum. The coefficients that couple the modes and the source decay exponentially with the radial and translational motion, so the exact eigenfunction psi_n = lim exp(-i omega_n t) (a_n' + i omega_n a_n)(t) exists, affine in the shape states; |psi_n|^2 is a conserved quantity (the final shape energy, eigenvalue 0). On the invariant set where the radius rests at r* and x' = 0 the modes decouple exactly and a_n' + i omega_n a_n is exact there. The model has no viscous shape damping (Prosperetti 1977 would move these into the left half-plane). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Mode-4 block of Df(x*): [[0, 1], [-omega_4^2, 0]], omega_4^2 = k_4(x*) = (1/2) Eu Cap (n - 1)(n + 1)(n + 2)/r*^3 = 45 Eu Cap/r*^3 (the -(n - 1) r''/r and (x'/r)^2 terms of k_n and every coupling vanish at x*); left eigenvector for i omega_4: (i omega_4, 1). Defaults: omega_2..5 = 5.34421, 9.75715, 14.63572, 19.99621.",
+   "references": [
+    "reddy_szeri_shape",
+    "mezic",
+    "prosperetti"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "shape_4_conjugate",
+   "title": "Shape mode 4 (undamped) (conjugate)",
+   "kind": "principal",
+   "psi": "shape_4_velocity",
+   "psi_imag": "-omega_4*shape_4",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-omega_4",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). The shape equations are linear in the shape states (with one source, -2.25 x'^2/r, in a_2) and their only damping, 3 r'/r, vanishes at rest, so each mode is an undamped oscillator at x*: eigenvalues +-i omega_n on the imaginary axis, point spectrum. The coefficients that couple the modes and the source decay exponentially with the radial and translational motion, so the exact eigenfunction psi_n = lim exp(-i omega_n t) (a_n' + i omega_n a_n)(t) exists, affine in the shape states; |psi_n|^2 is a conserved quantity (the final shape energy, eigenvalue 0). On the invariant set where the radius rests at r* and x' = 0 the modes decouple exactly and a_n' + i omega_n a_n is exact there. The model has no viscous shape damping (Prosperetti 1977 would move these into the left half-plane). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Complex conjugate of the shape_4 entry.",
+   "references": [
+    "reddy_szeri_shape",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "shape_5",
+   "title": "Shape mode 5 (undamped)",
+   "kind": "principal",
+   "psi": "shape_5_velocity",
+   "psi_imag": "omega_5*shape_5",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "omega_5",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). The shape equations are linear in the shape states (with one source, -2.25 x'^2/r, in a_2) and their only damping, 3 r'/r, vanishes at rest, so each mode is an undamped oscillator at x*: eigenvalues +-i omega_n on the imaginary axis, point spectrum. The coefficients that couple the modes and the source decay exponentially with the radial and translational motion, so the exact eigenfunction psi_n = lim exp(-i omega_n t) (a_n' + i omega_n a_n)(t) exists, affine in the shape states; |psi_n|^2 is a conserved quantity (the final shape energy, eigenvalue 0). On the invariant set where the radius rests at r* and x' = 0 the modes decouple exactly and a_n' + i omega_n a_n is exact there. The model has no viscous shape damping (Prosperetti 1977 would move these into the left half-plane). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Mode-5 block of Df(x*): [[0, 1], [-omega_5^2, 0]], omega_5^2 = k_5(x*) = (1/2) Eu Cap (n - 1)(n + 1)(n + 2)/r*^3 = 84 Eu Cap/r*^3 (the -(n - 1) r''/r and (x'/r)^2 terms of k_n and every coupling vanish at x*); left eigenvector for i omega_5: (i omega_5, 1). Defaults: omega_2..5 = 5.34421, 9.75715, 14.63572, 19.99621.",
+   "references": [
+    "reddy_szeri_shape",
+    "mezic",
+    "prosperetti"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  },
+  {
+   "id": "shape_5_conjugate",
+   "title": "Shape mode 5 (undamped) (conjugate)",
+   "kind": "principal",
+   "psi": "shape_5_velocity",
+   "psi_imag": "-omega_5*shape_5",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-omega_5",
+   "conditions": "Unforced (no driver; pressure_amplitude = -Eu Ma p_a and its derivative zero), viscous, at the equilibrium r = r*, all other states 0. The vapour pressure enters G = 1 + Cap - p_v/p0 but not the momentum equation, so r* solves G r^(-3 kappa) = 1 + Cap/r and is below 1 when p_v > 0: on the adiabatic side (kappa) of the gas-law switch at r = 1 (isothermal above), where the field is analytic. r* = r_eq: for kappa = 4/3 the positive root of r^4 + Cap r^3 - G; otherwise four Newton steps in log r from it, and the entry applies only when the balance holds to 1e-10. The radial equation is autonomous; translation is driven by the radius, the shapes by both (a skew product). The shape equations are linear in the shape states (with one source, -2.25 x'^2/r, in a_2) and their only damping, 3 r'/r, vanishes at rest, so each mode is an undamped oscillator at x*: eigenvalues +-i omega_n on the imaginary axis, point spectrum. The coefficients that couple the modes and the source decay exponentially with the radial and translational motion, so the exact eigenfunction psi_n = lim exp(-i omega_n t) (a_n' + i omega_n a_n)(t) exists, affine in the shape states; |psi_n|^2 is a conserved quantity (the final shape energy, eigenvalue 0). On the invariant set where the radius rests at r* and x' = 0 the modes decouple exactly and a_n' + i omega_n a_n is exact there. The model has no viscous shape damping (Prosperetti 1977 would move these into the left half-plane). Linearization: this entry is the eigenfunction's linear part at the equilibrium, exact there; grad(psi).f - lambda psi is O(|x - x*|^2).",
+   "derivation": "Complex conjugate of the shape_5 entry.",
+   "references": [
+    "reddy_szeri_shape",
+    "mezic"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  }
+ ],
+ "regions": [
+  {
+   "id": "c0_eigenvalues",
+   "part": "point",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "space_label": "C^0",
+   "function_space": "continuous functions on a compact forward-invariant neighbourhood of the equilibrium set",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0, and 0 (functions of x_inf and of |psi_n|^2): every point is an eigenvalue",
+   "pieces": [
+    {
+     "real": [
+      null,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      0,
+      0
+     ],
+     "open": [
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ],
+   "conditions": "Unforced, viscous, r* < 1.",
+   "derivation": "Functions of the radial state alone: in the radial principal coordinate(s) the radial flow is linear, and |w|^(mu_r/Re l) times a function constant along the spirals (focus), or |psi_s|^(mu/l_s) h(q) (node), is an eigenfunction with eigenvalue mu, continuous where the radius is at rest exactly when Re mu < 0. Eigenvalue 0: any continuous function of x_inf and of the conserved shape energies |psi_n|^2.",
+   "references": [
+    "mezic",
+    "mauroy"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  }
+ ],
+ "lattices": [
+  {
+   "id": "lattice",
+   "generators": [
+    "radial",
+    "radial_conjugate",
+    "translation_velocity_mode",
+    "shape_2",
+    "shape_2_conjugate",
+    "shape_3",
+    "shape_3_conjugate",
+    "shape_4",
+    "shape_4_conjugate",
+    "shape_5",
+    "shape_5_conjugate"
+   ],
+   "space_label": "C^0",
+   "function_space": "continuous functions on the equilibrium's basin, analytic near it (within about 1 - r* in the radius)",
+   "conditions": "Unforced, viscous, underdamped radial motion, translation enabled, r* < 1.",
+   "derivation": "Products of eigenfunctions are eigenfunctions with the summed eigenvalues: m l + n conj(l) - p beta + i sum_n (j_n - k_n) omega_n. The shape frequencies are incommensurate here, so the purely imaginary sums are dense on the axis, each still a point eigenvalue (not a band). Multiplying by any function of the final position x_inf (eigenvalue 0) keeps the eigenvalue: every lattice point has infinite multiplicity. Completeness (every smooth eigenfunction a polynomial in these) is not claimed: the equilibrium is not hyperbolic (neutral shapes and position).",
+   "references": [
+    "mezic",
+    "kvalheim",
+    "reddy_szeri_shape"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "pressure_amplitude",
+     "pressure_derivative_amplitude"
+    ],
+    "positive": [
+     "viscosity",
+     "vapor_pressure_pa",
+     "1 - r_eq",
+     "translation_enabled^2",
+     "k_r - c_r^2/4"
+    ],
+    "near": [
+     [
+      "gas_pressure_ratio*exp(-3*kappa*log(r_eq)) - 1 - capillarity/r_eq",
+      1e-10
+     ]
+    ]
+   }
+  }
+ ]
+}

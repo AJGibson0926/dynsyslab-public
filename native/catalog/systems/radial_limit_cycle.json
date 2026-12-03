@@ -1,0 +1,184 @@
+{
+ "schema": "dynsyslab.system-catalog/v1",
+ "system": "radial_limit_cycle",
+ "description": "Known Koopman eigenfunctions and spectral sets of the radial oscillator x' = (mu - alpha r^2) x - omega y, y' = omega x + (mu - alpha r^2) y (r^2 = x^2 + y^2; the Hopf normal form with constant frequency), as data. In polar form r' = r (mu - alpha r^2), theta' = omega, so everything is exact: the isostable alpha - mu/r^2 (eigenvalue -2 mu, the cycle's Floquet exponent), the asymptotic phase e^(i theta) (i omega; the isochrons are rays), and the principal pair of the focus at the origin (mu +- i omega), with the cycle's lattice, the focus's lattice and the C0 and L2 regions.",
+ "references": {
+  "mauroy": "Mauroy, Mezic and Moehlis (2013), Physica D 261:19-30 (isostables and isochrons as Koopman eigenfunctions of a limit cycle)",
+  "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145 (arXiv:1702.07597), sections 6 (equilibria) and 7 (limit cycles: the lattice i n omega + m kappa)",
+  "kvalheim": "Kvalheim and Revzen (2021), Physica D 425:132959 (smooth principal eigenfunctions and their lattices)",
+  "guckenheimer": "Guckenheimer and Holmes (1983), Nonlinear Oscillations, Dynamical Systems and Bifurcations of Vector Fields, Springer, sections 1.5 and 3.4 (Hopf normal form in polar coordinates)",
+  "winfree": "Winfree (1974), J. Math. Biol. 1:73-95, and Guckenheimer (1975), J. Math. Biol. 1:259-273 (isochrons)"
+ },
+ "definitions": [],
+ "eigenfunctions": [
+  {
+   "id": "isostable",
+   "title": "Isostable alpha - mu/r^2 (exact)",
+   "kind": "exact",
+   "psi": "alpha - mu/(x^2 + y^2)",
+   "eigenvalue": "-2*mu",
+   "conditions": "Unforced, mu != 0; exact on the plane without the origin. For mu, alpha > 0 it vanishes exactly on the attracting cycle r^2 = mu/alpha, its level sets (circles) are the isostables, and -2 mu is the cycle's Floquet exponent; for mu < 0 it is the same identity about the attracting origin.",
+   "derivation": "With s = r^2, s' = 2 s (mu - alpha s), so (1/s)' = -s'/s^2 = -2 mu/s + 2 alpha = -2 mu (1/s - alpha/mu); hence psi = alpha - mu/s = -mu (1/s - alpha/mu) has psi' = -2 mu psi.",
+   "references": ["mauroy", "mezic", "guckenheimer"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu^2"]}
+  },
+  {
+   "id": "phase",
+   "title": "Asymptotic phase e^(i theta) = (x + i y)/r (exact)",
+   "kind": "exact",
+   "psi": "x/sqrt(x^2 + y^2)",
+   "psi_imag": "y/sqrt(x^2 + y^2)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "omega",
+   "conditions": "Unforced; exact on the plane without the origin for every mu, alpha, omega. Because theta' = omega does not depend on r, the isochrons are the rays theta = const; for mu, alpha > 0 omega = 2 pi/T is the cycle's frequency.",
+   "derivation": "theta' = (x y' - y x')/r^2 = omega, so e^(i theta) has eigenvalue i omega.",
+   "references": ["mauroy", "winfree", "guckenheimer"],
+   "requires": {"zero": ["driver_amplitude"]}
+  },
+  {
+   "id": "phase_conjugate",
+   "title": "Conjugate of phase",
+   "kind": "exact",
+   "psi": "x/sqrt(x^2 + y^2)",
+   "psi_imag": "-y/sqrt(x^2 + y^2)",
+   "eigenvalue": "0",
+   "eigenvalue_imag": "-omega",
+   "conditions": "As phase.",
+   "derivation": "The complex conjugate of phase.",
+   "references": ["mauroy"],
+   "requires": {"zero": ["driver_amplitude"]}
+  },
+  {
+   "id": "principal",
+   "title": "Principal mode of the focus at the origin (exact)",
+   "kind": "exact",
+   "psi": "x*sqrt(mu/(mu - alpha*(x^2 + y^2)))",
+   "psi_imag": "y*sqrt(mu/(mu - alpha*(x^2 + y^2)))",
+   "eigenvalue": "mu",
+   "eigenvalue_imag": "omega",
+   "conditions": "Unforced, mu != 0. Exact on the component of mu (mu - alpha r^2) > 0 containing the origin: inside the cycle (r^2 < mu/alpha) when mu, alpha > 0, where the origin repels and psi blows up toward the cycle; the whole plane when mu < 0 <= alpha (the origin globally attracting) or mu > 0 >= alpha. Linear part x + i y, the left eigenvector (1, i) of Df(0) = [[mu, -omega], [omega, mu]].",
+   "derivation": "z = x + i y obeys z' = (mu + i omega - alpha |z|^2) z. With psi = z g(s), s = |z|^2: (ln psi)' = mu + i omega - alpha s + (g'/g) 2 s (mu - alpha s), which is mu + i omega when g'/g = alpha/(2 (mu - alpha s)), i.e. g = sqrt(mu/(mu - alpha s)) (g(0) = 1).",
+   "references": ["mezic", "kvalheim", "guckenheimer"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu^2"]}
+  },
+  {
+   "id": "principal_conjugate",
+   "title": "Conjugate of principal",
+   "kind": "exact",
+   "psi": "x*sqrt(mu/(mu - alpha*(x^2 + y^2)))",
+   "psi_imag": "-y*sqrt(mu/(mu - alpha*(x^2 + y^2)))",
+   "eigenvalue": "mu",
+   "eigenvalue_imag": "-omega",
+   "conditions": "As principal.",
+   "derivation": "The complex conjugate of principal.",
+   "references": ["mezic", "kvalheim"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu^2"]}
+  }
+ ],
+ "regions": [
+  {
+   "id": "cycle_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0  (basin of the cycle)",
+   "function_space": "continuous functions on the cycle's basin, the plane without the origin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < 0 (with the cycle's lattice -2 m mu + i n omega on and left of the imaginary axis): every point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "0"], "imag": [null, null], "open": [true, true, true, true]}
+   ],
+   "conditions": "Unforced, mu > 0, alpha > 0.",
+   "derivation": "With kappa = -2 mu and rho = isostable, G = |rho|^(lambda/kappa) h(theta - (omega/kappa) ln|rho|), h any continuous 2 pi-periodic function, has eigenvalue lambda; on the cycle (rho = 0) h oscillates without limit, so G is continuous there exactly when Re lambda/kappa > 0, i.e. Re lambda < 0.",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu", "alpha"]}
+  },
+  {
+   "id": "interior_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda > 0 and \\lambda = 0  (inside the cycle)",
+   "function_space": "continuous functions on the open disc r^2 < mu/alpha (the repelling origin's basin in backward time)",
+   "multiplicity": "infinite",
+   "description": "Re lambda > 0, and 0: every such point is an eigenvalue",
+   "pieces": [
+    {"real": ["0", null], "imag": [null, null], "open": [true, true, true, true]},
+    {"real": ["0", "0"], "imag": ["0", "0"], "open": [false, false, false, false]}
+   ],
+   "conditions": "Unforced, mu > 0, alpha > 0.",
+   "derivation": "In w = principal the flow is w' = (mu + i omega) w; |w|^(lambda/mu) h(arg w - (omega/mu) ln|w|) has eigenvalue lambda and is continuous at w = 0 exactly when Re lambda > 0 (or it is a constant, lambda = 0).",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu", "alpha"]}
+  },
+  {
+   "id": "interior_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda > -\\mu  (inside the cycle)",
+   "function_space": "L2 of a compact backward-invariant disc r <= r_1 < sqrt(mu/alpha) about the origin",
+   "multiplicity": "infinite",
+   "description": "Re lambda > -mu = -trace(Df(0))/2: every point is an eigenvalue",
+   "pieces": [
+    {"real": ["-mu", null], "imag": [null, null], "open": [true, true, true, true]}
+   ],
+   "conditions": "Unforced, mu > 0, alpha > 0.",
+   "derivation": "The functions of interior_c0 behave as |w|^(Re lambda/mu); square integrable in the plane at w = 0 when 2 Re lambda/mu > -2.",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu", "alpha"]}
+  },
+  {
+   "id": "origin_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0  (attracting origin)",
+   "function_space": "continuous functions on a compact disc about the origin (forward invariant)",
+   "multiplicity": "infinite (1 at 0)",
+   "description": "Re lambda < 0, and 0: every such point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "0"], "imag": [null, null], "open": [true, true, true, true]},
+    {"real": ["0", "0"], "imag": ["0", "0"], "open": [false, false, false, false]}
+   ],
+   "conditions": "Unforced, mu < 0, alpha >= 0: the origin is a globally attracting focus.",
+   "derivation": "As interior_c0 with mu < 0: continuous at w = 0 exactly when Re lambda/mu > 0.",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-mu"], "nonnegative": ["alpha"]}
+  },
+  {
+   "id": "origin_l2",
+   "part": "point",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda < -\\mu  (attracting origin)",
+   "function_space": "L2 of a compact forward-invariant disc about the origin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < -mu = -trace(Df(0))/2: every point is an eigenvalue",
+   "pieces": [
+    {"real": [null, "-mu"], "imag": [null, null], "open": [true, true, true, true]}
+   ],
+   "conditions": "Unforced, mu < 0, alpha >= 0.",
+   "derivation": "|w|^(Re lambda/mu) is square integrable at 0 when 2 Re lambda/mu > -2, i.e. Re lambda < -mu.",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["-mu"], "nonnegative": ["alpha"]}
+  }
+ ],
+ "lattices": [
+  {
+   "id": "cycle_lattice",
+   "generators": ["isostable", "phase", "phase_conjugate"],
+   "space_label": "C^{\\infty}",
+   "function_space": "smooth (C^infinity) functions on the cycle's basin, the plane without the origin",
+   "conditions": "Unforced, mu > 0, alpha > 0.",
+   "derivation": "isostable^m e^(i n theta) has eigenvalue -2 m mu + i n omega (m >= 0, n integer): the limit cycle's lattice m kappa + i n omega, kappa = -2 mu, omega = 2 pi/T.",
+   "references": ["mezic", "mauroy"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu", "alpha"]}
+  },
+  {
+   "id": "focus_lattice",
+   "generators": ["principal", "principal_conjugate"],
+   "space_label": "C^{\\infty}",
+   "function_space": "smooth (C^infinity) functions on the component of mu (mu - alpha r^2) > 0 containing the origin",
+   "conditions": "Unforced, mu != 0.",
+   "derivation": "psi^m conj(psi)^n has eigenvalue (m + n) mu + i (m - n) omega; never resonant since (m + n) mu = mu only for m + n = 1.",
+   "references": ["mezic", "kvalheim"],
+   "requires": {"zero": ["driver_amplitude"], "positive": ["mu^2"]}
+  }
+ ]
+}

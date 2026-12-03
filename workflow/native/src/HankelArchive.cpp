@@ -7,9 +7,10 @@
 
 namespace dynsyslab::workflow::postprocess_detail {
 namespace c=dynsyslab::core;
-void archiveHankelLayout(c::NpzRecord& archive,const HankelAnalysis& input,bool saveMatrix) {
+void archiveHankelLayout(c::NpzRecord& archive,const HankelAnalysis& input,bool saveMatrix,std::size_t first) {
     const auto& h=input.matrix;
-    const auto ticks=[&](const char* key,const std::vector<std::size_t>& values) {
+    const auto ticks=[&](const char* key,std::vector<std::size_t> values) {
+        for (auto& value:values) value+=first;
         archive.arrays[key]=c::NpyArray::fromInt64s({values.size()},{values.begin(),values.end()});
     };
     ticks("hankel_start_samples",h.starts);
@@ -20,9 +21,9 @@ void archiveHankelLayout(c::NpzRecord& archive,const HankelAnalysis& input,bool 
     }
 }
 
-c::NpzRecord hankelMatrixObject(const SourceData& source,const HankelAnalysis& input,const std::string& label) {
+c::NpzRecord hankelMatrixObject(const SourceData& source,const HankelAnalysis& input,const std::string& label,std::size_t first) {
     c::NpzRecord archive;
-    archiveHankelLayout(archive,input,true);
+    archiveHankelLayout(archive,input,true,first);
     const auto& h=input.matrix;
     const auto& ticks=input.alignEnd?h.ends:h.starts;
     std::vector<double> time,successors;
@@ -72,7 +73,9 @@ HankelAnalysis readHankel(const SourceData& source,const std::filesystem::path& 
     h.rows=count(layout.at("rows")); h.columns=count(layout.at("columns"));
     h.window={count(layout.at("delays")),count(layout.at("sample_stride")),count(layout.at("delay_stride")),
         count(layout.at("snapshot_stride")),h.columns};
-    for (const auto& item:layout.at("channels").array()) {
+    for (auto& item:result.provenance.at("channels").array()) {
+        // The series' column (matrices written before it was recorded hold the place in the request instead).
+        item.at("measurement_column")=double(hankelColumn(source,item.at("selector")));
         result.names.push_back(item.at("name").string());
         const double scale=item.at("scale").number();
         if (!(scale>0) || !std::isfinite(scale)) throw std::invalid_argument("invalid archived Hankel scale");

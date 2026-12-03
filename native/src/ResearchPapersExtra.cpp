@@ -114,6 +114,42 @@ std::vector<ResearchPaper> additionalResearchPapers(const std::string &id) {
         shape.topics={"shape modes","stability","translation"};
         shape.relatedFactIds={"reddy-szeri-shape-limit"};
         return {p,shape};
+    } else if (id == "liu") {
+        p.id = "liu-wang-2016";
+        p.title = "Stability and natural frequency of nonspherical mode of an encapsulated microbubble in a viscous liquid";
+        p.authors = {"Yunqiao Liu", "Qianxi Wang"};
+        p.year = 2016;
+        p.venue = "Physics of Fluids 28(6), 062102";
+        p.doi = "10.1063/1.4952583";
+        p.urls = {"https://doi.org/10.1063/1.4952583"};
+        p.findings = "Viscous shape modes of a coated bubble (neo-Hookean membrane, membrane viscosity, bending) with "
+                     "the vorticity equation; boundary-layer reduction to a finite ODE; natural frequencies (Table II).";
+        p.applicability = "The native model re-derives the balances (two prestress terms added) and replaces the "
+                          "real boundary-layer thickness by a closure matched to the exact at-rest vorticity solution.";
+        p.verification = "Equations 2.8-2.17 and 2.27 re-derived symbolically; Table II reproduced by the exact "
+                         "at-rest determinant (research/bubble-shape-derivation).";
+        p.topics = {"model definition", "shape modes", "boundary layer", "natural frequency"};
+        ResearchPaper reduction;
+        reduction.id = "liu-sugiyama-takagi-matsumoto-2012";
+        reduction.title = "Surface instability of an encapsulated bubble induced by an ultrasonic pressure wave";
+        reduction.authors = {"Yunqiao Liu", "Kazuyasu Sugiyama", "Shu Takagi", "Yoichiro Matsumoto"};
+        reduction.year = 2012;
+        reduction.venue = "Journal of Fluid Mechanics 691, 315-340";
+        reduction.doi = "10.1017/jfm.2011.477";
+        reduction.urls = {"https://doi.org/10.1017/jfm.2011.477"};
+        reduction.findings = "The boundary-layer reduction (sec. 3, eqs. 3.4-3.13) to a finite ODE per shape mode.";
+        reduction.applicability = "Its coefficients equal the re-derived ones; its printed layer thickness lacks a "
+                                  "factor sqrt(2) and its figures omit the viscous terms.";
+        reduction.topics = {"boundary layer", "parametric instability"};
+        ResearchPaper viscous;
+        viscous.id = "prosperetti-1977";
+        viscous.title = "Viscous effects on perturbed spherical flows";
+        viscous.authors = {"Andrea Prosperetti"};
+        viscous.year = 1977;
+        viscous.venue = "Quarterly of Applied Mathematics 34(4), 339-352";
+        viscous.findings = "Vorticity equation for the shape modes of a radially oscillating bubble.";
+        viscous.topics = {"viscous shape modes", "vorticity"};
+        return {p, reduction, viscous};
     } else if (id == "hodgkin_huxley") {
         p.id = "hodgkin-huxley-1952";
         p.title = "A quantitative description of membrane current and its application to "

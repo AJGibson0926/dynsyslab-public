@@ -86,6 +86,12 @@ Arguments arguments(int count, wchar_t** values) {
             result.fourierComponent=static_cast<std::size_t>(std::stoull(values[++index]));
         } else if (value == L"--window" && index + 1 < count) {
             result.fourierWindow=dynsyslab::core::narrow(values[++index]);
+        } else if (value == L"--window-length" && index + 1 < count) {
+            result.fourierWindowLength=std::stod(values[++index]);
+        } else if (value == L"--overlap" && index + 1 < count) {
+            result.fourierOverlap=std::stod(values[++index]);
+        } else if (value == L"--at" && index + 1 < count) {
+            result.fourierAt=std::stod(values[++index]);
         } else if (value == L"--keep-mean") {
             result.fourierRemoveMean=false;
         } else if (value == L"--two-sided") {

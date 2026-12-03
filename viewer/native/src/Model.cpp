@@ -34,6 +34,12 @@ std::vector<int> integers(const json::Value& value) {
     return result;
 }
 
+std::optional<std::pair<double, double>> pairFrom(const json::Value& value) {
+    const auto& items = value.array();
+    if (items.size() != 2) return std::nullopt;
+    return std::make_pair(items[0].number(), items[1].number());
+}
+
 Trace traceFrom(const json::Value& value) {
     Trace result;
     result.label = value.at("label").string();
@@ -54,6 +60,14 @@ Trace traceFrom(const json::Value& value) {
     result.magnitudes = numbers(value.at("magnitudes"));
     result.magnitudeScale = value.at("magnitude_scale").number(0.);
     result.zShape = integers(value.at("z_shape"));
+    result.markerShape = value.at("marker_shape").string();
+    result.rightAxis = value.at("right_axis").boolean();
+    result.colorLimits = pairFrom(value.at("color_limits"));
+    const auto real = numbers(value.at("complex_real")), imaginary = numbers(value.at("complex_imaginary"));
+    for (std::size_t i = 0; i < real.size() && i < imaginary.size(); ++i)
+        result.complexValues.emplace_back(real[i], imaginary[i]);
+    result.complexPart = static_cast<int>(value.at("complex_part").number(-1));
+    result.complexName = value.at("complex_name").string();
     return result;
 }
 
@@ -66,6 +80,12 @@ std::optional<DetailInset> insetFrom(const json::Value& value) {
     for (int index : integers(value.at("trace_indices")))
         if (index >= 0) result.traceIndices.push_back(static_cast<std::size_t>(index));
     result.automatic = value.at("automatic").boolean(false);
+    result.transientWindow = value.at("transient").boolean(false);
+    result.mainYMin = value.at("main_y_min").number();
+    result.mainYMax = value.at("main_y_max").number();
+    result.symmetricLog = value.at("symmetric_log").boolean(false);
+    result.linearThreshold = value.at("linear_threshold").number(1.0);
+    result.decadeWeight = value.at("decade_weight").number(1.0);
     return result;
 }
 
@@ -87,8 +107,31 @@ Figure figureFrom(const json::Value& value) {
     result.coordinates = value.at("coordinates").string();
     result.colorLabel = value.at("color_label").string();
     result.boxAxes3D = value.at("box_axes").boolean(false);
-    if (const auto& focus = value.at("focus_x").array(); focus.size() == 2)
-        result.focusX = std::make_pair(focus[0].number(), focus[1].number());
+    result.automaticInset = value.at("automatic_inset").boolean(true);
+    for (const auto& span : value.at("spans").array())
+        result.spans.push_back({span.at("start").number(), span.at("stop").number(),
+                                span.at("label").string(), span.at("color").string()});
+    result.ordinateLimits = pairFrom(value.at("ordinate_limits"));
+    result.focusX = pairFrom(value.at("focus_x"));
+    result.identity = value.at("identity").string();
+    result.legendPlacement = value.at("legend").string();
+    result.legendColumns = static_cast<int>(value.at("legend_columns").number(0));
+    for (const auto& spec : value.at("legends").array()) {
+        Figure::LegendSpec legend{spec.at("placement").string("right"), {}, spec.at("wrap").boolean(false)};
+        for (const auto& e : spec.at("entries").array()) legend.entries.push_back(static_cast<std::size_t>(e.number()));
+        result.legends.push_back(std::move(legend));
+    }
+    result.integerXTicks = value.at("integer_x_ticks").boolean(false);
+    if (const auto cell = pairFrom(value.at("grid_cell"))) {
+        result.gridRow = static_cast<int>(cell->first);
+        result.gridColumn = static_cast<int>(cell->second);
+    }
+    if (const auto& axis = value.at("right_axis"); !axis.isNull())
+        result.rightAxis = Figure::RightAxis{axis.at("label").string(), axis.at("scale").number(1),
+            axis.at("offset").number(), pairFrom(axis.at("left_band")), pairFrom(axis.at("right_band"))};
+    for (const auto& row : value.at("table").array())
+        if (row.array().size() == 2)
+            result.table.emplace_back(row.array()[0].string(), row.array()[1].string());
     if (const auto& camera = value.at("camera"); !camera.isNull()) {
         result.cameraAzimuthDegrees = camera.at("azimuth_degrees").number(42.0);
         result.cameraElevationDegrees = camera.at("elevation_degrees").number(24.0);
@@ -108,6 +151,8 @@ Figure figureFrom(const json::Value& value) {
         axes.colorLabel = alternate.at("color_label").string();
         result.alternateCoordinates = std::move(axes);
     }
+    for (const auto& a : value.at("annotations").array())
+        result.annotations.push_back({a.at("x").number(), a.at("y").number(), a.at("label").string()});
     for (const auto& ref : value.at("references").array())
         result.references.push_back({ref.at("x").number(),ref.at("y").number(),
             ref.at("label").string(),ref.at("equilibrium").boolean()});
@@ -208,6 +253,7 @@ std::optional<std::pair<double, double>> transientEpisode(
 
 std::optional<DetailInset> automaticDetailInset(
     const Figure& figure, double disparityThreshold) {
+    if (!figure.automaticInset) return std::nullopt;
     const std::string kind = lower(figure.kind);
     if (kind != "time" && kind != "observable_time" && kind != "klqe")
         return std::nullopt;
@@ -375,10 +421,24 @@ Payload Payload::load(const std::wstring& path) {
     result.pageLabels = strings(root.at("page_labels"));
     result.warnings = strings(root.at("warnings"));
     result.layout = root.at("layout").string();
+    result.defaultFontScale = root.at("default_font_scale").number(defaultPlotFontScale);
+    if (!root.at("font_scale").isNull()) result.fontScale = root.at("font_scale").number();
+    if (const auto& animation = root.at("animation"); !animation.isNull())
+        result.animation = Payload::Animation{animation.at("frame_seconds").number(0.4),
+            animation.at("loop").boolean(true), animation.at("autoplay").boolean(true)};
+    if (const auto& fourier = root.at("fourier"); !fourier.isNull())
+        result.fourier = FourierView{fourier.at("window_length").number(0), fourier.at("overlap").number(0.75),
+            fourier.at("window").string("hann"), static_cast<std::size_t>(fourier.at("component").number(0))};
     result.complexDisplay = root.at("complex_display").string();
+    result.perPage = static_cast<int>(root.at("per_page").number(0));
+    result.layoutColumns = static_cast<int>(root.at("layout_columns").number(0));
     for (const auto v : integers(root.at("selected_modes"))) if (v >= 0) result.selectedModes.push_back(v);
     for (const auto& figure : root.at("figures").array()) result.figures.push_back(figureFrom(figure));
     return result;
+}
+
+std::string panelName(const Figure& figure) {
+    return !figure.identity.empty() ? figure.identity : figure.title.empty() ? figure.yLabel : figure.title;
 }
 
 std::wstring wide(const std::string& value) {

@@ -268,27 +268,32 @@ std::vector<EDMDModeCandidate> selectPolynomialEDMDModes(
         const auto discrete = model.discreteEigenvalues[mode];
         const auto continuous = std::log(discrete) / model.pairTime;
         const double magnitude = std::abs(discrete);
-        if (magnitude < options.minimumDiscreteMagnitude
+        const bool realMode = std::abs(discrete.imag()) <= 1.0e-12 * magnitude;
+        if (!(magnitude > 0.0) || magnitude < options.minimumDiscreteMagnitude
             || magnitude > options.maximumDiscreteMagnitude
             || continuous.real() < options.minimumContinuousReal
             || continuous.real() > options.maximumContinuousReal
             || continuous.imag() < options.minimumContinuousImaginary
             || continuous.imag() > options.maximumContinuousImaginary
-            || (options.positiveImaginaryOnly && discrete.imag() <= 0.0))
+            || (realMode ? options.positiveImaginaryOnly && !options.realModes
+                         : options.positiveImaginaryOnly && discrete.imag() <= 0.0))
             continue;
         std::vector<std::complex<double>> coefficient(
             model.coefficients.begin() + std::ptrdiff_t(mode * featureCount),
             model.coefficients.begin() + std::ptrdiff_t((mode + 1) * featureCount));
         std::vector<std::vector<std::complex<double>>> valuesByRun;
         double normSquared = 0.0;
+        std::complex<double> mean{};
         std::size_t valueCount = 0;
         for (const auto& run : coordinateRuns) {
             valuesByRun.push_back(evaluateRun(contract, coefficient, run));
-            for (const auto value : valuesByRun.back()) normSquared += std::norm(value);
+            for (const auto value : valuesByRun.back()) { normSquared += std::norm(value); mean += value; }
             valueCount += valuesByRun.back().size();
         }
         const double rms = std::sqrt(normSquared / static_cast<double>(valueCount));
         if (!(rms > std::numeric_limits<double>::min())) continue;
+        mean /= static_cast<double>(valueCount);
+        if (options.realModes && 1.0 - std::norm(mean) / (rms * rms) <= 1.0e-8) continue;  // constant on the data
         for (auto& value : coefficient) value /= rms;
         for (auto& run : valuesByRun) for (auto& value : run) value /= rms;
         const auto& reference = valuesByRun.front();

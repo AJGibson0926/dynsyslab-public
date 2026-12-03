@@ -69,7 +69,7 @@ dynsyslab::core::json::Value evaluateKoopmanSpectralQuery(const dynsyslab::core:
     if(action=="specrkhs") {
         const auto data=pairs(request.at("data"));const auto& settings=request.at("settings");
         c::SpectralDiagnostics result;result.rkhsAdjoints.push_back(c::rkhsAdjointSpectrum(data,settings.at("bandwidth").number(1),
-            count(settings.at("rank")),settings.at("svd_tolerance").number(1e-10),complexes(settings.at("residual_grid"))));
+            count(settings.at("rank")),settings.at("svd_tolerance").number(1e-10),residualGrid(settings.at("residual_grid"))));
         return c::spectralDiagnosticsJson(result);
     }
     if(action=="correlation_measure") {
@@ -133,7 +133,7 @@ dynsyslab::core::json::Value evaluateKoopmanSpectralQuery(const dynsyslab::core:
         }
         if(action=="residuals") {  // held-out evidence: the residual block of a copy, the krom unchanged
             auto view=model;std::vector<std::complex<double>> minimizers;
-            view.setSpectralEvidence(c::koopmanResiduals(model,pairs(request.at("data")),complexes(request.at("residual_grid")),
+            view.setSpectralEvidence(c::koopmanResiduals(model,pairs(request.at("data")),residualGrid(request.at("residual_grid"),model.spectrum().sampleInterval()),
                                                          "empirical-held-out",&minimizers));
             if(!minimizers.empty())view.setSpectralFunction(c::pseudospectrumFunctionKey(),c::FunctionExpansion(
                 std::make_shared<const c::ExpansionDictionary>(c::frozenDictionaryExpansion(model).dictionary()),std::move(minimizers),

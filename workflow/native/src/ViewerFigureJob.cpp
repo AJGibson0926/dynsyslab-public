@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
+#include <thread>
 #include <string>
 #include <variant>
 #include <vector>
@@ -102,13 +103,17 @@ std::string runViewer(const std::vector<std::string>& args) {
     if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
     CloseHandle(writePipe);
     if (!started) { CloseHandle(readPipe); throw std::runtime_error("viewer_figure: unable to start the Viewer CLI"); }
-    std::string output; char buffer[4096]; DWORD count = 0;
-    while (ReadFile(readPipe, buffer, sizeof(buffer), &count, nullptr) && count) output.append(buffer, count);
-    CloseHandle(readPipe);
+    std::string output;
+    std::thread reader([&] {  // beside the wait, so a Viewer that hangs still times out
+        char buffer[4096]; DWORD count = 0;
+        while (ReadFile(readPipe, buffer, sizeof(buffer), &count, nullptr) && count) output.append(buffer, count);
+    });
     const DWORD waited = WaitForSingleObject(process.hProcess, 300000);
     DWORD code = 1;
     if (waited == WAIT_OBJECT_0) GetExitCodeProcess(process.hProcess, &code);
     else TerminateProcess(process.hProcess, 1);
+    reader.join();
+    CloseHandle(readPipe);
     CloseHandle(process.hThread); CloseHandle(process.hProcess);
     if (waited != WAIT_OBJECT_0) throw std::runtime_error("viewer_figure: the Viewer CLI timed out");
     if (code != 0) throw std::runtime_error("viewer_figure: the Viewer CLI failed (exit " + std::to_string(code) + ")");
@@ -138,10 +143,16 @@ std::vector<std::string> viewerFigureArguments(const json::Value& job, const std
         textOption(args, figure, "panel", "--panel");
         textOption(args, figure, "title", "--title");
         textOption(args, figure, "scale", "--scale");                        // auto | linear | log | symlog
+        numberOption(args, figure, "font_scale", "--font-scale");
         textOption(args, figure, "legend", "--legend");
+        textOption(args, figure, "inset", "--inset");                        // auto | off
         textOption(args, figure, "coordinates", "--coordinates");
         textOption(args, figure, "modes", "--modes");
         textOption(args, figure, "complex_display", "--complex-display");
+        numberOption(args, figure, "window_length", "--window-length");      // windowed Fourier views
+        numberOption(args, figure, "overlap", "--overlap");
+        textOption(args, figure, "window", "--window");
+        numberOption(args, figure, "component", "--component");
         numberOption(args, figure, "width", "--width");
         numberOption(args, figure, "height", "--height");
         rangeOption(args, figure, "x_range", "--x-range");
@@ -174,6 +185,7 @@ std::vector<std::string> viewerFigureArguments(const json::Value& job, const std
     textOption(args, figure, "title", "--title");
     numberOption(args, figure, "columns", "--columns");
     textOption(args, figure, "legend", "--legend");                      // "auto" | "top"
+    textOption(args, figure, "inset", "--inset");                        // "auto" | "off"
     if (figure.at("stack_axes").boolean(false)) args.emplace_back("--stack-axes");
     if (figure.at("spectrum").boolean(false)) args.emplace_back("--spectrum");  // Hann amplitude spectra
     numberOption(args, figure, "frequency_scale", "--frequency-scale");

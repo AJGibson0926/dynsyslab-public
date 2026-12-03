@@ -7,43 +7,8 @@
 
 namespace dynsyslab::core {
 
-enum class FourierWindow { rectangular, hann, hamming, blackman };
-
-struct FourierOptions {
-    bool oneSided{true};
-    bool removeMean{false};
-    FourierWindow window{FourierWindow::rectangular};
-
-    [[nodiscard]] bool operator==(const FourierOptions& other) const noexcept;
-    [[nodiscard]] bool operator!=(const FourierOptions& other) const noexcept {
-        return !(*this == other);
-    }
-};
-
-struct FourierTransform {
-    std::vector<double> frequencies;
-    std::vector<std::complex<double>> coefficients;
-    std::vector<double> amplitudes;
-    std::size_t binCount{};
-    std::size_t componentCount{};
-    std::size_t sourceSampleCount{};
-    double deltaTime{};
-    bool oneSided{};
-    bool meanRemoved{};
-    FourierWindow window{FourierWindow::rectangular};
-
-    [[nodiscard]] std::complex<double> coefficient(
-        std::size_t bin, std::size_t component) const;
-    [[nodiscard]] double amplitude(std::size_t bin, std::size_t component) const;
-    [[nodiscard]] double power(std::size_t bin, std::size_t component) const;
-    [[nodiscard]] double phase(std::size_t bin, std::size_t component) const;
-    [[nodiscard]] std::size_t dominantBin(
-        std::size_t component, bool includeZero = false) const;
-    [[nodiscard]] double dominantFrequency(
-        std::size_t component, bool includeZero = false) const;
-};
-
-class FourierSidecar;
+struct FourierTransform;
+class FourierSidecar;  // Fourier.hpp
 
 // Resampling (TimeSeriesOperations.hpp): linear or cubic Hermite; outside the source span an
 // error, the end value held, or NaN.
@@ -84,6 +49,7 @@ public:
     [[nodiscard]] const std::vector<double>& valueVector() const;
     [[nodiscard]] double time(std::size_t sample) const;
     [[nodiscard]] double value(std::size_t sample, std::size_t component) const;
+    // Fourier analysis, of the whole series or of moving windows, on request (Fourier.hpp).
     [[nodiscard]] FourierSidecar fourier() const;
 
     // Operations returning new series (TimeSeriesOperations.hpp holds them and the window history).
@@ -91,13 +57,10 @@ public:
     [[nodiscard]] TimeSeries cropTime(double start, double stop) const;
     [[nodiscard]] TimeSeries resample(const std::vector<double>& times, ResampleOptions options = {}) const;
     [[nodiscard]] TimeSeries resampleOnto(const TimeSeries& reference, ResampleOptions options = {}) const;
-    [[nodiscard]] std::shared_ptr<const FourierTransform> spectrum(FourierOptions options = {}) const;
-    [[nodiscard]] static TimeSeries fromSpectrum(const FourierTransform& transform, double startTime = 0);
     // WindowHistory(window, shift).apply(*this): one sample per window of `window` samples.
     [[nodiscard]] TimeSeries history(std::size_t window, std::size_t shift = 1) const;
 
 private:
-    struct FourierCache;
     void initialize(const double* time, const double* values,
                     std::size_t samples, std::size_t components);
 
@@ -109,24 +72,9 @@ private:
     std::size_t componentCount_{};
     bool uniformTimeSteps_{};
     double deltaTime_{};
-    mutable std::shared_ptr<const FourierCache> fourierCache_;
+    mutable std::shared_ptr<const FourierTransform> fourierCache_;
 
     friend class FourierSidecar;
-};
-
-// Lightweight facade over a TimeSeries. The latest requested transform is
-// cached in process memory; requesting different options replaces that cache.
-class FourierSidecar {
-public:
-    [[nodiscard]] std::shared_ptr<const FourierTransform> transform(
-        FourierOptions options = {}) const;
-    [[nodiscard]] bool cached(const FourierOptions& options = {}) const noexcept;
-    void clear() const noexcept;
-
-private:
-    explicit FourierSidecar(const TimeSeries& source) : source_(&source) {}
-    const TimeSeries* source_{};
-    friend class TimeSeries;
 };
 
 }  // namespace dynsyslab::core

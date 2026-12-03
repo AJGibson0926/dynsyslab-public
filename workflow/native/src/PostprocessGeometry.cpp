@@ -1,4 +1,5 @@
 #include "PostprocessGeometry.hpp"
+#include "MethodCatalog.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/Text.hpp>
@@ -6,7 +7,6 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <set>
 #include <stdexcept>
 
 namespace dynsyslab::workflow::detail {
@@ -18,16 +18,14 @@ struct SourceShape {
     std::size_t samples{};
     std::size_t dimension{};
     bool uniform{true};
+    std::vector<double> time;
 };
 
 // Methods that factor a Hankel (delay-embedded) matrix of one source (Arbabi & Mezic 2017,
 // "Ergodic theory, dynamic mode decomposition, and computation of spectral properties of the
 // Koopman operator", SIAM J. Appl. Dyn. Syst. 16:2096-2126).
 bool hankelMethod(const std::string& name) {
-    static const std::set<std::string> names{"hdmd", "hankel_dmd", "hankel_svd", "hankel_pod",
-        "hankel_matrix", "havok", "koopman_spectral", "resdmd", "mpedmd", "hermitian_dmd",
-        "tlsdmd", "multdmd", "stochastic_resdmd", "specrkhs"};
-    return names.count(name) != 0;
+    return methods::usesHankel(name) || name == "hankel_matrix" || name == "havok";
 }
 
 std::size_t integer(const json::Value& value, std::size_t fallback) {
@@ -49,13 +47,14 @@ SourceShape inspect(const json::Value& source) {
     const char* valueNames[] = {"values", "states", "controlled_states", "free_training_values"};
     for (const char* name : timeNames)
         if (archive.contains(name)) {
-            const auto time = archive.at(name).doubles();
+            shape.time = archive.at(name).doubles();
+            const auto& time = shape.time;
             shape.samples = time.size();
             if (time.size() > 2) {
                 const double step = time[1] - time[0];
                 for (std::size_t index = 2; index < time.size(); ++index)
-                    if (std::abs((time[index] - time[index - 1]) - step)
-                        > 1e-9 * std::max(1.0, std::abs(step))) { shape.uniform = false; break; }
+                    if (!(std::abs((time[index] - time[index - 1]) - step)
+                        <= 1e-6 * std::abs(step) + 1e-14 * std::abs(time[index]))) { shape.uniform = false; break; }
             }
             break;
         }
@@ -78,16 +77,30 @@ double binomial(std::size_t n, std::size_t k) {
 
 }  // namespace
 
+namespace {
+// Whether the job puts its sources on a uniform clock itself.
+bool resamples(const json::Value& job) {
+    for (const auto& stage : job.at("methods").array()) {
+        if (!stage.at("enabled").boolean(true) || stage.at("name").string() != "coordinate_transform") continue;
+        const auto& settings = stage.at("settings");
+        if (settings.at("kind").string() == "resample") return true;
+        for (const auto& step : settings.at("steps").array()) if (step.at("kind").string() == "resample") return true;
+    }
+    return false;
+}
+}  // namespace
+
 json::Value postprocessGeometry(const json::Value& job) {
     json::Value::Array sources, stages, issues;
     std::vector<SourceShape> shapes;
+    const bool resampled = resamples(job);
     for (const auto& source : job.at("sources").array()) {
         auto shape = inspect(source);
         sources.emplace_back(json::Value::Object{{"archive", shape.path}, {"resolved", shape.resolved},
             {"samples", static_cast<double>(shape.samples)},
             {"state_dimension", static_cast<double>(shape.dimension)},
             {"uniform_time_steps", shape.uniform}});
-        if (shape.resolved && !shape.uniform)
+        if (shape.resolved && !shape.uniform && !resampled)
             issues.emplace_back("source " + shape.path + " is not uniformly sampled; resample it first");
         shapes.push_back(std::move(shape));
     }
@@ -103,16 +116,28 @@ json::Value postprocessGeometry(const json::Value& job) {
             const auto& window = settings.at("window");
             const bool modern = !window.isNull();
             const std::size_t stride = integer(modern ? window.at("sample_stride") : settings.at("sample_stride"), 1);
-            const std::size_t samples = (shape->samples - 1) / std::max<std::size_t>(1, stride) + 1;
-            const std::size_t delays = modern ? integer(window.at("delays"), 0)
-                : integer(settings.at("sampling_window"), integer(settings.at("matrix_size"), 10));
+            const bool spectral = methods::spectralFit(name);
+            // As prepareHankel (HankelAnalysis.cpp) reads them: without a window, a spectral fit takes one
+            // delay, H-DMD sampling_window delays by matrix_size columns, the others matrix_size delays.
+            const bool paired = name == "hdmd" || name == "hankel_dmd"
+                || (name == "hankel_matrix" && settings.at("shifted_pair").boolean(true));
+            std::size_t kept = shape->samples;
+            if (const auto& bounds = settings.at("time_window").array(); bounds.size() == 2)
+                kept = static_cast<std::size_t>(std::count_if(shape->time.begin(), shape->time.end(), [&](double t) {
+                    return t >= bounds[0].number() && t <= bounds[1].number(); }));
+            const std::size_t samples = kept ? (kept - 1) / std::max<std::size_t>(1, stride) + 1 : 0;
+            const std::size_t delays = name == "havok" ? integer(settings.at("delays"), 100) : modern ? integer(window.at("delays"), 0) : spectral ? 1
+                : paired ? integer(settings.at("sampling_window"), 20000) : integer(settings.at("matrix_size"), 10);
             const std::size_t delayStride = integer(modern ? window.at("delay_stride") : settings.at("delay_stride"), 1);
             const std::size_t span = delays ? (delays - 1) * std::max<std::size_t>(1, delayStride) + 1 : 0;
             const std::size_t available = samples > span ? samples - span + 1 : 0;
             std::size_t columns = modern ? integer(window.at("columns"), 0)
-                : (settings.at("sampling_window").isNull() ? 0 : integer(settings.at("matrix_size"), 0));
+                : paired ? integer(settings.at("matrix_size"), 2000) : 0;
             columns = columns ? std::min(columns, available) : available;
-            const std::size_t observables = std::max<std::size_t>(1, settings.at("observables").array().size());
+            if (methods::readsAdditionalSources(name)) columns *= 1 + settings.at("additional_sources").array().size();
+            const std::size_t listed = settings.at("observables").array().size();
+            const std::size_t observables = listed ? listed
+                : spectral && settings.at("observable").isNull() ? std::max<std::size_t>(1, shape->dimension) : 1;
             const std::size_t rows = delays * observables;
             const std::size_t rankLimit = std::min(rows, columns);
             const std::size_t requestedRank = integer(settings.at("rank"), 0);

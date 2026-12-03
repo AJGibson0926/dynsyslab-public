@@ -54,7 +54,9 @@ void appendCoordinateDiagnostics(const SourceData& source, const J& settings, co
     if (requested.isNull() || (std::holds_alternative<bool>(requested.storage()) && !requested.boolean())) return;
     const auto& z = series.coordinates;
     const std::size_t n = z.sampleCount(), d = z.componentCount();
-    if (n < 4 || d < 2) return;
+    const auto skip = [&](const char* why) { meta.object()["coordinate_diagnostics"] = J::Object{{"skipped", why}}; };
+    if (d < 2) return skip("crossings need at least two coordinates");
+    if (n < 4) return skip("crossings need at least four samples");
     const std::vector<double> values(z.valuesData(), z.valuesData() + n * d), time(z.timeData(), z.timeData() + n);
     const std::size_t stateWidth = states ? states->size() / n : 0;
     J::Object report;
@@ -72,6 +74,7 @@ void appendCoordinateDiagnostics(const SourceData& source, const J& settings, co
     const auto found = c::findPathCrossings(x, y);
     const auto rates = velocities(series);
     const double zRadius = rmsRadius(values, n, d), xRadius = states ? rmsRadius(*states, n, stateWidth) : 0.0;
+    if (!(zRadius > 0) || (states && !(xRadius > 0))) return skip("the record does not move: separations have no scale");
     double speed = 0.0; for (double r : rates) speed += r * r; speed = std::sqrt(speed / double(n));
     std::vector<double> segments, metrics;  // metrics: u, v, tau_a, tau_b, lifted, state, velocity
     struct Witness { double lifted, state, velocity, ta, tb; std::vector<double> xa, xb; };

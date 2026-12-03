@@ -25,6 +25,8 @@ typedef void (*dsl_progress_callback)(
     const char* stage, const char* message, double fraction,
     size_t completed, size_t planned, void* user_data);
 
+/* Every function below that takes `output` sets it to NULL unless it returns DSL_STATUS_OK. The layout of
+   this struct is fixed by DSL_WORKFLOW_ABI_VERSION: check dsl_workflow_abi_version() before passing one. */
 typedef struct dsl_execution_callbacks {
     dsl_cancellation_callback cancellation;
     dsl_progress_callback progress;
@@ -34,7 +36,6 @@ typedef struct dsl_execution_callbacks {
 } dsl_execution_callbacks;
 
 DSL_WORKFLOW_API uint32_t dsl_workflow_abi_version(void);
-/* Evaluate native observable values, Jacobians and autonomous flow derivatives. */
 /* Explicit optional sidecar. Query mode lookup performs no writes or computation. */
 DSL_WORKFLOW_API dsl_status dsl_workflow_phase_space_json(
     const char* query_json, const char* archive_root_utf8,
@@ -54,6 +55,7 @@ DSL_WORKFLOW_API dsl_status dsl_workflow_lie_algebra_json(
     const char* query_json, dsl_workflow_result_handle** output);
 DSL_WORKFLOW_API dsl_status dsl_workflow_krom_audit_json(
     const char* query_json, dsl_workflow_result_handle** output);
+/* Evaluate native observable values, Jacobians and autonomous flow derivatives. */
 DSL_WORKFLOW_API dsl_status dsl_workflow_observable_json(
     const char* query_json, dsl_workflow_result_handle** output);
 DSL_WORKFLOW_API dsl_status dsl_workflow_plan_json(

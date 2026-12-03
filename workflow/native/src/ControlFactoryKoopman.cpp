@@ -13,6 +13,7 @@
 
 #include <dynsyslab/core/ClassicalControl.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/KoopmanSplit.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/workflow/ControlTargets.hpp>
 
@@ -120,9 +121,9 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
     } else if(targetSpec.at("space").string()=="lifted") {
         // A reference z_ref(t) given directly in the real split lifted coordinates.
         referenceSpace=dynsyslab::core::KoopmanTargetSpace::realLiftedValues;
-        target=resolveControlTarget(targetSpec,model->splitDimension());
+        target=resolveLiftedTarget(targetSpec,*model);
     }
-    const auto Q = squareMatrix(settings.at("Q"), model->splitDimension(), "Q");
+    const auto Q = dynsyslab::core::splitStateWeight(*model, numbers(settings.at("Q")), settings.at("Q").number(1.0), "Q");
     const auto R = squareMatrix(settings.at("R"), model->inputDimension(), "R");
     const std::string representation = settings.at("control_representation").string("exact");
     const std::string mapArchive=settings.at("control_map_archive").string();
@@ -144,6 +145,12 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
     if(reduction)result.modelBindingEvidence.object()["controller_balanced_truncation"]=
         balancedTruncationRequest(*reduction);
     const bool historyExact=representation=="history_exact";
+    // A causal-history constant map fitted with input_map "input_memory" carries the estimate's input memory.
+    std::vector<std::complex<double>> inputMemory;
+    if(history&&!historyExact&&kind=="klqr"&&model->hasControlMap(representation))
+        if(const auto* stored=std::get_if<dynsyslab::core::ConstantControlMap>(&model->storedControlMap(representation)))
+            inputMemory=stored->inputMemory;
+    bool memoryLaw=false;
     std::optional<detail::BoundBilinearCertificate> certificate;
     if(!settings.at("bilinear_certificate").isNull()) {
         if(kind!="klqr"||historyExact)
@@ -153,12 +160,27 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
     }
     if(historyExact&&(!history||kind!="klqr"))
         throw std::invalid_argument("control_representation history_exact needs a causal-history KROM and klqr");
+    if((historyExact||kind=="kmpc")&&(settings.at("feedforward").boolean(false)||!settings.at("twist").isNull()))
+        throw std::invalid_argument("feedforward and twist apply to klqr with state feedback");
     if (kind == "klqr" && historyExact) {
         auto controller = std::make_shared<dynsyslab::core::KoopmanLQRController>(
             model, Q, R, target, "external", referenceSpace);
         if(reduction)controller->setBalancedReduction(*reduction);
+        const auto& rateSpec=settings.at("loop_rate");   // a number or [low, high]; R scaled by |B|^2 at each state, as for any map
+        if(const auto rate=std::holds_alternative<json::Value::Array>(rateSpec.storage())?numbers(rateSpec)
+               :rateSpec.isNull()?std::vector<double>{}:std::vector<double>{rateSpec.number()};!rate.empty()) {
+            if(rate.size()>2)throw std::invalid_argument("loop_rate must be a number or [low, high]");
+            controller->setLoopRate(rate.front(),rate.back());
+        }
         std::shared_ptr<const dynsyslab::core::ODESystem> plant=
             dynsyslab::core::createSystem(system.configuration());
+        {
+            auto parts=detail::historyExactParts(controller,model,*history,historyMeasurement(),plant);
+            result.historyStateLaw=std::move(parts.law); result.historyInputMap=std::move(parts.inputMap);
+            result.historyCoordinateTarget=target; result.historyModel=model; result.historyRepresentation=representation;
+            result.historyTransform=std::make_shared<const dynsyslab::core::FrozenHistoryTransform>(*history);
+            result.historyMeasurement=settings.at("measurement_observable").string(history->measurement());
+        }
         result.policy.value=detail::historyExactControlLaw(std::move(controller),model,*history,
             historyMeasurement(),std::move(plant),trajectoryCount,settings.at("warmup_input").number(0));
         result.modelBindingEvidence.object()["control_map_provenance"]=
@@ -169,7 +191,8 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
         if(reduction)controller->setBalancedReduction(*reduction);
         applyKlqrAugmentations(*controller, *model, settings);
         if(certificate)controller->setCertifiedFeedback(certificate->feedback);
-        if(controller->stateful())
+        if(std::holds_alternative<json::Value::Object>(klqrAugmentationEvidence(settings).storage())
+            &&!std::get<json::Value::Object>(klqrAugmentationEvidence(settings).storage()).empty())
             result.modelBindingEvidence.object()["klqr_augmentations"]=klqrAugmentationEvidence(settings);
         if(const auto& online=settings.at("online_measurement");!online.isNull()) {
             // Signal-only feedback: coordinates (y, y') from one sensor and a causal differentiator.
@@ -185,6 +208,13 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
                 derivative,clock.sampleTime,trajectoryCount,
                 static_cast<std::size_t>(online.at("warmup_samples").number(3)),settings.at("warmup_input").number(0));
             result.modelBindingEvidence.object()["online_measurement"]=online;
+        } else if(history&&!inputMemory.empty()) {
+            if(controller->stateful())throw std::invalid_argument("an input-memory map needs a stateless KLQR");
+            const auto measured=system.observableCatalog().at(settings.at("measurement_observable").string(history->measurement()));
+            result.policy.value=detail::historyMemoryControlLaw(controller,model,*history,measured,inputMemory,
+                trajectoryCount,settings.at("warmup_input").number(0));
+            memoryLaw=true;
+            result.modelBindingEvidence.object()["input_memory_lags"]=double(inputMemory.size()/model->liftedDimension());
         } else if(history)result.policy.value=detail::coordinateControllerBank(*controller,trajectoryCount);
         else if(controller->stateful()) {
             // Integral/PID states: one controller copy per trajectory, sampled clock (below).
@@ -226,7 +256,12 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
         const auto catalog=system.observableCatalog();
         if(!history->measurement().empty()&&catalog.at(observable).descriptor().name!=catalog.at(history->measurement()).descriptor().name)
             throw std::invalid_argument("Deployment measurement differs from frozen history training measurement");
-        if(!historyExact)  // history_exact already built its own measurement law
+        if(!historyExact&&!memoryLaw) {  // history_exact and the input-memory law build their own measurement law
+            result.historyCoordinateLaw=result.policy.value; result.historyCoordinateTarget=target;
+            result.historyTransform=std::make_shared<const dynsyslab::core::FrozenHistoryTransform>(*history);
+            result.historyMeasurement=observable; result.historyRepresentation=representation; result.historyModel=model;
+        }
+        if(!historyExact&&!memoryLaw)
             result.policy.value=detail::historyControlLaw(std::move(result.policy.value),*history,
                 catalog.at(observable),trajectoryCount,settings.at("warmup_input").number(0));
     }
