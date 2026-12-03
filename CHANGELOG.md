@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.12.2 — 2026-12-03
+
+0.12.1 was tagged but never released: its package smoke test passed basis settings (`delays`, `hankel_rank`,
+`coordinate_rank`) to `history_projection`, which takes them from its `transform` and now refuses settings it does not
+read. The smoke test now gives the projection only its own settings. 0.12.2 contains everything under 0.12.1 and 0.12.0.
+
 ## 0.12.1 — 2026-12-03
 
 0.12.0 was tagged but never released: its release build stopped at the native UI parity check. 0.12.1 contains

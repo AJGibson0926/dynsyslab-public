@@ -20,9 +20,11 @@ require_run_result("${_history_result}" "solve" "packaged history source")
 string(JSON _history_source GET "${_history_result}" archives 0)
 file(TO_CMAKE_PATH "${_history_source}" _history_source)
 foreach(_history_method history_basis history_projection)
-  set(_history_settings "\"observable\":\"x\",\"delays\":8,\"hankel_rank\":2,\"coordinate_rank\":2")
+  # The basis owns delays and ranks; the projection takes them from the basis archive (`transform`).
   if(_history_method STREQUAL "history_projection")
-    string(APPEND _history_settings ",\"transform\":\"${_history_basis}\"")
+    set(_history_settings "\"observable\":\"x\",\"transform\":\"${_history_basis}\"")
+  else()
+    set(_history_settings "\"observable\":\"x\",\"delays\":8,\"hankel_rank\":2,\"coordinate_rank\":2")
   endif()
   file(WRITE "${_history_job}" "{\"schema\":\"dynsyslab.compute-job/v1\",\"kind\":\"postprocess\","
     "\"label\":\"history-package-smoke\",\"sources\":[\"${_history_source}\"],"
