@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.12.1 — 2026-12-03
+
+0.12.0 was tagged but never released: its release build stopped at the native UI parity check. 0.12.1 contains
+everything listed under 0.12.0, plus three fixes:
+- `dynsyslab-cli capabilities`:
+  - `postprocessing` again lists the methods that have their own desktop surface, as the parity contract requires;
+  - the new `postprocess_methods` lists every post-processing method a job accepts.
+- The parity contract finds the Viewer's automatic detail inset where it now lives (`PlotPresentation.cpp`).
+- `TrackingPrediction.cpp` uses the narrow least-squares header instead of the aggregate linear-algebra one, as the
+  architecture policy requires.
+
 ## 0.12.0 — 2026-12-03
 
 - **A tracking theorem for KLQR on one exact eigenpair** (statement 13 of `TRACKING_PREDICTION.md`,

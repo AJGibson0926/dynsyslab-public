@@ -1,7 +1,7 @@
 #include "TrackingLoop.hpp"
 
 #include <dynsyslab/core/TrackingPrediction.hpp>
-#include <dynsyslab/numerics/LinearAlgebra.hpp>
+#include <dynsyslab/numerics/LeastSquares.hpp>
 #include <dynsyslab/numerics/MatrixFunctions.hpp>
 
 #include <algorithm>

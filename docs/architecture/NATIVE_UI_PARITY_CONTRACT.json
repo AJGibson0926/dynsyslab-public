@@ -733,9 +733,14 @@
       "native_service": "viewer/native/src/Model.cpp",
       "ui_evidence": [
         {
+          "path": "viewer/native/src/PlotPresentation.cpp",
+          "tokens": [
+            "automaticDetailInset"
+          ]
+        },
+        {
           "path": "viewer/native/src/PlotFigureDrawing.cpp",
           "tokens": [
-            "automaticDetailInset",
             "automatic detail"
           ]
         }

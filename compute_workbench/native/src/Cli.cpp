@@ -199,17 +199,29 @@ void capabilities() {
               << dynsyslab::core::version
               << "\",\"compiled\":true,\"python_required\":false,\"controllers\":["
               << "\"waveform\",\"random_pulse\",\"pid\",\"lqr\",\"sdre\","
-              << "\"mpc\",\"klqr\",\"kmpc\"],\"postprocessing\":[";
-    const auto methods = dynsyslab::workflow::postprocessMethods();
-    for (std::size_t index = 0; index < methods.size(); ++index)
-        std::cout << (index ? ",\"" : "\"") << methods[index] << '"';
-    std::cout << "],\"workflows\":[\"krom_control_search\"],\"desktop_ui\":{"
+              << "\"mpc\",\"klqr\",\"kmpc\"],"
+              // The methods with their own desktop surface, matched against docs/architecture/NATIVE_UI_PARITY_CONTRACT.json
+              // by tester/tests/test_native_ui_parity_contract.py; every method a job accepts is in postprocess_methods.
+              << "\"postprocessing\":["
+              << "\"svd\",\"pca\",\"pod\",\"bagged_pca\",\"robust_pca\","
+              << "\"hankel_pod\",\"hankel_svd\",\"hankel_matrix\",\"dmd\",\"dmdc\",\"edmdc\",\"hdmd\",\"sindy\",\"edmd\","
+              << "\"koopman_spectral\",\"resdmd\",\"mpedmd\",\"hermitian_dmd\",\"tlsdmd\",\"multdmd\",\"stochastic_resdmd\",\"specrkhs\","
+              << "\"havok\",\"fourier\",\"control_regression\",\"krom_extract\","
+              << "\"koopman_validation\",\"boundary_eigenfunctions\","
+              << "\"eigenvalue_optimization\","
+              << "\"echo_history_koopman\",\"history_basis\",\"history_projection\","
+              << "\"observability\",\"klqe\",\"linear_analysis\",\"linear_systems\",\"mode_selection\",\"controllability\",\"observable_reconstruction\"],"
+              << "\"workflows\":[\"krom_control_search\"],\"desktop_ui\":{"
               << "\"solver\":true,\"postprocessor\":true,\"viewer\":true,"
               << "\"native_jobs\":true,\"archive_tools\":true,"
               << "\"legacy_csv_import\":true,\"krom_control_search\":true,"
               << "\"initial_condition_preview\":true},"
               // CLI-only query commands (like observable, analytic, phase-space): no desktop workflow.
-              << "\"queries\":[\"observable_closure\",\"lie_algebra\",\"krom_audit\",\"mathematics\"],\"initial_condition_modes\":[";
+              << "\"queries\":[\"observable_closure\",\"lie_algebra\",\"krom_audit\",\"mathematics\"],\"postprocess_methods\":[";
+    const auto methods = dynsyslab::workflow::postprocessMethods();
+    for (std::size_t index = 0; index < methods.size(); ++index)
+        std::cout << (index ? ",\"" : "\"") << methods[index] << '"';
+    std::cout << "],\"initial_condition_modes\":[";
     const auto modes = dynsyslab::workflow::supportedOdeInitialConditionModes();
     for (std::size_t index = 0; index < modes.size(); ++index) {
         if (index) std::cout << ',';
