@@ -189,6 +189,10 @@ void drawPlotSeries(Gdiplus::Graphics& g,const Trace& trace,std::size_t traceInd
                 }
                 g.FillPolygon(&brush,star,10);
                 Gdiplus::Pen edge(Gdiplus::Color(255,255,255,255),1.0f); g.DrawPolygon(&edge,star,10);
+            } else if (trace.markerShape == "diamond") {
+                const Gdiplus::PointF d[4] = {{point.X,point.Y-6.f},{point.X+6.f,point.Y},{point.X,point.Y+6.f},{point.X-6.f,point.Y}};
+                g.FillPolygon(&brush,d,4);
+                Gdiplus::Pen edge(Gdiplus::Color(255,255,255,255),1.0f); g.DrawPolygon(&edge,d,4);
             } else if (trace.markerShape == "large-cross") {
                 // A fitted eigenvalue: a bold X with a white edge, legible over a heat map.
                 Gdiplus::Pen halo(Gdiplus::Color(255,255,255,255),6.0f), stroke(plotSeriesColor(trace,traceIndex),3.6f);

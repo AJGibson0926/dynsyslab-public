@@ -18,7 +18,7 @@ const std::set<std::string>& pooledNames() {
         "control_target", "derivative_benchmark", "mode_selection", "krom_recenter", "krom_readout",
         "reference_signal", "control_score", "figure_dataset", "bifurcation_points", "observable_spectrum_comparison",
         "io_delay_model", "animation", "ssm", "orbit_geometry", "run_invariant", "field_model", "pulse_response",
-        "control_map_audit", "tracking_prediction", "band_projection", "packet_validation"};
+        "control_map_audit", "tracking_prediction", "controller_loops", "controller_floquet", "band_projection", "packet_validation"};
     return names;
 }
 const std::set<std::string>& perSourceNames() {
@@ -30,7 +30,7 @@ const std::set<std::string>& perSourceNames() {
         "control_regression", "krom_extract", "rigged_measure", "koopman_validation", "observable_reconstruction",
         "history_projection", "coordinate_transform", "sindy_dynamics", "dynamics_validation",
         "boundary_eigenfunctions", "principal_eigenfunctions", "eigenvalue_optimization", "observability", "klqe", "linear_analysis",
-        "linear_systems", "controllability", "empirical_observability"};
+        "linear_systems", "loop_analysis", "controllability", "empirical_observability"};
     return names;
 }
 }  // namespace

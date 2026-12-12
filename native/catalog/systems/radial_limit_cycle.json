@@ -162,6 +162,7 @@
  "lattices": [
   {
    "id": "cycle_lattice",
+   "completeness": {"status": "proved", "statement": "Every C^infinity eigenfunction on the cycle's basin is a finite sum of isostable^m e^(i n theta) (Kvalheim and Revzen 2021, Thm. 4: C^infinity flow, hyperbolic attracting cycle; one stable multiplier, so non-resonant)."},
    "generators": ["isostable", "phase", "phase_conjugate"],
    "space_label": "C^{\\infty}",
    "function_space": "smooth (C^infinity) functions on the cycle's basin, the plane without the origin",
@@ -172,6 +173,7 @@
   },
   {
    "id": "focus_lattice",
+   "completeness": {"status": "proved", "statement": "A focus is never resonant, so every C^infinity eigenfunction on the focus's basin (in reversed time if it repels) is a polynomial in the principal pair (Kvalheim and Revzen 2021, Thm. 3)."},
    "generators": ["principal", "principal_conjugate"],
    "space_label": "C^{\\infty}",
    "function_space": "smooth (C^infinity) functions on the component of mu (mu - alpha r^2) > 0 containing the origin",

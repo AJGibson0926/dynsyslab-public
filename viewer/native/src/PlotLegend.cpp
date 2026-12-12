@@ -31,6 +31,10 @@ void drawLegendSample(Gdiplus::Graphics& graphics, const Trace& entry, std::size
                 star[k] = {cx + float(radius * std::cos(angle)), y + float(radius * std::sin(angle))};
             }
             Gdiplus::SolidBrush fill(color); graphics.FillPolygon(&fill, star, 10);
+        } else if (entry.markerShape == "diamond") {
+            const float cx = x + width * 0.5f, s = 5.5f;
+            const Gdiplus::PointF d[4] = {{cx, y - s}, {cx + s, y}, {cx, y + s}, {cx - s, y}};
+            Gdiplus::SolidBrush fill(color); graphics.FillPolygon(&fill, d, 4);
         } else if (entry.markerShape == "large-cross") {
             Gdiplus::Pen stroke(color, 3.0f); const float cx = x + width * 0.5f, s = 5.0f;
             graphics.DrawLine(&stroke, cx - s, y - s, cx + s, y + s); graphics.DrawLine(&stroke, cx - s, y + s, cx + s, y - s);

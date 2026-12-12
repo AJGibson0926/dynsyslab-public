@@ -4,6 +4,8 @@
 #include <dynsyslab/workflow/Plan.hpp>
 
 #include "QueueContinuation.hpp"
+#include "QueueMonitor.hpp"
+#include "QueuePlanRef.hpp"
 #include "QueueStaging.hpp"
 
 #include <chrono>
@@ -24,9 +26,8 @@ json::Value paths(const std::vector<std::filesystem::path>& values) {
 }
 
 bool wasCancelled(dynsyslab::core::JobStore& store, const std::string& id) {
-    const auto current = store.find(id);
-    return !current || current->status == JobStatus::cancelled
-        || current->status == JobStatus::quarantined;
+    const auto current = store.state(id);  // index only, no manifest
+    return !current || current->first == JobStatus::cancelled || current->first == JobStatus::quarantined;
 }
 
 std::size_t smaller(std::size_t first, std::size_t second) {
@@ -109,7 +110,9 @@ std::vector<dynsyslab::core::JobRecord> JobQueue::list(std::size_t limit) const 
 
 std::optional<dynsyslab::core::JobRecord> JobQueue::find(const std::string& id) const {
     dynsyslab::core::JobStore store(database_);
-    return store.find(id);
+    auto job = store.find(id);
+    if (job) job->manifestJson = detail::expandedManifest(database_, job->manifestJson);  // the full job
+    return job;
 }
 
 dynsyslab::core::JobRecord JobQueue::cancel(const std::string& id) {
@@ -171,11 +174,16 @@ QueueRunResult JobQueue::runNext(const std::string& worker,
     dynsyslab::core::CancellationProbe externalCancellation,
     const dynsyslab::core::AdmissionPolicy& admission) {
     dynsyslab::core::JobStore store(database_);
-    const auto claimed = store.claimNext(worker, admission, dynsyslab::core::currentProcessId());
+    auto claimed = store.claimNext(worker, admission, dynsyslab::core::currentProcessId());
     if (!claimed) return {};
+    try { claimed->manifestJson = detail::expandedManifest(database_, claimed->manifestJson); }
+    catch (const std::exception& error) {  // a missing plan fails the job under its retry limit
+        const std::string message = error.what();
+        if (store.fail(claimed->id, message))
+            return {QueueRunResult::State::requeued, store.find(claimed->id), {}, message};
+        throw;
+    }
 
-    bool cancelled = false, pauseSeen = false, timedOut = false;
-    auto lastPoll = std::chrono::steady_clock::time_point{};
     // queue.wall_time_seconds: past it the job stops at its next checkpoint and fails, so it
     // is requeued under its retry limit (requeue on timeout; retry_limit = maximum requeues).
     // queue.checkpoint_before_deadline_seconds: a solve checkpoints and pauses that long before
@@ -187,42 +195,21 @@ QueueRunResult JobQueue::runNext(const std::string& worker,
         wallTime = manifest.at("queue").at("wall_time_seconds").number(0.0);
         pauseThroughCheckpoint = detail::checkpointPausable(manifest);
     } catch (const std::exception&) { /* an unreadable manifest fails below, inside the try */ }
-    const auto started = std::chrono::steady_clock::now();
+    // The monitor thread polls the store, the clock and the external probe and writes progress, so the
+    // computation's cancellation check (every right-hand-side evaluation) is one atomic load and it never
+    // waits on SQLite (QueueMonitor.hpp).
+    detail::JobMonitor monitor({database_, claimed->id, wallTime, pauseThroughCheckpoint,
+                                detail::queuePauseFile(archiveRoot_, claimed->id), externalCancellation});
     dynsyslab::core::ExecutionContext execution;
-    execution.cancellation = [&] {
-        if (externalCancellation && externalCancellation()) {
-            if (!cancelled) {
-                try { store.cancel(claimed->id, "cancelled from native workbench"); }
-                catch (...) { /* The job may already have reached a terminal state. */ }
-            }
-            cancelled = true;
-            return true;
+    execution.cancellation = [&monitor] { return monitor.stopRequested(); };
+    execution.progress = [&monitor](const dynsyslab::core::ExecutionProgress& event) { monitor.progress(event); };
+    const auto stopped = [&] {  // the stop flags once the computation has returned
+        struct { bool cancelled, pauseSeen, timedOut; } flags{monitor.cancelled(), monitor.pauseSeen(), monitor.timedOut()};
+        if (monitor.externallyCancelled() && !wasCancelled(store, claimed->id)) {
+            try { store.cancel(claimed->id, "cancelled from native workbench"); }
+            catch (...) { /* The job may already have reached a terminal state. */ }
         }
-        const auto now = std::chrono::steady_clock::now();
-        if (wallTime > 0.0 && std::chrono::duration<double>(now - started).count() > wallTime) {
-            timedOut = true;
-            return true;
-        }
-        if (lastPoll.time_since_epoch().count() == 0
-            || now - lastPoll >= std::chrono::milliseconds(100)) {
-            const auto current = store.find(claimed->id);
-            cancelled = !current || current->status == JobStatus::cancelled
-                || current->status == JobStatus::quarantined;
-            pauseSeen = current && current->pauseRequested;
-            lastPoll = now;
-            if (pauseSeen && pauseThroughCheckpoint && !cancelled) {
-                // The solve stops at its next checkpoint and keeps its samples.
-                const auto file = detail::queuePauseFile(archiveRoot_, claimed->id);
-                std::filesystem::create_directories(file.parent_path());
-                std::ofstream touch(file);
-                return false;
-            }
-        }
-        if (pauseSeen && pauseThroughCheckpoint && !cancelled) return false;
-        return cancelled || pauseSeen;
-    };
-    execution.progress = [&](const dynsyslab::core::ExecutionProgress& event) {
-        store.updateProgress(claimed->id, event.fraction, event.message);
+        return flags;
     };
 
     try {
@@ -245,13 +232,14 @@ QueueRunResult JobQueue::runNext(const std::string& worker,
         struct Cleanup { const json::Value& manifest; ~Cleanup() { detail::cleanupStaging(manifest); } } cleanup{staging};
         auto checkpointed = detail::runCheckpointed(job, archiveRoot_, claimed->id, activeProgress, &execution);
         auto& run = checkpointed.run;
+        (void)stopped();  // records an external cancellation
         if (wasCancelled(store, claimed->id))
             return {QueueRunResult::State::cancelled, store.find(claimed->id), {}, {}};
         if (checkpointed.paused) {
             const double deadline = job.at("history").at("deadline_unix_seconds").number(0.0);
             const double now = std::chrono::duration<double>(
                 std::chrono::system_clock::now().time_since_epoch()).count();
-            if (deadline > 0.0 && now >= deadline && !pauseSeen) {
+            if (deadline > 0.0 && now >= deadline && !monitor.pauseSeen()) {
                 const std::string message = "checkpointed before the wall-time deadline; continues from the checkpoint";
                 if (store.fail(claimed->id, message))
                     return {QueueRunResult::State::requeued, store.find(claimed->id), {}, message};
@@ -267,6 +255,7 @@ QueueRunResult JobQueue::runNext(const std::string& worker,
         store.complete(claimed->id, json::dump(summary));
         return {QueueRunResult::State::completed, store.find(claimed->id), std::move(run), {}};
     } catch (const dynsyslab::core::ExecutionCancelled&) {
+        const auto [cancelled, pauseSeen, timedOut] = stopped();
         if (timedOut && !cancelled) {
             const std::string error = "wall time of " + std::to_string(wallTime) + " s exceeded";
             if (store.fail(claimed->id, error))

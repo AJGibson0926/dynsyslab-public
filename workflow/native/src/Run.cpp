@@ -5,6 +5,7 @@
 #include <dynsyslab/workflow/Experiment.hpp>
 #include <dynsyslab/workflow/Plan.hpp>
 #include <dynsyslab/workflow/Postprocess.hpp>
+#include <dynsyslab/workflow/Sweep.hpp>
 
 #include <dynsyslab/core/ArchiveIndex.hpp>
 #include <dynsyslab/core/BuildInfo.hpp>
@@ -15,6 +16,7 @@
 #include "SolveDispatch.hpp"
 #include "SolveSet.hpp"
 #include "ViewerFigureJob.hpp"
+#include "RiemannSurfaceJob.hpp"
 
 #include <stdexcept>
 #include <utility>
@@ -41,15 +43,23 @@ void validateJob(const json::Value& job) {
         throw std::invalid_argument("job kind \"pipeline\" is now \"experiment\"; rename the kind in the job file");
     if (kind != "solve" && kind != "solve_set" && kind != "postprocess"
         && kind != "krom_control_search" && kind != "experiment"
-        && kind != "job_group" && kind != "viewer_figure")
+        && kind != "job_group" && kind != "viewer_figure" && kind != "riemann_surface" && kind != "sweep_labels")
         throw std::invalid_argument(
-            "job kind must be solve, solve_set, postprocess, krom_control_search, experiment, job_group, or viewer_figure");
+            "job kind must be solve, solve_set, postprocess, krom_control_search, experiment, job_group, viewer_figure, riemann_surface, or sweep_labels");
 }
 
 RunResult executeJob(const json::Value& submitted,
                      const std::filesystem::path& requestedArchiveRoot,
                      const std::filesystem::path& progressPath,
                      const dynsyslab::core::ExecutionContext* execution) {
+    if (submitted.at("kind").string() == "sweep_labels") {  // label sidecars of sweep chunks (Sweep.hpp)
+        std::vector<std::string> sweeps, runs;
+        for (const auto& sweep : submitted.at("sweep_labels").at("sweeps").array()) sweeps.push_back(sweep.string());
+        for (const auto& run : submitted.at("sweep_labels").at("runs").array()) runs.push_back(run.string());
+        const auto summary = labelSweeps(requestedArchiveRoot, sweeps, runs);
+        const auto text = json::dump(summary);
+        return {"sweep_labels", std::wstring(text.begin(), text.end()), {}, {}};
+    }
     const auto job=detail::resolveJobDesign(submitted);  // campaign axes, profiles, cycle time
     // Resolve once for writers and indexers: relative published paths must not
     // be interpreted a second time beneath the archive root.
@@ -60,11 +70,16 @@ RunResult executeJob(const json::Value& submitted,
         return executeJobGroup(job,archiveRoot,progressPath,execution);
     (void)planJob(job);
     // Every archive this job publishes records the resolved job and the build that ran it.
-    const dynsyslab::core::ScopedRunProvenance provenance(json::dump(json::Value(json::Value::Object{
-        {"schema",json::Value("dynsyslab.run-provenance/v1")},
-        {"build",json::parse(dynsyslab::core::buildIdentityJson())},{"resolved_job",job}})));
+    json::Value::Object runProvenance{{"schema",json::Value("dynsyslab.run-provenance/v1")},
+        {"build",json::parse(dynsyslab::core::buildIdentityJson())},{"resolved_job",job}};
+    // A remote worker's record of the computing host (REMOTE_WORKERS.md) is kept.
+    if(const auto& outer=dynsyslab::core::activeRunProvenance(); outer.find("\"computed_by\"")!=std::string::npos)
+        runProvenance["computed_by"]=json::parse(outer).at("computed_by");
+    const dynsyslab::core::ScopedRunProvenance provenance(json::dump(json::Value(std::move(runProvenance))));
     if(job.at("kind").string()=="viewer_figure")
         return detail::executeViewerFigure(job,archiveRoot);
+    if(job.at("kind").string()=="riemann_surface")
+        return indexed(detail::executeRiemannSurface(job,archiveRoot),archiveRoot);
     if(job.at("kind").string()=="solve_set")
         return indexed(detail::executeSolveSet(job,archiveRoot,progressPath,execution),
                        archiveRoot);

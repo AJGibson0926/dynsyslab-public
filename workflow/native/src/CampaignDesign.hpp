@@ -6,6 +6,8 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace dynsyslab::workflow::detail {
 
@@ -24,5 +26,18 @@ namespace dynsyslab::workflow::detail {
 
 // The named profile tables (dynsyslab.campaign-profiles/v1); public as workflow::campaignProfiles.
 [[nodiscard]] json::Value campaignProfiles();
+
+// One point of a resolved campaign (Campaign.cpp): the job with every axis set (scale * value),
+// its cycle time resolved, campaign disabled and point_index recorded, and the point's coordinates.
+struct CampaignPointJob {
+    json::Value job;
+    std::vector<json::Value> coordinates;
+};
+[[nodiscard]] CampaignPointJob campaignPointJob(const json::Value& job, std::size_t point,
+                                                const std::string& campaignId, const std::string& label);
+// [first, count] of the points this job runs (campaign.point_range, else the whole plan).
+[[nodiscard]] std::pair<std::size_t, std::size_t> campaignPointRange(const json::Value& job);
+// Values per axis, in axis order (the first axis varies fastest in the point index).
+[[nodiscard]] std::vector<std::size_t> campaignAxisSizes(const json::Value& job);
 
 }  // namespace dynsyslab::workflow::detail

@@ -5,6 +5,8 @@
 #include "dynsyslab_viewer/Plot3D.hpp"
 #include "dynsyslab_viewer/Theme.hpp"
 #include "dynsyslab_viewer/OrnamentalScrollBar.hpp"
+#include "dynsyslab_viewer/Model.hpp"
+#include "dynsyslab_viewer/SweepPointSelection.hpp"
 
 #include <windows.h>
 
@@ -12,13 +14,18 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dsl {
 
+class SweepPlot;
+
 constexpr UINT kPlotPageChangedMessage = WM_APP + 45;
 constexpr UINT kPlotCompositionChangedMessage = WM_APP + 46;
 constexpr UINT kPlotSettingsChangedMessage = WM_APP + 47;  // the payload's K-ROM or Fourier settings
+constexpr UINT kSweepRangeSelectedMessage = WM_APP + 48;
+constexpr UINT kSweepPointSelectedMessage = WM_APP + 49;
 
 struct AxisPanelState {
     std::wstring title;
@@ -44,8 +51,22 @@ struct PlotRenderStatistics {
 
 class PlotCanvas {
 public:
+    // The colour mode and toggles of the first sweep plot shown (SweepPlot::setStart).
+    void setSweepStart(std::string options) { sweepStart_ = std::move(options); }
+    // The shown sweep plot, loaded with the current payload, or null outside a sweep view: its job
+    // board is drawn by the toolbar band (PlotDragToolbar), which repaints itself after a toggle.
+    SweepPlot* shownSweepPlot();
+    void toggleSweepBoard();
+    std::optional<SweepRangeSelection> takeSweepSelection() { return std::exchange(sweepSelection_, {}); }
+    std::optional<SweepPointSelection> takePointSelection() { return std::exchange(sweepPointSelection_, {}); }
+    void setSweepNotice(std::wstring message);
+    // While on (a splitter drag), a repaint stretches the last frame instead of drawing the plots
+    // (a sweep holds millions of samples); turning it off draws once at the final size.
+    void setLiveResize(bool on);
     static bool registerClass(HINSTANCE instance);
     bool create(HWND parent, const theme::Fonts& fonts);
+    void updateSweepPayload(std::shared_ptr<Payload> payload);
+    void renderForExport(HDC target) { paint(target, false); }
     void setPayload(std::shared_ptr<Payload> payload);
     PlotCanvasState captureState() const;
     std::optional<PhaseSpaceDomain> phaseSpaceDomain() const;
@@ -121,7 +142,7 @@ private:
     std::size_t panelRenders_ = 0, cacheHits_ = 0;
     PlotTransform drawCachedPanel(Gdiplus::Graphics&, std::size_t, const Figure&,
         const Gdiplus::RectF&, const std::optional<AxisLimits>&,
-        const Plot3DCameraState*, Plot3DControl);
+        const Plot3DCameraState*, Plot3DControl, bool interactive = true);
     bool composed_ = false;
     std::string preferredCoordinates_;
     std::string preferredValueScale_;
@@ -164,6 +185,28 @@ private:
     float layoutCellHeight_ = 1.0f;
 
     void paint(HDC target, bool interactive);
+    // WM_PAINT: draws through an off-screen frame kept for setLiveResize.
+    void paintWindow(HDC target);
+    void dropFrame();
+    HBITMAP frame_ = nullptr;
+    SIZE frameSize_{};
+    bool liveResize_ = false;
+    // A sweep bifurcation figure fills the canvas with its own fast plot (SweepPlot.hpp,
+    // PlotCanvasSweep.cpp): drawn straight into a DIB section, with its own gestures.
+    std::shared_ptr<SweepPlot> sweepPlot_;
+    std::string sweepStart_;
+    std::optional<SweepRangeSelection> sweepSelection_;
+    std::optional<SweepPointSelection> sweepPointSelection_;
+    std::shared_ptr<Payload> sweepPayload_;
+    int sweepPage_ = -1;
+    bool sweepMode() const;
+    void paintSweep(HDC target, bool interactive);
+    void syncSweepTooltips(std::vector<std::pair<RECT, std::wstring>> tools);
+    void hoverSweepTooltip(UINT_PTR tool);
+    HWND sweepTooltip_ = nullptr;
+    std::vector<std::pair<RECT, std::wstring>> sweepTools_;
+    UINT_PTR sweepHoveredTool_ = 0;
+    bool sweepInput(UINT message, WPARAM wparam, LPARAM lparam);
     void ensureComposition();
     void removePanel(std::size_t visualIndex);
     void pointerDown(POINT point, unsigned modifiers = 0, int button = 0);

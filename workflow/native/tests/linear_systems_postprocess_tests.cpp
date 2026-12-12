@@ -73,6 +73,30 @@ int main() {
         require(loops.at("lqg_input").at("closed_loop_stable").boolean(), "LQG input loop stable");
         require(loops.at("ltr_1_input").at("ltr_weight").number() == 1e4, "LTR weight recorded");
         require(meta.at("transfer_functions").array().size() == 1, "one SISO channel");
+        // loop_analysis: given controllers on an inline plant and on the source matrices; one delayed.
+        const json::Value lag = json::Value::Object{{"A", json::Value::Array{-1.0}}, {"B", json::Value::Array{1.0}},
+            {"C", json::Value::Array{1.0}}};
+        const json::Value gain = json::Value::Object{{"gain", json::Value::Array{2.0}}};
+        const json::Value loopJob = json::Value::Object{
+            {"schema", "dynsyslab.compute-job/v1"}, {"kind", "postprocess"}, {"label", "loop analysis"},
+            {"sources", json::Value::Array{(root / "matrices.npz").generic_u8string()}},
+            {"methods", json::Value::Array{json::Value::Object{{"name", "loop_analysis"}, {"enabled", true},
+                {"settings", json::Value::Object{{"loops", json::Value::Array{
+                    json::Value::Object{{"name", "nominal"}, {"plant", lag}, {"controller", gain}},
+                    json::Value::Object{{"name", "late"}, {"plant", lag}, {"controller", gain}, {"input_delay", 2.0}},
+                    json::Value::Object{{"name", "source"}, {"controller", gain}}}}}}}}}};
+        const auto analyzed = dynsyslab::workflow::executeJob(loopJob, root / "loops");
+        const auto loopRecord = core::readNpz(analyzed.archives.front());
+        for (const char* name : {"loop__nominal__response", "loop__nominal__load_sensitivity",
+                                 "loop__nominal__control_sensitivity", "loop__nominal__closed_loop_poles",
+                                 "loop__nominal__root_locus_poles", "loop__late__sensitivity", "loop__source__plant"})
+            require(loopRecord.contains(name), name);
+        require(!loopRecord.contains("loop__late__root_locus_poles"), "no root locus for a delayed loop");
+        const auto loopMeta = json::parse(loopRecord.metadataJson());
+        const auto& analysis = loopMeta.at("loop_robustness");
+        require(analysis.at("nominal").at("closed_loop_stable").boolean(), "nominal loop stable");
+        require(std::abs(analysis.at("nominal").at("delay_margin").number() - 1.2091995761561452) < 1e-6, "delay margin recorded");
+        require(analysis.at("late").at("closed_loop_unstable_poles").number() >= 2, "delay beyond the margin");
         // KLQE/KLQR stage option parser.
         using dynsyslab::workflow::parseBalancedTruncation;
         require(!parseBalancedTruncation(json::Value{}) && !parseBalancedTruncation(json::Value(false)), "absent option");

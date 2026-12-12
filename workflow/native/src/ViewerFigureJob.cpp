@@ -149,6 +149,13 @@ std::vector<std::string> viewerFigureArguments(const json::Value& job, const std
         textOption(args, figure, "coordinates", "--coordinates");
         textOption(args, figure, "modes", "--modes");
         textOption(args, figure, "complex_display", "--complex-display");
+        textOption(args, figure, "time_domain", "--time-domain");            // spectrum view
+        numberOption(args, figure, "delta_t", "--delta-t");
+        numberOption(args, figure, "lattice_order", "--lattice-order");
+        textOption(args, figure, "reference_spectrum", "--reference-spectrum");
+        textOption(args, figure, "kept_spectrum", "--kept-spectrum");
+        numberOption(args, figure, "start", "--start");                      // time window
+        numberOption(args, figure, "stop", "--stop");
         numberOption(args, figure, "window_length", "--window-length");      // windowed Fourier views
         numberOption(args, figure, "overlap", "--overlap");
         textOption(args, figure, "window", "--window");

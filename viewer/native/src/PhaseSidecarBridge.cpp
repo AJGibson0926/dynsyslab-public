@@ -16,10 +16,13 @@ struct Callbacks {
 struct Bridge {
     HMODULE module{};
     using Query = int (*)(const char *, const char *, const Callbacks *, void **);
+    using Submit = int (*)(const char *, const char *, void **);
     using Read = int (*)(const void *, char *, size_t, size_t *);
     using Error = int (*)(char *, size_t, size_t *);
     using Destroy = void (*)(void *);
     Query query{};
+    Submit submit{};
+    Submit trajectory{};
     Read read{};
     Error error{};
     Destroy destroy{};
@@ -36,15 +39,17 @@ struct Bridge {
                            LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
         if (!module)
             throw std::runtime_error(
-                "Phase-space analysis requires the installed DynSysLab solver module");
+                "This action requires the installed DynSysLab solver module");
         query = reinterpret_cast<Query>(GetProcAddress(module, "dsl_workflow_phase_space_json"));
+        submit = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_submit_sweep_refinement_json"));
+        trajectory = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_sweep_trajectory_json"));
         read = reinterpret_cast<Read>(GetProcAddress(module, "dsl_workflow_result_json"));
         error = reinterpret_cast<Error>(GetProcAddress(module, "dsl_workflow_last_error"));
         destroy = reinterpret_cast<Destroy>(GetProcAddress(module, "dsl_workflow_result_destroy"));
-        if (!query || !read || !error || !destroy) {
+        if (!read || !error || !destroy) {
             FreeLibrary(module);
             module = nullptr;
-            throw std::runtime_error("Installed solver does not support the phase-space API");
+            throw std::runtime_error("Installed solver does not support the Viewer workflow API");
         }
     }
     ~Bridge() {
@@ -52,18 +57,12 @@ struct Bridge {
             FreeLibrary(module);
     }
 };
-} // namespace
-json::Value callPhaseSidecar(const json::Value &request, const std::filesystem::path &archives,
-                             const std::atomic_bool *cancelled) {
+Bridge& workflowBridge() {
     static Bridge bridge;
-    Callbacks callbacks{};
-    callbacks.userData = const_cast<std::atomic_bool *>(cancelled);
-    callbacks.cancellation = [](void *state) {
-        return state && static_cast<std::atomic_bool *>(state)->load() ? 1 : 0;
-    };
-    void *raw = nullptr;
-    const auto status =
-        bridge.query(json::dump(request).c_str(), archives.u8string().c_str(), &callbacks, &raw);
+    return bridge;
+}
+
+json::Value readReply(const Bridge& bridge, int status, void* raw) {
     struct Result {
         void *handle;
         Bridge::Destroy destroy;
@@ -81,10 +80,41 @@ json::Value callPhaseSidecar(const json::Value &request, const std::filesystem::
     }
     bridge.read(raw, nullptr, 0, &size);
     if (!size || size > 256 * 1024 * 1024)
-        throw std::runtime_error("Invalid phase-space response size");
+        throw std::runtime_error("Invalid workflow response size");
     std::vector<char> buffer(size);
     if (bridge.read(raw, buffer.data(), buffer.size(), &size) != 0)
-        throw std::runtime_error("Cannot read phase-space response");
+        throw std::runtime_error("Cannot read workflow response");
     return json::parse(buffer.data());
+}
+} // namespace
+
+json::Value callPhaseSidecar(const json::Value &request, const std::filesystem::path &archives,
+                            const std::atomic_bool *cancelled) {
+    const auto& bridge = workflowBridge();
+    if (!bridge.query) throw std::runtime_error("Installed solver does not support the phase-space API");
+    Callbacks callbacks{};
+    callbacks.userData = const_cast<std::atomic_bool *>(cancelled);
+    callbacks.cancellation = [](void *state) {
+        return state && static_cast<std::atomic_bool *>(state)->load() ? 1 : 0;
+    };
+    void* raw = nullptr;
+    const auto status = bridge.query(json::dump(request).c_str(), archives.u8string().c_str(), &callbacks, &raw);
+    return readReply(bridge, status, raw);
+}
+
+json::Value callSweepSidecar(const json::Value& request, const std::filesystem::path& archives) {
+    const auto& bridge = workflowBridge();
+    if (!bridge.submit) throw std::runtime_error("Installed solver does not support sweep refinement");
+    void* raw = nullptr;
+    const auto status = bridge.submit(json::dump(request).c_str(), archives.u8string().c_str(), &raw);
+    return readReply(bridge, status, raw);
+}
+
+json::Value callSweepTrajectorySidecar(const json::Value& request, const std::filesystem::path& archives) {
+    const auto& bridge = workflowBridge();
+    if (!bridge.trajectory) throw std::runtime_error("Installed solver does not support sweep trajectories");
+    void* raw = nullptr;
+    const auto status = bridge.trajectory(json::dump(request).c_str(), archives.u8string().c_str(), &raw);
+    return readReply(bridge, status, raw);
 }
 } // namespace dsl

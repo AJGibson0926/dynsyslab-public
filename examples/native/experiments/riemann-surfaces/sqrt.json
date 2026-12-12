@@ -1,0 +1,32 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "riemann_surface",
+ "label": "sqrt",
+ "map": "z^2",
+ "function": "z",
+ "chart": {
+  "type": "polar",
+  "lower": [
+   0,
+   -3.14159265359
+  ],
+  "upper": [
+   1.4,
+   3.14159265359
+  ],
+  "points": [
+   41,
+   161
+  ]
+ },
+ "height": "im_z",
+ "loops": [
+  {
+   "centre": [
+    0,
+    0
+   ],
+   "radius": 1
+  }
+ ]
+}

@@ -16,9 +16,11 @@
 #include <dynsyslab/workflow/JobGroup.hpp>
 
 #include "ViewerFigureJob.hpp"
+#include "RiemannSurfaceJob.hpp"
 #include "WorkflowExtensions.hpp"
 #include "TrainingPreflight.hpp"
 #include "CampaignDesign.hpp"
+#include "SweepDesign.hpp"
 #include "PostprocessGeometry.hpp"
 #include "MethodCatalog.hpp"
 #include "PostprocessInternal.hpp"
@@ -147,7 +149,7 @@ json::Value solvePlan(const json::Value& job) {
     const std::string initialMode = initial.at("mode").string("default");
     static const std::set<std::string> continuousModes{
         "default", "explicit", "uniform", "normal", "sphere", "ellipsoid",
-        "stratified", "target_tube", "concatenate", "continue_from", "archive_states", "file"};
+        "stratified", "grid", "target_tube", "concatenate", "continue_from", "archive_states", "file"};
     static const std::set<std::string> latticeModes{"default", "explicit", "uniform"};
     const auto& modes = system.descriptor.family == "lattice"
         ? latticeModes : continuousModes;
@@ -200,6 +202,21 @@ json::Value solvePlan(const json::Value& job) {
     }
     if (!time.at("retained_start").isNull()) result["retained_start"] = time.at("retained_start");
     result["archive_policy"] = "immutable native NPZ plus hierarchy manifest";
+    if (detail::isSweepJob(job)) {
+        // A sweep keeps only section samples: one small chunk archive per queue task.
+        const auto settings = detail::sweepSettings(job);
+        const double retained = time.at("retained_cycles").number(1.0);
+        const double perCycle = time.at("samples_per_cycle").number(1.0);
+        const double axes = static_cast<double>(job.at("campaign").at("axes").array().size());
+        const double perPoint = retained * (static_cast<double>(dimension) + 3.0 + axes) * sizeof(double);
+        const std::size_t chunk = std::max<std::size_t>(1, detail::campaignSystemsPerJob(job));
+        result["sweep"] = detail::sweepDescription(job);
+        result["estimated_peak_solution_bytes"] = (static_cast<double>(settings.cyclesPerBlock) * perCycle + 1.0)
+            * static_cast<double>(dimension) * sizeof(double);
+        result["estimated_total_solution_bytes"] = perPoint * static_cast<double>(systems);
+        result["queue_tasks"] = static_cast<double>(detail::sweepChunkPlan(job, systems, chunk).size());
+        result["archive_policy"] = "one immutable section-sample archive per chunk under sweeps/<id>/chunks";
+    }
     return json::Value(std::move(result));
 }
 
@@ -261,7 +278,10 @@ json::Value postprocessPlan(const json::Value& job) {
         result["execution_order"] = json::Value(methods); result["archive_policy"] = "immutable native derived archive";
         return json::Value(std::move(result));
     }
-    if (sources.empty()) throw std::invalid_argument("post-processing requires a source");
+    bool inlineLoops = sources.empty() && !job.at("methods").array().empty();
+    for (const auto& stage : job.at("methods").array())
+        inlineLoops = inlineLoops && stage.at("name").string() == "loop_analysis";
+    if (sources.empty() && !inlineLoops) throw std::invalid_argument("post-processing requires a source");
     json::Value::Array methods;
     bool matrixAvailable=false,coordinatesAvailable=false;
     for (const auto& stage : job.at("methods").array()) {
@@ -309,6 +329,9 @@ json::Value planJob(const json::Value& submitted) {
     if(kind=="experiment")return planExperiment(job);
     if(kind=="job_group")return planJobGroup(job);
     if(kind=="viewer_figure")return detail::planViewerFigure(job);
+    if(kind=="riemann_surface")return detail::planRiemannSurface(job);
+    if(kind=="sweep_labels")  // label sidecars of published sweep chunks (Sweep.hpp labelSweeps)
+        return json::Value::Object{{"kind","sweep_labels"},{"sweep_labels",job.at("sweep_labels")}};
     detail::loadExtensions(job);
     if(kind=="krom_control_search")return planKromControlSearch(job);
     if(kind=="solve_set")return solveSetPlan(job);

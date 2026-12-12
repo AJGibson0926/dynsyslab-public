@@ -1,0 +1,593 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "job_group",
+ "label": "koopman-analysis",
+ "cleanup": {
+  "enabled": false
+ },
+ "parameters": {
+  "measurement": "far_field_acoustic_echo",
+  "domain": {
+   "lower": [
+    0.5,
+    -3.0
+   ],
+   "upper": [
+    2.0,
+    3.0
+   ],
+   "points": 151
+  },
+  "delta_t": 0.01,
+  "spectrum_x_range": [
+   0.82,
+   1.02
+  ],
+  "spectrum_y_range": [
+   -0.27,
+   0.27
+  ],
+  "time_window": 24,
+  "spectrum_start": 50,
+  "title": "Koopman analysis"
+ },
+ "jobs": [
+  {
+   "id": "echo",
+   "keep": true,
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "measurement of the run",
+    "sources": [
+     "${params.run}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "coordinate_transform",
+      "settings": {
+       "kind": "observable",
+       "observable": "${params.measurement}",
+       "labels": [
+        "e"
+       ],
+       "store_values": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "echo-target",
+   "keep": true,
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "measurement of the target",
+    "sources": [
+     "${params.target_states}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "coordinate_transform",
+      "settings": {
+       "kind": "observable",
+       "observable": "${params.measurement}",
+       "labels": [
+        "e"
+       ],
+       "store_values": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "reference",
+   "keep": true,
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "known spectrum of the system",
+    "sources": [
+     "${params.run}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "eigenfunction_expansion",
+      "settings": {
+       "library": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "table",
+   "keep": true,
+   "inputs": {
+    "run": "${params.run}",
+    "echo": "${echo.archive}",
+    "target": "${echo-target.archive}"
+   },
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "control table",
+    "sources": [
+     "${inputs.run}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "figure_dataset",
+      "settings": {
+       "inputs": {
+        "run": "${inputs.run}",
+        "echo": "${inputs.echo}",
+        "target": "${inputs.target}"
+       },
+       "arrays": [
+        {
+         "name": "time",
+         "from": "run",
+         "array": "time",
+         "column": 0
+        },
+        {
+         "name": "r",
+         "from": "run",
+         "array": "values",
+         "column": 0
+        },
+        {
+         "name": "r_target",
+         "from": "run",
+         "array": "control_target_values",
+         "column": 0
+        },
+        {
+         "name": "u",
+         "from": "run",
+         "array": "control_values",
+         "column": 0
+        },
+        {
+         "name": "e",
+         "from": "echo",
+         "array": "values",
+         "column": 0,
+         "onto": {
+          "from": "run",
+          "array": "time"
+         }
+        },
+        {
+         "name": "e_target",
+         "from": "target",
+         "array": "values",
+         "column": 0,
+         "onto": {
+          "from": "run",
+          "array": "time"
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "psi",
+   "keep": true,
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "psi on the state plane",
+    "sources": [
+     "${params.run}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "domain_field",
+      "settings": {
+       "function": "${params.function}",
+       "domain": "${params.domain}",
+       "operation": "evaluate"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "grad",
+   "keep": true,
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "grad on the state plane",
+    "sources": [
+     "${params.run}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "domain_field",
+      "settings": {
+       "function": "${params.function}",
+       "domain": "${params.domain}",
+       "operation": "gradient_norm",
+       "divide_by": "${params.divide_by}"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "beta",
+   "keep": true,
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "beta on the state plane",
+    "sources": [
+     "${params.run}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "domain_field",
+      "settings": {
+       "function": "${params.function}",
+       "domain": "${params.domain}",
+       "operation": "input_action",
+       "divide_by": "${params.divide_by}"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "figure-spectrum",
+   "inputs": {
+    "source": "${params.fit}",
+    "reference": "${reference.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "spectrum",
+    "source": "${inputs.source}",
+    "output": "spectrum.png",
+    "figure": {
+     "view": "spectrum",
+     "reference_spectrum": "${inputs.reference}",
+     "kept_spectrum": "${params.krom}",
+     "time_domain": "discrete",
+     "delta_t": "${params.delta_t}",
+     "x_range": "${params.spectrum_x_range}",
+     "y_range": "${params.spectrum_y_range}",
+     "width": 1500,
+     "height": 1500
+    }
+   }
+  },
+  {
+   "id": "figure-psi-domain",
+   "inputs": {
+    "source": "${psi.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "psi-domain",
+    "source": "${inputs.source}",
+    "output": "psi-domain.png",
+    "figure": {
+     "view": "domain_field",
+     "width": 1300,
+     "height": 1100,
+     "figure": 0
+    }
+   }
+  },
+  {
+   "id": "figure-grad-abs",
+   "inputs": {
+    "source": "${grad.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "grad-abs",
+    "source": "${inputs.source}",
+    "output": "grad-abs.png",
+    "figure": {
+     "view": "domain_field",
+     "width": 1300,
+     "height": 1100,
+     "figure": 0,
+     "scale": "log",
+     "title": "|\\nabla\\psi| (scaled)"
+    }
+   }
+  },
+  {
+   "id": "figure-beta-abs",
+   "inputs": {
+    "source": "${beta.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "beta-abs",
+    "source": "${inputs.source}",
+    "output": "beta-abs.png",
+    "figure": {
+     "view": "domain_field",
+     "width": 1300,
+     "height": 1100,
+     "figure": 0,
+     "complex_display": "magnitude-phase",
+     "scale": "log",
+     "title": "|\\beta| (scaled)"
+    }
+   }
+  },
+  {
+   "id": "figure-beta-arg",
+   "inputs": {
+    "source": "${beta.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "beta-arg",
+    "source": "${inputs.source}",
+    "output": "beta-arg.png",
+    "figure": {
+     "view": "domain_field",
+     "width": 1300,
+     "height": 1100,
+     "figure": 1,
+     "complex_display": "magnitude-phase",
+     "title": "arg \\beta (rad)"
+    }
+   }
+  },
+  {
+   "id": "figure-control-r",
+   "inputs": {
+    "source": "${table.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "control-r",
+    "source": "${inputs.source}",
+    "output": "control-r.png",
+    "figure": {
+     "view": "time-series",
+     "curves": [
+      {
+       "series": "r_target",
+       "label": "target",
+       "color": "#D8242A"
+      },
+      {
+       "series": "r",
+       "label": "controlled",
+       "color": "#0072B2"
+      }
+     ],
+     "value_label": "r",
+     "title": "${params.title}",
+     "width": 1800,
+     "height": 600,
+     "time_label": "τ",
+     "start": 0,
+     "stop": "${params.time_window}"
+    }
+   }
+  },
+  {
+   "id": "figure-control-spectrum-r",
+   "inputs": {
+    "source": "${table.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "control-spectrum-r",
+    "source": "${inputs.source}",
+    "output": "control-spectrum-r.png",
+    "figure": {
+     "view": "time-series",
+     "curves": [
+      {
+       "series": "r_target",
+       "label": "target",
+       "color": "#D8242A"
+      },
+      {
+       "series": "r",
+       "label": "controlled",
+       "color": "#0072B2"
+      }
+     ],
+     "value_label": "r",
+     "title": "${params.title}",
+     "width": 1800,
+     "height": 600,
+     "spectrum": true,
+     "frequency_scale": 6.283185307179586,
+     "start": "${params.spectrum_start}",
+     "x_range": [
+      0,
+      30
+     ],
+     "time_label": "angular frequency (rad per τ)"
+    }
+   }
+  },
+  {
+   "id": "figure-control-echo",
+   "inputs": {
+    "source": "${table.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "control-echo",
+    "source": "${inputs.source}",
+    "output": "control-echo.png",
+    "figure": {
+     "view": "time-series",
+     "curves": [
+      {
+       "series": "e_target",
+       "label": "target",
+       "color": "#D8242A"
+      },
+      {
+       "series": "e",
+       "label": "controlled",
+       "color": "#0072B2"
+      }
+     ],
+     "value_label": "echo e",
+     "title": "${params.title}",
+     "width": 1800,
+     "height": 600,
+     "time_label": "τ",
+     "start": 0,
+     "stop": "${params.time_window}"
+    }
+   }
+  },
+  {
+   "id": "figure-control-spectrum-echo",
+   "inputs": {
+    "source": "${table.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "control-spectrum-echo",
+    "source": "${inputs.source}",
+    "output": "control-spectrum-echo.png",
+    "figure": {
+     "view": "time-series",
+     "curves": [
+      {
+       "series": "e_target",
+       "label": "target",
+       "color": "#D8242A"
+      },
+      {
+       "series": "e",
+       "label": "controlled",
+       "color": "#0072B2"
+      }
+     ],
+     "value_label": "echo e",
+     "title": "${params.title}",
+     "width": 1800,
+     "height": 600,
+     "spectrum": true,
+     "frequency_scale": 6.283185307179586,
+     "start": "${params.spectrum_start}",
+     "x_range": [
+      0,
+      30
+     ],
+     "time_label": "angular frequency (rad per τ)"
+    }
+   }
+  },
+  {
+   "id": "figure-control-u",
+   "inputs": {
+    "source": "${table.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "control-u",
+    "source": "${inputs.source}",
+    "output": "control-u.png",
+    "figure": {
+     "view": "time-series",
+     "curves": [
+      {
+       "series": "u",
+       "label": "controlled",
+       "color": "#0072B2"
+      }
+     ],
+     "value_label": "drive u",
+     "title": "${params.title}",
+     "width": 1800,
+     "height": 600,
+     "time_label": "τ",
+     "start": 0,
+     "stop": "${params.time_window}"
+    }
+   }
+  },
+  {
+   "id": "figure-control-spectrum-u",
+   "inputs": {
+    "source": "${table.archive}"
+   },
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "control-spectrum-u",
+    "source": "${inputs.source}",
+    "output": "control-spectrum-u.png",
+    "figure": {
+     "view": "time-series",
+     "curves": [
+      {
+       "series": "u",
+       "label": "controlled",
+       "color": "#0072B2"
+      }
+     ],
+     "value_label": "drive u",
+     "title": "${params.title}",
+     "width": 1800,
+     "height": 600,
+     "spectrum": true,
+     "frequency_scale": 6.283185307179586,
+     "start": "${params.spectrum_start}",
+     "x_range": [
+      0,
+      30
+     ],
+     "time_label": "angular frequency (rad per τ)"
+    }
+   }
+  }
+ ]
+}

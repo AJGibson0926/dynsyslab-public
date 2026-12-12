@@ -128,39 +128,56 @@ std::vector<GridField> koopmanAction(const Observable& function, const ODESystem
     return out;
 }
 
+DomainGrid refinedGrid(DomainGrid grid, std::size_t factor) {
+    if (factor > 1)
+        for (auto& axis : grid.axes) axis.points = (axis.points - 1) * factor + 1;
+    return grid;
+}
+
 GridField pushForward(const Observable& function, const Observable& map, const DomainGrid& sourceGrid,
                       const DomainGrid& target, PushForwardOptions options) {
     sourceGrid.validate();
-    auto source = sourceGrid;
-    if (options.oversampling > 1)
-        for (auto& axis : source.axes) axis.points = (axis.points - 1) * options.oversampling + 1;
+    const auto source = refinedGrid(sourceGrid, options.oversampling);
+    if (function.stateDimension() != source.dimension())
+        throw std::invalid_argument("push-forward: the function must act on the source grid");
+    auto samples = evaluateOnGrid(function, source);
+    samples.complexValued = function.descriptor().complexValued;
+    samples.outputNames = function.outputDimension() == 1 ? std::vector<std::string>{function.descriptor().name}
+                                                          : function.descriptor().outputNames;
+    return pushForward(samples, map, target, options);
+}
+
+GridField pushForward(const GridField& given, const Observable& map, const DomainGrid& target, PushForwardOptions options) {
+    const auto& source = given.grid;
+    source.validate();
     target.validate();
-    if (function.stateDimension() != source.dimension() || map.stateDimension() != source.dimension()
-        || map.outputDimension() != target.dimension())
-        throw std::invalid_argument("push-forward: the function and map must act on the source grid, the map into the target grid");
-    const std::size_t outputs = function.outputDimension(), cells = target.size(), d = source.dimension();
+    if (map.stateDimension() != source.dimension() || map.outputDimension() != target.dimension())
+        throw std::invalid_argument("push-forward: the map must act on the source grid and into the target grid");
+    const std::size_t outputs = given.outputs, cells = target.size(), d = source.dimension();
+    if (!outputs || given.values.size() != source.size() * outputs || given.status.size() != source.size())
+        throw std::invalid_argument("push-forward: the samples do not fill their grid");
     std::vector<std::complex<double>> sum(cells * outputs);
     std::vector<std::size_t> count(cells);
     std::vector<std::size_t> cellOf(source.size(), cells);
-    std::vector<std::complex<double>> samples(source.size() * outputs);
+    const auto& samples = given.values;
     std::vector<double> x(d);
     double scale = 0;
     for (std::size_t s = 0; s < source.size(); ++s) {
+        if (given.status[s] != GridStatus::valid) continue;
+        bool finite = true;
+        for (std::size_t r = 0; r < outputs; ++r)
+            finite = finite && std::isfinite(samples[s * outputs + r].real()) && std::isfinite(samples[s * outputs + r].imag());
+        if (!finite) continue;
         source.point(s, x.data());
         try {
             const auto image = map.evaluateReal(x.data());
-            const auto value = function.evaluate(x.data());
             const auto cell = target.locate(image.data());
             if (cell >= cells) continue;
-            bool finite = true;
-            for (const auto v : value) finite = finite && std::isfinite(v.real()) && std::isfinite(v.imag());
-            if (!finite) continue;
             cellOf[s] = cell;
             ++count[cell];
             for (std::size_t r = 0; r < outputs; ++r) {
-                samples[s * outputs + r] = value[r];
-                sum[cell * outputs + r] += value[r];
-                scale = std::max(scale, std::abs(value[r]));
+                sum[cell * outputs + r] += samples[s * outputs + r];
+                scale = std::max(scale, std::abs(samples[s * outputs + r]));
             }
         } catch (const std::exception&) {
         }
@@ -168,8 +185,8 @@ GridField pushForward(const Observable& function, const Observable& map, const D
     GridField out;
     out.grid = target;
     out.outputs = outputs;
-    out.complexValued = function.descriptor().complexValued;
-    out.outputNames = outputs == 1 ? std::vector<std::string>{function.descriptor().name} : function.descriptor().outputNames;
+    out.complexValued = given.complexValued;
+    out.outputNames = given.outputNames;
     out.values.assign(cells * outputs, {nan, nan});
     out.spread.assign(cells * outputs, nan);
     out.status.assign(cells, GridStatus::noPreimage);
@@ -196,33 +213,81 @@ GridField pushForward(const Observable& function, const Observable& map, const D
     return out;
 }
 
-GridField roundTripError(const Observable& function, const Observable& map, const DomainGrid& source,
-                         const DomainGrid& target, PushForwardOptions options) {
-    const auto forward = pushForward(function, map, source, target, options);
-    const auto outputs = function.outputDimension();
-    auto out = evaluateOnGrid([&](const double* x) {
-        const auto image = map.evaluateReal(x);
-        const auto cell = target.locate(image.data());
-        const auto value = function.evaluate(x);
-        std::vector<std::complex<double>> error(outputs, {nan, nan});
-        if (cell >= target.size() || forward.status[cell] == GridStatus::noPreimage) return error;
-        for (std::size_t r = 0; r < outputs; ++r) error[r] = std::abs(forward.value(cell, r) - value[r]);
-        return error;
-    }, outputs, source);
-    // Carry the target status back: where the cell is a conflict or has no preimage, so is x.
+namespace {
+// |forward(h(x)) - g(x)| at the samples' grid points, with the target cell's status carried back.
+GridField roundTripOf(const GridField& forward, const GridField& samples, const Observable& map, const DomainGrid& target) {
+    const auto outputs = samples.outputs;
+    const auto& source = samples.grid;
+    GridField out;
+    out.grid = source;
+    out.outputs = outputs;
+    out.outputNames = forward.outputNames;
+    out.values.assign(source.size() * outputs, {nan, nan});
+    out.status.assign(source.size(), GridStatus::undefined);
     std::vector<double> x(source.dimension());
     for (std::size_t s = 0; s < source.size(); ++s) {
         source.point(s, x.data());
-        try {
-            const auto cell = target.locate(map.evaluateReal(x.data()).data());
-            out.status[s] = cell >= target.size() ? GridStatus::noPreimage
-                          : forward.status[cell] == GridStatus::valid ? out.status[s] : forward.status[cell];
-        } catch (const std::exception&) {
-            out.status[s] = GridStatus::undefined;
+        std::size_t cell = target.size();
+        try { cell = target.locate(map.evaluateReal(x.data()).data()); } catch (const std::exception&) { continue; }
+        if (cell >= target.size() || forward.status[cell] == GridStatus::noPreimage) { out.status[s] = GridStatus::noPreimage; continue; }
+        if (samples.status[s] != GridStatus::valid) continue;
+        bool finite = true;
+        for (std::size_t r = 0; r < outputs; ++r) {
+            const auto e = std::abs(forward.value(cell, r) - samples.value(s, r));
+            finite = finite && std::isfinite(e);
+            out.values[s * outputs + r] = e;
         }
+        out.status[s] = !finite ? GridStatus::undefined : forward.status[cell];
     }
-    out.outputNames = forward.outputNames;
     return out;
+}
+}  // namespace
+
+GridField roundTripError(const Observable& function, const Observable& map, const DomainGrid& source,
+                         const DomainGrid& target, PushForwardOptions options) {
+    const auto forward = pushForward(function, map, source, target, options);
+    return roundTripOf(forward, evaluateOnGrid(function, source), map, target);
+}
+
+GridField roundTripError(const GridField& samples, const Observable& map, const DomainGrid& target, PushForwardOptions options) {
+    return roundTripOf(pushForward(samples, map, target, options), samples, map, target);
+}
+
+Observable historyMap(std::shared_ptr<const ODESystem> system, const Observable& measurement,
+                      const FrozenHistoryTransform& transform, double maximumStep) {
+    if (!system) throw std::invalid_argument("history map needs a system");
+    const auto n = system->descriptor().stateDimension;
+    if (measurement.stateDimension() != n || measurement.outputDimension() != 1)
+        throw std::invalid_argument("history map: the measurement is one scalar of the system's state");
+    const double dt = transform.sampleInterval();
+    if (!(dt > 0) || !(maximumStep > 0)) throw std::invalid_argument("history map needs the transform's sample interval");
+    const auto& b = transform.basis();
+    const auto& selected = transform.retainedCoordinates();
+    // The retained columns of U over sigma, oldest delay first (CausalHistoryProjector's weights).
+    std::vector<double> weights;
+    std::vector<std::string> names;
+    for (const auto mode : selected) {
+        for (std::size_t k = 0; k < b.rows; ++k) weights.push_back(b.leftSingularVectors[k * b.rank + mode] / b.singularValues[mode]);
+        names.push_back("xi_" + std::to_string(names.size() + 1));
+    }
+    ObservableDescriptor descriptor{"history", "History coordinates of " + measurement.descriptor().label, "",
+                                    measurement.descriptor().stateCoordinateSystem, names, false};
+    const auto rows = b.rows, rank = selected.size();
+    const double step = std::min(dt, maximumStep);
+    return Observable(std::move(descriptor), n, rank, [system, measurement, weights, rows, rank, n, dt, step](const double* x) {
+        std::vector<double> y(x, x + n), window(rows);
+        Observable::Values out(rank, {nan, nan});
+        for (std::size_t k = rows; k-- > 0;) {  // newest (x itself) first, back along the unforced orbit
+            window[k] = measurement.evaluateReal(y.data()).front();
+            if (k && !flow(*system, y.data(), -dt, step)) return out;
+        }
+        for (std::size_t a = 0; a < rank; ++a) {
+            double sum = 0;
+            for (std::size_t k = 0; k < rows; ++k) sum += window[k] * weights[a * rows + k];
+            out[a] = sum;
+        }
+        return out;
+    });
 }
 
 GridField mapVolumeFactor(const Observable& map, const DomainGrid& grid) {

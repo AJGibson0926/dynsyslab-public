@@ -5,6 +5,7 @@
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include "AnimationPayload.hpp"
 #include "DomainFieldPayload.hpp"
+#include "SpectrumView.hpp"
 #include <dynsyslab/core/PathSimplification.hpp>
 #include "dynsyslab_viewer/NativePayload.hpp"
 #include "dynsyslab_viewer/KromWorkspace.hpp"
@@ -406,6 +407,7 @@ Payload buildNativePayload(const std::filesystem::path& source, const std::strin
     if (view == "comparison_grid") return buildComparisonGridPayload(source, record);
     if (view == "archive_arrays") return buildArchiveArraysPayload(source, record, metadata);
     if (view == "domain_field") return buildDomainFieldPayload(source, record);
+    if (view == "spectrum") return buildSpectrumPayload(source);
     if (view == "observable_phase") return buildObservablePhasePayload(source, record, metadata);
     if (view == "animation") return buildAnimationPayload(source, record);
     if (view == "estimator") return estimatorPayload(source, view, record, metadata);

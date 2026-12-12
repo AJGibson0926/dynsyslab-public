@@ -1,12 +1,14 @@
 // Claim-time scheduling for the native job store: dependency conditions, job-array caps,
-// spec claims and admission (Slurm semantics; Yoo, Jette & Grondona 2003), plus the pause
-// watchdog that quarantines workers which never acknowledge a pause.
-#include "JobStoreInternal.hpp"
+// spec claims and admission (Slurm semantics; Yoo, Jette & Grondona 2003), retry backoff, priorities
+// and fair share across job arrays (Kay & Lauder 1988, CACM 31(1):44-55), plus the pause watchdog
+// that quarantines workers which never acknowledge a pause. The rules themselves: JobReadiness.cpp.
+#include "JobReadiness.hpp"
 
 #include <algorithm>
 #include <cerrno>
 #include <cstdlib>
 #include <map>
+#include <tuple>
 #include <stdexcept>
 
 #ifdef _WIN32
@@ -73,87 +75,63 @@ std::string admissionDenial(const JobResources& candidate, const std::vector<Job
     return {};
 }
 
-namespace {
-
-std::optional<JobStatus> statusOf(const std::map<std::string, JobRecord>& byId,
-                                  const std::string& id) {
-    const auto found = byId.find(id);
-    if (found == byId.end()) return std::nullopt;
-    return found->second.status;
-}
-
-// Evaluates all dependencies of one job; the first impossible one is returned in `reason`.
-DependencyState dependenciesOf(const JobRecord& job, const std::map<std::string, JobRecord>& byId,
-                               std::string& reason) {
-    DependencyState overall = DependencyState::satisfied;
-    for (const auto& dependency : job.dependencies) {
-        std::optional<JobStatus> status;
-        if (dependency.condition == DependencyCondition::aftercorr) {
-            for (const auto& item : byId)
-                if (item.second.arrayId == dependency.job
-                    && item.second.arrayIndex == job.arrayIndex) status = item.second.status;
-        } else status = statusOf(byId, dependency.job);
-        const auto state = dependencyState(dependency.condition, status);
-        if (state == DependencyState::impossible) {
-            reason = "dependency " + dependencyConditionName(dependency.condition) + ':'
-                + dependency.job + (status ? " ended " + jobStatusName(*status) : " does not exist");
-            return state;
-        }
-        if (state == DependencyState::waiting) overall = DependencyState::waiting;
-    }
-    return overall;
-}
-
-}  // namespace
-
 std::optional<JobRecord> JobStore::claimNext(const std::string& worker,
                                              const AdmissionPolicy& policy,
                                              std::uint64_t processId) {
     auto* database = implementation_->database;
-    execute(database, "BEGIN IMMEDIATE");
-    try {
-        const auto queued = select(database, "WHERE status='queued' ORDER BY rowid");
-        if (queued.empty()) { execute(database, "COMMIT"); return std::nullopt; }
-        const auto all = select(database, "");
-        std::map<std::string, JobRecord> byId;
-        std::vector<JobRecord> running;
-        for (const auto& job : all) {
-            byId.emplace(job.id, job);
-            if (job.status == JobStatus::running) running.push_back(job);
+    std::optional<JobRecord> chosen;
+    auto hostKey = std::string("local");
+    if (worker.rfind("remote:", 0) == 0) {
+        hostKey = worker.substr(7, worker.find('/', 7) - 7);
+        for (auto& ch : hostKey) if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
+    }
+    const auto workerKey = "," + hostKey + ",";
+    immediateTransaction(database, [&] {
+        // Every rule reads the scheduling index only (JobReadiness.hpp); no manifest is read except
+        // the chosen job's, so the write lock is held for milliseconds even when manifests are large.
+        auto queued = schedulingRows(database, "queued");  // priority, then submission order
+        if (queued.empty()) return;
+        ReadinessEvaluator evaluator(database, schedulingRows(database, "running"), policy);
+        const double now = unixNow();
+        std::vector<std::pair<std::string, std::string>> impossible;
+        std::map<std::string, const SchedulingRow*> heads;  // first ready job of each job array
+        for (auto& row : queued) {
+            // Only each array's first ready job can be chosen (fair share compares arrays), so the rest
+            // of an array is not evaluated once it has one: a claim reads the dependencies of a few rows
+            // per array instead of every queued row. A job whose dependency failed is cancelled when its
+            // array reaches it (and `queue top` reports it as waiting on that dependency until then).
+            if (heads.count(row.job.arrayId)) continue;
+            if (!row.job.workerTargets.empty()
+                && ("," + row.job.workerTargets + ",").find(workerKey) == std::string::npos) continue;
+            if (policy.accept && !policy.accept(row.job)) continue;  // e.g. remote leases: sweep chunks only
+            decodeDependencies(row);
+            std::string detail;
+            bool never = false;
+            const auto wait = evaluator.evaluate(row.job, now, detail, never);
+            if (never) impossible.emplace_back(row.job.id, detail);
+            else if (wait == JobWait::ready) heads.emplace(row.job.arrayId, &row);
         }
-        std::optional<JobRecord> chosen;
-        for (const auto& job : queued) {
-            std::string reason;
-            const auto dependencies = dependenciesOf(job, byId, reason);
-            if (dependencies == DependencyState::impossible) {
-                setStatus(database, job.id, JobStatus::cancelled, reason, 0.0);
-                continue;
-            }
-            if (dependencies == DependencyState::waiting) continue;
-            if (!job.arrayId.empty() && job.arrayMaxConcurrent
-                && static_cast<std::size_t>(std::count_if(running.begin(), running.end(),
-                       [&](const JobRecord& other) { return other.arrayId == job.arrayId; }))
-                       >= job.arrayMaxConcurrent) continue;
-            if (!job.specKey.empty()
-                && std::any_of(running.begin(), running.end(), [&](const JobRecord& other) {
-                       return other.specKey == job.specKey; })) continue;
-            if (!admissionDenial(job.resources, running, policy).empty()) continue;
-            chosen = job;
-            break;
-        }
-        if (chosen) {
-            const std::string now = timestamp();
-            Statement(database,
-                "UPDATE jobs SET status='running',worker=?,attempts=attempts+1,updated_utc=?,"
-                "process_id=?,host=?,pause_requested=0 WHERE id=? AND status='queued'", "claim job")
-                .text(worker).text(now).integer(static_cast<long long>(processId))
-                .text(processId ? currentHost() : std::string{}).text(chosen->id).run();
-            chosen->status = JobStatus::running; chosen->worker = worker;
-            chosen->updatedUtc = now; ++chosen->attempts; chosen->processId = processId;
-        }
-        execute(database, "COMMIT");
-        return chosen;
-    } catch (...) { execute(database, "ROLLBACK"); throw; }
+        for (const auto& [id, reason] : impossible) setStatus(database, id, JobStatus::cancelled, reason, 0.0);
+        // Deterministic choice: highest priority, then the array (campaign) with the fewest running jobs
+        // (fair share: continuation chains of several sweeps interleave), then the oldest job.
+        const SchedulingRow* best = nullptr;
+        const auto key = [&](const SchedulingRow* row) {
+            return std::make_tuple(-row->job.priority, evaluator.runningIn(row->job.arrayId), row->rowid);
+        };
+        for (const auto& [array, row] : heads)
+            if (!best || key(row) < key(best)) best = row;
+        if (!best) return;
+        chosen = select(database, "WHERE id=?", {best->job.id}).front();  // with its manifest
+        const std::string stamp = timestamp();
+        Statement(database,
+            "UPDATE jobs SET status='running',worker=?,attempts=attempts+1,updated_utc=?,"
+            "process_id=?,host=?,pause_requested=0 WHERE id=? AND status='queued'", "claim job")
+            .text(worker).text(stamp).integer(static_cast<long long>(processId))
+            .text(processId ? currentHost() : std::string{}).text(chosen->id).run();
+        chosen->status = JobStatus::running; chosen->worker = worker;
+        chosen->updatedUtc = stamp; ++chosen->attempts; chosen->processId = processId;
+    });
+    return chosen;
 }
 
 std::vector<WatchdogFinding> JobStore::watchPausedJobs(double graceSeconds) {
@@ -164,7 +142,7 @@ std::vector<WatchdogFinding> JobStore::watchPausedJobs(double graceSeconds) {
         " FROM jobs WHERE status='running' AND pause_requested=1", "query paused jobs");
     std::vector<std::pair<JobRecord, double>> rows;
     while (query.row())
-        rows.emplace_back(record(query.get()), sqlite3_column_double(query.get(), 22));
+        rows.emplace_back(record(query.get()), sqlite3_column_double(query.get(), 26));  // after `columns`
     const auto host = currentHost();
     for (const auto& [job, age] : rows) {
         WatchdogFinding finding;
@@ -184,6 +162,35 @@ std::vector<WatchdogFinding> JobStore::watchPausedJobs(double graceSeconds) {
         findings.push_back(std::move(finding));
     }
     return findings;
+}
+
+std::size_t JobStore::recoverOrphans(std::size_t extraAttempts) {
+    auto* database = implementation_->database;
+    std::vector<JobRecord> rows;
+    {
+        Statement query(database, std::string("SELECT ") + columns
+            + " FROM jobs WHERE status='running' AND process_id<>0 AND host=?", "query running jobs");
+        query.text(currentHost());
+        while (query.row()) rows.push_back(record(query.get()));
+    }
+    std::size_t recovered = 0;
+    for (const auto& job : rows) {
+        if (processAlive(job.processId)) continue;
+        // The worker died (crash, kill, reboot): not the job's fault, so requeue it, but a job
+        // whose worker keeps dying is failed after retry_limit + extraAttempts attempts.
+        if (job.attempts <= job.retryLimit + extraAttempts) {
+            Statement(database,
+                "UPDATE jobs SET status='queued',worker='',process_id=0,progress=0,message=?,"
+                "updated_utc=? WHERE id=? AND status='running' AND process_id=?", "requeue orphaned job")
+                .text("requeued: worker process " + std::to_string(job.processId) + " exited")
+                .text(timestamp()).text(job.id).integer(static_cast<long long>(job.processId)).run();
+        } else {
+            setStatus(database, job.id, JobStatus::failed,
+                      "worker process exited on each of " + std::to_string(job.attempts) + " attempts", 0.0);
+        }
+        recovered += sqlite3_changes(database) > 0 ? 1 : 0;
+    }
+    return recovered;
 }
 
 bool processAlive(std::uint64_t processId) {

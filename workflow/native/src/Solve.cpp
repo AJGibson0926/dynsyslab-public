@@ -14,6 +14,7 @@
 #include <dynsyslab/core/TimeSeriesArchive.hpp>
 
 #include "TrainingPreflight.hpp"
+#include "WorkflowSupport.hpp"
 #include "SolveArchive.hpp"
 #include "SolveCheckpoint.hpp"
 #include "SolveContinuation.hpp"
@@ -30,10 +31,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <variant>
-
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace dynsyslab::workflow {
 namespace {
@@ -77,15 +74,8 @@ std::string safeName(std::string value) {
 void atomicText(const std::filesystem::path& path, const std::string& text) {
     if (path.empty()) return;
     (void)dynsyslab::core::prepareOutputFile(path, "progress file");
-    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
-    { std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-      if (!stream) throw std::runtime_error("unable to create progress record"); stream << text; }
-#ifdef _WIN32
-    if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    if (!detail::atomicTextFile(path, text))
         throw std::runtime_error("unable to publish progress record");
-#else
-    std::filesystem::rename(temporary, path);
-#endif
 }
 
 void progress(const std::filesystem::path& path, double fraction, std::size_t completed,
@@ -97,30 +87,6 @@ void progress(const std::filesystem::path& path, double fraction, std::size_t co
         << ",\"planned_trajectories\":" << planned << ",\"state\":\"" << state
         << "\",\"message\":\"" << escaped(message) << "\"}";
     atomicText(path, out.str());
-}
-
-dynsyslab::core::SystemConfiguration systemConfiguration(const json::Value& job) {
-    const auto& source = job.at("system");
-    dynsyslab::core::SystemConfiguration result;
-    result.identifier = source.at("name").string();
-    result.preset = source.at("preset").string();
-    for (const auto& parameter : source.at("parameters").object())
-        result.parameters.emplace(parameter.first, parameter.second.number());
-    // system.driver: absent/"none" = no external driver; "preset" = the preset's recommended
-    // driver; {amplitude, frequency_hz, phase_rad} = an explicit sinusoidal driver.
-    const auto& driver = source.at("driver");
-    if (driver.string() == "preset") {
-        for (const auto& descriptor : dynsyslab::core::systemCatalog())
-            if (descriptor.identifier == result.identifier)
-                for (const auto& preset : descriptor.presets)
-                    if (preset.key == result.preset) result.driver = preset.driver;
-    } else if (std::holds_alternative<json::Value::Object>(driver.storage())) {
-        result.driver = {driver.at("amplitude").number(), driver.at("frequency_hz").number(),
-                         driver.at("phase_rad").number()};
-    } else if (!driver.isNull() && driver.string() != "none") {
-        throw std::invalid_argument("system.driver must be none, preset or {amplitude, frequency_hz, phase_rad}");
-    }
-    return result;
 }
 
 std::string metadata(const json::Value& job, const dynsyslab::core::ODESystem& system,
@@ -254,7 +220,7 @@ SolveResult executeSolve(const json::Value& job,
                                      const std::filesystem::path& progressPath,
                                      const dynsyslab::core::ExecutionContext* execution) {
     if (execution) execution->report({"solve", "Preparing native solve", 0.0, 0, 1});
-    auto configuration = systemConfiguration(job);
+    auto configuration = detail::jobSystemConfiguration(job);
     // time.coordinate_system: "automatic" integrates in the system's preferred coordinates;
     // "dimensional" integrates a dimensionless model in physical units (seconds, SI state)
     // when the system declares its scaling (DimensionalSystem.hpp).

@@ -352,7 +352,7 @@ std::string figureSvgBody(const Figure& figure, double left, double top, double 
 }
 
 std::string payloadSvg(const Payload& source, int page, int width, int height, const PlotExportOptions& options) {
-    const auto payload = exportSelection(source, options);
+    const auto payload = exportSelection(source, options, width, height);
     if (page < 0 || page >= pageCount(payload)) throw std::invalid_argument("Page index is out of range");
     const auto indices = pageFigures(payload, page);
     const int columns = std::max(1, std::min<int>(payload.columns, static_cast<int>(indices.size())));

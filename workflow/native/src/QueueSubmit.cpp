@@ -9,11 +9,15 @@
 #include <dynsyslab/core/Hierarchy.hpp>
 #include <dynsyslab/workflow/Campaign.hpp>
 #include <dynsyslab/workflow/Plan.hpp>
+#include <dynsyslab/workflow/Sweep.hpp>
 
 #include "CampaignDesign.hpp"
+#include "QueuePlanRef.hpp"
+#include "SweepDesign.hpp"
 #include "WorkflowSupport.hpp"
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <optional>
 #include <iomanip>
@@ -87,6 +91,28 @@ dynsyslab::core::JobSubmission baseSubmission(const json::Value& job,
     result.resources.memoryBytes = resources.at("memory_mib").isNull() ? limits.maximumMemoryBytes
         : static_cast<std::size_t>(resources.at("memory_mib").number() * 1024.0 * 1024.0);
     result.reserved = queue.at("hold").boolean(false);
+    // queue.priority: higher runs first (backfill and labelling jobs negative); queue.retry_backoff_seconds:
+    // a requeued failure waits base * 2^(attempt-1) s, at most an hour.
+    const double priority = queue.at("priority").number(0.0);
+    if (priority != std::floor(priority) || std::fabs(priority) > 1.0e6)
+        throw std::invalid_argument("queue.priority must be a whole number");
+    result.priority = static_cast<int>(priority);
+    result.retryBackoffSeconds = queue.at("retry_backoff_seconds").number(0.0);
+    if (result.retryBackoffSeconds < 0.0) throw std::invalid_argument("queue.retry_backoff_seconds must be nonnegative");
+    const auto& targets = queue.at("worker_targets").array();
+    for (const auto& value : targets) {
+        auto host = value.string();
+        if (host.empty() || host.size() > 255
+            || host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos)
+            throw std::invalid_argument("queue.worker_targets must contain 'local', 'all' or worker host names");
+        for (auto& ch : host) if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
+        if (host == "all") {
+            if (targets.size() != 1) throw std::invalid_argument("'all' must be the only worker target");
+            break;
+        }
+        if (!result.workerTargets.empty()) result.workerTargets += ',';
+        result.workerTargets += host;
+    }
     if (queue.at("spec_claim").boolean(true)) {  // the same job, program and input files
         result.specKey = jobSpecKey(job) + "|" + dynsyslab::core::sha256Text(
             detail::pipelineFingerprint() + detail::inputFilesState(job)).substr(0, 16);
@@ -150,6 +176,41 @@ json::Value extendedJob(const json::Value& job, const dynsyslab::core::JobStore&
     return extended;
 }
 
+// A registered chunk published without a queue job: nothing to wait for.
+constexpr const char* kPublished = "(published)";
+
+// Queue jobs of a campaign's chunks: the plan with label, point range and queue block (plus the afterok
+// on the chunk before it in its line), stored as a plan reference under a deterministic id. `ids` holds,
+// per chunk, a job already registered for it; the new jobs' ids are filled in. Returns the new jobs.
+std::vector<dynsyslab::core::CampaignChunkJob> chunkJobs(const json::Value& planned, const std::string& campaignId,
+    const std::string& label, const std::vector<detail::SweepChunkPlan>& chunks, std::vector<std::string>& ids,
+    std::size_t maxConcurrent, dynsyslab::core::JobStore& store) {
+    std::vector<dynsyslab::core::CampaignChunkJob> jobs;
+    for (std::size_t index = 0; index < chunks.size(); ++index) {
+        if (!ids[index].empty()) continue;
+        const std::size_t first = chunks[index].first, points = chunks[index].count;
+        json::Value child = planned;
+        child.at("label") = label + "-chunk-" + std::to_string(index);
+        child.at("campaign").at("id") = campaignId;
+        child.at("campaign").at("point_range") = json::Value(json::Value::Array{
+            json::Value(static_cast<double>(first)), json::Value(static_cast<double>(points))});
+        auto submission = baseSubmission(child, store);
+        if (chunks[index].after && ids.at(*chunks[index].after) != kPublished) {
+            const auto& predecessor = ids.at(*chunks[index].after);
+            submission.dependencies.push_back({predecessor, dynsyslab::core::DependencyCondition::afterok});
+            child.at("queue").at("depends_on").array().emplace_back(json::Value::Object{
+                {"job", predecessor}, {"condition", "afterok"}});
+        }
+        submission.arrayId = "array-" + campaignId;
+        submission.arrayIndex = index;
+        submission.arrayMaxConcurrent = maxConcurrent;
+        submission.manifestJson = json::dump(detail::chunkReference(child));
+        ids[index] = detail::chunkJobId(campaignId, first, points);
+        jobs.push_back({first, points, ids[index], std::move(submission)});
+    }
+    return jobs;
+}
+
 }  // namespace
 
 std::string jobSpecKey(const json::Value& job) {
@@ -167,8 +228,105 @@ json::Value QueueSubmitResult::toJson() const {
     if (!campaignId.empty()) result["campaign_id"] = campaignId;
     if (!reusedJob.empty()) result["reused_job"] = reusedJob;
     if (!extendedFrom.empty()) result["extended_from"] = extendedFrom;
+    if (orbitCount) {
+        result["orbit_count"] = static_cast<double>(orbitCount);
+        result["reused_orbits"] = static_cast<double>(reusedOrbits);
+        result["orbits_to_compute"] = static_cast<double>(orbitCount - reusedOrbits);
+    }
     if (!extensionCandidates.array().empty()) result["extension_candidates"] = extensionCandidates;
+    if (existingCampaign) result["existing_campaign"] = true;
     return json::Value(std::move(result));
+}
+
+QueueSubmitResult JobQueue::resumeCampaign(const std::string& campaignId, const json::Value& queueBlock) {
+    QueueSubmitResult result;
+    result.campaignId = campaignId;
+    result.arrayId = "array-" + campaignId;
+    result.existingCampaign = true;
+    dynsyslab::core::CampaignRegistry registry(database_);
+    const auto record = registry.plan(campaignId);
+    if (!record) throw std::invalid_argument("unknown campaign or sweep: " + campaignId);
+    dynsyslab::core::JobStore store(database_);
+    std::vector<std::string> stopped;
+    for (const auto& id : detail::campaignJobIds(database_, campaignId)) {
+        const auto state = store.state(id);
+        if (state && (state->first == JobStatus::failed || state->first == JobStatus::cancelled
+                      || state->first == JobStatus::paused || state->first == JobStatus::quarantined))
+            stopped.push_back(id);
+    }
+    (void)store.resumeJobs(stopped, "resumed: the campaign was submitted again");
+    result.jobIds = std::move(stopped);
+
+    // A registration interrupted before it became one transaction left chunks out: register them now,
+    // from the stored plan, behind the registered chunks of their lines.
+    auto planned = json::parse(record->planJson);
+    const bool sweep = detail::isSweepJob(planned);
+    const std::size_t total = campaignPointCount(planned);
+    const std::size_t chunk = detail::campaignSystemsPerJob(planned);
+    const std::size_t size = chunk ? chunk : 1;
+    std::map<std::size_t, dynsyslab::core::CampaignChunkRecord> registered;
+    for (auto& item : registry.chunks(campaignId)) registered.emplace(item.firstPoint, std::move(item));
+    std::vector<bool> known(total, false);
+    if (sweep) {
+        dynsyslab::core::SweepPointIndex index(database_);
+        const auto context = detail::sweepKeyContext(planned);
+        const auto orbits = detail::sweepOrbits(planned, context);
+        std::vector<std::string> keys;
+        for (const auto& orbit : orbits) keys.push_back(orbit.orbitKey);
+        const auto found = index.find(keys);
+        std::fill(known.begin(), known.end(), true);
+        for (const auto& orbit : orbits)
+            if (!found.count(orbit.orbitKey)) known[orbit.point] = false;
+        for (const auto& [member, point] : index.members(campaignId)) {
+            ++result.orbitCount;
+            if (point) ++result.reusedOrbits;
+        }
+    }
+    // Only a registration whose chunks all have the plan's boundaries is completed: a restructured or
+    // repaired campaign (CampaignRestructure.cpp) has its own boundaries and is left as it is.
+    bool partial = false, planBoundaries = !registered.empty();
+    std::map<std::size_t, std::size_t> plannedChunks;
+    for (const auto& item : detail::sweepChunkPlan(planned, total, size)) {
+        plannedChunks.emplace(item.first, item.count);
+        partial = partial || !registered.count(item.first);
+    }
+    for (const auto& [first, item] : registered) {
+        const auto found = plannedChunks.find(first);
+        planBoundaries = planBoundaries && found != plannedChunks.end() && found->second == item.pointCount;
+    }
+    if (partial && planBoundaries) {
+        json::Value queue = queueBlock;
+        if (queue.isNull()) {  // `campaign resume`: the queue block of a registered chunk job
+            for (const auto& [first, item] : registered) {
+                if (item.jobId.empty()) continue;
+                if (const auto job = find(item.jobId)) { queue = json::parse(job->manifestJson).at("queue"); break; }
+            }
+        }
+        if (!queue.isNull()) queue.object().erase("depends_on");
+        planned.at("queue") = queue.isNull() ? json::Value(json::Value::Object{}) : queue;
+        if (sweep)  // fully known chunks only publish a manifest pointing at the archives that hold them
+            for (const auto& item : detail::sweepChunkPlan(planned, total, size)) {
+                bool all = !registered.count(item.first);
+                for (std::size_t point = item.first; all && point < item.first + item.count; ++point) all = known[point];
+                if (!all) continue;
+                json::Value child = planned;
+                child.at("campaign").at("point_range") = json::Value(json::Value::Array{
+                    json::Value(static_cast<double>(item.first)), json::Value(static_cast<double>(item.count))});
+                (void)detail::executeSweepChunk(child, archiveRoot_, {}, nullptr);
+            }
+        const auto chunks = detail::sweepChunkPlan(planned, total, size, known);
+        std::vector<std::string> ids(chunks.size());
+        for (std::size_t index = 0; index < chunks.size(); ++index)
+            if (const auto found = registered.find(chunks[index].first); found != registered.end())
+                ids[index] = found->second.jobId.empty() ? std::string(kPublished) : found->second.jobId;
+        const auto maxConcurrent = count(planned.at("queue").at("max_concurrent"), "queue.max_concurrent");
+        auto jobs = chunkJobs(planned, campaignId, record->label, chunks, ids, maxConcurrent, store);
+        const auto added = registry.addMissingChunks(campaignId, jobs);
+        for (const auto& job : jobs) result.jobIds.push_back(job.jobId);
+        result.registeredChunks = added;
+    }
+    if (sweep) (void)refreshSweepStatus(archiveRoot_, campaignId, true);
+    return result;
 }
 
 QueueSubmitResult JobQueue::submitDetailed(const json::Value& submitted) {
@@ -184,7 +342,11 @@ QueueSubmitResult JobQueue::submitDetailed(const json::Value& submitted) {
 
     const bool campaign = job.at("kind").string() == "solve" && hasEnabledCampaign(job);
     const std::size_t chunk = campaign ? detail::campaignSystemsPerJob(job) : 0;
-    const bool array = campaign && (queue.at("array").boolean(false) || chunk > 0);
+    const bool sweep = campaign && detail::isSweepJob(job);
+    if (sweep) (void)detail::sweepSettings(job);  // reject a malformed sweep before anything is queued
+    // A sweep is always a job array, except one chunk resubmitted by campaign repair (point_range).
+    const bool array = campaign && (queue.at("array").boolean(false) || chunk > 0
+        || (sweep && job.at("campaign").at("point_range").isNull()));
     if (!array) {
         if (reuse == "extend") {
             if (auto extended = extendedJob(job, store); !extended.isNull()) {
@@ -208,31 +370,63 @@ QueueSubmitResult JobQueue::submitDetailed(const json::Value& submitted) {
     const std::size_t total = campaignPointCount(job);
     const std::size_t size = chunk ? chunk : 1;
     const std::string label = job.at("label").string("campaign");
-    result.campaignId = job.at("campaign").at("id").string(
-        dynsyslab::core::stableIdentifier(label + "|" + detail::timestamp() + "|campaign"));
-    result.arrayId = "array-" + result.campaignId;
     dynsyslab::core::CampaignRegistry registry(database_);
-    json::Value plan = job;
+    // Identity by content (QueuePlanRef.hpp): resubmitting a campaign returns it, resumed if it was
+    // stopped or failed, and never registers a copy. An explicit campaign.id names it instead.
+    const auto specHash = detail::campaignSpecHash(job);
+    const auto explicitId = job.at("campaign").at("id").string();
+    result.campaignId = explicitId.empty() ? detail::campaignIdOfSpec(specHash) : explicitId;
+    if (explicitId.empty())
+        if (const auto bound = registry.campaignForSpec(specHash); bound && registry.plan(*bound))
+            result.campaignId = *bound;
+    if (registry.plan(result.campaignId)) return resumeCampaign(result.campaignId, queue);
+    // A sweep reuses every orbit the point store already holds and queues only chunks with new ones.
+    std::vector<bool> known;
+    json::Value resolvedSweep;  // the sweep with its continuation origins resolved
+    if (sweep) {
+        dynsyslab::core::SweepPointIndex index(database_);
+        auto reuse = detail::planSweepReuse(job, index, result.campaignId);
+        resolvedSweep = std::move(reuse.job);
+        known = std::move(reuse.pointKnown);
+        result.orbitCount = reuse.orbits;
+        result.reusedOrbits = reuse.reused;
+    }
+    const json::Value& planned = sweep ? resolvedSweep : job;
+    result.arrayId = "array-" + result.campaignId;
+    json::Value plan = planned;
     plan.at("campaign").at("id") = result.campaignId;
     plan.object().erase("queue");
-    registry.registerPlan({result.campaignId, label,
-        job.at("campaign").at("kind").string("control_sweep"), total, json::dump(plan), {}});
+    dynsyslab::core::CampaignRegistration registration;
+    registration.plan = {result.campaignId, label, planned.at("campaign").at("kind").string("control_sweep"), total,
+                         json::dump(plan), {}};
+    registration.specHash = specHash;
     const std::size_t maxConcurrent = count(queue.at("max_concurrent"), "queue.max_concurrent");
-    for (std::size_t first = 0, index = 0; first < total; first += size, ++index) {
-        const std::size_t points = std::min(size, total - first);
-        json::Value child = job;
-        child.at("label") = label + "-chunk-" + std::to_string(index);
-        child.at("campaign").at("id") = result.campaignId;
-        child.at("campaign").at("point_range") = json::Value(json::Value::Array{
-            json::Value(static_cast<double>(first)), json::Value(static_cast<double>(points))});
-        auto submission = baseSubmission(child, store);
-        submission.arrayId = result.arrayId;
-        submission.arrayIndex = index;
-        submission.arrayMaxConcurrent = maxConcurrent;
-        const auto id = store.submit(submission);
-        registry.recordChunk({result.campaignId, first, points, id, {}, {}});
-        result.jobIds.push_back(id);
+    // Consecutive chunks; a continuation sweep follows lines of its first axis, each chunk after the
+    // one before it in its line (SweepDesign.hpp).
+    // Chunks whose orbits are all known run here and now: they only publish a manifest and registry
+    // record that point at the archives holding those orbits (campaign status/validate see them).
+    if (sweep) {
+        for (const auto& reused : detail::sweepChunkPlan(planned, total, size)) {
+            bool all = true;
+            for (std::size_t point = reused.first; all && point < reused.first + reused.count; ++point) all = known[point];
+            if (!all) continue;
+            json::Value child = planned;
+            child.at("campaign").at("id") = result.campaignId;
+            child.at("campaign").at("point_range") = json::Value(json::Value::Array{
+                json::Value(static_cast<double>(reused.first)), json::Value(static_cast<double>(reused.count))});
+            (void)detail::executeSweepChunk(child, archiveRoot_, {}, nullptr);
+        }
     }
+    // Each chunk job stores a reference to the plan (QueuePlanRef.hpp), not the plan, and has a
+    // deterministic id, so the registration below is the same whoever writes it.
+    const auto chunks = detail::sweepChunkPlan(planned, total, size, known);
+    result.jobIds.assign(chunks.size(), std::string{});
+    registration.chunks = chunkJobs(planned, result.campaignId, label, chunks, result.jobIds, maxConcurrent, store);
+    // One transaction: plan, spec binding, chunk records and jobs. A concurrent submit of the same spec
+    // that registered first wins; this one then returns that campaign.
+    if (!registry.registerCampaign(registration)) return resumeCampaign(result.campaignId, queue);
+    // A sweep's status file exists from submission on (Sweep.hpp).
+    if (sweep) (void)refreshSweepStatus(archiveRoot_, result.campaignId, true);
     return result;
 }
 

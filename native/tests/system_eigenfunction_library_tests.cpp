@@ -214,7 +214,13 @@ int main() {
             const auto loaded = c::libraryEigenfunctionBank(*viscous, {"principal", "principal_conjugate"});
             const auto& s = loaded.spectrum;
             const auto half = -s.continuousRates()[0].real();
-            require(s.regions().size() == 3 && s.lattices().size() == 1 && s.lattices()[0].generators.size() == 2, "the viscous RPE's sets");
+            require(s.regions().size() == 6 && s.lattices().size() == 1 && s.lattices()[0].generators.size() == 2, "the viscous RPE's sets");
+            // C^k (orders 1..3): Re lambda < k Re lambda_1; completeness is proved for the lattice (whole phase space) and C^0.
+            require(s.regions()[3].name == "ck_eigenvalues_c1" && s.regions()[3].spaceLabel == "C^{1}" && s.regions()[3].contains({-1.01 * half, 5.0})
+                    && !s.regions()[3].contains({-0.99 * half, 5.0}) && s.regions()[5].name == "ck_eigenvalues_c3"
+                    && s.regions()[5].contains({-3.01 * half, 0.0}) && !s.regions()[5].contains({-2.99 * half, 0.0}), "the RPE's C^k regions");
+            require(s.lattices()[0].completeness == "proved" && s.lattices()[0].completenessStatement.find("whole phase space") != std::string::npos
+                    && s.regions()[2].completeness == "proved" && s.regions()[1].completeness.empty(), "the RPE's completeness statements");
             const auto* l2 = &s.regions()[0];
             require(l2->name == "l2_eigenvalues" && l2->contains({0.99 * half, 40.0}) && !l2->contains({1.01 * half, 0.0})
                     && s.regions()[1].part == "continuous" && s.regions()[1].contains({half, 3.0}) && !s.regions()[1].contains({0.99 * half, 3.0})
@@ -226,9 +232,11 @@ int main() {
             c::NpzRecord archive;
             c::writeSpectrumArrays(archive, s);
             const auto back = c::readSpectrumArrays(archive);
-            require(back.regions().size() == 3 && back.lattices().size() == 1 && back.regions()[0].pieces[0].realHigh == l2->pieces[0].realHigh
-                    && std::isinf(back.regions()[0].pieces[0].realLow) && back.regions()[0].references == l2->references, "regions through the archive");
-            require(s.extract({0}).lattices().empty() && s.extract({0}).regions().size() == 3, "a lattice needs all its generators");
+            require(back.regions().size() == 6 && back.lattices().size() == 1 && back.regions()[0].pieces[0].realHigh == l2->pieces[0].realHigh
+                    && std::isinf(back.regions()[0].pieces[0].realLow) && back.regions()[0].references == l2->references
+                    && back.lattices()[0].completeness == "proved" && back.regions()[3].completenessStatement == s.regions()[3].completenessStatement,
+                    "regions and completeness through the archive");
+            require(s.extract({0}).lattices().empty() && s.extract({0}).regions().size() == 6, "a lattice needs all its generators");
             // The series is summed as far as the states need.
             c::LibrarySeriesOptions sum;
             sum.states = {1.3, 0.0, 0.8, 0.5, 1.1, -0.9};

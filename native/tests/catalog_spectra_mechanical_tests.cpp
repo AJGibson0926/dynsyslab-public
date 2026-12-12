@@ -48,7 +48,7 @@ void double_pendulum() {
                 "double pendulum damped rates");
         const auto bank = c::libraryEigenfunctionBank(*rig, modes);
         const auto& s = bank.spectrum;
-        require(s.regions().size() == 3 && s.lattices().size() == 1 && s.regions()[0].contains({0.099, 3.0})
+        require(s.regions().size() == 6 && s.lattices().size() == 1 && s.regions()[0].contains({0.099, 3.0})
                     && !s.regions()[0].contains({0.101, 0.0}), "double pendulum focus-focus regions: L2 Re lambda < b = 0.1");
         bool refused = false;
         try { (void)c::libraryEigenfunctions(*rig, {"energy"}); } catch (const std::invalid_argument&) { refused = true; }
@@ -104,7 +104,7 @@ void spring_coupled_pendulums() {
                 "spring pendulums detuned rates");
         const auto bank = c::libraryEigenfunctionBank(*detuned, modes);
         const auto& s = bank.spectrum;
-        require(s.regions().size() == 3 && s.lattices().size() == 1, "spring pendulums damped focus-focus regions and lattice");
+        require(s.regions().size() == 6 && s.lattices().size() == 1, "spring pendulums damped focus-focus regions (L2, C^0, C^1..C^3) and lattice");
     }
     // Spring stretched at theta = 0 (the detuned preset's geometry with rest length 1): energy still exact, modes refused.
     const auto stretched = make("spring_coupled_pendulums", {

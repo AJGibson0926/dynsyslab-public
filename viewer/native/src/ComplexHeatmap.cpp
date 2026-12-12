@@ -2,8 +2,23 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace dsl {
+namespace {
+// |g| contours at powers of two between its 2nd and 98th percentiles (at most eight, every k-th when there are more).
+void addModulusContours(Trace& trace, std::vector<double> sizes) {
+    sizes.erase(std::remove_if(sizes.begin(), sizes.end(), [](double v) { return !(v > 0); }), sizes.end());
+    if (sizes.size() < 10) return;
+    std::sort(sizes.begin(), sizes.end());
+    const double low = sizes[(sizes.size() - 1) / 50], high = sizes[(sizes.size() - 1) * 98 / 100];
+    const int first = int(std::ceil(std::log2(low))), last = int(std::floor(std::log2(high)));
+    if (last < first) return;
+    const int step = (last - first) / 8 + 1;
+    for (int k = first; k <= last; k += step) trace.contourLevels.push_back(std::ldexp(1.0, k));
+    for (const auto v : trace.complexValues) trace.contourValues.push_back(std::abs(v));
+}
+}  // namespace
 
 bool validComplexDisplay(const std::string& display) {
     return display == "real-imaginary" || display == "magnitude-phase" || display == "domain-coloring";
@@ -25,6 +40,9 @@ void encodeComplexHeatmap(Figure& figure, const std::string& display) {
         const auto& name = trace.complexName;
         trace.z.clear();
         trace.magnitudes.clear();
+        trace.contourValues.clear();
+        trace.contourLevels.clear();
+        trace.colorLimits.reset();
         if (display == "domain-coloring" && part == 0) {
             // Brightness saturates at the 95th percentile of |g|: a function that grows without bound toward an edge (an
             // eigenfunction near a limit cycle or a basin's boundary) would otherwise leave the rest black.
@@ -40,8 +58,14 @@ void encodeComplexHeatmap(Figure& figure, const std::string& display) {
                 trace.magnitudes.push_back(std::abs(v) / scale);
             }
             trace.encoding = "domain-color";
+            addModulusContours(trace, sizes);
             figure.title = name + " — domain coloring";
-            figure.colorLabel = "phase (rad); brightness = magnitude";
+            figure.colorLabel = "phase (rad)";
+            if (!trace.contourLevels.empty()) {   // the levels drawn, named in the title
+                std::string levels;
+                for (const double v : trace.contourLevels) { char text[24]; std::snprintf(text, sizeof text, "%.4g", v); levels += (levels.empty() ? "" : ", ") + std::string(text); }
+                figure.title += "; contours |g| = " + levels;
+            }
             continue;
         }
         // Split panels; in domain-coloring mode the second panel shows the magnitude.

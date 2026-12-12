@@ -1,5 +1,6 @@
 #include "dynsyslab_viewer/PlotCanvas.hpp"
 #include "PlotFigureDrawing.hpp"
+#include "SweepPlot.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -28,6 +29,7 @@ struct PlotCanvas::RasterCache {
         std::size_t bytes{}, used{};
     };
     std::map<std::size_t,Panel> panels;
+    std::map<std::size_t,SweepPlot> sweepPanels;
     std::map<std::size_t,Gdiplus::RectF> pending;
     std::size_t bytes{}, clock{};
 };
@@ -36,10 +38,19 @@ PlotRenderStatistics PlotCanvas::renderStatistics() const {
 }
 PlotTransform PlotCanvas::drawCachedPanel(Gdiplus::Graphics& g, std::size_t index,
     const Figure& figure, const Gdiplus::RectF& card, const std::optional<AxisLimits>& limits,
-    const Plot3DCameraState* camera3D, Plot3DControl hovered3DControl) {
+    const Plot3DCameraState* camera3D, Plot3DControl hovered3DControl, bool interactive) {
     if (!rasterCache_) rasterCache_ = std::make_shared<RasterCache>();
     auto& cache = *rasterCache_;
     cache.pending.erase(index);
+    if (interactive && figure.kind == "sweep_bifurcation" && figure.sweepData) {
+        auto& plot = cache.sweepPanels[index];
+        if (plot.figure() != &figure) plot.load(figure, std::to_string(index));
+        if (limits) plot.setView({limits->xMin, limits->xMax, limits->yMin, limits->yMax});
+        else plot.setView(plot.home());
+        plot.paint(g, nullptr, 0, card, false, true);
+        if (plot.detailPending()) SetTimer(window_, cacheTimerId_, 30, nullptr);
+        return renderTransform(figure, card, limits, *fonts_);
+    }
     const std::array<HFONT,4> fonts{fonts_->body,fonts_->caption,fonts_->heading,fonts_->title};
     auto found = cache.panels.find(index);
     if (found != cache.panels.end() && (found->second.width != card.Width || found->second.height != card.Height
@@ -117,7 +128,15 @@ void PlotCanvas::scheduleCacheWarmup() {
 }
 void PlotCanvas::warmPlotCache() {
     KillTimer(window_,cacheTimerId_);
-    if (!payload_ || !rasterCache_ || scrollTick_ || dragMode_ != DragMode::none) return;
+    if (!payload_ || !rasterCache_) return;
+    bool sweepChanged = false, sweepPending = false;
+    for (const auto& [index, plot] : rasterCache_->sweepPanels) {
+        sweepChanged |= plot.detailChanged();
+        sweepPending |= plot.detailPending();
+    }
+    if (sweepChanged) InvalidateRect(window_, nullptr, FALSE);
+    if (sweepPending) SetTimer(window_, cacheTimerId_, 30, nullptr);
+    if (scrollTick_ || dragMode_ != DragMode::none) return;
     auto& pending = rasterCache_->pending;
     if (pending.empty()) return;
     const auto closest = std::min_element(pending.begin(),pending.end(),[&](const auto& a,const auto& b) {

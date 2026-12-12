@@ -40,6 +40,12 @@ int main() {
             a.arrays[prefix + "frequencies"] = NpyArray::fromDoubles({4}, {0.1, 1, 10, 100});
             a.arrays[prefix + "response"] = NpyArray::fromDoubles({4, 2}, {20, -5, 1, -2, -0.5, -0.3, 0.01, -0.001});
         }
+        a.arrays["loop__lqr_input__sensitivity"] = NpyArray::fromDoubles({4, 2}, {0.1, 0, 0.5, 0, 1, 0, 1, 0});
+        a.arrays["loop__lqr_input__load_sensitivity"] = NpyArray::fromDoubles({4, 2, 2}, {3, 0, 4, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+        for (const char* key : {"complementary_sensitivity", "control_sensitivity"})
+            a.arrays[std::string("loop__lqr_input__") + key] = NpyArray::fromDoubles({4, 2}, {1, 0, 1, 0, 1, 0, 1, 0});
+        a.arrays["loop__lqr_input__root_locus_poles"] = NpyArray::fromDoubles({3, 2, 2}, {-1, 1, -1, -1, -2, 1, -2, -1, -3, 1, -3, -1});
+        a.arrays["loop__lqr_input__open_loop_poles"] = NpyArray::fromDoubles({2, 2}, {-1, 1, -1, -1});
         a.arrays["metadata_json"] = NpyArray::fromString(
             R"({"label":"linear systems view","method":"linear-systems","schema":"dynsyslab.linear-systems/v1",)"
             R"("time_domain":"continuous","gramian_coordinates":"model coordinates","reduction_error_hinf":0.011,)"
@@ -78,6 +84,12 @@ int main() {
                 "|S| in dB");
         const auto lb = dsl::buildNativePayload(path, "loop_bode");
         require(lb.figures.size() == 2 && lb.figures[1].traces[0].y.size() == 4, "loop Bode");
+        const auto gang = dsl::buildNativePayload(path, "gang_of_four");
+        require(gang.figures.size() == 4 && gang.figures[0].traces.size() == 1, "gang of four figures");
+        require(std::abs(gang.figures[2].traces[0].y[0] - 20 * std::log10(5.0)) < 1e-9, "load sensitivity row norm in dB");
+        const auto locus = dsl::buildNativePayload(path, "root_locus");
+        require(locus.figures.size() == 1 && locus.figures[0].traces.size() == 3 && locus.figures[0].traces[0].x.size() == 3,
+                "two root-locus branches and the open-loop poles");
         std::filesystem::remove(path);
         std::cout << "dynsyslab_linear_systems_payload_tests: PASS\n";
         return 0;

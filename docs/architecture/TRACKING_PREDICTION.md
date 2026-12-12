@@ -39,7 +39,7 @@ Plant $\dot x=f(x)+g(x)u$, target $x_d(t)$, $e=x-x_d$, law $u(t,x)$.
 3. **Feedforward.** $\Delta u=\mathrm{Re}[(\nabla\psi\cdot f-\lambda\psi)/b]$ at $x_d$: the equation's residual, in input units, in
    phase with $b$.
 4. **Rates.** $D=\mathrm{tr}(g k)$ is the fast rate; $w=K/D$ the slow rate, $K$ and $D$ the stiffness and damping of
-   $\ddot e+D\dot e+Ke=d$ (the plant's own included). At high gain $D\to\sqrt\rho$, $w\to\mathrm{Re}\chi+(|\lambda|/\omega)\,\mathrm{Im}\chi$.
+   $\ddot e+D\dot e+Ke=d$ (the plant's own included). At high gain $D\to\sqrt\rho$, $w\to\mathrm{Re}\chi+\frac{|\lambda|+\sigma}{\omega}\,\mathrm{Im}\chi$.
 5. **Sufficient condition by hand.** With $\sigma=\dot e+we$: $\dot e=-we+\sigma$, $\dot\sigma=-(D-w)\sigma+(\dot w-w^2)e+d$ exactly. If
    $w\ge w_0>0$, $D-w\ge\Delta>0$ and $|\dot w-w^2|\le c<w_0\Delta$, then $\limsup|e|\le\sup|d|/(w_0\Delta-c)$ for the linear equation
    (comparison with a Metzler system; Khalil 2002, Nonlinear Systems, ch. 9). When the target is slow, $e\approx d/K$.
@@ -133,9 +133,11 @@ sampled points of the box or boundary (`directions` and refined peaks for the tu
       - With exact feedforward, $\eta=(\beta-1)\thinspace u_d$, which is zero on the target and grows away from it.
       - Without feedforward, $\eta=-u_d$ on the target.
 
-    **Theorem.** Let $C(t)$ be the component containing $x_d(t)$ of the set where $|\nu|\le r$. Assume:
-    - the $C(t)$ lie in a compact part of the trusted domain;
-    - a solution can leave them only where $|\nu|=r$.
+    **Theorem.** Assume $f$, $g$ continuously differentiable, $\psi$ twice continuously differentiable, and a continuously
+    differentiable target. The tube is a family of sets $C(t)$ where $|\nu|\le r$, such that:
+    - they lie in one compact set of the trusted domain on which $b\ne0$;
+    - the set of pairs $(t,x)$ with $x$ in $C(t)$ is closed;
+    - a solution in the tube with $|\nu|<r$ stays in it a little longer.
 
     Let the turning rate, the forcing and the loop's gains be
 
@@ -156,10 +158,12 @@ sampled points of the box or boundary (`directions` and refined peaks for the tu
     then the solution never leaves the tube and $|\nu(t)|\le N$ for all $t$.
 
     **Proof.**
-    - Write $\dot\nu=A_0\nu+v$. In the tube, $|v|\le\delta|\nu|+\bar\eta$.
-    - Variation of constants bounds the running maximum of $|\nu|$ by $N$ while the solution is in the tube.
-    - At a first exit $|\nu|=r>N$, a contradiction. (This is the small-gain theorem; Desoer & Vidyasagar 1975, *Feedback
-      Systems*, ch. 3.)
+    - A solution exists on a maximal interval, because the law is locally Lipschitz where $b\ne0$.
+    - Write $\dot\nu=A_0\nu+v$. In the tube, $|v|\le\delta|\nu|+\bar\eta$, and variation of constants bounds $|\nu|$ by $N$.
+    - The times spent in the tube so far form a set that is open and closed, hence the whole interval.
+    - The state stays in a compact set, so the solution reaches the end of the run. (Small-gain theorem; Desoer &
+      Vidyasagar 1975, *Feedback Systems*, ch. 3.)
+    - Sections 2 to 4 are machine-checked in Lean, with existence of the solution assumed there.
 
     **Variants.**
     - *Time-varying.* Keep the target's turning (the first term of $\delta$) in the nominal loop, using its transition matrix $\Phi(t,s)$. Only the spread

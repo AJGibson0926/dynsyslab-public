@@ -3,6 +3,9 @@
 #include "dynsyslab_viewer/Workbench.hpp"
 #include "dynsyslab_viewer/RuntimePaths.hpp"
 
+#include <dynsyslab/core/SweepResults.hpp>
+#include <dynsyslab/core/Text.hpp>
+
 #include <shellapi.h>
 
 #include <filesystem>
@@ -31,6 +34,12 @@ WorkbenchArguments parseArguments() {
         else if (key == L"--cache") result.backend.cache = value;
         else if (key == L"--archive-focus") result.backend.archiveFocus = value;
         else if (key == L"--source") result.initialSource = value;
+        else if (key == L"--sweep") result.sweep = dynsyslab::core::narrow(value.wstring());
+        else if (key == L"--sweep-mode") result.sweepMode = dynsyslab::core::narrow(value.wstring());
+        else if (key == L"--sweep-poll-seconds") {
+            result.sweepPollSeconds = std::stod(value.wstring());
+            if (!(result.sweepPollSeconds >= 0.5)) throw std::runtime_error("Sweep poll interval must be at least 0.5 s");
+        }
         else if (key == L"--background-refresh-count") {
             result.backgroundRefreshCount = std::stoul(value.wstring());
             if (result.backgroundRefreshCount > 20)
@@ -44,6 +53,13 @@ WorkbenchArguments parseArguments() {
     result.backend.projectRoot = paths.projectRoot;
     result.backend.archiveRoot = paths.archiveRoot;
     result.backend.cache = paths.cacheRoot;
+    result.preferences = paths.preferencesRoot;
+    if (!result.sweep.empty()) {  // a status file, a sweep folder, or a sweep id under the archive root
+        const auto given = std::filesystem::u8path(result.sweep);
+        result.initialSource = given.extension() == L".json" ? given
+            : std::filesystem::is_directory(given) ? given / L"status.json"
+            : dynsyslab::core::sweepStatusPath(result.backend.archiveRoot, result.sweep);
+    }
     return result;
 }
 

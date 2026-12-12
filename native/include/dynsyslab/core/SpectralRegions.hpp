@@ -35,6 +35,8 @@ struct SpectralRegion {
     std::string description;     // the region in words, e.g. "Re lambda < viscosity/2"
     std::string label, spaceLabel;   // the same in TeX for plots, e.g. "\\mathrm{Re}\\,\\lambda < \\nu/2" and "L^2"; may be empty
     std::string assumptions;     // conditions and derivation
+    std::string completeness;    // "proved" (nothing else in this space and region), "open", or empty (not stated)
+    std::string completenessStatement;   // the theorem, its hypotheses and domain
     std::vector<std::string> references;
     std::vector<RegionPiece> pieces;
     [[nodiscard]] bool contains(std::complex<double> lambda) const;
@@ -43,6 +45,7 @@ struct SpectralRegion {
 struct SpectralLattice {
     std::string name, functionSpace, assumptions;
     std::string spaceLabel;   // TeX, e.g. "C^{\\infty}"
+    std::string completeness, completenessStatement;   // as SpectralRegion: "proved" means every eigenfunction of the space is a product
     std::vector<std::string> references;
     std::vector<std::size_t> generators;  // mode ids (Spectrum::modeId) of the generator pairs
     // The eigenvalues sum_j n_j lambda_j with 2 <= sum n_j <= order (the generators themselves are pairs of the spectrum).

@@ -1,0 +1,35 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "riemann_surface",
+ "label": "dessin z5",
+ "map": "3125*z^3*(1-z)^2/108",
+ "function": "z",
+ "chart": {
+  "type": "cartesian",
+  "lower": [
+   -0.7,
+   -0.8
+  ],
+  "upper": [
+   1.5,
+   0.8
+  ],
+  "points": [
+   111,
+   81
+  ]
+ },
+ "height": "re_z",
+ "segments": [
+  [
+   [
+    0,
+    0
+   ],
+   [
+    1,
+    0
+   ]
+  ]
+ ]
+}

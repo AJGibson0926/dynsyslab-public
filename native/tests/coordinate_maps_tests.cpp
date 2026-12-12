@@ -1,7 +1,8 @@
 // Domain grids (DomainGrid.hpp) and coordinate maps acting on functions (CoordinateMaps.hpp): grid
 // ordering and status, the Koopman action g o Phi^t against the exact linear flow and a library
 // eigenfunction, pull-back by composition, push-forward with conflict and no-preimage status, the
-// round-trip error, and the fold set of a folding map.
+// round-trip error (from a function or from grid samples), the history map of an unforced state, and the fold set of a
+// folding map.
 #include <dynsyslab/core/CoordinateMaps.hpp>
 #include <dynsyslab/core/KnownEigenfunctions.hpp>
 
@@ -41,7 +42,7 @@ int main() {
         c::SystemConfiguration hc;
         hc.identifier = "harmonic_oscillator";
         hc.parameters = {{"mass_kg", 1.0}, {"stiffness_n_m", 2.0}, {"damping_kg_s", 0.0}};
-        const auto harmonic = c::createSystem(hc);
+        const std::shared_ptr<const c::ODESystem> harmonic = c::createSystem(hc);
         const auto grid = c::DomainGrid::box(c::FunctionDomain::physicalState(2), {-1, -1}, {1, 1}, 9);
         const auto position = formula("x", {"position"}, {"position", "velocity"});
         const auto frames = c::koopmanAction(position, *harmonic, grid, 0.25, 4, 1e-3);
@@ -92,6 +93,50 @@ int main() {
         for (std::size_t k = 0; k < source.size(); ++k)
             if (back.status[k] == c::GridStatus::conflict) worst = std::max(worst, back.value(k).real());
         require(worst > 0.5, "the round trip loses the sign of x");
+
+        // The same push-forward and round trip from samples already on a grid (a function computed on a whole grid).
+        auto sampled = c::evaluateOnGrid(formula("g", {"x"}, {"x", "y"}), source);
+        sampled.outputNames = {"g"};
+        const auto fromSamples = c::pushForward(sampled, h, target, {0.06});
+        const auto fromFunction = c::pushForward(formula("g", {"x"}, {"x", "y"}), h, source, target, {0.06, 1});
+        for (std::size_t k = 0; k < target.size(); ++k) {
+            require(fromSamples.status[k] == fromFunction.status[k] && fromSamples.counts[k] == fromFunction.counts[k],
+                    "sampled push-forward has the same status and counts");
+            if (fromSamples.status[k] != c::GridStatus::noPreimage)
+                require(std::abs(fromSamples.value(k) - fromFunction.value(k)) < 1e-12, "sampled push-forward has the same mean");
+        }
+        sampled.status[0] = c::GridStatus::undefined;  // an undefined sample does not enter
+        require(c::pushForward(sampled, h, target, {0.06}).counts[target.locate(std::vector<double>{1, -1}.data())]
+                    == fromSamples.counts[target.locate(std::vector<double>{1, -1}.data())] - 1, "undefined samples are skipped");
+        const auto backSampled = c::roundTripError(c::evaluateOnGrid(formula("g", {"x"}, {"x", "y"}), source), h, target, {0.06});
+        const auto backFunction = c::roundTripError(formula("g", {"x"}, {"x", "y"}), h, source, target, {0.06, 1});
+        for (std::size_t k = 0; k < source.size(); ++k)
+            require(backSampled.status[k] == backFunction.status[k]
+                    && (backSampled.status[k] != c::GridStatus::valid || std::abs(backSampled.value(k) - backFunction.value(k)) < 1e-12),
+                    "sampled round trip matches");
+        require(c::refinedGrid(source, 3).axes[0].points == 121, "refined grid keeps every node");
+
+        // History map of the unforced harmonic oscillator: Phi_i(x) = sum_k U_ki x(t - s_k) / sigma_i with the exact
+        // backward orbit x(t - s) = x cos(ws) - v sin(ws)/w, and the same value the causal projector gives on that orbit.
+        c::HankelLeftBasis basis;
+        basis.rows = 3;
+        basis.rank = 2;
+        basis.leftSingularVectors = {0.2, -0.5, 0.6, 0.1, -0.3, 0.8};  // rows x rank
+        basis.singularValues = {2.0, 0.5};
+        const double dt = 0.1;
+        const c::FrozenHistoryTransform transform(basis, dt);
+        const auto Phi = c::historyMap(harmonic, position, transform, 1e-3);
+        const double x0[]{0.4, -0.3};
+        const auto xi = Phi.evaluateReal(x0);
+        c::CausalHistoryProjector projector(transform);
+        for (std::size_t k = 0; k < basis.rows; ++k) {
+            const double s = double(basis.rows - 1 - k) * dt;
+            const double past = x0[0] * std::cos(w * s) - x0[1] * std::sin(w * s) / w;
+            projector.append(-s, past);
+        }
+        const auto expected = *projector.projectLatest();
+        require(xi.size() == 2 && std::abs(xi[0] - expected[0]) < 1e-9 && std::abs(xi[1] - expected[1]) < 1e-9,
+                "history map equals the projected unforced history");
 
         // Fold set: the volume factor of (x^2, y) is 2|x|, zero on x = 0.
         const auto fold = c::mapVolumeFactor(h, source);

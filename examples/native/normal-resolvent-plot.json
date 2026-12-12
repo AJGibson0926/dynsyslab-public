@@ -1,0 +1,14 @@
+{
+  "schema": "dynsyslab.resolvent-plot/v1",
+  "title": "Discrete Koopman resolvent",
+  "operator": "normal",
+  "generators": [
+    {"value": [0.87, 0.26], "label": "\\mu_{0}"},
+    {"value": [0.87, -0.26], "label": "\\overline{\\mu_{0}}"}
+  ],
+  "products": [[0, 0], [1, 0], [0, 1], [2, 1], [1, 2], [2, 2]],
+  "height_cap": 180,
+  "inner_radius": 0.5,
+  "outer_radius": 1.035,
+  "detail_window": [0.58, 1.04, -0.31, 0.31]
+}

@@ -1,0 +1,32 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "riemann_surface",
+ "label": "log",
+ "map": "exp(z)",
+ "function": "z",
+ "chart": {
+  "type": "cartesian",
+  "lower": [
+   -1.2,
+   -9.4
+  ],
+  "upper": [
+   0.5,
+   9.4
+  ],
+  "points": [
+   41,
+   301
+  ]
+ },
+ "height": "im_z",
+ "loops": [
+  {
+   "centre": [
+    0,
+    0
+   ],
+   "radius": 1
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 #include <map>
 #include <stdexcept>
 #include <utility>
+#include <variant>
 
 namespace dynsyslab::workflow::detail {
 namespace {
@@ -75,6 +76,12 @@ json::Value resolvedAxis(const json::Value& source, const json::Value& job,
     }
     json::Value::Object axis;
     axis["path"] = path;
+    // Optional presentation and scaling: the swept coordinate is `values`; the job receives
+    // scale * value (e.g. a dimensionless forcing gamma applied as an amplitude 2.25 gamma).
+    for (const char* key : {"label", "scale"})
+        if (!source.at(key).isNull()) axis[key] = source.at(key);
+    if (!source.at("scale").isNull() && !(source.at("scale").number(0.0) != 0.0))
+        throw std::invalid_argument("campaign axis scale must be a nonzero number: " + path);
     if (!source.at("values").isNull()) {
         axis["values"] = source.at("values");
         return json::Value(std::move(axis));
@@ -99,6 +106,10 @@ json::Value resolvedAxis(const json::Value& source, const json::Value& job,
 double driverFrequency(const json::Value& job) {
     const auto& time = job.at("time");
     if (!time.at("frequency_hz").isNull()) return time.at("frequency_hz").number();
+    // The system's own sinusoidal driver (system.driver {amplitude, frequency_hz, phase_rad}).
+    const auto& driver = job.at("system").at("driver");
+    if (std::holds_alternative<json::Value::Object>(driver.storage()) && !driver.at("frequency_hz").isNull())
+        return driver.at("frequency_hz").number();
     const auto& settings = job.at("controller").at("settings");
     for (const char* key : {"frequency_hz", "frequency"})
         if (!settings.at(key).isNull()) return settings.at(key).number();
@@ -177,9 +188,10 @@ json::Value resolveJobDesign(const json::Value& job) {
     for (const auto& axis : std::as_const(result).at("campaign").at("axes").array()) {
         const auto path = axis.at("path").string();
         if ((path == "controller.settings.frequency_hz" || path == "controller.settings.frequency"
-             || path == "time.frequency_hz")
+             || path == "time.frequency_hz" || path == "system.driver.frequency_hz")
             && campaign.at("enabled").boolean(false) && !axis.at("values").array().empty())
-            json::setPath(base, path, axis.at("values").array().front());
+            json::setPath(base, path, json::Value(axis.at("scale").number(1.0)
+                                                  * axis.at("values").array().front().number()));
     }
     const auto resolved = resolveCycleTime(base);
     result.at("time") = resolved.at("time");

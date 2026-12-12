@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dynsyslab_native VERSION 0.12.2 LANGUAGES CXX)
+project(dynsyslab_native VERSION 0.13.0 LANGUAGES CXX)
 
 include(CTest)
 option(DYNSYSLAB_BUILD_PYTHON "Build optional Python bindings" OFF)
@@ -77,7 +77,7 @@ add_library(dynsyslab_foundation ${DYNSYSLAB_LIBRARY_KIND}
   src/Models.cpp src/Execution.cpp src/SignalMetrics.cpp src/Npy.cpp src/Json.cpp src/Text.cpp src/FileDigest.cpp src/BuildInfo.cpp src/PortableNormal.cpp src/OutputPath.cpp
   src/LegacyCsv.cpp src/LegacyCsvImport.cpp
   src/TimeSeriesRecord.cpp src/DataObject.cpp src/Spectrum.cpp src/SpectrumParts.cpp src/SpectralRegions.cpp
-  src/TimeSeries.cpp src/DelaySampling.cpp src/TimeSeriesOperations.cpp src/Fourier.cpp src/DiscreteFourier.cpp src/Extrema.cpp src/SpectrumComparison.cpp src/NumericalDifferentiation.cpp src/NumericalDifferentiationSmoothers.cpp src/FiniteDifferenceStencils.cpp src/TimeSeriesArchive.cpp
+  src/TimeSeries.cpp src/DelaySampling.cpp src/TimeSeriesOperations.cpp src/Fourier.cpp src/DiscreteFourier.cpp src/Extrema.cpp src/SectionSampling.cpp src/SweepResults.cpp src/SweepPack.cpp src/OrbitLabels.cpp src/SweepOrbitLabels.cpp src/SweepOrbitAlignment.cpp src/SpectrumComparison.cpp src/NumericalDifferentiation.cpp src/NumericalDifferentiationSmoothers.cpp src/FiniteDifferenceStencils.cpp src/TimeSeriesArchive.cpp
   src/Extension.cpp src/ExtensionModels.cpp src/ODE.cpp src/Integrator.cpp src/ControllerCallLog.cpp src/IntegratorExplicit.cpp src/IntegratorRadau.cpp src/DimensionalSystem.cpp src/PresetMetadata.cpp src/DelayRollout.cpp src/KnownInput.cpp src/InputAffineSensor.cpp src/Hierarchy.cpp
   src/AnalyticExpression.cpp src/AnalyticExpressionText.cpp src/ExpressionFunctions.cpp src/VanDerPolCycle.cpp src/EllipticIntegrals.cpp src/PolynomialRoots.cpp src/FunctionExpansion.cpp src/ExpressionTerms.cpp src/ExpansionDictionary.cpp src/ObservableExpressions.cpp src/OscillatorObservables.cpp src/BasisFunctions.cpp
   src/SpecialFunctions.cpp src/Lauricella.cpp src/QuarticOrbit.cpp src/AnalyticSolution.cpp src/AnalyticHistories.cpp src/PeriodicAnalysis.cpp src/TorusAnalysis.cpp src/CoefficientShift.cpp
@@ -85,7 +85,7 @@ add_library(dynsyslab_foundation ${DYNSYSLAB_LIBRARY_KIND}
   src/NeuralKnowledge.cpp src/CoupledKnowledge.cpp src/BubbleKnowledge.cpp
   src/AnalyticHenonHeiles.cpp src/AnalyticOscillators.cpp src/AnalyticRPE.cpp src/AnalyticOtherSystems.cpp
   src/SystemsHarmonic.cpp src/ResearchPapers.cpp src/ResearchPapersExtra.cpp src/ResearchPapersOscillators.cpp src/DynamicalKnowledge.cpp src/SystemCatalog.cpp src/RpeDynamicalKnowledge.cpp src/DoublePendulumKnowledge.cpp
-  src/Hankel.cpp src/PathSimplification.cpp src/ObservableDerivative.cpp src/Observable.cpp src/ObservableRepresentation.cpp src/FunctionDomain.cpp src/DomainGrid.cpp src/LaplaceAverage.cpp src/GridFieldArchive.cpp src/RecordedArchive.cpp src/TimeGridArchive.cpp src/ArchiveCompression.cpp src/System.cpp src/SystemSupport.cpp src/SystemLabels.cpp src/ArchivedDriver.cpp src/Targets.cpp
+  src/Hankel.cpp src/PathSimplification.cpp src/ObservableDerivative.cpp src/Observable.cpp src/ObservableRepresentation.cpp src/FunctionDomain.cpp src/DomainGrid.cpp src/LaplaceAverage.cpp src/GridFieldArchive.cpp src/RiemannSurface.cpp src/RecordedArchive.cpp src/TimeGridArchive.cpp src/ArchiveCompression.cpp src/System.cpp src/SystemSupport.cpp src/SystemLabels.cpp src/ArchivedDriver.cpp src/Targets.cpp
   src/TrainingDomain.cpp
   src/SystemsBasic.cpp src/SystemsTriangular.cpp src/SystemsMultiwell.cpp src/SystemsIntegrable.cpp src/AnalyticIntegrable.cpp src/AnalyticCelestial.cpp src/SystemsToda.cpp src/AnalyticToda.cpp src/Toda.cpp src/SystemsMechanical.cpp src/SystemsBiological.cpp
   src/SystemsBubble.cpp src/SystemsRPE.cpp src/SystemsRPEBaseline.cpp src/SystemsMarmottant.cpp src/AcousticReceiver.cpp
@@ -124,6 +124,12 @@ add_library(dynsyslab_lie ${DYNSYSLAB_LIBRARY_KIND}
 dynsyslab_module(dynsyslab_lie)
 target_link_libraries(dynsyslab_lie PUBLIC dynsyslab_foundation PRIVATE Boost::multiprecision)
 if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+  add_executable(dynsyslab_orbit_labels_tests tests/orbit_labels_tests.cpp)
+  target_link_libraries(dynsyslab_orbit_labels_tests PRIVATE dynsyslab_foundation)
+  add_test(NAME dynsyslab_orbit_labels_tests COMMAND dynsyslab_orbit_labels_tests)
+  add_executable(dynsyslab_riemann_surface_tests tests/riemann_surface_tests.cpp)
+  target_link_libraries(dynsyslab_riemann_surface_tests PRIVATE dynsyslab_foundation)
+  add_test(NAME dynsyslab_riemann_surface_tests COMMAND dynsyslab_riemann_surface_tests)
   add_executable(dynsyslab_expression_functions_tests tests/expression_functions_tests.cpp)
   target_link_libraries(dynsyslab_expression_functions_tests PRIVATE dynsyslab_foundation)
   add_test(NAME dynsyslab_expression_functions_tests COMMAND dynsyslab_expression_functions_tests)
@@ -266,10 +272,44 @@ if(DYNSYSLAB_ENABLE_LINALG)
     # SystemStructure.hpp, ControlDesign.hpp, SystemNorms.hpp): docs/architecture/LINEAR_SYSTEMS_TOOLKIT.md
     src/EigenNumericsStateSpace.cpp src/EigenNumericsStateSpaceSimulation.cpp
     src/EigenNumericsBalancedTruncation.cpp src/EigenNumericsSystemStructure.cpp
-    src/EigenNumericsControlDesign.cpp src/EigenNumericsSystemNorms.cpp src/LoopMargins.cpp
-    src/TransferFunction.cpp)
+    src/EigenNumericsControlDesign.cpp src/EigenNumericsSystemNorms.cpp src/LoopMargins.cpp src/LoopAnalysis.cpp
+    src/TransferFunction.cpp
+    src/MapCascade.cpp src/RenormalizationModes.cpp src/HalfPeriodMap.cpp
+    src/ForcedPeriodicOrbits.cpp src/ForcedCycleFields.cpp src/ForcedOrbitShooting.cpp src/FlipCascade.cpp
+    src/CoveringRelations.cpp src/HorseshoeSearch.cpp
+    src/ValidatedOscillator.cpp src/CertifiedFlips.cpp src/CertifiedBranch.cpp src/CertifiedSaddle.cpp
+    src/FeigenbaumFixedPoint.cpp src/ForcedRenormalization.cpp
+    src/StroboscopicEnsemble.cpp
+    src/IntervalJet.cpp src/OscillatorJets.cpp src/FlipCurveSystem.cpp src/FlipCurveAffine.cpp src/CertifiedFlipCurves.cpp src/FlipCurveCover.cpp
+    src/FourierModel.cpp src/HillFlipNumerics.cpp src/HillFlipProof.cpp)
   dynsyslab_eigen_module(dynsyslab_numerics)
   target_link_libraries(dynsyslab_eigenfunctions PRIVATE dynsyslab_numerics)  # equilibrium series
+  if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+    add_executable(dynsyslab_forced_periodic_orbits_tests tests/forced_periodic_orbits_tests.cpp)
+    target_link_libraries(dynsyslab_forced_periodic_orbits_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    add_test(NAME dynsyslab_forced_periodic_orbits_tests COMMAND dynsyslab_forced_periodic_orbits_tests)
+    add_executable(dynsyslab_covering_relations_tests tests/covering_relations_tests.cpp)
+    target_link_libraries(dynsyslab_covering_relations_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    add_test(NAME dynsyslab_covering_relations_tests COMMAND dynsyslab_covering_relations_tests)
+    add_executable(dynsyslab_map_renormalization_tests tests/map_renormalization_tests.cpp)
+    target_link_libraries(dynsyslab_map_renormalization_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    add_test(NAME dynsyslab_map_renormalization_tests COMMAND dynsyslab_map_renormalization_tests)
+    add_executable(dynsyslab_validated_oscillator_tests tests/validated_oscillator_tests.cpp)
+    target_link_libraries(dynsyslab_validated_oscillator_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    add_test(NAME dynsyslab_validated_oscillator_tests COMMAND dynsyslab_validated_oscillator_tests)
+    add_executable(dynsyslab_stroboscopic_ensemble_tests tests/stroboscopic_ensemble_tests.cpp)
+    target_link_libraries(dynsyslab_stroboscopic_ensemble_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    add_test(NAME dynsyslab_stroboscopic_ensemble_tests COMMAND dynsyslab_stroboscopic_ensemble_tests)
+    add_executable(dynsyslab_flip_curve_tests tests/flip_curve_tests.cpp)
+    target_link_libraries(dynsyslab_flip_curve_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    add_test(NAME dynsyslab_flip_curve_tests COMMAND dynsyslab_flip_curve_tests)
+    add_executable(dynsyslab_certified_saddle_tests tests/certified_saddle_tests.cpp)
+    target_link_libraries(dynsyslab_certified_saddle_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    add_test(NAME dynsyslab_certified_saddle_tests COMMAND dynsyslab_certified_saddle_tests)
+    add_executable(dynsyslab_renormalization_tests tests/renormalization_tests.cpp)
+    target_link_libraries(dynsyslab_renormalization_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    add_test(NAME dynsyslab_renormalization_tests COMMAND dynsyslab_renormalization_tests)
+  endif()
   target_compile_definitions(dynsyslab_eigenfunctions PRIVATE DYNSYSLAB_EIGENFUNCTIONS_NUMERICS=1)
   target_link_libraries(dynsyslab_math PRIVATE dynsyslab_numerics)
   target_compile_definitions(dynsyslab_math PRIVATE DYNSYSLAB_MATH_NUMERICS=1)
@@ -339,7 +379,7 @@ endif()
 
 if(DYNSYSLAB_ENABLE_LINALG)
   add_library(dynsyslab_spectral ${DYNSYSLAB_LIBRARY_KIND}
-    src/Spectral.cpp src/DmdControl.cpp src/DmdControlEigenfunctions.cpp src/EdmdControl.cpp
+    src/Spectral.cpp src/EnsembleFloquet.cpp src/DmdControl.cpp src/DmdControlEigenfunctions.cpp src/EdmdControl.cpp
     src/KoopmanSpectralFit.cpp src/KoopmanResiduals.cpp src/KoopmanMeasures.cpp src/KoopmanStochastic.cpp src/KoopmanRkhs.cpp
       src/KoopmanDictionaryFit.cpp src/PeriodicSpectralComparison.cpp src/PeriodicDelayForecast.cpp src/PeriodicPacketFeatures.cpp)
   dynsyslab_module(dynsyslab_spectral)
@@ -456,8 +496,11 @@ endif()
 
 if(DYNSYSLAB_ENABLE_SQLITE)
   find_package(unofficial-sqlite3 CONFIG REQUIRED)
+  set_source_files_properties(src/SweepPack.cpp PROPERTIES COMPILE_DEFINITIONS DYNSYSLAB_SWEEP_PACK)
+  target_link_libraries(dynsyslab_foundation PRIVATE unofficial::sqlite3::sqlite3)
   add_library(dynsyslab_operations ${DYNSYSLAB_LIBRARY_KIND}
-    src/JobStore.cpp src/JobScheduling.cpp src/CampaignRegistry.cpp src/ArchiveAudit.cpp src/ArchiveDeduplication.cpp
+    src/JobStore.cpp src/JobScheduling.cpp src/JobStoreRemote.cpp src/CampaignRegistry.cpp src/SweepPointIndex.cpp src/ArchiveAudit.cpp src/ArchiveDeduplication.cpp
+    src/JobReadiness.cpp src/JobArrayControl.cpp
     src/ArchiveAuditReport.cpp src/ArchiveMaintenance.cpp src/StorageLocations.cpp src/CampaignCatalog.cpp
     src/ArchiveIndex.cpp src/ArchiveCatalogSnapshot.cpp)
   dynsyslab_module(dynsyslab_operations)
@@ -609,7 +652,7 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   endif()
   if(DYNSYSLAB_ENABLE_SQLITE)
     add_executable(dynsyslab_job_store_tests tests/job_store_tests.cpp)
-    target_link_libraries(dynsyslab_job_store_tests PRIVATE dynsyslab_operations)
+    target_link_libraries(dynsyslab_job_store_tests PRIVATE dynsyslab_operations unofficial::sqlite3::sqlite3)
     add_test(NAME dynsyslab_job_store_tests COMMAND dynsyslab_job_store_tests)
     if(DYNSYSLAB_ENABLE_ARCHIVE_IO)
       add_executable(dynsyslab_archive_index_tests tests/archive_index_tests.cpp)

@@ -10,9 +10,14 @@
 #include <mutex>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
+#include <algorithm>
+#include <atomic>
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace dynsyslab::workflow::detail {
@@ -108,6 +113,43 @@ void atomicProgress(const std::filesystem::path& path, double fraction,
 #else
     std::filesystem::rename(temporary, path);
 #endif
+}
+
+std::string isoUtcNow() { return utcNow(); }
+
+std::string uniqueToken() {
+    static std::atomic<unsigned long long> counter{0};
+#ifdef _WIN32
+    const unsigned long long process = GetCurrentProcessId();
+#else
+    const unsigned long long process = static_cast<unsigned long long>(getpid());
+#endif
+    return std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "-"
+        + std::to_string(process) + "-" + std::to_string(++counter);
+}
+
+bool atomicTextFile(const std::filesystem::path& path, const std::string& text, int attempts) {
+    std::error_code ignored;
+    std::filesystem::create_directories(path.parent_path(), ignored);
+    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
+    { std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+      if (!out) return false;
+      out << text; }
+    // A reader holding the destination open (without delete sharing) blocks the replacement for
+    // the moment of its read; retry briefly rather than fail.
+    for (int attempt = 0; attempt < std::max(1, attempts); ++attempt) {
+#ifdef _WIN32
+        if (MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            return true;
+#else
+        std::error_code error;
+        std::filesystem::rename(temporary, path, error);
+        if (!error) return true;
+#endif
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    std::filesystem::remove(temporary, ignored);
+    return false;
 }
 
 }  // namespace dynsyslab::workflow::detail

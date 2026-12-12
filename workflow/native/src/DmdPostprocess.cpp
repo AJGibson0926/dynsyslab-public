@@ -1,3 +1,4 @@
+#include "HankelAnalysis.hpp"
 #include "OperatorFitSupport.hpp"
 #include "PostprocessInternal.hpp"
 #include "TimeSeriesSource.hpp"
@@ -15,10 +16,23 @@ namespace dynsyslab::workflow::postprocess_detail {
 // DMD (Schmid, J. Fluid Mech. 656, 2010; Tu et al., J. Comput. Dyn. 1, 2014) publishes a krom: its
 // eigenfunctions psi = W^-1 U^T x as an expansion in the coordinates, their one-step residuals, and the
 // readout of every column, x ~ U W psi(x). The modes (setting "exact") and the operator are properties.
+// "time_window" [start, stop] and "sample_stride" k select the snapshots: the rows in the window, every k-th, so
+// consecutive snapshots are k samples apart and the eigenvalues are those of the k-step map.
 std::filesystem::path runDmd(
-    const SourceData& source, const json::Value& settings,
+    const SourceData& full, const json::Value& settings,
     const std::filesystem::path& root, const std::string& label) {
     namespace c = dynsyslab::core;
+    std::size_t first = 0;
+    auto source = hankelTimeWindow(full, settings, first);
+    if (const auto stride = countSetting(settings, "sample_stride", 1); stride > 1) {
+        const auto d = source.dimension();
+        std::vector<double> time, values;
+        for (std::size_t k = 0; k < source.samples(); k += stride) {
+            time.push_back(source.time()[k]);
+            values.insert(values.end(), source.values().begin() + std::ptrdiff_t(k * d), source.values().begin() + std::ptrdiff_t((k + 1) * d));
+        }
+        source = withSeries(source, std::move(time), std::move(values), d);
+    }
     c::DMDOptions options;
     options.rank = countSetting(settings, "rank", 0);
     options.singularValueTolerance = settings.at("svd_tolerance").number(0.0);

@@ -702,6 +702,10 @@
       1e-10
      ]
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: the equilibrium is not hyperbolic (neutral shape modes, conserved position)."
    }
   }
  ]

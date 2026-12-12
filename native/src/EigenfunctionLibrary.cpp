@@ -103,6 +103,7 @@ void addSpectralSets(const ODESystem& system, const std::vector<std::string>& lo
             SpectralRegion r;
             r.name = s.id; r.part = s.part; r.functionSpace = s.functionSpace; r.multiplicity = s.multiplicity;
             r.description = s.description; r.label = s.label; r.spaceLabel = s.spaceLabel; r.assumptions = text; r.references = s.references;
+            r.completeness = s.completeness; r.completenessStatement = s.completenessStatement;
             for (const auto& p : s.pieces) {
                 RegionPiece q{bound(p.realLow, system), bound(p.realHigh, system), bound(p.imagLow, system), bound(p.imagHigh, system),
                               p.open[0], p.open[1], p.open[2], p.open[3]};
@@ -115,6 +116,7 @@ void addSpectralSets(const ODESystem& system, const std::vector<std::string>& lo
         }
         SpectralLattice l;
         l.name = s.id; l.functionSpace = s.functionSpace; l.spaceLabel = s.spaceLabel; l.assumptions = text; l.references = s.references;
+        l.completeness = s.completeness; l.completenessStatement = s.completenessStatement;
         for (const auto& g : s.generators) {
             const auto at = std::find(loaded.begin(), loaded.end(), g);
             if (at == loaded.end()) { l.generators.clear(); break; }

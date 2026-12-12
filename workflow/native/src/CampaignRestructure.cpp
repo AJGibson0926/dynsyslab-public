@@ -9,6 +9,8 @@
 #include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/core/Text.hpp>
 
+#include "QueuePlanRef.hpp"
+#include "SweepDesign.hpp"
 #include "WorkflowSupport.hpp"
 
 #include <algorithm>
@@ -46,7 +48,13 @@ json::Value campaignRestructure(const std::filesystem::path& root, const std::st
                                 std::size_t pointsPerChunk, const std::string& reason) {
     if (!pointsPerChunk) throw std::invalid_argument("campaign restructure needs points per chunk >= 1");
     core::CampaignRegistry registry(databaseOf(root));
-    if (!registry.plan(id)) throw std::invalid_argument("campaign is not registered: " + id);
+    const auto plan = registry.plan(id);
+    if (!plan) throw std::invalid_argument("campaign is not registered: " + id);
+    {   // Continuation chunks depend on one another in order; splitting them would break the chain.
+        const auto original = json::parse(plan->planJson);
+        if (detail::isSweepJob(original) && detail::sweepSettings(original).continuation)
+            throw std::invalid_argument("a continuation sweep cannot be restructured; repair it instead");
+    }
     core::JobStore store(databaseOf(root));
     JobQueue queue(root);
     json::Value::Array changes;
@@ -54,7 +62,7 @@ json::Value campaignRestructure(const std::filesystem::path& root, const std::st
         if (!chunk.manifestPath.empty() || chunk.jobId.empty() || chunk.pointCount <= pointsPerChunk) continue;
         const auto parent = store.find(chunk.jobId);
         if (!parent || !unstarted(parent->status)) continue;
-        auto base = json::parse(parent->manifestJson);
+        auto base = json::parse(detail::expandedManifest(databaseOf(root), parent->manifestJson));
         base.at("campaign").object().erase("systems_per_job");  // one task per new chunk
         base.at("campaign").object().erase("profile");
         base.at("queue").at("array") = false;

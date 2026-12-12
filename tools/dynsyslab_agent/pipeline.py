@@ -118,8 +118,12 @@ def verify_core(lay: Layout) -> tuple[bool, str]:
     if not path.exists():
         return False, "no integrity manifest yet"
     saved = json.loads(path.read_text(encoding="utf-8"))
-    if saved.get("version") != installed_version(lay) or saved.get("install") != str(lay.install):
-        return False, "the installed version differs from the recorded one"
+    version = installed_version(lay)
+    if version and (saved.get("version") != version or saved.get("install") != str(lay.install)):
+        # Another release was installed with its own checksum-verifying installer: any installed version may run jobs, and it
+        # becomes the reference. Changes to the files of one and the same version are still refused.
+        record_manifest(lay)
+        return True, ""
     # A file whose size and modification time match the manifest keeps its recorded hash; any other file is re-hashed, so an
     # edit is still caught (a write changes the time stamp; restoring a stamp by hand is beyond what this guards against).
     now, _ = _hash_tree(lay.install, saved)

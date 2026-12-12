@@ -17,7 +17,8 @@ namespace dsl {
 struct ExportLimits { double x0 = 0, x1 = 1, y0 = 0, y1 = 1; };
 [[nodiscard]] ExportLimits exportLimits(const Figure& figure, const PlotExportOptions& options = {});
 // The options' single figure as a payload of its own (the payload itself when none is selected).
-[[nodiscard]] Payload exportSelection(const Payload& payload, const PlotExportOptions& options);
+[[nodiscard]] Payload exportSelection(const Payload& payload, const PlotExportOptions& options,
+    int width = 1600, int height = 1000);
 
 // A trace's colour: its own, or the palette's by its place in the figure (curve and legend alike).
 [[nodiscard]] std::string exportColor(const Trace& trace, std::size_t index);

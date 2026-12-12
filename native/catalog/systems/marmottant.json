@@ -741,6 +741,10 @@
      "k_e - c_e^2/4",
      "sin(3.141592653589793*(c_b/2 + sqrt(c_b^2/4 - k_b))/(c_b/2 - sqrt(c_b^2/4 - k_b)))^2"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established on the basin: orbits cross the shell's kink r = R_b, where the field is not smooth, so the theorem for C^infinity fields does not apply there."
    }
   },
   {
@@ -768,6 +772,10 @@
      "c_b^2/4 - k_b",
      "sin(3.141592653589793*(c_b/2 + sqrt(c_b^2/4 - k_b))/(c_b/2 - sqrt(c_b^2/4 - k_b)))^2"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established on the basin: orbits cross the shell's kink r = R_b, where the field is not smooth, so the theorem for C^infinity fields does not apply there."
    }
   },
   {
@@ -794,6 +802,10 @@
      "gas_pressure_ratio",
      "k_b - c_b^2/4"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established on the basin: orbits cross the shell's kink r = R_b, where the field is not smooth, so the theorem for C^infinity fields does not apply there."
    }
   },
   {
@@ -820,6 +832,10 @@
      "rupture_radius_ratio - 1",
      "k_e - c_e^2/4"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established on the basin: orbits cross the shell's kink r = R_b, where the field is not smooth, so the theorem for C^infinity fields does not apply there."
    }
   },
   {
@@ -847,6 +863,10 @@
      "c_e^2/4 - k_e",
      "sin(3.141592653589793*(c_e/2 + sqrt(c_e^2/4 - k_e))/(c_e/2 - sqrt(c_e^2/4 - k_e)))^2"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established on the basin: orbits cross the shell's kink r = R_b, where the field is not smooth, so the theorem for C^infinity fields does not apply there."
    }
   }
  ]

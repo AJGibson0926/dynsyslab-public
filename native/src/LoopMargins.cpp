@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -88,21 +89,10 @@ StateSpaceModel outputFeedbackOutputLoop(const StateSpaceModel& plant, const Sta
     return finish(std::move(A), std::move(B), std::move(C), D, N, plant);
 }
 
-LoopRobustness loopRobustness(const StateSpaceModel& loop, std::size_t points) {
-    if (loop.inputs != 1 || loop.outputs != 1) throw std::invalid_argument("loop robustness requires a SISO loop");
-    LoopRobustness out;
-    out.frequencies = logarithmicFrequencyGrid(loop, std::max<std::size_t>(points, 16));
-    const auto value = [&](double w) { return frequencyResponse(loop, {w}).response.front(); };
-    // High-gain loops are still large where the pole-based grid ends: extend it until
-    // L has settled to its direct term (continuous) so crossings and |1 + L| minima are seen.
-    if (loop.domain == TimeDomain::continuous) {
-        const double settled = 1e-4 * std::max(1.0, std::abs(loop.D[0]));
-        for (int decade = 0; decade < 12 && std::abs(value(out.frequencies.back()) - loop.D[0]) > settled; ++decade) {
-            const double start = out.frequencies.back();
-            for (int k = 1; k <= 50; ++k) out.frequencies.push_back(start * std::pow(10.0, k / 50.0));
-        }
-    }
-    out.response = frequencyResponse(loop, out.frequencies).response;
+namespace {
+// Crossovers, margins and sensitivity peaks from L on a grid; dc is L(0) when finite (else infinite).
+void measure(LoopRobustness& out, const std::function<std::complex<double>(double)>& value, double direct,
+             double dc, bool continuous) {
     const auto refine = [&](double a, double b, auto&& f) {  // bisection in log frequency
         const bool fa = f(a) < 0.0;
         for (int i = 0; i < 60; ++i) { const double c = std::sqrt(a * b); if ((f(c) < 0.0) == fa) a = c; else b = c; }
@@ -111,7 +101,7 @@ LoopRobustness loopRobustness(const StateSpaceModel& loop, std::size_t points) {
     const auto magnitude = [&](double w) { return std::abs(value(w)) - 1.0; };
     const auto imaginary = [&](double w) { return value(w).imag(); };
     out.gainMarginUpper = kInf; out.gainMarginLower = 0.0; out.phaseMargin = kInf;
-    out.phaseCrossover = out.gainCrossover = kInf;
+    out.phaseCrossover = out.gainCrossover = out.delayMargin = kInf;
     double nearestUpper = kInf;
     for (std::size_t i = 0; i + 1 < out.frequencies.size(); ++i) {
         const double a = out.frequencies[i], b = out.frequencies[i + 1];
@@ -121,6 +111,9 @@ LoopRobustness loopRobustness(const StateSpaceModel& loop, std::size_t points) {
             // angular distance of L(jw) from -1 on the unit circle, in [0, 180]
             const double phase = 180.0 - std::abs(std::arg(value(w))) * 180.0 / kPi;
             if (phase < out.phaseMargin) { out.phaseMargin = phase; out.gainCrossover = w; }
+            double spare = std::arg(value(w)) + kPi;  // clockwise rotation that reaches -1
+            spare = std::fmod(spare + 2 * kPi, 2 * kPi);
+            out.delayMargin = std::min(out.delayMargin, spare / w);
         }
         if ((la.imag() < 0.0) != (lb.imag() < 0.0)) {
             const double w = refine(a, b, imaginary);
@@ -139,24 +132,66 @@ LoopRobustness loopRobustness(const StateSpaceModel& loop, std::size_t points) {
         if (d > 0.0) out.complementarySensitivityPeak = std::max(out.complementarySensitivityPeak, std::abs(l) / d);
     };
     for (std::size_t i = 0; i < out.response.size(); ++i) visit(out.response[i], out.frequencies[i]);
-    if (loop.domain == TimeDomain::continuous) visit({loop.D[0], 0.0}, kInf);  // the curve ends at L(inf) = D
-    if (loop.domain == TimeDomain::continuous) {  // the static gain closes the Nyquist curve
-        try {  // integrating loops have no finite static gain (the curve starts at infinity)
-            const auto dc = dcGain(loop);
-            if (!dc.empty() && std::isfinite(dc[0])) visit({dc[0], 0.0}, 0.0);
-        } catch (const std::invalid_argument&) {}
+    if (continuous) visit({direct, 0.0}, kInf);  // the curve ends at L(inf) = D
+    if (std::isfinite(dc)) {
+        visit({dc, 0.0}, 0.0);
+        if (dc < 0.0) {  // a crossing of the negative real axis at zero frequency
+            const double factor = 1.0 / -dc;
+            if (factor > 1.0 && factor < nearestUpper) { nearestUpper = factor; out.gainMarginUpper = factor; out.phaseCrossover = 0.0; }
+            if (factor < 1.0 && factor > out.gainMarginLower) out.gainMarginLower = factor;
+        }
     }
     const double a = out.minimumReturnDifference;
     out.sensitivityPeak = a > 0.0 ? 1.0 / a : kInf;
     out.diskGainLower = 1.0 / (1.0 + a);
     out.diskGainUpper = a >= 1.0 ? kInf : 1.0 / (1.0 - a);
     out.diskPhaseMargin = 2.0 * std::asin(std::min(a, 2.0) / 2.0) * 180.0 / kPi;
+}
+}  // namespace
+
+LoopRobustness marginsFromResponse(const std::function<std::complex<double>(double)>& loop,
+                                   std::vector<double> frequencies, double direct) {
+    if (frequencies.size() < 2) throw std::invalid_argument("margins need at least two frequencies");
+    LoopRobustness out;
+    out.frequencies = std::move(frequencies);
+    for (double w : out.frequencies) out.response.push_back(loop(w));
+    double dc = kInf;
+    try { const auto z = loop(0.0); if (std::isfinite(z.real()) && std::abs(z.imag()) < 1e-9 * (1 + std::abs(z))) dc = z.real(); }
+    catch (const std::exception&) {}  // integrating loops have no finite static gain
+    measure(out, loop, direct, dc, true);
+    return out;
+}
+
+LoopRobustness loopRobustness(const StateSpaceModel& loop, std::size_t points) {
+    if (loop.inputs != 1 || loop.outputs != 1) throw std::invalid_argument("loop robustness requires a SISO loop");
+    LoopRobustness out;
+    out.frequencies = logarithmicFrequencyGrid(loop, std::max<std::size_t>(points, 16));
+    const auto value = [&](double w) { return frequencyResponse(loop, {w}).response.front(); };
+    // High-gain loops are still large where the pole-based grid ends: extend it until
+    // L has settled to its direct term (continuous) so crossings and |1 + L| minima are seen.
+    if (loop.domain == TimeDomain::continuous) {
+        const double settled = 1e-4 * std::max(1.0, std::abs(loop.D[0]));
+        for (int decade = 0; decade < 12 && std::abs(value(out.frequencies.back()) - loop.D[0]) > settled; ++decade) {
+            const double start = out.frequencies.back();
+            for (int k = 1; k <= 50; ++k) out.frequencies.push_back(start * std::pow(10.0, k / 50.0));
+        }
+    }
+    out.response = frequencyResponse(loop, out.frequencies).response;
+    double dc = kInf;
+    if (loop.domain == TimeDomain::continuous) {
+        try {  // integrating loops have no finite static gain (the curve starts at infinity)
+            const auto z = dcGain(loop);
+            if (!z.empty() && std::isfinite(z[0])) dc = z[0];
+        } catch (const std::invalid_argument&) {}
+    }
+    measure(out, value, loop.D[0], dc, loop.domain == TimeDomain::continuous);
     if (std::abs(1.0 + loop.D[0]) < 1e-14) throw std::invalid_argument("loop is ill-posed (1 + D = 0)");
     auto closed = loop;  // A - B C / (1 + D)
     const double scale = 1.0 / (1.0 + loop.D[0]);
     for (std::size_t i = 0; i < loop.states; ++i)
         for (std::size_t j = 0; j < loop.states; ++j) closed.A[i * loop.states + j] -= loop.B[i] * scale * loop.C[j];
     out.closedLoopStable = isAsymptoticallyStable(closed);
+    if (!out.closedLoopStable) out.delayMargin = 0.0;
     return out;
 }
 

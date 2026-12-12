@@ -1,4 +1,5 @@
 #include "CliArguments.hpp"
+#include <dynsyslab/workflow/ComputeGuard.hpp>
 #include "CliUsage.hpp"
 #include "CliHub.hpp"
 #include "CliMcp.hpp"
@@ -9,6 +10,9 @@
 #include "CliArchive.hpp"
 #include "CliExperimentReport.hpp"
 #include "CliQueue.hpp"
+#include "CliSweep.hpp"
+#include "CliRemote.hpp"
+#include "CliScheduler.hpp"
 #include <dynsyslab/workflow/JobGroup.hpp>
 #include <dynsyslab/math/Query.hpp>
 #include <dynsyslab/workflow/Postprocess.hpp>
@@ -251,8 +255,14 @@ void systems() {
 int wmain(int argc, wchar_t** argv) {
     try {
         const Arguments args = arguments(argc, argv);
+        // Every dynsyslab-cli process runs below Normal priority, with a watchdog (ComputeGuard.hpp,
+        // SCHEDULER.md "Machine safeguards"); --compute-priority high is refused.
+        const dynsyslab::workflow::ComputePriorityGuard computeGuard(dynsyslab::workflow::parseComputePriority(
+            args.computePriority.empty() ? std::string("below_normal") : args.computePriority));
         if (!args.compression.empty())  // codec of every archive this run writes
             dynsyslab::core::setArchiveCompression(dynsyslab::core::parseArchiveCompression(args.compression));
+        if (dynsyslab::cli::isRemoteCommand(args)) return dynsyslab::cli::remoteCommand(args);  // REMOTE_WORKERS.md
+        if (dynsyslab::cli::schedulerHelp(args)) return 0;  // `queue|campaign|sweep <op> --help`: JSON help
         if (args.positional.empty() || args.help || args.positional.front() == L"help") { usage(); return 0; }
         const std::wstring command = args.positional.front();
         if (command == L"capabilities") capabilities();
@@ -369,6 +379,12 @@ int wmain(int argc, wchar_t** argv) {
             return dynsyslab::cli::queueCommand(args);
         }
         else if (command == L"campaign") return dynsyslab::cli::campaignCommand(args);
+        else if (command == L"sweep") {
+            (void)dynsyslab::core::prepareOutputDirectory(args.archiveRoot, "--archive-root");
+            if (dynsyslab::cli::isSweepSchedulingOperation(args))  // cancel, pause, resume, priority, queue
+                return dynsyslab::cli::sweepSchedulingCommand(args);
+            return dynsyslab::cli::sweepCommand(args);
+        }
         else if (command == L"benchmark") return dynsyslab::cli::benchmarkCommand(args);
         else if (command == L"template") return dynsyslab::cli::templateCommand(args);
         else if (command == L"validate" || command == L"plan" || command == L"run") {

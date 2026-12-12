@@ -97,6 +97,18 @@ int main(){std::filesystem::path root;try{
     const double state[]{.2,0};
     for(std::size_t k=0;k<80;++k)(void)bound.policy.value(0,.01*double(k),state);
     check(bound.policy.value(1,0,state)==0,"Second controller inherited first stream history");
+    {   // sensor_feedthrough on the history law: coefficient 0 leaves it unchanged; a nonzero one changes the samples.
+        auto zero=controller;zero.at("settings").at("sensor_feedthrough")=j::parse(R"({"coefficients":[0]})");
+        auto fed=controller;fed.at("settings").at("sensor_feedthrough")=j::parse(R"({"coefficients":[5]})");
+        const auto a=w::buildController(controller,{},*system,1,.001,{.2,0});
+        const auto b=w::buildController(zero,{},*system,1,.001,{.2,0});
+        const auto d=w::buildController(fed,{},*system,1,.001,{.2,0});
+        bool same=true,differs=false;
+        for(std::size_t k=0;k<600;++k){const double t=.01*double(k),ua=a.policy.value(0,t,state);
+            same=same&&ua==b.policy.value(0,t,state);differs=differs||std::abs(ua-d.policy.value(0,t,state))>1e-9;}
+        check(same,"History law changed under a zero sensor feedthrough");
+        check(differs,"History law ignored the sensor feedthrough");
+    }
     rejects([&]{(void)w::buildController(controller,j::parse(R"({"control_evaluation":"continuous_rhs"})"),*system,1,.01,{.2,0});});
     rejects([&]{(void)w::buildController(controller,j::parse(R"({"control_sample_time":0.02})"),*system,1,.01,{.2,0});});
     bound=w::buildController(controller,{},*system,2,.001,{.2,0});

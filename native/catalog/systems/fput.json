@@ -4225,7 +4225,11 @@
      "beta"
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: the nonlinear chain is not integrable."
+   }
   },
   {
    "id": "linear_lattice_n32",
@@ -4311,7 +4315,11 @@
      "beta"
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: the nonlinear chain is not integrable."
+   }
   }
  ]
 }

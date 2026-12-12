@@ -1,6 +1,232 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 — 2026-12-11
+
+- **Bifurcation sheets.** Browse fixed damping and frequency sheets in the
+  2D Viewer. The job board follows the selected sheet and clears stale
+  attempts once the archive contains every point.
+- **Shadow curves.** Compute Myrberg and negative-sine periodic points and
+  critical-image curves. The reproduction of Ross, Odell, and Cremer
+  includes numerical landmarks and a refined driven-pendulum overlay.
+- **Resolvent plots.** Inspect exact normal lattice restrictions in Viewer
+  with selectable eigenvalues, color scales, detail ranges, and cameras.
+- **Logistic-map tutorial.** Compute a bifurcation diagram, identify the
+  first period doublings, and export the result from Viewer.
+
+- **Central bifurcation archive.** Each dynamical system can hold indexed diagrams and verified
+  original chunk bytes in its own SQLite file, with a small catalog for lookup. Different fixed
+  parameter values identify separate diagrams. Native readers can open packed chunks by their
+  original path, and the archive can append published chunks while workers run.
+
+- **Viewer: bounded, asynchronous bifurcation rendering.** Large sweep plots use a disk-backed
+  spatial hierarchy and bounded data/raster caches. Zoom and pan immediately transform the last
+  image while one cancellable worker refines the newest viewport. Heartbeats reuse existing
+  geometry; new chunks preserve the user's view and colour mode. Deep zoom queries original
+  double-precision samples. SVG/HTML exports select samples at the output resolution.
+  Reopening a composite paints its saved overview while updating detail. New wrapped sweeps
+  can render the fit before indexing every sample. Colour modes share one projection and switch
+  layers on the next paint. Reset restores the overview, and the job board opens during
+  indexing with content-sized cards that can be dragged horizontally.
+  See `docs/architecture/SWEEP_COLOURING.md` ("Large live diagrams").
+- **Remote sweeps: keep lease recovery independent of summary generation.** A heartbeat no
+  longer waits for input preparation or the full sweep summary, and recovery checks that the
+  attempt and heartbeat timestamp are still current before requeueing a lease.
+- **Machine safeguards for compute**: every `dynsyslab-cli` process runs at BelowNormal priority with a watchdog that
+  lowers any raise above Normal; `--compute-priority idle|below_normal|normal` (higher is refused). `queue serve`,
+  `sweep serve` and `queue worker` default to half the logical cores and are capped at cores minus two
+  (`workflow/ComputeGuard.hpp`; SCHEDULER.md "Machine safeguards"). Follows a High-priority sweep that froze a laptop.
+- **Remote workers: another computer computes sweep chunks for this one.**
+  - `queue coordinator --listen ADDRESS:PORT --token-file FILE` serves the archive root's sweep chunks over HTTP/1.1 (also `--coordinator-listen` on `queue serve` and `sweep serve`); `queue worker --coordinator HOST:PORT --token-file FILE --workers N --scratch DIR` leases, computes, heartbeats and uploads, reconnecting with backoff.
+  - Results publish through the local publication path, so status files, the point store, `campaign validate` and the Viewer see ordinary chunks; `workers[].host` names the remote computer, and each archive records the computing host and CPU in its run provenance.
+  - Leases use the job store's own claim rules; silent remote leases are requeued after 120 s, and a stopped worker gives its leases back unspent.
+  - A shared token file (`queue token new`), a build check that refuses any other build, a bootstrap bundle of the coordinator's bin folder (`queue bundle create|verify|script`), status and stop commands for both ends, and `queue hosts` / `queue host drain|revoke|allow`.
+  - C++ API `dynsyslab/workflow/Remote.hpp`, library `dynsyslab_remote`. Runbook: `docs/architecture/REMOTE_WORKERS.md`.
+- **Queue workers compute without waiting on the store**: a monitor thread per running job polls the
+  store, the clock and cancellation and writes progress, so the check at every right-hand-side evaluation
+  is one atomic load. On a driven-pendulum sweep this cut CPU per orbit by 10-20% (1 and 4 workers). Sweep
+  status refreshes read no manifests. One 4-worker server matched four separate single-worker servers:
+  no in-process contention at 4 workers. See `docs/architecture/SCHEDULER.md` ("Workers").
+- **Viewer: sweep job board, two-level strips, failure states, remote hosts.**
+  - The job board moved out of the plot into the toolbar band beside the plot controls: folded, a summary and a hosts line; open, a grid with one cell per running sweep (overall %, ETA, chunks, workers; the current chunk's range, %, ETA and remote host). A click folds or opens it.
+  - Each running sweep's planned range is a faint grey strip until it finishes; the chunk running now is green with its live % at the top of the plot, and moves on as chunks publish.
+  - A stalled (stale heartbeat), crashed (process gone, requeued) or retried chunk turns red with its status (`stalled 6 min`, `crashed – requeued`, `retry 2/3`, `remote stalled 3 min`), on the strip and the board. Remote workers carry a host tag; status files now also give each worker's `retry_limit`.
+  - `DynSysLabViewerCli sweep-board status.json [--all]` prints the board as JSON (`dynsyslab.viewer.sweep-board/v1`).
+  - The selection label above a sweep plot is gone; it no longer leaves overlapping names or a black bar.
+  - Launch flags, the `--sweep-mode` grammar, renders per mode and the status fields read are in `docs/architecture/SWEEP_COLOURING.md`.
+
+- **Viewer: mixed-radix address, compact keys, running-job strips, smoother tree splitter.**
+  - The address colour mode uses each orbit's odometer radices (2·2·2, 3·2·2, 5, ...). The radices are derived along continuation in the core and stored in the label sidecars as an additive field, with `sweep labels` adding them to older sidecars once. The first digit picks the hue and later digits the lightness.
+  - Single-piece orbits are drawn pale; unlabelled orbits use a distinct slate. Band count 1 is a mid-tone.
+  - Every mode has a one- or two-line key in the bar instead of a long legend.
+  - Translucent strips mark the parameter ranges running chunk jobs compute, read from status files, with a run indicator (%, ETA, chunks, workers; expandable per job).
+  - Ctrl+wheel zooms the parameter only.
+  - The file-tree splitter no longer redraws the plot on every mouse move: it stretches the last frame while dragging and draws once on release. It no longer jumps by the inspector's width, goes down to 48 px, has a pull-tab that shelves the tree, and remembers width and state.
+  - See `docs/architecture/SWEEP_COLOURING.md`.
+
+- **One deterministic scheduler for sweeps and campaigns**: a campaign's id is the content hash of its
+  normalized spec, so submitting the same sweep again returns it (resumed if stopped or failed) instead of
+  a duplicate, and registration is one transaction. Chunk jobs reference their stored plan instead of
+  embedding it. One `queue serve` per archive root (lock with liveness; `--detach` starts one only if none
+  is alive); claims read an index only, with priorities, fair share across campaigns and retry backoff.
+  New commands, each with JSON output and `--help`: `queue top|scheduler|migrate|expand|benchmark`,
+  `campaign|sweep cancel|pause|resume|priority`, `campaign dedupe|identity|jobs`. `queue migrate` upgrades
+  an existing store in place. See `docs/architecture/SCHEDULER.md` (runbook).
+- **Flip curves proved over damping intervals**: `core/CertifiedFlipCurves.hpp` proves γ_k(β) of the driven pendulum one damping box at a time. Each box proves the orbit's existence, a transversal crossing of −1 with its direction, and minimal period. The normal-form coefficient is proved at each box's centre. The method is multiple shooting with order-3 interval jets (`core/OscillatorJets.hpp`) and a Krawczyk test in affine form in the damping. `core/HillFlip.hpp` proves the first flip by harmonic balance and Hill's method with a radii-polynomial bound. Query operations `certify_flip_curves` and `certify_hill_flip`. See `docs/architecture/FORCED_PERIODIC_ORBITS.md`.
+- **Sweep colour modes from stored orbit labels**: the Viewer's sweep plot draws every source at once.
+  - Radio buttons choose the colouring: sweep (provenance), dyadic address (n mod 2^k aligned along continuation), band count, slowest resonance (leading Floquet multiplier, or Lyapunov exponent for chaotic orbits) or attractor identity (rotation family, mirror twins).
+  - Independent toggles add Psi-clock stripes between flips and merges and a log axis about the accumulation point. The legend explains only the selected mode.
+  - The labels are computed in the core (`core/OrbitLabels.hpp`, `core/SweepOrbitLabels.hpp`) and stored in write-once sidecars beside the point store. Nothing is re-swept.
+  - New commands: `sweep labels` labels published chunks now, and with `--submit` as low-priority queue jobs that follow running sweeps; `sweep clock` stores the flip and merge parameters; `--sweep-mode bands` opens the Viewer in a mode.
+  - `sweep index-archives` now replaces its label's members, so check and test runs can be dropped.
+  - See `docs/architecture/SWEEP_COLOURING.md`.
+
+- **Topological horseshoes proved by covering relations**: `core/CoveringRelations.hpp` checks covering relations of
+  planar h-sets (Zgliczyński–Gidea 2004) on interval enclosures of a map, by enclosing only the edges, and turns a graph of
+  them into an entropy lower bound (Collatz–Wielandt bounds on the transition matrix). Validated maps: Hénon, and the
+  driven pendulum's period map, whose damping β is now an interval like the amplitude, so one proof covers a (γ, β) box.
+  `core/HorseshoeSearch.hpp` finds candidate h-sets from the unstable manifold of a saddle and a one-dimensional model.
+  Query operation `horseshoe` (search, given h-sets, or tiling of parameter boxes). See
+  `docs/architecture/COVERING_RELATIONS.md`.
+- **Renormalization profiles of a period map**: `core/FeigenbaumFixedPoint.hpp` computes the Feigenbaum fixed point, delta
+  and the renormalization spectrum (with and without symmetry); `core/ForcedRenormalization.hpp` builds the 1D profile of
+  the m-th renormalization along the unstable manifold of a period-2^m saddle and its distance from the fixed point.
+  Compiled gates: analytic query operations `feigenbaum_fixed_point` and `renormalization_profile`. See
+  `docs/architecture/RENORMALIZATION_PROFILES.md`.
+- **Ensemble transport by the period map, with optional noise**: `core/StroboscopicEnsemble.hpp` pushes a weighted
+  ensemble (a quadrature of a density) through the stroboscopic map of a driven system, optionally with additive white
+  noise, and records means of monomials and side-of-manifold signs per period: transfer-operator correlations whose decay
+  rates are Ruelle-Pollicott resonances. Compiled gate: analytic query operation `ensemble_relaxation`. See
+  `docs/architecture/FORCED_PERIODIC_ORBITS.md`.
+- **Periodic orbits of any stability and window cascades**: `core/ForcedOrbitShooting.hpp` finds sinks, saddles and sources
+  of a driven system by multiple shooting, with accurate multipliers, stability type, the GORY crisis exponent of a planar
+  saddle, seed search and amplitude continuation; `core/CertifiedSaddle.hpp` proves a pendulum saddle and encloses its
+  multipliers and exponent over an amplitude interval. Compiled gate: analytic query operation `forced_orbit`; `cycle_fields`
+  now returns non-attracting cycles without fields. `flip_cascade` takes `start_period` (window cascades), searches
+  downward when the range is reversed, can use multiple shooting, and keeps the levels found with a `stop` reason when a
+  deeper level fails. See `docs/architecture/FORCED_PERIODIC_ORBITS.md`.
+- **Every sweep of a problem in one diagram, live**: `sweep index` records sweeps published before the
+  point store or in another archive root, and `sweep index-archives` records single long runs. Both
+  are referenced, never copied. The composite view matches groups by problem (system without its
+  swept values, axes, section), reloads when any sweep of the root reports progress, and keeps zoom,
+  Back and hidden series. A sweep given at startup opens before the archive catalogue loads.
+- **Concurrent sweeps no longer fail with "database is locked"**: the job store, campaign registry and
+  sweep point index wait up to 10 minutes for SQLite's write lock instead of 5 s, and the point index
+  prepares its insert statements once per batch. Several sweep servers and submissions can share one
+  archive root. See `docs/architecture/JOB_QUEUE.md`.
+- **Viewer sweep plot like the HTML explorer**: sweep bifurcation figures are drawn by a dedicated
+  pixel renderer (`SweepPlot`) with explorer colours, blending and nice ticks. Gestures: wheel zoom at
+  the cursor, Shift/Alt+wheel on one axis, drag pan, Ctrl+drag or Box zoom, Zoom γ only, Back
+  (Backspace), Reset or double-click. Series check boxes, a cursor readout with the number of points
+  in view, MathText labels (`SweepLabels.hpp`). A live refresh keeps view, history and hidden series. New default view
+  `sweep_composite` overlays every sweep of the same problem, coloured and named by sweep. See
+  `docs/PARAMETER_SWEEPS.md`.
+- **Computer-assisted proofs of period doublings**: `numerics/Interval.hpp` (outward-rounded intervals),
+  `core/ValidatedOscillator.hpp` (validated Taylor-Lohner enclosure of the driven pendulum's period map and its
+  derivative) and `core/CertifiedFlips.hpp` (Krawczyk proofs of periodic orbits and flips). Compiled gate: analytic
+  query operation `certify_flips`. See `docs/architecture/FORCED_PERIODIC_ORBITS.md`.
+  Seeds refined on the validated map, the Liouville determinant, amplitude-sensitivity enclosures and boxes that move
+  along the branch (`certifyOrbitOverRange`), and proved continuation of a branch across a window (`certifyBranch`,
+  `certify_windows`).
+- **Basin fields of a forced cycle**: `forcedCycleField` (`core/ForcedPeriodicOrbits.hpp`) gives the cyclic index and
+  the slow principal eigenfunction of an attracting period-p cycle on a grid of starts. Compiled gate: analytic query
+  operation `cycle_fields`. See `docs/architecture/FORCED_PERIODIC_ORBITS.md`.
+- **Periodic orbits and flip cascades of driven systems**: `core/ForcedPeriodicOrbits.hpp` gives the stroboscopic map with
+  its monodromy, Newton for period-p orbits with Floquet multipliers, and `flipCascade`, which locates successive
+  period-doubling amplitudes. Compiled gate: analytic query operation `flip_cascade`. See
+  `docs/architecture/FORCED_PERIODIC_ORBITS.md`.
+- **Completeness of catalogue spectra**: regions and lattices carry `completeness` (proved or open, with the theorem and its
+  domain); regions with `orders` give the C^k eigenvalue half-planes Re μ < k λ_slow (pendulum, Duffing, RPE, double and
+  spring-coupled pendulums); Morse, Pöschl–Teller and Kepler gain their escaping-orbit regions. See
+  `docs/architecture/EIGENFUNCTION_OBJECTS.md`.
+- **`sensor_feedthrough` for KLQR without an estimator**: state-coordinate and causal-history laws can read a raw sensor
+  y = h(x) + d u_prev s(x) (for example a measured echo that contains the drive). See
+  `docs/architecture/KOOPMAN_OUTPUT_FEEDBACK.md`.
+- **`domain_field` `continued` without a catalogue entry**: `{"continued": {"equilibrium": [...], "mode": 0}}` computes the
+  Poincaré series of a linear mode from the system's equations at the equilibrium and continues it along the flow, so any
+  system whose equations are expressions (Lorenz, Rössler) gets its exact principal eigenfunction on a grid. Also for
+  `complexified`. See `docs/architecture/DOMAIN_FIELDS.md`.
+- **`controller_floquet`**: the monodromy matrix of a Koopman controller's linearization along a periodic target (multipliers,
+  exponents, spectral radius, peak growth over the period), for state laws and causal-history laws; `historyStepMatrix` and
+  `zeroOrderHoldStep` shared with `tracking_prediction`. See `docs/architecture/LINEAR_SYSTEMS_TOOLKIT.md`.
+- **Classical loop analysis of a given controller** (`core/LoopAnalysis.hpp`, method `loop_analysis`): static,
+  state-space, transfer-function and delay-line controllers with input delay; margins including delay margin,
+  the gang of four, open and closed-loop poles and zeros, Nyquist counts and root locus; Viewer views
+  `gang_of_four`, `root_locus` and `step_response`. Controllers include PID (with Ziegler-Nichols tuning),
+  zero-pole (lead, lag), pole placement, LQR and LQG, with step responses. Walkthrough jobs:
+  `examples/native/case-studies/classical-servo`. Margins now also count a negative-real-axis crossing at zero frequency.
+  See `docs/architecture/LINEAR_SYSTEMS_TOOLKIT.md`.
+- **`controller_loops`**: freezes a Koopman control run's law and plant at chosen times along the target and hands the loop to
+  `loop_analysis` (state laws as a gain row, history laws as a delay line, zero-order hold as half a sample of delay). See
+  `docs/architecture/LINEAR_SYSTEMS_TOOLKIT.md`.
+- **Lifting over folded coordinates** (`domain_field` operation `lift`): draws a function on the surface a coordinate map
+  makes of the state plane, with a fold map and mesh tests of overlap and self-crossing. History maps take any scalar
+  observable and chosen H-SVD latent coordinates; `resources/latent-lift/latent-lift.job.json` runs the chain. See
+  `docs/architecture/DOMAIN_FIELDS.md`.
+- **Riemann surfaces** (`core/RiemannSurface.hpp`, job kind `riemann_surface`): surfaces of inverse maps with pulled-back
+  functions, path lifting, monodromy and dessins; Viewer draws them. See `docs/architecture/RIEMANN_SURFACES.md`.
+- **Unattended parameter sweeps (bifurcation diagrams):**
+  - a solve job with `campaign.sweep` samples each grid point stroboscopically or on a Poincaré section
+    after a transient, optionally continued from the previous point;
+  - `dynsyslab-cli sweep submit spec.json --detach` queues the chunks and starts a detached server;
+    `sweep status`, `sweep serve`, `sweep run` and `sweep list` complete the set, and the MCP server adds
+    `submit_sweep` and `sweep_status`;
+  - each chunk publishes one immutable archive under `sweeps/<id>/chunks/`, and `status.json`
+    (`dynsyslab.sweep-status/v1`) is rewritten atomically with progress, ETA, worker liveness and the
+    result files;
+  - `queue serve` requeues jobs whose worker process died, and `campaign repair` keeps continuation order;
+  - the Viewer opens a sweep with `--sweep ID|status.json` and redraws the diagram as chunks arrive
+    (`--sweep-poll-seconds`, default 5);
+  - campaign axes accept `system.driver.*` paths and an optional `scale` and `label`;
+  - example: `examples/native/pendulum-cascade-sweep.json`; guide: `docs/PARAMETER_SWEEPS.md`;
+  - several starts per point (`initial_conditions.count` > 1, or `mode: "grid"` over a box), each
+    tagged with its start index in the chunk archives (`dynsyslab.sweep-chunk/v2`) and continued on
+    its own; the Viewer colours samples by start (or one colour), example
+    `examples/native/pendulum-multistart-sweep.json`;
+  - decreasing axes run continuation downward, so up and down sweeps show hysteresis;
+  - additive results: a point store in the job-store database keys every computed orbit by its
+    content, and a new sweep reuses known orbits and queues only chunks with new ones (`sweep plan`
+    and `sweep submit` report reused and to-compute counts); denser grids compute only new values;
+    `sweep points` lists or exports what is known; the Viewer's "All known orbits" view shows every
+    sweep with the same settings, by provenance;
+  - `sweep submit --detach` returns at once even when its output is a pipe (the server no longer
+    inherits the caller's standard handles).
+- **Assistant window:**
+  - model and effort menus, an adjustable session cap, Auto-approve, New chat, and a working Stop;
+  - an activity line instead of a line per tool step, and the chat follows the newest message;
+  - transcripts of every session in the workspace;
+  - pasted images, a context ring, an all-sessions usage ring, voice typing and read-aloud;
+  - an Update pipeline button, which stops the agent so the installer can replace the files.
+- **Assistant, second round:**
+  - usage details on hover, a monthly limit and an estimate of credits left;
+  - History resumes earlier conversations; messages typed while it works are queued; right-click copies a message;
+  - long answers are no longer clipped (text is measured as it is drawn);
+  - figure guidance for the agent;
+  - admin mode and access to the maintainer's folders, only where `admin.json` exists in the agent's state folder.
+- **Assistant, third round:**
+  - the chat is a WebView2 page that renders Markdown and LaTeX (bundled KaTeX and marked, no network);
+  - the message box grows with its text; model, effort, permissions and the usage ring sit beneath it, with tooltips and
+    a usage panel.
+- Fix: the high-gain slow rate in `TRACKING_PREDICTION.md` statement 4 is Re χ + ((|λ| + σ)/ω) Im χ.
+- **Assistant, fourth round:**
+  - fix: answers that arrived after the end of a turn (a background command finishing) now appear at once;
+  - smoother scrolling in long conversations;
+  - **Read a transcript** opens a saved conversation as it appeared, with math and figures.
+- **Assistant, fifth round:**
+  - requests sent while the agent works reach it at once;
+  - no flicker while typing or working; a clear stop button; buttons shade on hover; Ctrl+Shift+M opens the mode menu;
+  - admin mode is remembered, may write the checkout and the installed pipeline, and runs jobs on what it built.
+- **DynSysLab Agent:**
+  - any release installed by its installer may run jobs (changes to the files of one version are still refused);
+  - the workspace keeps its own git history;
+  - messages up to 64 MiB;
+  - `--install-latest`.
+- **Koopman analysis plot set** (`resources/koopman-analysis/koopman-analysis.job.json`): spectrum with pseudospectrum,
+  ψ on its domain, |∇ψ|, β, control histories and their amplitude spectra, from one job group.
+  - `domain_field`: a K-ROM of a measurement drawn on the state space (`coordinates`, `coordinate_range`),
+    `gradient_norm` and `divide_by`;
+  - Viewer spectrum: the K-ROM's kept eigenvalues (`kept_spectrum`) and a note describing them; the `spectrum` view
+    now opens in the window;
+  - domain colouring draws |g| contours; `viewer_figure` forwards the spectrum and time-window options.
 
 ## 0.12.2 — 2026-12-03
 

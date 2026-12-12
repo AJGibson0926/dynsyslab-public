@@ -2,6 +2,7 @@
 #include <dynsyslab/core/ArchiveAudit.hpp>
 #include <dynsyslab/core/ArchiveDeduplication.hpp>
 #include <dynsyslab/core/Json.hpp>
+#include <dynsyslab/core/SweepResults.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -190,6 +191,47 @@ void damagedArchive() {
     require(refused, "a truncated archive was read as complete");
 }
 
+// Sweep chunk index arrays are written as int64 (they were float64 before 2026-12-10). The reader accepts both.
+void sweepChunkIndexTypes() {
+    namespace c = dynsyslab::core;
+    const auto folder = std::filesystem::temp_directory_path() / "dynsyslab-sweep-chunk-index-test";
+    std::error_code ignored; std::filesystem::remove_all(folder, ignored);
+    c::SweepChunkRecord r;
+    r.sweepId = "index-test"; r.firstPoint = 10; r.pointCount = 2; r.axisCount = 1; r.dimension = 2;
+    r.orbitPoints = {10, 11}; r.orbitStarts = {0, 3}; r.orbitCoordinates = {1.25, 1.5};
+    r.initialStates = {0, 0, 1, 1}; r.finalStates = {0.1, 0.2, 0.3, 0.4}; r.sampleCounts = {2, 1};
+    r.sampleOrbits = {0, 0, 1}; r.sampleTimes = {1, 2, 1}; r.sampleStates = {0, 1, 2, 3, 4, 5}; r.values = {0, 2, 4};
+    const auto current = folder / "chunks" / c::sweepChunkFileName(10, 11);
+    c::writeSweepChunk(current, r);
+    const auto raw = c::readNpz(current);
+    const char* names[] = {"orbit_point", "orbit_start", "sample_count", "sample_orbit", "sample_point", "sample_start"};
+    for (const char* name : names)
+        require(raw.at(name).type == c::ArrayType::int64, "sweep chunk index arrays are int64");
+    require(raw.at("sample_point").doubles() == std::vector<double>({10, 10, 11})
+                && raw.at("sample_start").doubles() == std::vector<double>({0, 0, 3}), "per-sample point and start");
+    const auto back = c::readSweepChunk(current);
+    require(back.orbitPoints == r.orbitPoints && back.orbitStarts == r.orbitStarts && back.sampleOrbits == r.sampleOrbits
+                && back.sampleCounts == r.sampleCounts && back.values == r.values, "int64 chunk round trip");
+    // An existing chunk stores the same arrays as float64; it must still read.
+    auto legacy = raw;
+    for (const char* name : names) {
+        const auto values = raw.at(name).doubles();
+        legacy.arrays[name] = c::NpyArray::fromDoubles({values.size()}, values);
+    }
+    const auto old = folder / "chunks" / c::sweepChunkFileName(12, 13);
+    c::writeNpzAtomic(old, legacy);
+    const auto read = c::readSweepChunk(old);
+    require(read.orbitPoints == r.orbitPoints && read.sampleOrbits == r.sampleOrbits && read.sampleCounts == r.sampleCounts,
+            "float64 chunks written before the change read unchanged");
+    auto broken = r;
+    broken.sampleOrbits = {0, 0.5, 1};
+    bool refused = false;
+    try { c::writeSweepChunk(folder / "chunks" / c::sweepChunkFileName(14, 15), broken); }
+    catch (const std::exception&) { refused = true; }
+    require(refused, "a fractional index is refused");
+    std::filesystem::remove_all(folder, ignored);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -201,6 +243,7 @@ int main(int argc, char** argv) {
         damagedArchive();
         auditDuplicates();
         deduplicateRecoverably();
+        sweepChunkIndexTypes();
         if (argc > 1) readExisting(argv[1]);
         std::cout << "dynsyslab_archive_tests: PASS\n";
         return 0;

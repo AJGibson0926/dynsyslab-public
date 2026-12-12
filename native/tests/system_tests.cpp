@@ -1,5 +1,6 @@
 #include <dynsyslab/core/System.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <set>
@@ -166,20 +167,88 @@ void testBubbleSystems() {
     const auto initial = reddy->initialState(); std::vector<double> redDerivative(12);
     reddy->rhsWithInput(0.0, initial.data(), 0.0, redDerivative.data());
     for (double value : redDerivative) require(std::isfinite(value), "non-finite Reddy derivative");
-    require(reddy->inputMatrix(initial.data()).size() == 12, "Reddy input shape");
+    const auto gain = reddy->inputMatrix(initial.data());
+    require(gain.size() == 12, "Reddy input shape");
+    constexpr double pressure = 0.125;
+    std::vector<double> forced(12);
+    reddy->rhsWithInput(0.0, initial.data(), pressure, forced.data());
+    for (std::size_t row = 0; row < gain.size(); ++row)
+        require(std::abs(forced[row] - redDerivative[row] - pressure * gain[row]) <
+                    1e-10 * std::max(1.0, std::abs(forced[row])), "Reddy pressure input gain is applied once");
+    for (std::size_t n = 2; n <= 5; ++n) {
+        const auto mode = 2 * n;
+        require(std::abs(gain[mode + 1] - (double(n) - 1.0) * initial[mode] * gain[1] / initial[0]) < 1e-13,
+                "Reddy shape-mode input follows the radial acceleration coupling");
+    }
     require(reddy->coordinates().physicalTimeAvailable
             && reddy->coordinates().physicalInputAvailable,
             "Reddy physical/model scaling contract");
+    require(reddy->configuration().equationsVersion == "dynsyslab.reddy_szeri/2",
+            "corrected pressure coupling has distinct archived equations provenance");
     const auto reddyObservables=reddy->observableCatalog();
     const auto coordinates=reddyObservables.coordinatePreset("c_k5");
     require(coordinates.outputDimension()==2,"Reddy observable coordinates");
     require(coordinates.jacobian(initial.data()).size()==24,"Reddy coordinate Jacobian");
 }
 
+// Every catalogue system, driven: jacobian(t, x) is the derivative of rhs(t, x) with the configured driver, and
+// jacobianWithInput(t, x, u) that of rhsWithInput(t, x, u) for an input u other than the configured one. Both are
+// checked against central differences (h ~ 1e-6, truncation ~ 1e-12 relative). For the bubble models the input
+// enters as B(x) u with B depending on the radius, so a Jacobian built from the wrong input is off by (u - c) dB/dx.
+void testJacobiansAgainstFiniteDifferences() {
+    using namespace dynsyslab::core;
+    const double pi = 3.141592653589793;
+    std::string failures;
+    std::size_t checked = 0;
+    for (const auto& descriptor : systemCatalog()) {
+        const std::size_t n = descriptor.stateDimension;
+        if (descriptor.family != "ode" || n > 64) continue;
+        SystemConfiguration configuration;
+        configuration.identifier = descriptor.identifier;
+        auto model = createSystem(configuration);
+        // A drive of 0.3 model input at model angular frequency 1, given in the system's physical units.
+        const auto scaling = model->coordinates();
+        const double seconds = scaling.physicalTimeAvailable ? scaling.physicalTime(1.0) : 1.0;
+        configuration.driver = {scaling.physicalInputAvailable ? scaling.physicalInput(0.3) : 0.3,
+                                1.0 / (2.0 * pi * seconds), 0.4};
+        model = createSystem(configuration);
+        const auto initial = model->initialState();
+        auto x = initial;
+        for (std::size_t j = 0; j < n; ++j) x[j] += 0.03 * (1.0 + std::abs(x[j])) * (j % 2 ? -1.0 : 1.0);
+        const double t = 0.7;
+        if (model->invalid(t, x.data())) x = initial;
+        if (model->invalid(t, x.data())) throw std::runtime_error(descriptor.identifier + " invalid default state");
+        const double u = model->configuredInput(t) + 0.25;
+        auto compare = [&](const std::vector<double>& analytic, bool withInput, const char* what) {
+            if (analytic.size() != n * n) { failures += descriptor.identifier + " " + what + " shape; "; return; }
+            std::vector<double> plus = x, minus = x, fp(n), fm(n);
+            double scale = 1.0, worst = 0.0;
+            for (const double value : analytic) scale = std::max(scale, std::abs(value));
+            for (std::size_t j = 0; j < n; ++j) {
+                const double h = 1.0e-6 * (1.0 + std::abs(x[j]));
+                plus[j] = x[j] + h; minus[j] = x[j] - h;
+                if (withInput) { model->rhsWithInput(t, plus.data(), u, fp.data()); model->rhsWithInput(t, minus.data(), u, fm.data()); }
+                else { model->rhs(t, plus.data(), fp.data()); model->rhs(t, minus.data(), fm.data()); }
+                plus[j] = minus[j] = x[j];
+                for (std::size_t i = 0; i < n; ++i)
+                    worst = std::max(worst, std::abs(analytic[i * n + j] - (fp[i] - fm[i]) / (2.0 * h)));
+            }
+            if (!(worst <= 1.0e-6 * scale))
+                failures += descriptor.identifier + " " + what + " off by " + std::to_string(worst / scale) + "; ";
+        };
+        compare(model->jacobian(t, x.data()), false, "jacobian");
+        compare(model->jacobianWithInput(t, x.data(), u), true, "jacobianWithInput");
+        ++checked;
+    }
+    if (!failures.empty()) throw std::runtime_error("Jacobian against finite differences: " + failures);
+    require(checked > 0, "Jacobian check found catalogue ODEs");
+}
+
 }  // namespace
 
 int main() {
     try {
+        testJacobiansAgainstFiniteDifferences();
         testCatalogAndBasicSystems();
         testMechanicalSystems();
         testBiologicalSystems();

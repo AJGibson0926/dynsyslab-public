@@ -1,3 +1,4 @@
+#include "../src/ComplexHeatmap.hpp"
 #include "../src/AnimationPlayer.hpp"
 #include "../src/PlotSvg.hpp"
 #include "../src/DocumentPayload.hpp"
@@ -48,7 +49,7 @@ struct Options {
 Options parse(int argc,wchar_t** argv) {
     const std::set<std::wstring> keys{L"--project",L"--archives",L"--cache",L"--catalog",L"--focus",
         L"--id",L"--source",L"--view",L"--coordinates",L"--search",L"--parent",L"--output",
-        L"--mode",L"--options",L"--width",L"--height",L"--page",L"--figure",L"--workspace",L"--modes",L"--complex-display",L"--time-domain",L"--delta-t",L"--lattice-order",L"--pseudospectrum",L"--lattice-functions",L"--domain",L"--reference-spectrum",L"--scale",L"--scroll-y",L"--benchmark-scroll",
+        L"--mode",L"--options",L"--width",L"--height",L"--page",L"--figure",L"--workspace",L"--modes",L"--complex-display",L"--time-domain",L"--delta-t",L"--lattice-order",L"--pseudospectrum",L"--lattice-functions",L"--domain",L"--reference-spectrum",L"--kept-spectrum",L"--scale",L"--scroll-y",L"--benchmark-scroll",
         L"--panel",L"--start",L"--stop",L"--title",L"--x-range",L"--y-range",L"--every",L"--legend",L"--legends",L"--legend-columns",L"--per-page",L"--grid",L"--inset",L"--font-scale",
         L"--window-length",L"--overlap",L"--window",L"--component"};
     Options result;
@@ -420,20 +421,29 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                     }
                 }
                 if (args.values.count(L"--reference-spectrum")) krom.referenceSpectrum = std::filesystem::path(args.get(L"--reference-spectrum"));
+                if (args.values.count(L"--kept-spectrum")) krom.keptSpectrum = std::filesystem::path(args.get(L"--kept-spectrum"));
                 if (args.values.count(L"--domain")) {   // "x0:x1,y0:y1"
                     std::string text = args.text(L"--domain"); for (auto& ch : text) if (ch == ':' || ch == ',') ch = ' ';
                     std::stringstream numbers(text); double v; while (numbers >> v) krom.domain.push_back(v);
                 }
-                if (!document && session.selected().kind != "krom" && args.text(L"--view") != "spectrum" && (args.values.count(L"--modes") || args.values.count(L"--complex-display")))
+                const bool field = !document && args.text(L"--view") == "domain_field";
+                if (!document && !field && session.selected().kind != "krom" && args.text(L"--view") != "spectrum" && (args.values.count(L"--modes") || args.values.count(L"--complex-display")))
                     throw std::runtime_error("KROM options require a KROM data-tree item");
                 auto payload = document ? *document : session.workspace(request);
+                // A complex field switched in place, as in the window: e.g. |beta| (figure 0) and arg beta (figure 1).
+                if (field && args.values.count(L"--complex-display")) {
+                    const auto display = args.text(L"--complex-display");
+                    if (!dsl::validComplexDisplay(display)) throw std::invalid_argument("--complex-display must be real-imaginary, magnitude-phase or domain-coloring");
+                    for (auto& figure : payload.figures) dsl::encodeComplexHeatmap(figure, display);
+                }
                 for (const auto* option : {L"--window-length",L"--overlap",L"--window",L"--component"})
                     if (args.values.count(option) && !payload.fourier)
                         throw std::runtime_error(dsl::narrow(option) + " applies to the windowed Fourier views (spectrogram, control_spectrogram, time_frequency)");
                 applyLegendPlacement(payload,args); applyInsetChoice(payload,args); applyFontScale(payload,args);
                 if (args.values.count(L"--title"))
                     for (auto& figure : payload.figures) if (!figure.title.empty() || payload.figures.size() == 1)
-                        figure.title = payload.figures.size() == 1 ? args.text(L"--title")
+                        // One chosen figure (--figure) takes the title as it is.
+                        figure.title = payload.figures.size() == 1 || args.values.count(L"--figure") ? args.text(L"--title")
                                                                      : args.text(L"--title") + " | " + figure.title;
                 if (args.values.count(L"--scale")) dsl::setValueScale(payload,args.text(L"--scale"));
                 if (command == L"animate") {

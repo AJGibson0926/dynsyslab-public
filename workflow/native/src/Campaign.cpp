@@ -6,6 +6,7 @@
 
 #include "CampaignDesign.hpp"
 #include "SolveDispatch.hpp"
+#include "SweepDesign.hpp"
 #include "WorkflowSupport.hpp"
 
 #include <dynsyslab/core/CampaignRegistry.hpp>
@@ -26,13 +27,14 @@ namespace {
 struct Axis {
     std::string path;
     std::vector<json::Value> values;
+    double scale{1.0};  // the job receives scale * value; coordinates record the value
 };
 
 bool supportsAxis(const std::string& path) {
     const auto begins = [&path](const char* prefix) {
         return path.rfind(prefix, 0) == 0;
     };
-    return path == "system.preset" || begins("system.parameters.")
+    return path == "system.preset" || begins("system.parameters.") || begins("system.driver.")
         || begins("controller.settings.") || begins("controller.target.")
         || begins("time.") || begins("solver.")
         || begins("initial_conditions.");
@@ -47,9 +49,10 @@ std::vector<Axis> axes(const json::Value& campaign) {
         axis.path = source.at("path").string();
         if (!supportsAxis(axis.path))
             throw std::invalid_argument(
-                "campaign axis must address system parameters, controller settings/target, "
+                "campaign axis must address system parameters or driver, controller settings/target, "
                 "time, solver, or initial-condition fields");
         axis.values = source.at("values").array();
+        axis.scale = source.at("scale").number(1.0);
         if (axis.values.empty()) throw std::invalid_argument("campaign axis has no values");
         result.push_back(std::move(axis));
     }
@@ -143,11 +146,48 @@ std::wstring CampaignResult::summary() const {
     return out.str();
 }
 
+namespace detail {
+
+CampaignPointJob campaignPointJob(const json::Value& job, std::size_t point, const std::string& campaignId,
+                                  const std::string& label) {
+    CampaignPointJob result{job, {}};
+    std::size_t divisor = 1;
+    for (const auto& axis : axes(job.at("campaign"))) {
+        const std::size_t selected = (point / divisor) % axis.values.size();
+        json::setPath(result.job, axis.path, axis.scale == 1.0 ? axis.values[selected]
+            : json::Value(axis.scale * axis.values[selected].number()));
+        result.coordinates.push_back(axis.values[selected]);
+        divisor *= axis.values.size();
+    }
+    auto& child = result.job;
+    child = resolveCycleTime(child);  // a swept driver frequency changes the grid
+    child.at("label") = label + "-point-" + std::to_string(point);
+    child.at("campaign").at("enabled") = json::Value(false);
+    child.at("campaign").object().erase("point_range");
+    child.at("campaign").at("id") = campaignId;
+    child.at("campaign").at("kind") = job.at("campaign").at("kind").string("control_sweep");
+    child.at("campaign").at("point_index") = json::Value(static_cast<double>(point));
+    return result;
+}
+
+std::pair<std::size_t, std::size_t> campaignPointRange(const json::Value& job) {
+    return pointRange(job.at("campaign"), campaignPointCount(job));
+}
+
+std::vector<std::size_t> campaignAxisSizes(const json::Value& job) {
+    std::vector<std::size_t> sizes;
+    for (const auto& axis : axes(job.at("campaign"))) sizes.push_back(axis.values.size());
+    return sizes;
+}
+
+}  // namespace detail
+
 CampaignResult executeCampaign(const json::Value& job,
                                            const std::filesystem::path& archiveRoot,
                                            const std::filesystem::path& progressPath,
                                            const dynsyslab::core::ExecutionContext* execution) {
-    const auto selectedAxes = axes(job.at("campaign"));
+    // A sweep (campaign.sweep) reduces each point to its section samples (SweepChunk.cpp).
+    if (detail::isSweepJob(job)) return detail::executeSweepChunk(job, archiveRoot, progressPath, execution);
     const std::size_t total = campaignPointCount(job);
     const auto [firstPoint, count] = pointRange(job.at("campaign"), total);
     CampaignResult result;
@@ -170,22 +210,10 @@ CampaignResult executeCampaign(const json::Value& job,
         const std::size_t point = firstPoint + local;
         if (execution) execution->report({"campaign", "Running campaign point",
             static_cast<double>(local) / count, local, count});
-        json::Value child = job;
-        std::size_t divisor = 1;
+        auto planned = detail::campaignPointJob(job, point, result.id, result.label);
+        json::Value child = std::move(planned.job);
         CampaignPoint record;
-        for (const auto& axis : selectedAxes) {
-            const std::size_t selected = (point / divisor) % axis.values.size();
-            json::setPath(child, axis.path, axis.values[selected]);
-            record.coordinates.push_back(json::dump(axis.values[selected]));
-            divisor *= axis.values.size();
-        }
-        child = detail::resolveCycleTime(child);  // a swept driver frequency changes the grid
-        child.at("label") = result.label + "-point-" + std::to_string(point);
-        child.at("campaign").at("enabled") = json::Value(false);
-        child.at("campaign").object().erase("point_range");
-        child.at("campaign").at("id") = result.id;
-        child.at("campaign").at("kind") = job.at("campaign").at("kind").string("control_sweep");
-        child.at("campaign").at("point_index") = json::Value(static_cast<double>(point));
+        for (const auto& coordinate : planned.coordinates) record.coordinates.push_back(json::dump(coordinate));
         dynsyslab::core::ExecutionContext childExecution;
         const dynsyslab::core::ExecutionContext* active = nullptr;
         if (execution) {

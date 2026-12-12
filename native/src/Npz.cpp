@@ -1,5 +1,7 @@
 #include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/ArchiveSelection.hpp>
+#include <dynsyslab/core/SweepPack.hpp>
 #include <dynsyslab/core/BuildInfo.hpp>
 #include <dynsyslab/core/Json.hpp>
 
@@ -166,23 +168,33 @@ void writeEntry(archive* handle, archive_entry* entry, const void* data, std::si
         || archive_write_finish_entry(handle) != ARCHIVE_OK) archiveError(handle, context);
 }
 
-using Reader = std::unique_ptr<archive, int (*)(archive*)>;
+struct Reader {
+    std::vector<std::uint8_t> packed;
+    std::unique_ptr<archive, int (*)(archive*)> handle{archive_read_new(), archive_read_free};
+    archive* get() const { return handle.get(); }
+};
 using Entry = std::unique_ptr<archive_entry, void (*)(archive_entry*)>;
 
 Reader openReader(const std::filesystem::path& path) {
     // libarchive reads standard input for an empty name.
     if (path.empty()) throw std::invalid_argument("no archive path was given");
-    Reader handle(archive_read_new(), archive_read_free);
-    if (!handle) throw std::runtime_error("unable to allocate archive reader");
-    archive_read_support_format_zip(handle.get());
-    archive_read_support_filter_all(handle.get());
+    Reader reader;
+    if (!reader.get()) throw std::runtime_error("unable to allocate archive reader");
+    archive_read_support_format_zip(reader.get());
+    archive_read_support_filter_all(reader.get());
+    int opened;
+    if (auto pack = readPackedSweepChunk(path)) {
+        reader.packed = std::move(*pack);
+        opened = archive_read_open_memory(reader.get(), reader.packed.data(), reader.packed.size());
+    } else {
 #ifdef _WIN32
-    const int opened = archive_read_open_filename_w(handle.get(), path.c_str(), 10240);
+        opened = archive_read_open_filename_w(reader.get(), path.c_str(), 10240);
 #else
-    const int opened = archive_read_open_filename(handle.get(), path.c_str(), 10240);
+        opened = archive_read_open_filename(reader.get(), path.c_str(), 10240);
 #endif
-    if (opened != ARCHIVE_OK) archiveError(handle.get(), "unable to open NPZ archive");
-    return handle;
+    }
+    if (opened != ARCHIVE_OK) archiveError(reader.get(), "unable to open NPZ archive");
+    return reader;
 }
 
 }  // namespace
@@ -202,6 +214,25 @@ NpzRecord readNpzStored(const std::filesystem::path& path) {
 
 bool NpzIndex::contains(const std::string& name) const {
     return std::find(arrays.begin(), arrays.end(), name) != arrays.end();
+}
+
+NpzRecord readNpzSelectedStored(const std::filesystem::path& path, const std::vector<std::string>& names) {
+    NpzRecord result;
+    if (auto packed = readPackedSweepMembers(path, names)) {
+        for (auto& [name, bytes] : *packed) result.arrays.emplace(std::move(name), parseNpy(bytes));
+        return result;
+    }
+    const auto handle = openReader(path);
+    archive_entry* entry = nullptr;
+    while (nextEntry(handle.get(), entry, path)) {
+        const std::string name = arrayName(archive_entry_pathname(entry));
+        const auto size = archive_entry_size(entry);
+        if (size < 0 || std::find(names.begin(), names.end(), name) == names.end()) {
+            archive_read_data_skip(handle.get()); continue;
+        }
+        result.arrays.emplace(name, parseNpy(readEntry(handle.get(), static_cast<std::size_t>(size), path)));
+    }
+    return result;
 }
 
 NpzIndex readNpzIndexStored(const std::filesystem::path& path) {

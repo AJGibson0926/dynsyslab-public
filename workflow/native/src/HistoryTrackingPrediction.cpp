@@ -61,6 +61,30 @@ std::vector<double> expm(std::vector<double> m, std::size_t n) {
 
 }  // namespace
 
+std::vector<double> measurementGradient(const HistoryLawPieces& law, const std::vector<double>& state) {
+    std::vector<double> gradient(state.size());
+    for (std::size_t j = 0; j < state.size(); ++j) {
+        const double h = 1e-6 * std::max(1.0, std::abs(state[j]));
+        auto up = state, down = state; up[j] += h; down[j] -= h;
+        gradient[j] = (measure(law, up.data()) - measure(law, down.data())) / (2 * h);
+    }
+    return gradient;
+}
+
+std::vector<double> historyWindowWeights(const HistoryLawPieces& law, double time, const std::vector<double>& state) {
+    const auto& t = *law.transform;
+    const std::size_t rows = t.basis().rows, dims = law.model->coordinateDimension();
+    auto q = law.coordinateTarget(time);
+    std::vector<double> dudxi(dims), w(rows, 0.0);
+    for (std::size_t i = 0; i < dims; ++i) {
+        const double h = 1e-4 * (std::abs(q[i]) + 1e-3);
+        auto up = q, down = q; up[i] += h; down[i] -= h;
+        dudxi[i] = (law.lawAt(time, up.data(), state.data()) - law.lawAt(time, down.data(), state.data())) / (2 * h);
+    }
+    for (std::size_t j = 0; j < rows; ++j) for (std::size_t i = 0; i < dims; ++i) w[j] += dudxi[i] * weight(t, j, i);
+    return w;
+}
+
 std::vector<double> unforcedHistoryCoordinates(const c::ODESystem& plant, const HistoryLawPieces& law, double time, const double* state) {
     const auto& t = *law.transform;
     const std::size_t rows = t.basis().rows, dims = law.model->coordinateDimension();
@@ -94,6 +118,59 @@ c::ControlPolicy historyEquivalentPolicy(std::shared_ptr<const c::ODESystem> pla
     return policy;
 }
 
+std::vector<double> zeroOrderHoldStep(const c::ODESystem& plant, double time, const std::vector<double>& x, double u, double interval, std::vector<double>& input) {
+    const std::size_t n = plant.descriptor().stateDimension;
+    std::vector<double> m((n + 1) * (n + 1), 0.0);
+    for (std::size_t j = 0; j < n; ++j) {
+        const double h = 1e-6 * std::max(1.0, std::abs(x[j]));
+        auto up = x, down = x; up[j] += h; down[j] -= h;
+        const auto fu = rhs(plant, time, up, u, true), fd = rhs(plant, time, down, u, true);
+        for (std::size_t i = 0; i < n; ++i) m[i * (n + 1) + j] = (fu[i] - fd[i]) / (2 * h) * interval;
+    }
+    const double hu = 1e-6 * std::max(1.0, std::abs(u));
+    const auto gu = rhs(plant, time, x, u + hu, true), gd = rhs(plant, time, x, u - hu, true);
+    input.assign(n, 0.0);
+    for (std::size_t i = 0; i < n; ++i) { input[i] = (gu[i] - gd[i]) / (2 * hu); m[i * (n + 1) + n] = input[i] * interval; }
+    return expm(m, n + 1);
+}
+
+HistoryStep historyStepMatrix(const c::ODESystem& plant, const HistoryLawPieces& law, const c::ControlPolicy& equivalent, double time) {
+    const auto& t = *law.transform;
+    const std::size_t n = plant.descriptor().stateDimension, rows = t.basis().rows;
+    const double T = t.sampleInterval();
+    if (rows < 2) throw std::invalid_argument("history loop: the window needs two samples");
+    const auto xd = law.stateTarget(time);
+    const double ud = equivalent.value(0, time, xd.data());
+    // Plant linearised at (x_d, u_d) and its input direction, by central differences.
+    std::vector<double> m((n + 1) * (n + 1), 0.0);
+    const auto C = measurementGradient(law, xd);
+    for (std::size_t j = 0; j < n; ++j) {
+        const double h = 1e-6 * std::max(1.0, std::abs(xd[j]));
+        auto up = xd, down = xd; up[j] += h; down[j] -= h;
+        const auto fu = rhs(plant, time, up, ud, true), fd = rhs(plant, time, down, ud, true);
+        for (std::size_t i = 0; i < n; ++i) m[i * (n + 1) + j] = (fu[i] - fd[i]) / (2 * h) * T;
+    }
+    const double hu = 1e-6 * std::max(1.0, std::abs(ud));
+    const auto gu = rhs(plant, time, xd, ud + hu, true), gd = rhs(plant, time, xd, ud - hu, true);
+    std::vector<double> g(n);
+    for (std::size_t i = 0; i < n; ++i) { g[i] = (gu[i] - gd[i]) / (2 * hu); m[i * (n + 1) + n] = g[i] * T; }
+    const auto M = expm(m, n + 1);
+    // The law's weight on each window sample, oldest first: du/dy_j = sum_i du/dxi_i * weight(j, i).
+    const auto w = historyWindowWeights(law, time, xd);
+    // State [x_k, y_{k-1}, ..., y_{k-rows+1}]; u_k = w_newest C x_k + sum_m w_{rows-2-m} y_{k-1-m}, held over T.
+    const std::size_t N = n + rows - 1;
+    std::vector<double> F(N * N, 0.0), row(N, 0.0);
+    for (std::size_t j = 0; j < n; ++j) row[j] = w[rows - 1] * C[j];
+    for (std::size_t s = 0; s + 1 < rows; ++s) row[n + s] = w[rows - 2 - s];
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) F[i * N + j] = M[i * (n + 1) + j];
+        for (std::size_t j = 0; j < N; ++j) F[i * N + j] += M[i * (n + 1) + n] * row[j];
+    }
+    for (std::size_t j = 0; j < n; ++j) F[n * N + j] = C[j];
+    for (std::size_t s = 0; s + 2 < rows; ++s) F[(n + 1 + s) * N + n + s] = 1;
+    return {std::move(F), std::move(g), N, std::move(xd)};
+}
+
 HistoryLoop frozenHistoryLoop(const c::ODESystem& plant, const HistoryLawPieces& law, const c::ControlPolicy& equivalent,
                               double start, double stop, double stride) {
     const auto& t = *law.transform;
@@ -104,43 +181,8 @@ HistoryLoop frozenHistoryLoop(const c::ODESystem& plant, const HistoryLawPieces&
     HistoryLoop out;
     std::size_t unstable = 0;
     for (double time = start; time <= stop + 1e-12 * std::max(1.0, std::abs(stop)); time += stride) {
-        const auto xd = law.stateTarget(time);
-        const double ud = equivalent.value(0, time, xd.data());
-        // Plant linearised at (x_d, u_d) and its input direction, by central differences.
-        std::vector<double> m((n + 1) * (n + 1), 0.0), C(n);
-        for (std::size_t j = 0; j < n; ++j) {
-            const double h = 1e-6 * std::max(1.0, std::abs(xd[j]));
-            auto up = xd, down = xd; up[j] += h; down[j] -= h;
-            const auto fu = rhs(plant, time, up, ud, true), fd = rhs(plant, time, down, ud, true);
-            for (std::size_t i = 0; i < n; ++i) m[i * (n + 1) + j] = (fu[i] - fd[i]) / (2 * h) * T;
-            C[j] = (measure(law, up.data()) - measure(law, down.data())) / (2 * h);
-        }
-        const double hu = 1e-6 * std::max(1.0, std::abs(ud));
-        const auto gu = rhs(plant, time, xd, ud + hu, true), gd = rhs(plant, time, xd, ud - hu, true);
-        std::vector<double> g(n);
-        for (std::size_t i = 0; i < n; ++i) { g[i] = (gu[i] - gd[i]) / (2 * hu); m[i * (n + 1) + n] = g[i] * T; }
-        const auto M = expm(m, n + 1);
-        // The law's weight on each window sample, oldest first: du/dy_j = sum_i du/dxi_i * weight(j, i).
-        auto q = law.coordinateTarget(time);
-        std::vector<double> dudxi(dims);
-        for (std::size_t i = 0; i < dims; ++i) {
-            const double h = 1e-4 * (std::abs(q[i]) + 1e-3);
-            auto up = q, down = q; up[i] += h; down[i] -= h;
-            dudxi[i] = (law.lawAt(time, up.data(), xd.data()) - law.lawAt(time, down.data(), xd.data())) / (2 * h);
-        }
-        std::vector<double> w(rows, 0.0);
-        for (std::size_t j = 0; j < rows; ++j) for (std::size_t i = 0; i < dims; ++i) w[j] += dudxi[i] * weight(t, j, i);
-        // State [x_k, y_{k-1}, ..., y_{k-rows+1}]; u_k = w_newest C x_k + sum_m w_{rows-2-m} y_{k-1-m}, held over T.
-        const std::size_t N = n + rows - 1;
-        std::vector<double> F(N * N, 0.0), row(N, 0.0);
-        for (std::size_t j = 0; j < n; ++j) row[j] = w[rows - 1] * C[j];
-        for (std::size_t s = 0; s + 1 < rows; ++s) row[n + s] = w[rows - 2 - s];
-        for (std::size_t i = 0; i < n; ++i) {
-            for (std::size_t j = 0; j < n; ++j) F[i * N + j] = M[i * (n + 1) + j];
-            for (std::size_t j = 0; j < N; ++j) F[i * N + j] += M[i * (n + 1) + n] * row[j];
-        }
-        for (std::size_t j = 0; j < n; ++j) F[n * N + j] = C[j];
-        for (std::size_t s = 0; s + 2 < rows; ++s) F[(n + 1 + s) * N + n + s] = 1;
+        const auto step = historyStepMatrix(plant, law, equivalent, time);
+        const auto& F = step.F; const auto& g = step.g; const auto& xd = step.target; const std::size_t N = step.size;
         const auto eig = numerics::eigensystem(F, N, false);
         std::complex<double> lead = 0;
         for (const auto e : eig.eigenvalues) if (std::abs(e) > std::abs(lead) + 1e-12 || (std::abs(std::abs(e) - std::abs(lead)) <= 1e-12 && e.imag() > lead.imag())) lead = e;

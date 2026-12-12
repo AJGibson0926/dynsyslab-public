@@ -236,7 +236,11 @@
      "lam"
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: the phase space is mixed regular and chaotic."
+   }
   }
  ]
 }

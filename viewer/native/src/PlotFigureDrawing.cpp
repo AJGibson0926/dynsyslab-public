@@ -27,6 +27,7 @@
 #include <limits>
 
 #include "PlotFigureDrawing.hpp"
+#include "SweepPlot.hpp"
 namespace dsl {
 struct Range {
     double low = std::numeric_limits<double>::infinity();
@@ -505,6 +506,14 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
                 const Gdiplus::RectF& card, const theme::Fonts& fonts,
                 const PlotTransform& transform, const Plot3DCamera* camera3D,
                 Plot3DControl hovered3DControl) {
+    if (figure.kind == "sweep_bifurcation") {   // the explorer-style sweep plot (SweepPlot.hpp)
+        const auto automatic = automaticAxisLimits(figure);
+        const bool zoomed = transform.xMin != automatic.xMin || transform.xMax != automatic.xMax
+            || transform.yMin != automatic.yMin || transform.yMax != automatic.yMax;
+        drawSweepFigure(graphics, figure, card, zoomed ? std::optional<AxisLimits>(AxisLimits{transform.xMin,
+            transform.xMax, transform.yMin, transform.yMax}) : std::nullopt);
+        return;
+    }
     rounded(graphics, card, theme::plotBackground, theme::plotBorder, 13);
     // The title centred over the card, its caption (how a complex field is coloured) centred under it.
     const float textScale = scientificTextScale(fonts.body);
@@ -555,6 +564,7 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
             else if (trace.heatmap && scalesColorValues(figure)) drawScalarHeatmap(graphics,trace,transform,resolveValueScale(figure));
             else if (trace.heatmap) drawHeatmapCells(graphics, trace, transform);
             else drawPlotSeries(graphics, trace, index, transform, trajectoryTimeRange(figure));
+            if (trace.heatmap) drawHeatmapContours(graphics, trace, transform);
         }
     drawPlotReferences(graphics, figure, transform, fonts);
     // Annotations: each label just right of and above its point, kept inside the plot.

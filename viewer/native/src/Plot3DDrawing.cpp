@@ -4,6 +4,7 @@
 #include "MathTextDrawing.hpp"
 #include "dynsyslab_viewer/Theme.hpp"
 #include "PlotFigureDrawing.hpp"
+#include "PlotHeatmapBands.hpp"
 #include "PlotSeries.hpp"
 #include "dynsyslab_viewer/MathText.hpp"
 
@@ -213,6 +214,94 @@ static void drawBackedText(Gdiplus::Graphics& graphics, const std::wstring& text
     drawMathText(graphics, text, box, font, color, Gdiplus::StringAlignmentCenter);
 }
 
+static void drawSurfaceAnnotations(Gdiplus::Graphics& graphics, const Figure& figure,
+                                   const Plot3DViewport& viewport, const Plot3DCamera& camera,
+                                   const Plot3DBounds& bounds, const theme::Fonts& fonts,
+                                   bool groundPass) {
+    struct Mark {
+        Gdiplus::PointF point;
+        std::wstring label;
+        COLORREF color;
+    };
+    std::vector<Mark> marks;
+    for (const auto& source : figure.annotations) {
+        if (!source.z) continue;
+        const auto p = camera.project({source.x, source.y, *source.z}, bounds, viewport);
+        const auto color = theme::parseColor(source.color);
+        if (p.visible) marks.push_back({point(p), wide(source.label),
+            source.color.empty() ? theme::danger : RGB(color.GetR(), color.GetG(), color.GetB())});
+    }
+    const bool dotsOnTop = !figure.traces.empty() && figure.traces.front().role == "resolvent_overview";
+    if (groundPass != dotsOnTop) {
+        const float radius = !dotsOnTop && std::abs(camera.state().elevationDegrees) >= 89.99
+            ? 1.75f : 5.0f;
+        for (const auto& mark : marks) {
+            const Gdiplus::RectF dot(mark.point.X - radius, mark.point.Y - radius, 2 * radius, 2 * radius);
+            Gdiplus::SolidBrush fill(theme::color(mark.color));
+            Gdiplus::Pen outline(Gdiplus::Color(255, 255, 255, 255), 1.35f);
+            graphics.FillEllipse(&fill, dot);
+            graphics.DrawEllipse(&outline, dot);
+        }
+    }
+    marks.erase(std::remove_if(marks.begin(), marks.end(), [](const auto& mark) {
+        return mark.label.empty();
+    }), marks.end());
+    std::sort(marks.begin(), marks.end(), [](const auto& a, const auto& b) { return a.point.X < b.point.X; });
+    const auto middle = marks.begin() + (marks.size() + 1) / 2;
+    const auto drawBank = [&](auto first, auto last, bool left) {
+        std::sort(first, last, [](const auto& a, const auto& b) { return a.point.Y < b.point.Y; });
+        const auto count = std::distance(first, last);
+        if (count == 0) return;
+        const float viewportTop = static_cast<float>(viewport.top + 44);
+        const float viewportBottom = static_cast<float>(viewport.top + viewport.height - 47);
+        float labelHeight = 16.0f;
+        for (auto mark = first; mark != last; ++mark)
+            labelHeight = std::max(labelHeight, measureMathText(graphics, mark->label, fonts.caption).Height + 4.0f);
+        const float step = std::clamp((viewportBottom - viewportTop) / static_cast<float>(count),
+                                      8.0f, labelHeight + 4.0f);
+        float y = viewportTop;
+        for (auto mark = first; mark != last; ++mark) {
+            const float limit = std::max(y, viewportBottom - step * static_cast<float>(std::distance(mark, last) - 1));
+            y = std::clamp(mark->point.Y, y, limit);
+            const float width = measureMathText(graphics, mark->label, fonts.caption).Width + 8.0f;
+            const double inset = std::min(56.0, viewport.width * 0.13);
+            const float x = left ? static_cast<float>(viewport.left + inset)
+                : static_cast<float>(viewport.left + viewport.width - inset) - width;
+            const Gdiplus::RectF label(x, y - labelHeight / 2, width, labelHeight);
+            if (groundPass) {
+                Gdiplus::Pen leader(theme::color(mark->color, 163), 0.9f);
+                graphics.DrawLine(&leader, mark->point, Gdiplus::PointF{left ? label.GetRight() : label.X, y});
+            } else {
+                drawBackedText(graphics, mark->label, label, fonts.caption, mark->color);
+            }
+            y += step;
+        }
+    };
+    drawBank(marks.begin(), middle, true);
+    drawBank(middle, marks.end(), false);
+}
+
+static void drawGroundGuides(Gdiplus::Graphics& graphics, const Figure& figure,
+                             const Plot3DCamera& camera, const Plot3DBounds& bounds,
+                             const Plot3DViewport& viewport) {
+    for (const auto& trace : figure.traces) {
+        if (trace.role != "resolvent_ground") continue;
+        Gdiplus::Pen pen(theme::parseColor(trace.color), 1.9f);
+        pen.SetDashStyle(Gdiplus::DashStyleDash);
+        std::vector<Gdiplus::PointF> arc;
+        const auto flush = [&] {
+            if (arc.size() > 1) graphics.DrawLines(&pen, arc.data(), static_cast<INT>(arc.size()));
+            arc.clear();
+        };
+        for (std::size_t k = 0; k < trace.x.size(); ++k) {
+            const auto projected = camera.project({trace.x[k], trace.y[k], trace.z[k]}, bounds, viewport);
+            if (projected.visible) arc.push_back(point(projected));
+            else flush();
+        }
+        flush();
+    }
+}
+
 // Tick marks and labels along one box axis through `start` (data coordinates; the
 // `axis` component varies). Labels sit on the side away from the box centre; height
 // ticks point sideways. Ticks within 22 px of `skipNear` (a corner another axis
@@ -278,6 +367,8 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
     Gdiplus::Pen boxPen(theme::color(theme::plotGrid), 1.0f);
     for (const auto& edge : edges)
         graphics.DrawLine(&boxPen, point(projected[edge[0]]), point(projected[edge[1]]));
+    drawGroundGuides(graphics, figure, camera, bounds, viewport);
+    drawSurfaceAnnotations(graphics, figure, viewport, camera, bounds, fonts, true);
 
     // Translucent function slices (DomainFieldPayload.hpp), farthest plane first; invalid nodes
     // stay transparent.
@@ -318,47 +409,63 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
             }
     }
 
-    // Surfaces (ComplexLandscape.hpp): quads farthest first, each coloured by the mean phase of its corners, with a mesh of
-    // grid lines about every twentieth node; a quad with an undefined corner is left out.
+    // Surfaces: sort quads farthest first. Project each vertex once per camera
+    // frame and leave holes where the sampled surface is undefined.
     struct Quad { double depth; std::size_t trace, row, column; };
     std::vector<Quad> quads;
+    std::vector<std::vector<Plot3DProjectedPoint>> surfacePoints(figure.traces.size());
     for (std::size_t index = 0; index < figure.traces.size(); ++index) {
         const auto& trace = figure.traces[index];
-        if (trace.encoding != "surface-domain-color" || trace.zShape.size() != 2) continue;
+        if ((trace.encoding != "surface-domain-color" && trace.encoding != "surface-scalar")
+            || trace.zShape.size() != 2) continue;
         const auto rows = static_cast<std::size_t>(trace.zShape[0]), columns = static_cast<std::size_t>(trace.zShape[1]);
-        if (rows < 2 || columns < 2 || trace.z.size() != rows * columns) continue;
+        if (rows < 2 || columns < 2 || trace.z.size() != rows * columns
+            || trace.x.size() != trace.z.size() || trace.y.size() != trace.z.size()) continue;
+        auto& projectedSurface = surfacePoints[index];
+        projectedSurface.reserve(trace.z.size());
+        for (std::size_t k = 0; k < trace.z.size(); ++k)
+            projectedSurface.push_back(camera.project({trace.x[k], trace.y[k], trace.z[k]}, bounds, viewport));
         for (std::size_t row = 0; row + 1 < rows; ++row)
             for (std::size_t column = 0; column + 1 < columns; ++column) {
                 double depth = 0;
                 bool ok = true;
                 for (const auto k : {row * columns + column, row * columns + column + 1, (row + 1) * columns + column + 1, (row + 1) * columns + column}) {
-                    ok = ok && std::isfinite(trace.z[k]);
-                    if (ok) depth += camera.project({trace.x[k], trace.y[k], trace.z[k]}, bounds, viewport).depth;
+                    ok = ok && projectedSurface[k].visible;
+                    if (ok) depth += projectedSurface[k].depth;
                 }
                 if (ok) quads.push_back({depth, index, row, column});
             }
     }
     std::sort(quads.begin(), quads.end(), [](const Quad& a, const Quad& b) { return a.depth < b.depth; });
+    Gdiplus::SolidBrush surfaceBrush(Gdiplus::Color(255, 0, 0, 0));
     for (const auto& q : quads) {
         const auto& trace = figure.traces[q.trace];
         const auto columns = static_cast<std::size_t>(trace.zShape[1]), rows = static_cast<std::size_t>(trace.zShape[0]);
-        const std::size_t corners[4]{q.row * columns + q.column, q.row * columns + q.column + 1,
+        const std::size_t vertices[4]{q.row * columns + q.column, q.row * columns + q.column + 1,
                                      (q.row + 1) * columns + q.column + 1, (q.row + 1) * columns + q.column};
         Gdiplus::PointF polygon[4];
         std::complex<double> phase = 0;
-        bool visible = true;
+        double scalar = 0;
+        double opacity = 0;
+        const bool scalarSurface = trace.encoding == "surface-scalar";
         for (int c = 0; c < 4; ++c) {
-            const auto k = corners[c];
-            const auto p = camera.project({trace.x[k], trace.y[k], trace.z[k]}, bounds, viewport);
-            visible = visible && p.visible;
-            polygon[c] = point(p);
-            if (k < trace.colorValues.size() && std::isfinite(trace.colorValues[k])) phase += std::polar(1.0, trace.colorValues[k]);
+            const auto k = vertices[c];
+            polygon[c] = point(surfacePoints[q.trace][k]);
+            if (k < trace.colorValues.size() && std::isfinite(trace.colorValues[k])) {
+                if (scalarSurface) scalar += trace.colorValues[k] / 4;
+                else phase += std::polar(1.0, trace.colorValues[k]);
+            }
+            opacity += (scalarSurface && k < trace.magnitudes.size() ? trace.magnitudes[k] : trace.opacity) / 4;
         }
-        if (!visible) continue;
-        Gdiplus::SolidBrush brush(domainColor(std::arg(phase), 1.0));
-        graphics.FillPolygon(&brush, polygon, 4);
-        Gdiplus::Pen hairline(domainColor(std::arg(phase), 0.8), 1.0f);   // closes the seams between quads
+        const auto opaqueColour = scalarSurface ? heatmapColor(trace, scalar) : domainColor(std::arg(phase), 1.0);
+        const auto alpha = static_cast<BYTE>(255 * std::clamp(opacity, 0.0, 1.0));
+        const Gdiplus::Color colour(alpha, opaqueColour.GetR(), opaqueColour.GetG(), opaqueColour.GetB());
+        surfaceBrush.SetColor(colour);
+        graphics.FillPolygon(&surfaceBrush, polygon, 4);
+        if (scalarSurface && alpha != 255) continue;
+        Gdiplus::Pen hairline(scalarSurface ? colour : domainColor(std::arg(phase), 0.8), 1.0f);
         graphics.DrawPolygon(&hairline, polygon, 4);
+        if (scalarSurface) continue;
         const auto every = std::max<std::size_t>(1, std::max(rows, columns) / 20);
         Gdiplus::Pen mesh(Gdiplus::Color(150, 20, 20, 20), 1.0f);
         if (q.row % every == 0) graphics.DrawLine(&mesh, polygon[0], polygon[1]);
@@ -368,7 +475,8 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
     std::vector<Segment> segments;
     for (std::size_t traceIndex = 0; traceIndex < figure.traces.size(); ++traceIndex) {
         const auto& trace = figure.traces[traceIndex];
-        if (trace.encoding == "surface-domain-color") continue;
+        if (trace.encoding == "surface-domain-color" || trace.encoding == "surface-scalar"
+            || trace.role == "resolvent_ground") continue;
         const auto count = std::min({trace.x.size(), trace.y.size(), trace.z.size()});
         for (std::size_t index = 1; index < count; ++index) {
             const Plot3DPoint firstValue{trace.x[index - 1], trace.y[index - 1], trace.z[index - 1]};
@@ -402,6 +510,8 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
     }
 
     const std::array<COLORREF, 3> axisColors{{theme::accentStrong, theme::blue, theme::danger}};
+    const unsigned visibleAxes = camera.state().projection == Plot3DProjection::orthographic
+        && std::abs(camera.state().elevationDegrees) >= 89.99 ? 2u : 3u;
     const std::array<std::string, 3> axisLabels{{figure.xLabel, figure.yLabel,
         (figure.zLabel.empty() ? std::string("z") : figure.zLabel)
             + (heightScale.logarithmic ? std::string(" (log)") : std::string())}};
@@ -429,7 +539,7 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
         axisStarts = {Plot3DPoint{x0, y0, z0}, Plot3DPoint{x0, y0, z0}, Plot3DPoint{x0, y0, z0}};
         axisEnds = {Plot3DPoint{x1, y0, z0}, Plot3DPoint{x0, y1, z0}, Plot3DPoint{x0, y0, z1}};
     }
-    for (std::size_t index = 0; index < 3; ++index) {
+    for (std::size_t index = 0; index < visibleAxes; ++index) {
         const auto start = camera.project(axisStarts[index], bounds, viewport);
         const auto end = camera.project(axisEnds[index], bounds, viewport);
         Gdiplus::Pen pen(theme::color(axisColors[index]), 2.0f);
@@ -442,7 +552,7 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
     if (figure.boxAxes3D) {   // tick marks with physical values on all three axes
         const double lows[3] = {bounds.minimum.x, bounds.minimum.y, bounds.minimum.z};
         const double highs[3] = {bounds.maximum.x, bounds.maximum.y, bounds.maximum.z};
-        for (int axis = 0; axis < 3; ++axis) {
+        for (int axis = 0; axis < static_cast<int>(visibleAxes); ++axis) {
             std::vector<std::pair<double, std::wstring>> ticks;
             if (axis == 2 && heightScale.logarithmic) {
                 const int first = static_cast<int>(std::ceil(lows[2] - 1e-9));
@@ -460,7 +570,7 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
         }
     }
 
-    (void)sourceFigure;
+    drawSurfaceAnnotations(graphics, figure, viewport, camera, bounds, fonts, false);
     if (!figure.traces.empty() && !figure.boxAxes3D) {  // IC marker: trajectories only
         const auto& trace = figure.traces.front();
         if (!trace.x.empty() && !trace.y.empty() && !trace.z.empty()) {

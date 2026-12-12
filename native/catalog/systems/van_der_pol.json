@@ -1151,7 +1151,8 @@
      "4 - mu^2"
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {"status": "proved", "statement": "A focus is never resonant, so every C^infinity eigenfunction on the focus's basin (in reversed time if it repels) is a polynomial in the principal pair (Kvalheim and Revzen 2021, Thm. 3)."}
   },
   {
    "id": "node_lattice",
@@ -1175,7 +1176,11 @@
      "sin(3.141592653589793*((mu + sqrt(mu^2 - 4))/2)^2)^2"
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
+   }
   }
  ]
 }

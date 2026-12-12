@@ -438,7 +438,74 @@
     ]
    },
    "space_label": "C^0",
-   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0"
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "completeness": {
+    "status": "proved",
+    "statement": "Every eigenfunction on the basin minus the equilibrium is exp(-mu tau) g(sigma), tau and sigma the crossing time and point of a closed curve around the equilibrium that each orbit crosses once, for any mu and any g; continuity at the equilibrium admits exactly Re mu < 0 (G zero there) and mu = 0 (g constant). Nothing else."
+   }
+  },
+  {
+   "id": "ck_eigenvalues_c<k>",
+   "orders": [
+    1,
+    2,
+    3
+   ],
+   "part": "point",
+   "space_label": "C^{<k>}",
+   "label": "\\mathrm{Re}\\,\\lambda < <k>\\,\\lambda_{\\rm slow}",
+   "function_space": "C^<k> functions on a neighbourhood of the equilibrium in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < <k> lambda_slow, with lambda_slow = -b_1/2",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "k*(-b_1/2)"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, equal proportional damping b = b_1 = b_2 > 0, both modes underdamped; the spring at its rest length with both rods hanging (pivot^2 + (l1 - l2)^2 = d0^2), so theta = 0 is an equilibrium: the hanging rest state is an attracting focus-focus with all four eigenvalues on Re lambda = -b/2.",
+   "derivation": "Non-polynomial C^k eigenfunctions exist exactly for Re mu < k lambda_slow (lambda_slow the largest real part of the linearization; functions of the slow principal coordinate, |psi|^nu with nu > k not an integer); off the lattice none has Re mu > k lambda_slow (Kvalheim and Revzen 2021, Prop. 6). The line Re mu = k lambda_slow is open. The lattice adds its points.",
+   "references": [
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "b_1",
+     "gravity_m_s2",
+     "kap",
+     "w2_slow - b_1^2/4",
+     "w2_fast - b_1^2/4"
+    ],
+    "near": [
+     [
+      "b_1 - b_2",
+      1e-12
+     ],
+     [
+      "pivot_separation_m^2 + (length1_m - length2_m)^2 - spring_rest_length_m^2",
+      1e-10
+     ]
+    ]
+   },
+   "completeness": {
+    "status": "proved",
+    "statement": "Non-polynomial C^k eigenfunctions exist exactly for Re mu < k lambda_slow (lambda_slow the largest real part of the linearization; functions of the slow principal coordinate, |psi|^nu with nu > k not an integer); off the lattice none has Re mu > k lambda_slow (Kvalheim and Revzen 2021, Prop. 6). The line Re mu = k lambda_slow is open. The lattice adds its points."
+   }
   },
   {
    "id": "energy_functions",
@@ -519,7 +586,11 @@
      ]
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {
+    "status": "proved",
+    "statement": "Every C^infinity eigenfunction on the basin of this equilibrium is a polynomial in the principal eigenfunctions and their conjugates (Kvalheim and Revzen 2021, Thm. 3: C^infinity field, diagonalizable linearization, non-resonant; a focus is never resonant). Domain: this basin only; a non-constant one is unbounded at the basin boundary, so on a phase space with several basins the only globally smooth eigenfunctions are the constants."
+   }
   }
  ]
 }

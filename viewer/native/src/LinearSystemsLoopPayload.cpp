@@ -56,18 +56,24 @@ std::vector<Loop> loops(const NpzRecord& r, const json::Value& meta) {
         const auto v = r.at(prefix + "response").doubles();
         for (std::size_t k = 0; k + 1 < v.size(); k += 2) loop.l.emplace_back(v[k], v[k + 1]);
         const double alpha = loop.summary->at("minimum_return_difference").number();
-        loop.label = describe(loop.name, *loop.summary) + " (min|1+L| " + fmt(alpha) + ")";
+        const auto given = loop.summary->at("label").string();  // loop_analysis names its own loops
+        loop.label = (given.empty() ? describe(loop.name, *loop.summary) : plain(given)) + " (min|1+L| " + fmt(alpha) + ")";
         if (loop.name == "lqr_input") { loop.color = kBlue; loop.style = "solid"; }
         else if (loop.name == "kalman_output") { loop.color = kGold; loop.style = "solid"; }
         else if (loop.name == "lqg_input") { loop.color = kRed; loop.style = "solid"; }
         else if (loop.name == "lqg_output") { loop.color = kRed; loop.style = "dash"; }
-        else { loop.color = kGold; loop.style = "dash"; loop.opacity = 0.35 + 0.6 * double(++ltr) / double(std::max<std::size_t>(ltrCount, 1)); }
+        else if (loop.name.rfind("ltr_", 0) == 0) { loop.color = kGold; loop.style = "dash"; loop.opacity = 0.35 + 0.6 * double(++ltr) / double(std::max<std::size_t>(ltrCount, 1)); }
+        else {
+            const char* colors[] = {kBlue, kRed, kGold, "#1E8C5A", "#7A3FB0", kGrey};
+            loop.color = colors[out.size() % 6]; loop.style = (out.size() / 6) % 2 ? "dash" : "solid";
+        }
         out.push_back(std::move(loop));
     }
     return out;
 }
 
-bool inputSide(const Loop& l) { return l.name.find("_input") != std::string::npos; }
+// Loops are broken at the plant input unless named otherwise.
+bool inputSide(const Loop& l) { return l.name.find("_output") == std::string::npos; }
 
 Trace line(const std::string& label, const char* color, const std::string& style, double opacity = 1.0) {
     Trace t; t.label = label; t.color = color; t.lineStyle = style; t.opacity = opacity; return t;
@@ -82,22 +88,23 @@ Trace guaranteeDisk() {  // |1 + L| = 1: the LQR / Kalman loops never enter it
     return t;
 }
 
-Figure nyquistFigure(const std::vector<Loop>& all, bool input) {
+// loop_analysis archives are drawn close to -1, where the stability question is.
+Figure nyquistFigure(const std::vector<Loop>& all, bool input, double radius) {
     Figure f{input ? "nyquist_input" : "nyquist_output",
              std::string("Nyquist, loops broken at the plant ") + (input ? "input" : "output") +
-             " (|L| > " + fmt(kNyquistRadius) + " not drawn; mirror image dotted)", "Re L(j omega)", "Im L(j omega)", true};
+             " (|L| > " + fmt(radius) + " not drawn; mirror image dotted)", "Re L(j omega)", "Im L(j omega)", true};
     f.traces.push_back(guaranteeDisk());
     for (const auto& loop : all) {
         if (inputSide(loop) != input) continue;
         Trace t = line(loop.label, loop.color.c_str(), loop.style, loop.opacity);
         Trace m = line("", loop.color.c_str(), "dot", 0.45 * loop.opacity);
         for (const auto& l : loop.l) {
-            const bool keep = std::abs(l) <= kNyquistRadius;
+            const bool keep = std::abs(l) <= radius;
             t.x.push_back(keep ? l.real() : kNaN); t.y.push_back(keep ? l.imag() : kNaN);
         }
         for (std::size_t k = loop.l.size(); k-- > 0;) {
             const auto l = std::conj(loop.l[k]);
-            const bool keep = std::abs(l) <= kNyquistRadius;
+            const bool keep = std::abs(l) <= radius;
             m.x.push_back(keep ? l.real() : kNaN); m.y.push_back(keep ? l.imag() : kNaN);
         }
         f.traces.push_back(std::move(t));
@@ -179,28 +186,125 @@ Payload sensitivity(Payload p, const std::vector<Loop>& all) {
     return p;
 }
 
+// |S|, |T|, |PS|, |CS| per loop; with several plant outputs PS and CS show the row-vector norm.
+Payload gangOfFour(Payload p, const NpzRecord& r, const std::vector<Loop>& all) {
+    const char* keys[] = {"sensitivity", "complementary_sensitivity", "load_sensitivity", "control_sensitivity"};
+    const char* titles[] = {"|S| = |1 / (1 + L)|", "|T| = |L / (1 + L)|", "|PS|: input disturbance to outputs",
+                            "|CS|: output noise to input"};
+    for (int q = 0; q < 4; ++q) {
+        Figure f{keys[q], titles[q], "log10 omega (rad per model time unit)", "gain (dB)", false};
+        for (const auto& loop : all) {
+            const std::string name = "loop__" + loop.name + "__" + keys[q];
+            if (!r.contains(name)) continue;
+            const auto& array = r.at(name);
+            const std::size_t columns = array.shape.size() == 3 ? array.shape[1] : 1;
+            const auto v = array.doubles();
+            const auto shortLabel = plain(loop.summary->at("label").string(loop.name));
+            Trace t = line(shortLabel, loop.color.c_str(), loop.style, loop.opacity);
+            t.x = log10w(loop.w);
+            for (std::size_t k = 0; k < loop.w.size(); ++k) {
+                double sum = 0;
+                for (std::size_t c = 0; c < 2 * columns; ++c) sum += v[2 * columns * k + c] * v[2 * columns * k + c];
+                t.y.push_back(db(std::sqrt(sum)));
+            }
+            f.traces.push_back(std::move(t));
+        }
+        if (f.traces.empty()) throw std::runtime_error("archive has no gang-of-four data (use loop_analysis)");
+        p.figures.push_back(std::move(f));
+    }
+    p.columns = 2;
+    return p;
+}
+
+// One figure per loop: branches of 1 + k L = 0, open-loop poles (x), zeros (o) and the poles at k = 1.
+Payload rootLocusFigures(Payload p, const NpzRecord& r, const std::vector<Loop>& all) {
+    for (const auto& loop : all) {
+        const std::string prefix = "loop__" + loop.name + "__";
+        if (!r.contains(prefix + "root_locus_poles")) continue;
+        const auto& array = r.at(prefix + "root_locus_poles");
+        const std::size_t order = array.shape.size() == 3 ? array.shape[1] : 1;
+        const auto v = array.doubles();
+        const auto label = loop.summary->at("label").string(loop.name);
+        Figure f{"root_locus_" + loop.name, "Root locus, " + plain(label), "Re s", "Im s", true};
+        for (std::size_t b = 0; b < order; ++b) {
+            Trace t = line(b ? "" : "branches, k = 0 upward", kBlue, "solid");
+            for (std::size_t k = 0; k < array.shape[0]; ++k) {
+                t.x.push_back(v[2 * (k * order + b)]); t.y.push_back(v[2 * (k * order + b) + 1]);
+            }
+            f.traces.push_back(std::move(t));
+        }
+        const auto points = [&](const char* key, const std::string& name, const char* color, const char* shape) {
+            if (!r.contains(prefix + key)) return;
+            const auto z = r.at(prefix + key).doubles();
+            if (z.empty()) return;
+            Trace t = line(name, color, "none"); t.marker = true; t.markerShape = shape;
+            for (std::size_t k = 0; k + 1 < z.size(); k += 2) { t.x.push_back(z[k]); t.y.push_back(z[k + 1]); }
+            f.traces.push_back(std::move(t));
+        };
+        points("open_loop_poles", "open-loop poles", kGrey, "cross");
+        points("open_loop_zeros", "open-loop zeros", kGrey, "open-circle");
+        points("closed_loop_poles", "closed loop, k = 1", kRed, "diamond");
+        p.figures.push_back(std::move(f));
+    }
+    if (p.figures.empty()) throw std::runtime_error("archive has no root locus (use loop_analysis with a delay-free loop)");
+    p.columns = p.figures.size() > 1 ? 2 : 1;
+    return p;
+}
+
+// Reference step (output, input) and input-disturbance step (output, input), one trace per entry.
+Payload stepResponses(Payload p, const NpzRecord& r, const json::Value& meta) {
+    const char* keys[] = {"step_output", "step_input", "disturbance_output", "disturbance_input"};
+    const char* titles[] = {"Unit reference step: output", "Unit reference step: plant input",
+                            "Unit input disturbance: output", "Unit input disturbance: plant input"};
+    const char* colors[] = {kBlue, kRed, kGold, "#1E8C5A", "#7A3FB0", kGrey};
+    for (int q = 0; q < 4; ++q) {
+        Figure f{keys[q], titles[q], "time", q % 2 ? "input u" : "output y", false};
+        std::size_t k = 0;
+        if (!meta.at("response_names").isNull())
+            for (const auto& n : meta.at("response_names").array()) {
+                const std::string prefix = "loop__" + n.string() + "__";
+                if (!r.contains(prefix + keys[q])) continue;
+                Trace t = line(plain(meta.at("loop_robustness").at(n.string()).at("label").string(n.string())),
+                               colors[k % 6], (k / 6) % 2 ? "dash" : "solid");
+                t.x = r.at(prefix + "step_time").doubles();
+                t.y = r.at(prefix + keys[q]).doubles();
+                f.traces.push_back(std::move(t));
+                ++k;
+            }
+        if (f.traces.empty()) throw std::runtime_error("archive has no step responses (set loop_analysis step_responses)");
+        p.figures.push_back(std::move(f));
+    }
+    p.columns = 2;
+    return p;
+}
+
 }  // namespace
 
 bool isClassicalLinearSystemsView(const std::string& view) {
-    return view == "bode" || view == "nyquist" || view == "loop_bode" || view == "sensitivity";
+    return view == "bode" || view == "nyquist" || view == "loop_bode" || view == "sensitivity"
+        || view == "gang_of_four" || view == "root_locus" || view == "step_response";
 }
 
 Payload buildClassicalLinearSystemsPayload(const std::filesystem::path& source, const std::string& view,
                                            const NpzRecord& record, const json::Value& meta) {
     Payload p{source.u8string(), view, meta.at("label").string(source.stem().u8string()), 1};
     if (view == "bode") return bodePlant(std::move(p), record, meta);
+    if (view == "step_response") return stepResponses(std::move(p), record, meta);
     if (meta.at("loop_names").array().empty())
         throw std::runtime_error("archive has no loop analysis (give linear_systems LQR and/or LQE weights with a single input)");
     const auto all = loops(record, meta);
     if (view == "nyquist") {
-        p.figures.push_back(nyquistFigure(all, true));
+        const double radius = meta.at("response_names").isNull() ? kNyquistRadius : 3.0;
+        p.figures.push_back(nyquistFigure(all, true, radius));
         if (std::any_of(all.begin(), all.end(), [](const Loop& l) { return !inputSide(l); }))
-            p.figures.push_back(nyquistFigure(all, false));
+            p.figures.push_back(nyquistFigure(all, false, radius));
         p.columns = int(p.figures.size());
         return p;
     }
     if (view == "loop_bode") return loopBode(std::move(p), all);
     if (view == "sensitivity") return sensitivity(std::move(p), all);
+    if (view == "gang_of_four") return gangOfFour(std::move(p), record, all);
+    if (view == "root_locus") return rootLocusFigures(std::move(p), record, all);
     throw std::runtime_error("unknown classical linear-systems view: " + view);
 }
 

@@ -34,3 +34,8 @@ outside this repository, and `~/.codex`) must keep working.
 - Do not edit the Hub or `~/.codex`. Change `AGENTS.md` only when the user asks
   for a policy change, since it governs both agents.
 - Keep commits focused on your own task so either agent can review history.
+
+## Parallel work
+
+Before splitting work across several agents or sessions that edit code, build or run long
+computations, follow `docs/PARALLEL_STREAMS.md` and use `tools/streams/`.

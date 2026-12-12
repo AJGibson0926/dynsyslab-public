@@ -186,6 +186,7 @@
  "lattices": [
   {
    "id": "upper_lattice",
+   "completeness": {"status": "proved", "statement": "One-dimensional: every C^infinity eigenfunction near the equilibrium is c psi^n (Kvalheim and Revzen 2021, Thm. 3 with n = 1; non-resonance is automatic)."},
    "generators": ["principal_upper"],
    "space_label": "C^{\\omega}",
    "function_space": "analytic functions on (r_2, infinity), the basin of r_1",
@@ -196,6 +197,7 @@
   },
   {
    "id": "lower_lattice",
+   "completeness": {"status": "proved", "statement": "One-dimensional: every C^infinity eigenfunction near the equilibrium is c psi^n (Kvalheim and Revzen 2021, Thm. 3 with n = 1; non-resonance is automatic)."},
    "generators": ["principal_lower"],
    "space_label": "C^{\\omega}",
    "function_space": "analytic functions on (-infinity, r_2), the basin of r_3",
@@ -206,6 +208,7 @@
   },
   {
    "id": "single_lattice",
+   "completeness": {"status": "proved", "statement": "One-dimensional: every C^infinity eigenfunction near the equilibrium is c psi^n (Kvalheim and Revzen 2021, Thm. 3 with n = 1; non-resonance is automatic)."},
    "generators": ["principal_single"],
    "space_label": "C^{\\omega}",
    "function_space": "analytic functions on the real line (the global basin)",

@@ -1,4 +1,5 @@
 #include "SpectrumView.hpp"
+#include "DocumentPayload.hpp"
 #include "dynsyslab_viewer/ViewerSession.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "dynsyslab_viewer/ComparisonPayload.hpp"
@@ -57,7 +58,14 @@ int ViewerSession::indexOfSource(const std::filesystem::path& source) const {
     throw std::runtime_error("Source is not in the visible data tree: " + path.u8string());
 }
 const CatalogItem& ViewerSession::selectSource(const std::filesystem::path& source) {
-    selection_ = indexOfSource(source);
+    try {
+        selection_ = indexOfSource(source);
+    } catch (const std::runtime_error&) {
+        const auto path = source.is_relative() ? backend_.config().projectRoot / source : source;
+        const int document = addDocument(catalog_, path);
+        if (document < 0) throw;
+        selection_ = document;
+    }
     return selected();
 }
 const CatalogItem& ViewerSession::selected() const {

@@ -18,8 +18,13 @@ coordinate map, the Koopman action of the flow on a function, and how Viewer dra
 
 An instantaneous coordinate transformation is an `Observable` h: X → Q of the state; the
 `coordinate-transform` job applies such a map to time series and pushes rates through Dh. History
-(Hankel) coordinates are measurement maps, not maps of the state, so they transform time series
-but not domains. On functions a map acts two ways:
+(Hankel) coordinates are measurement maps. They are a map of the state only while no input acts:
+then the window holds the measurement along the unforced orbit that ends at x, and
+`historyMap(system, m, transform)` is that map, Φᵢ(x) = Σₖ Uₖᵢ m(φ₋ₛₖ(x))/σᵢ with the frozen
+transform's U, σ and clock (the same convention as `CausalHistoryProjector`; delay embedding: Takens
+1981, Broomhead and King 1986). States whose backward orbit leaves the valid set within the window
+are undefined. Under control the window also holds the recent input, so ξ is not a function of the
+state. On functions a map acts two ways:
 
 - **Pull-back** `pullBack(G, h)` = G ∘ h, with the exact chain-rule Jacobian. It is defined wherever
   h(x) lies in G's domain. A domain's state map is exactly this pull-back.
@@ -28,6 +33,9 @@ but not domains. On functions a map acts two ways:
   each fibre h⁻¹(q). The fibre spread max |g − mean| measures how far it fails: above the tolerance
   (relative to max |g|) the cell is a `conflict`, and cells no source sample reaches have
   `noPreimage`. (Conditional expectation; Lasota and Mackey, *Chaos, Fractals, and Noise*, 1994.)
+  It takes g as a function or as samples already on a grid (`pushForward(GridField, h, target)`),
+  so functions computed on a whole grid at once (a continued eigenfunction, a Laplace average, a
+  stored field) push forward too.
 - **Round trip** `roundTripError` = |h^* h_* g − g| on the source grid: zero exactly where g factors
   through h, and large where h loses information about g. This marks where a function pushed to,
   say, (e, e′) cannot be pulled back cleanly to (r, r′).
@@ -61,13 +69,80 @@ the drawing in Viewer. Nothing below depends on anything above it.
   is the complex plane (Re, Im) of state `axis`, the others held at `at`, and `domain` must give its bounds. States the
   complexified flow does not carry to the equilibrium are undefined. `{"continued": {"library": "principal"}}` is the same
   entry on the real state grid: the exact eigenfunction on the whole basin, or for a repelling equilibrium (Van der Pol's
-  focus) on its backward basin, the interior of the cycle.
+  focus) on its backward basin, the interior of the cycle. A system with no catalogue entry, but whose equations are
+  expressions, gives `{"continued": {"equilibrium": [6.1, 6.1, 14], "mode": 0, "order": 20}}` instead: the Poincaré series
+  of linear mode `mode` (by decreasing real part, a pair's upper member first; 0 is the slowest) computed from the
+  equations at the equilibrium near the guess (`core/EquilibriumSeries.hpp`), continued the same way; `complexified`
+  takes it too.
 - `domain`: bounds, points, `axes` to grid and `anchor` for the rest. The default is the source
   trajectory's bounds with 4% padding, on every coordinate up to three.
 - `operation`: `evaluate` (default), `koopman_action`, `push_forward`, `pull_back` (the function is
   then written in the map's output coordinates), `round_trip` or `fold_set`.
-- `map` (a coordinate map, given like a function) and `target` (the grid on Q, by default the
-  bounds of h over the domain) for the map operations; `tolerance` for conflicts.
+  `{"field": "grid-field.npz"}` (or `{"archive": ..., "frame": k}`) reuses a stored `domain_field`
+  result on its own grid, so a costly ψ is computed once and then pushed forward through several maps.
+- `map` (a coordinate map, given like a function point by point, or `{"history": {"transform_archive":
+  path}}` for the history coordinates of the unforced system, `path` a history basis or coordinates
+  built with one) and `target` (the grid on Q, by default the bounds of h over the domain) for the
+  map operations; `tolerance` for conflicts and `oversampling` (default 3) for the source refinement.
+  A function computed on a whole grid is evaluated on the refined grid, which multiplies its cost by
+  oversampling²; a stored field is used as it is.
+
+  ```json
+  {"function": {"field": "${psi.archive}"},
+   "map": {"history": {"transform_archive": "${xi.archive}"}},
+   "operation": "push_forward", "target": {"points": 121}, "tolerance": 0.02}
+  ```
+
+  `examples/native/experiments/rpe-psi-pushforward/psi-pushforward.json` pushes the continued RPE ψ
+  onto the echo e and onto (ξ₁, ξ₂) of the 0.05 τ and 1.275 τ history windows this way.
+
+### K-ROMs of a measurement, gradients and scaling
+
+- `{"krom": ..., "modes": [0], "coordinates": {"observable": "far_field_acoustic_echo"}, "coordinate_range":
+  [[low, high]]}` draws a K-ROM fitted on a measurement q as ψ(q(x)) over the state space. States with q(x) outside
+  the range are undefined; give the training range to avoid drawing extrapolation. ψ(q(x)) takes one value on each
+  level set of q, so it cannot separate states that q does not.
+- `operation: "input_action"` is β = ∇ψ·g and `"gradient_norm"` is |∇ψ| over the state (the quantities that scale the
+  input of KLQR on eigenfunctions; Kaiser, Kutz & Brunton, *Mach. Learn.: Sci. Technol.* 2, 2021).
+- `divide_by`: `[re, im]`, `{"input_map_of": krom}` or `{"input_action_at": [x...]}`, so that eigenfunctions with
+  different normalisations can be compared.
+
+## Lifting a function over folded coordinates
+
+`operation: "lift"` draws ψ on the graph of a coordinate `map` h instead of pushing it forward: the state grid is kept,
+and ψ is single valued on the surface (y₁, y₂, y₃) it parametrises, even where h folds the state plane. The map gives
+three coordinates, or two with `"height": i`, state component i as the third. Fold lines are where the sign of
+det ∂(y₁, y₂)/∂x changes. Unlike a Riemann surface (`RIEMANN_SURFACES.md`), sheets of a real map meet along fold lines,
+not at branch points.
+
+The report `lift` tests the triangulated image of the grid: `overlap_2d`, the share of states whose (y₁, y₂) a distant
+triangle also covers, and `crossing_3d`, the share of cells of the lifted surface that a distant cell crosses (Möller &
+Trumbore, *J. Graphics Tools* 2, 1997). Grid neighbours within two steps are not counted. These are exact for the mesh,
+not proofs that the coordinates are one-to-one (Takens, 1981; Sauer, Yorke & Casdagli, *J. Stat. Phys.* 65, 1991).
+A `{"history": ...}` map gives the H-SVD latent coordinates of any scalar observable (a catalog name or an
+`expression`); `"coordinates"` picks which of them to draw. A coordinate whose singular value is at roundoff level is refused. `resources/latent-lift/latent-lift.job.json` does the whole
+chain for any system: observable, H-SVD fit, lift and both figures.
+
+```powershell
+dynsyslab-cli run resources\latent-lift\latent-lift.job.json --archive-root out --param run=... --param observable=... --param delays=... --param domain=...
+```
+
+`run` is an unforced trajectory archive. `function` defaults to the continued principal eigenfunction, which needs a
+system that provides it (otherwise pass, e.g., `{"laplace_average": {"observable": "position"}}`); the lift itself needs a 2-D grid of states (a 2-D slice of a larger system) and one function.
+
+## The Koopman analysis plot set
+
+`resources/koopman-analysis/koopman-analysis.job.json` draws the standard figures for one fit and one controlled run:
+the spectrum with its pseudospectrum (Colbrook & Townsend, *Comm. Pure Appl. Math.* 77, 2024; EDMD: Williams,
+Kevrekidis & Rowley, *J. Nonlinear Sci.* 25, 2015), ψ, |∇ψ|, |β|, arg β, and r, echo and u with their amplitude spectra.
+
+```powershell
+dynsyslab-cli run resources\koopman-analysis\koopman-analysis.job.json --archive-root out --param fit=... --param krom=... --param run=... --param target_states=... --param function=... --param divide_by=...
+```
+
+Each `--param` value is JSON. `fit` needs a stored pseudospectrum (a ResDMD fit with `residual_grid`). The other
+parameters have defaults at the top of the job file. SVG and HTML export do not draw the contours or colour bands;
+use PNG.
 
 ## Viewer: plotting a function on its domain
 

@@ -412,6 +412,10 @@
      "points - 64",
      "boundary_code"
     ]
+   },
+   "completeness": {
+    "status": "proved",
+    "statement": "Linear system: on polynomial functionals of the field every eigenfunction is a combination of monomials in the modal functionals with that eigenvalue."
    }
   },
   {
@@ -434,6 +438,10 @@
      "points - 64",
      "boundary_code - 1"
     ]
+   },
+   "completeness": {
+    "status": "proved",
+    "statement": "Linear system: on polynomial functionals of the field every eigenfunction is a combination of monomials in the modal functionals with that eigenvalue."
    }
   },
   {
@@ -457,6 +465,10 @@
      "points - 64",
      "boundary_code - 2"
     ]
+   },
+   "completeness": {
+    "status": "proved",
+    "statement": "Linear system: on polynomial functionals of the field every eigenfunction is a combination of monomials in the modal functionals with that eigenvalue."
    }
   }
  ]

@@ -25,7 +25,7 @@ struct Database {
                                     : SQLITE_OPEN_READONLY) | SQLITE_OPEN_FULLMUTEX;
         if (sqlite3_open_v2(path.u8string().c_str(), &value, flags, nullptr) != SQLITE_OK)
             throw std::runtime_error("unable to open archive index");
-        sqlite3_busy_timeout(value, 10000);
+        sqlite3_busy_timeout(value, kArchiveIndexBusyTimeoutMs);
         if (!writable) return;
         execute("PRAGMA journal_mode=WAL");
         execute("PRAGMA synchronous=NORMAL");
@@ -374,26 +374,31 @@ ArchiveIndexUpdate indexArchiveFiles(
     ArchiveIndexUpdate result;
     if (archiveRoot.empty()) return result;
     Database database(archiveIndexPath(archiveRoot));
+    // Read and hash the archives before taking SQLite's single write lock: a digest of a large archive takes
+    // seconds, and concurrent solve jobs (each indexing its own output) would otherwise queue behind it.
+    const auto known = signatures(database);
+    std::vector<ArchiveIndexEntry> changed;
+    for (auto path : paths) {
+        if (path.is_relative()) path = archiveRoot / path;
+        if (!std::filesystem::is_regular_file(ioPath(path)) || !archiveFile(path)) continue;
+        ++result.discovered;
+        const auto relative = relativePath(archiveRoot, path);
+        if (relative.empty()) continue;
+        const auto stamp = modifiedTicks(path);
+        const auto bytes = std::filesystem::file_size(ioPath(path));
+        const auto found = known.find(relative);
+        if (found != known.end() && found->second.modifiedTicks == stamp &&
+            found->second.sizeBytes == bytes && found->second.summaryReady &&
+            found->second.summaryVersion == kArchiveSummaryVersion) {
+            ++result.unchanged; continue;
+        }
+        changed.push_back(describe(archiveRoot, path));
+    }
+    if (changed.empty()) return result;
     database.execute("BEGIN IMMEDIATE");
     try {
-        const auto known = signatures(database);
-        for (auto path : paths) {
-            if (path.is_relative()) path = archiveRoot / path;
-            if (!std::filesystem::is_regular_file(ioPath(path)) || !archiveFile(path)) continue;
-            ++result.discovered;
-            const auto relative = relativePath(archiveRoot, path);
-            if (relative.empty()) continue;
-            const auto stamp = modifiedTicks(path);
-            const auto bytes = std::filesystem::file_size(ioPath(path));
-            const auto found = known.find(relative);
-            if (found != known.end() && found->second.modifiedTicks == stamp &&
-                found->second.sizeBytes == bytes && found->second.summaryReady &&
-                found->second.summaryVersion == kArchiveSummaryVersion) {
-                ++result.unchanged; continue;
-            }
-            upsert(database, describe(archiveRoot, path)); ++result.indexed;
-        }
-        if (result.indexed) invalidateCatalogSnapshots(database);
+        for (const auto& entry : changed) { upsert(database, entry); ++result.indexed; }
+        invalidateCatalogSnapshots(database);
         database.execute("COMMIT");
     } catch (...) { database.execute("ROLLBACK"); throw; }
     return result;
@@ -406,10 +411,18 @@ ArchiveIndexUpdate reconcileArchiveIndex(
     Database database(archiveIndexPath(archiveRoot));
     auto known = signatures(database);
     std::set<std::string> present;
-    database.execute("BEGIN IMMEDIATE");
-    try {
-        for (const auto& item : std::filesystem::recursive_directory_iterator(
-                 archiveRoot, std::filesystem::directory_options::skip_permission_denied)) {
+    // Walk and hash outside the write transaction (see indexArchiveFiles); only the row changes hold the lock.
+    std::vector<ArchiveIndexEntry> changed;
+    {
+        for (auto walk = std::filesystem::recursive_directory_iterator(
+                 archiveRoot, std::filesystem::directory_options::skip_permission_denied);
+             walk != std::filesystem::recursive_directory_iterator(); ++walk) {
+            const auto& item = *walk;
+            // Parameter sweeps are read through their status files (SweepResults.hpp), not indexed.
+            if (walk.depth() == 0 && item.is_directory() && item.path().filename() == L"sweeps") {
+                walk.disable_recursion_pending();
+                continue;
+            }
             if (!item.is_regular_file() || !archiveFile(item.path())) continue;
             try {
                 const auto relative = relativePath(archiveRoot, item.path());
@@ -423,12 +436,16 @@ ArchiveIndexUpdate reconcileArchiveIndex(
                     found->second.summaryVersion == kArchiveSummaryVersion) {
                     ++result.unchanged; continue;
                 }
-                upsert(database, describe(archiveRoot, item.path())); ++result.indexed;
+                changed.push_back(describe(archiveRoot, item.path()));
             } catch (...) {
                 // A disappearing or corrupt archive is retried on the next reconcile.
                 ++result.failed;
             }
         }
+    }
+    database.execute("BEGIN IMMEDIATE");
+    try {
+        for (const auto& entry : changed) { upsert(database, entry); ++result.indexed; }
         sqlite3_stmt* remove{};
         sqlite3_prepare_v2(database.value,
             "DELETE FROM archive_objects WHERE relative_path=?", -1, &remove, nullptr);

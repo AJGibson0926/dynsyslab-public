@@ -61,11 +61,7 @@ public:
         return bubbleLimitAnalyticSolutions(configuration_);
     }
     void rhs(double time, const double* state, double* derivative) const override {
-        const auto scaling = coordinates();
-        const double physical = configuration_.driver.value(
-            scaling.physicalTimeAvailable ? scaling.physicalTime(time) : time);
-        rhsWithInput(time, state, scaling.physicalInputAvailable
-            ? scaling.modelInput(physical) : physical, derivative);
+        rhsWithInput(time, state, configuredInput(time), derivative);
     }
     void rhsWithInput(double time, const double* x, double input, double* out) const override {
         const double radius = x[0], velocity = x[1];
@@ -86,6 +82,8 @@ public:
             out[3] = acceleration;
         }
         const double c = 3.0 * velocity / radius;
+        // Reddy & Szeri, Phys. Fluids 14 (2002), Eqs. 24–27, doi:10.1063/1.1483840.
+        // Pressure enters the shape-mode stiffness through the driven radial acceleration.
         auto k = [&](double n) {
             return 0.5 * groups_.euler * groups_.capillarity
                 * (n - 1.0) * (n + 1.0) * (n + 2.0) / std::pow(radius, 3.0)
@@ -112,23 +110,31 @@ public:
         auto q = [&](double n) { return 1.5*(n + 1.0)*relative / radius; };
         out[4] = x[5];
         out[5] = -k(2.0)*x[4] - c*x[5] + h(2.0)*x[6] + j(2.0)*x[8]
-            - 2.25*relative*relative/radius + control[5]*input;
+            - 2.25*relative*relative/radius;
         out[6] = x[7];
         out[7] = f(3.0)*x[4] + q(3.0)*x[5] - k(3.0)*x[6] - c*x[7]
-            + h(3.0)*x[8] + j(3.0)*x[10] + control[7]*input;
+            + h(3.0)*x[8] + j(3.0)*x[10];
         out[8] = x[9];
         out[9] = d(4.0)*x[4] + f(4.0)*x[6] + q(4.0)*x[7] - k(4.0)*x[8]
-            - c*x[9] + h(4.0)*x[10] + control[9]*input;
+            - c*x[9] + h(4.0)*x[10];
         out[10] = x[11];
         out[11] = d(5.0)*x[6] + f(5.0)*x[8] + q(5.0)*x[9] - k(5.0)*x[10]
-            - c*x[11] + control[11]*input;
+            - c*x[11];
     }
     std::vector<double> jacobian(double time, const double* state) const override {
+        return differenced(state, [&](const double* x, double* f) { rhs(time, x, f); });
+    }
+    // Use one stencil on the complete forced field, including the radial branch change.
+    std::vector<double> jacobianWithInput(double time, const double* state, double input) const override {
+        return differenced(state, [&](const double* x, double* f) { rhsWithInput(time, x, input, f); });
+    }
+    template <class Field>
+    static std::vector<double> differenced(const double* state, const Field& field) {
         std::vector<double> matrix(144), plus(state, state + 12), minus(plus), fp(12), fm(12);
         for (std::size_t column = 0; column < 12; ++column) {
             const double step = 1.0e-6 * std::max(1.0, std::abs(state[column]));
             plus[column] += step; minus[column] -= step;
-            rhs(time, plus.data(), fp.data()); rhs(time, minus.data(), fm.data());
+            field(plus.data(), fp.data()); field(minus.data(), fm.data());
             for (std::size_t row = 0; row < 12; ++row)
                 matrix[row * 12 + column] = (fp[row] - fm[row]) / (2.0 * step);
             plus[column] = state[column]; minus[column] = state[column];

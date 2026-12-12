@@ -1,5 +1,6 @@
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "dynsyslab_viewer/PlotScale.hpp"
+#include "SweepLod.hpp"
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -72,6 +73,12 @@ std::vector<std::size_t> legendTraces(const Figure& figure) {
 
 static AxisLimits computedAxisLimits(const Figure& figure) {
     Range xr, yr;
+    if (figure.sweepData && figure.sweepData->count) {
+        const auto b = figure.sweepData->bounds;
+        xr.include(b.x0); xr.include(b.x1); yr.include(b.y0); yr.include(b.y1);
+        xr.normalize(); yr.normalize();
+        return {xr.low, xr.high, yr.low, yr.high};
+    }
     const auto scale = ordinateScale(figure);
     for (const Trace& trace : figure.traces) {
         if (trace.role.rfind("phase_",0)==0) continue;

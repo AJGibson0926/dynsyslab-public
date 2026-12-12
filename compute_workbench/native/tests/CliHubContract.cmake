@@ -66,6 +66,7 @@ file(WRITE "${ROOT}/mcp.jsonl"
 execute_process(COMMAND ${env} "${CLI}" mcp INPUT_FILE "${ROOT}/mcp.jsonl" OUTPUT_VARIABLE mcp RESULT_VARIABLE code)
 require("${mcp}" "\"instructions\"" "MCP initialize")
 require("${mcp}" "\"render_figure\"" "MCP tools/list")
+require("${mcp}" "\"submit_sweep\"" "MCP tools/list")
 require("${mcp}" "What would you like to do?" "MCP hub tool")
 
 execute_process(COMMAND ${env} "${CLI}" agent-setup --remove --home "${ROOT}/home" --workspace "${ROOT}/ws" --no-agent-cli

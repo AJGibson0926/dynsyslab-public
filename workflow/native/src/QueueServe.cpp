@@ -2,11 +2,15 @@
 // native replacement for the Python daemon and its SSH/scheduler backends.
 #include <dynsyslab/workflow/Queue.hpp>
 
+#include <dynsyslab/core/JobStore.hpp>
 #include <dynsyslab/core/Text.hpp>
+#include <dynsyslab/workflow/Sweep.hpp>
 
+#include "QueuePlanRef.hpp"
 #include "QueueStaging.hpp"
 
 #include <atomic>
+#include <condition_variable>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
@@ -42,9 +46,16 @@ json::Value QueueServeSummary::toJson() const {
         {"quarantined", static_cast<double>(quarantined)}};
 }
 
-QueueRunResult JobQueue::runRemote(const dynsyslab::core::JobRecord& job,
+QueueRunResult JobQueue::runRemote(const dynsyslab::core::JobRecord& claimed,
                                    const std::string& commandTemplate) {
     dynsyslab::core::JobStore store(database_);
+    auto job = claimed;
+    try { job.manifestJson = detail::expandedManifest(database_, job.manifestJson); }  // the full job file
+    catch (const std::exception& error) {
+        const bool requeued = store.fail(job.id, error.what());
+        return {requeued ? QueueRunResult::State::requeued : QueueRunResult::State::completed,
+                store.find(job.id), {}, error.what()};
+    }
     const auto directory = archiveRoot_ / L"job_manager" / L"remote";
     std::filesystem::create_directories(directory);
     const auto jobFile = directory / dynsyslab::core::wide(job.id + ".json");
@@ -155,11 +166,39 @@ QueueServeSummary JobQueue::serve(const QueueServeOptions& options,
             record(result, failed);
         }
     };
+    // Steward: requeues jobs whose local worker process died (a crash or reboot of an earlier serve)
+    // and keeps every unfinished sweep's status file current (Sweep.hpp), also while workers are busy.
+    std::mutex stewardLock;
+    std::condition_variable stewardWake;
+    bool stewardDone = false;
+    const auto steward = [&] {
+        std::unique_lock<std::mutex> guard(stewardLock);
+        do {
+            guard.unlock();
+            try {
+                dynsyslab::core::JobStore store(database_);
+                (void)store.recoverOrphans();
+                (void)store.recoverRemoteLeases(120.0);  // remote workers silent for 120 s (REMOTE_WORKERS.md)
+                (void)refreshActiveSweeps(archiveRoot_);
+                if (options.stewardHook) options.stewardHook();
+            } catch (const std::exception&) { /* the next pass retries */ }
+            guard.lock();
+        } while (!stewardWake.wait_for(guard, std::chrono::duration<double>(options.stewardSeconds),
+                                       [&] { return stewardDone; }));
+    };
+    std::thread stewardThread;
+    if (options.stewardSeconds > 0.0) stewardThread = std::thread(steward);
     std::vector<std::thread> threads;
     for (std::size_t index = 1; index < options.workers; ++index) threads.emplace_back(worker, index);
     worker(0);
     finished = true;
     for (auto& thread : threads) thread.join();
+    if (stewardThread.joinable()) {
+        { std::lock_guard<std::mutex> guard(stewardLock); stewardDone = true; }
+        stewardWake.notify_all();
+        stewardThread.join();
+    }
+    try { (void)refreshActiveSweeps(archiveRoot_); } catch (const std::exception&) {}
     return summary;
 }
 

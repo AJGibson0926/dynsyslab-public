@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(DynSysLab VERSION 0.12.2 LANGUAGES CXX)
+project(DynSysLab VERSION 0.13.0 LANGUAGES CXX)
 
 include(CTest)
 include(cmake/DynSysLabExtensions.cmake)
@@ -105,6 +105,8 @@ install(FILES config/antenna_policy.template.json
 install(FILES README.md ARCHITECTURE.md SOLVER.md PERFORMANCE.md CHANGELOG.md
   DESTINATION resources)
 install(FILES install.ps1 DESTINATION .)
+install(DIRECTORY resources/koopman-analysis/ DESTINATION resources/koopman-analysis)
+install(DIRECTORY resources/latent-lift/ DESTINATION resources/latent-lift)
 install(DIRECTORY examples/native/ DESTINATION resources/examples
   ${_dsl_private_examples}
   PATTERN "case-studies" EXCLUDE)

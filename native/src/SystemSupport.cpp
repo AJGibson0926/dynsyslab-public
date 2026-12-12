@@ -49,13 +49,7 @@ FunctionalSystem::FunctionalSystem(SystemDescriptor descriptor, SystemConfigurat
 }
 
 void FunctionalSystem::rhs(double time, const double* state, double* derivative) const {
-    const auto scaling = coordinates();
-    const double clock = scaling.physicalTimeAvailable
-        ? scaling.physicalTime(time) : time;
-    const double physical = configuration_.driver.value(clock);
-    const double input = scaling.physicalInputAvailable
-        ? scaling.modelInput(physical) : physical;
-    rhs_(time, state, input, derivative);
+    rhs_(time, state, configuredInput(time), derivative);
 }
 void FunctionalSystem::rhsWithInput(double time, const double* state, double input,
                                     double* derivative) const { rhs_(time, state, input, derivative); }

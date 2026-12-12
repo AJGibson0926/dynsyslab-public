@@ -29,6 +29,7 @@ struct Arguments {
     bool readOnly{}, removeSource{};     // storage register --read-only, storage copy --remove-source
     std::string purpose{"solutions"};    // storage register --purpose
     bool apply{};
+    std::string computePriority;         // --compute-priority idle|below_normal|normal (ComputeGuard.hpp)
     std::string importSystem,importPreset,importCoordinates{"unknown"};
     std::string importLabel{"legacy-dynbatch-import"},importParameters{"{}"};
     double inputScale{1.0};

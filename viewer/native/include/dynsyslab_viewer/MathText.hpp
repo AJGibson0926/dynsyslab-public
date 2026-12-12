@@ -5,7 +5,8 @@
 
 namespace dsl {
 
-enum class MathTextRole { normal, subscript, superscript, fraction };
+// italic: text set by \mathit{...} (a variable), drawn slanted.
+enum class MathTextRole { normal, subscript, superscript, fraction, italic, overline };
 
 struct MathTextSpan {
     std::wstring text;

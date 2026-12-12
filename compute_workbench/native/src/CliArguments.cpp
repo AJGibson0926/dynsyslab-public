@@ -48,6 +48,8 @@ Arguments arguments(int count, wchar_t** values) {
             result.report = dynsyslab::core::resolveOutputPath(std::filesystem::path(values[++index]));
         } else if (value == L"--read-only") { result.readOnly = true;
         } else if (value == L"--remove-source") { result.removeSource = true;
+        } else if (value == L"--compute-priority" && index + 1 < count) {
+            result.computePriority = dynsyslab::core::narrow(values[++index]);
         } else if (value == L"--apply") {
             result.apply = true;
         } else if ((value == L"--map-system" || value == L"--preset"

@@ -54,6 +54,8 @@ struct SpectralSetEntry {
     std::vector<std::string> references, generators;
     struct Piece { std::string realLow, realHigh, imagLow, imagHigh; bool open[4]{true, true, true, true}; };
     std::vector<Piece> pieces;
+    // "proved": the set holds every eigenfunction of its function space on its domain; "open": not known. Empty: not stated.
+    std::string completeness, completenessStatement;
     bool applicable{true};
 };
 struct EquilibriumGuide {

@@ -185,6 +185,17 @@ PostprocessResult executePostprocess(const json::Value& submitted,
         }
         return result;
     }
+    if (sources.empty() && !stages.empty() && std::all_of(stages.begin(), stages.end(),
+            [](const json::Value* stage) { return stage->at("name").string() == "loop_analysis"; })) {
+        PostprocessResult result;   // loops that state their own plants: the job's settings are the record
+        for (const auto* stage : stages) {
+            methods::checkSettings("loop_analysis", stage->at("settings"));
+            const auto output = runInlineLoopAnalysis(stage->at("settings"), archiveRoot,
+                                                      job.at("label").string("native-postprocess") + " / loop_analysis");
+            addStepObjects(result, output, "loop_analysis");
+        }
+        return result;
+    }
     if (sources.empty() || stages.empty()) throw std::invalid_argument("post-processing needs sources and enabled stages");
     for (const auto* stage : stages) {  // before anything is computed or published
         const auto name = stage->at("name").string();
@@ -245,6 +256,8 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             name=="field_model"?runFieldModel(inputs,stage->at("settings"),archiveRoot,label):
             name=="pulse_response"?runPulseResponse(inputs,stage->at("settings"),archiveRoot,label):
             name=="tracking_prediction"?runTrackingPrediction(inputs,stage->at("settings"),archiveRoot,label):
+            name=="controller_loops"?runControllerLoops(inputs,stage->at("settings"),archiveRoot,label):
+            name=="controller_floquet"?runControllerFloquet(inputs,stage->at("settings"),archiveRoot,label):
             name=="control_map_audit"?runControlMapAudit(inputs,stage->at("settings"),archiveRoot,label):
             name=="band_projection"?runBandProjection(inputs,stage->at("settings"),archiveRoot,label):
             name=="packet_validation"?runPacketValidation(inputs,stage->at("settings"),archiveRoot,label):
@@ -296,7 +309,7 @@ PostprocessResult executePostprocess(const json::Value& submitted,
         const StageScope scope(method, settings, {inputPath});
         const dynsyslab::numerics::SvdDriverScope svdScope(dynsyslab::numerics::svdDriverFromName(settings.at("svd_driver").string()));
         std::filesystem::path output;
-        if (method == "linear_analysis" || method == "linear_systems" || method == "controllability" || method == "observable_reconstruction" || method == "krom_extract" || method == "rigged_measure" || method == "dmdc" || method == "edmdc" || method=="history_projection" || method=="eigenfunction_expansion" || method=="eigenfunction_errors" || method=="domain_field" || method=="ftle"
+        if (method == "linear_analysis" || method == "linear_systems" || method == "loop_analysis" || method == "controllability" || method == "observable_reconstruction" || method == "krom_extract" || method == "rigged_measure" || method == "dmdc" || method == "edmdc" || method=="history_projection" || method=="eigenfunction_expansion" || method=="eigenfunction_errors" || method=="domain_field" || method=="ftle"
             || method=="receiver_signals" || method=="state_readout" || method=="ring_errors"
             || method=="affine_dynamics" || method=="prehistory" || method=="clock_audit"
             || method=="delay_pairs" || method=="delay_consistency"
@@ -317,6 +330,7 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             else if(method=="eigenfunction_errors")output=runEigenfunctionErrors(inputPath,settings,archiveRoot,label);
             else if(method=="linear_analysis"||method=="controllability")output=runLinearAnalysis(inputPath,settings,archiveRoot,label);
             else if(method=="linear_systems")output=runLinearSystems(inputPath,settings,archiveRoot,label);
+            else if(method=="loop_analysis")output=runLoopAnalysis(inputPath,settings,archiveRoot,label);
             else if(method=="empirical_observability")output=runEmpiricalObservability(inputPath,settings,archiveRoot,label);
             else if(method=="observable_reconstruction")output=runObservableReconstruction(inputPath,settings,archiveRoot,label);
             else if(method=="klqe"||method=="observability")output=runEstimationPostprocess(method,inputPath,settings,archiveRoot,label);

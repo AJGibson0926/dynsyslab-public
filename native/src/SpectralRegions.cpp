@@ -57,7 +57,8 @@ J spectralRegionJson(const SpectralRegion& r) {
         pieces.emplace_back(J::Object{{"real", J::Array{bound(p.realLow), bound(p.realHigh)}}, {"imag", J::Array{bound(p.imagLow), bound(p.imagHigh)}},
                                       {"open", J::Array{p.realLowOpen, p.realHighOpen, p.imagLowOpen, p.imagHighOpen}}});
     return J::Object{{"name", r.name}, {"part", r.part}, {"function_space", r.functionSpace}, {"multiplicity", r.multiplicity},
-                     {"description", r.description}, {"label", r.label}, {"space_label", r.spaceLabel}, {"assumptions", r.assumptions}, {"references", strings(r.references)}, {"pieces", J(std::move(pieces))}};
+                     {"description", r.description}, {"label", r.label}, {"space_label", r.spaceLabel}, {"assumptions", r.assumptions},
+                     {"completeness", r.completeness}, {"completeness_statement", r.completenessStatement}, {"references", strings(r.references)}, {"pieces", J(std::move(pieces))}};
 }
 
 SpectralRegion spectralRegionFromJson(const J& v) {
@@ -71,6 +72,8 @@ SpectralRegion spectralRegionFromJson(const J& v) {
     r.label = v.at("label").string();
     r.spaceLabel = v.at("space_label").string();
     r.assumptions = v.at("assumptions").string();
+    r.completeness = v.at("completeness").string();
+    r.completenessStatement = v.at("completeness_statement").string();
     r.references = strings(v.at("references"));
     for (const auto& p : v.at("pieces").array()) {
         RegionPiece q;
@@ -93,7 +96,7 @@ J spectralLatticeJson(const SpectralLattice& l) {
     J::Array g;
     for (const auto id : l.generators) g.emplace_back(double(id));
     return J::Object{{"name", l.name}, {"function_space", l.functionSpace}, {"space_label", l.spaceLabel}, {"assumptions", l.assumptions}, {"references", strings(l.references)},
-                     {"generators", J(std::move(g))}};
+                     {"completeness", l.completeness}, {"completeness_statement", l.completenessStatement}, {"generators", J(std::move(g))}};
 }
 
 SpectralLattice spectralLatticeFromJson(const J& v) {
@@ -102,6 +105,8 @@ SpectralLattice spectralLatticeFromJson(const J& v) {
     l.functionSpace = v.at("function_space").string();
     l.spaceLabel = v.at("space_label").string();
     l.assumptions = v.at("assumptions").string();
+    l.completeness = v.at("completeness").string();
+    l.completenessStatement = v.at("completeness_statement").string();
     l.references = strings(v.at("references"));
     for (const auto& g : v.at("generators").array()) l.generators.push_back(std::size_t(g.number()));
     if (l.name.empty() || l.generators.empty()) throw std::invalid_argument("a spectral lattice needs a name and generators");

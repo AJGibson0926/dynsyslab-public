@@ -1,10 +1,12 @@
 #include "SolveSettings.hpp"
 
+#include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/TimeSeriesOperations.hpp>
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <variant>
 
 namespace dynsyslab::workflow::detail {
 namespace {
@@ -148,6 +150,30 @@ SolveSettings solveSettings(const json::Value& job) {
     result.checkpoints.enabled = result.checkpoints.interval > 0.0 || !pause.empty() || wallClock;
     // Wall-clock keys need a call at every sample; CheckpointClock then gates by model time too.
     options.checkpointInterval = wallClock ? 0.0 : result.checkpoints.interval;
+    return result;
+}
+
+core::SystemConfiguration jobSystemConfiguration(const json::Value& job) {
+    const auto& source = job.at("system");
+    core::SystemConfiguration result;
+    result.identifier = source.at("name").string();
+    result.preset = source.at("preset").string();
+    for (const auto& parameter : source.at("parameters").object())
+        result.parameters.emplace(parameter.first, parameter.second.number());
+    // system.driver: absent/"none" = no external driver; "preset" = the preset's recommended
+    // driver; {amplitude, frequency_hz, phase_rad} = an explicit sinusoidal driver.
+    const auto& driver = source.at("driver");
+    if (driver.string() == "preset") {
+        for (const auto& descriptor : core::systemCatalog())
+            if (descriptor.identifier == result.identifier)
+                for (const auto& preset : descriptor.presets)
+                    if (preset.key == result.preset) result.driver = preset.driver;
+    } else if (std::holds_alternative<json::Value::Object>(driver.storage())) {
+        result.driver = {driver.at("amplitude").number(), driver.at("frequency_hz").number(),
+                         driver.at("phase_rad").number()};
+    } else if (!driver.isNull() && driver.string() != "none") {
+        throw std::invalid_argument("system.driver must be none, preset or {amplitude, frequency_hz, phase_rad}");
+    }
     return result;
 }
 

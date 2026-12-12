@@ -106,8 +106,17 @@ public:
     virtual void rhs(double time, const double* state, double* derivative) const = 0;
     virtual void rhsWithInput(double time, const double* state, double input,
                               double* derivative) const = 0;
+    // Jacobian of rhs(time, .): the configured driver (configuration().driver) is applied.
     [[nodiscard]] virtual std::vector<double> jacobian(double time,
                                                        const double* state) const = 0;
+    // Jacobian of rhsWithInput(time, ., input): the input actually integrated, which need not be the
+    // configured driver. Default: jacobian(time, state) + (input - configuredInput(time)) dB/dx, with
+    // dB/dx of inputMatrix by central differences (exact zero for a state-independent input map).
+    [[nodiscard]] virtual std::vector<double> jacobianWithInput(double time, const double* state,
+                                                                double input) const;
+    // The model-coordinate input that rhs(time, .) applies: the configured physical driver at the
+    // physical time of model time `time`, converted to model input when the system declares scaling.
+    [[nodiscard]] double configuredInput(double time) const;
     [[nodiscard]] virtual std::vector<double> inputMatrix(const double* state) const = 0;
     [[nodiscard]] virtual bool invalid(double time, const double* state) const = 0;
     // Autonomous, zero-input drift in native model coordinates; empty when unavailable.

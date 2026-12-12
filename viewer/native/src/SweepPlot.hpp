@@ -1,0 +1,236 @@
+#pragma once
+#include "dynsyslab_viewer/SweepPointSelection.hpp"
+// The interactive bifurcation diagram of a parameter sweep (docs/PARAMETER_SWEEPS.md, "Viewing"):
+// every section sample as a pixel blended toward its colour in the selected colour mode (radio buttons:
+// sweep, address, band count, slowest resonance, attractor identity; SweepColouring.hpp), with
+// wheel zoom, drag pan, box zoom, a parameter-only zoom, Back, Reset, the Psi-clock stripes and the log
+// axis about the accumulation point as toggles, the mode's compact key, strips over the parameter
+// planned ranges of running sweeps (grey) and the chunks running now (green, red when failing) with
+// their % at the top (SweepActivity.hpp; the job board is SweepBoard.hpp), and a cursor readout.
+// Published chunks use a disk-backed spatial hierarchy and bounded page/raster caches. A single
+// cancellable worker refines the latest viewport while the UI transforms its previous image.
+#include "dynsyslab_viewer/Model.hpp"
+#include "SweepLod.hpp"
+#include "dynsyslab_viewer/PlotPresentation.hpp"
+
+#include <windows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace dsl {
+
+
+struct SweepVolume;
+class Plot3DCamera;
+void styleSweepCurvePen(Gdiplus::Pen&, std::size_t period, std::size_t fallback, bool unstable);
+Gdiplus::Color sweepRunColour(const std::string& sweepId);
+
+class SweepPlot {
+public:
+    // Shares the large figure's display hierarchy; small figures retain exact sample arrays.
+    // Keeps view, history, colour mode and toggles when `key` (the
+    // payload's source and view) is the one shown before; otherwise starts at the home view.
+    void load(const Figure& figure, const std::string& key);
+    [[nodiscard]] const std::string& key() const { return key_; }
+    [[nodiscard]] const Figure* figure() const { return figure_; }
+    void setScale(float scale) { scale_ = scale > 0 ? scale : 1.0f; }
+
+    // Draws into `area`. `pixels` (top-down 32-bit rows, `stride` pixels wide, origin at the
+    // graphics origin) is the raster the samples are blended into; null draws through a bitmap.
+    void paint(Gdiplus::Graphics& graphics, std::uint32_t* pixels, int stride, const Gdiplus::RectF& area,
+               bool interactive, bool backgroundRaster = false);
+
+    // Input in the coordinates of paint's area. Each returns true when a redraw is needed.
+    bool wheel(POINT point, int delta, bool parameterOnly, bool valueOnly);
+    bool toolbarKey(WPARAM key);
+    [[nodiscard]] std::vector<std::pair<RECT, std::wstring>> toolbarTooltips() const;
+    bool pointerDown(POINT point, bool control);
+    bool pointerMove(POINT point);
+    bool pointerUp(POINT point);
+    bool toggleSweepSelection();
+    bool cancelSweepSelection();
+    std::optional<SweepRangeSelection> takeSweepSelection() { return std::exchange(selectedRange_, {}); }
+    std::optional<SweepPointSelection> takePointSelection() { return std::exchange(selectedPoint_, {}); }
+    bool togglePointSelection();
+    void clearPointMarker() { pointMarker_.reset(); cursor_.reset(); }
+    void setNotice(std::wstring notice) { notice_ = std::move(notice); }
+    bool doubleClick(POINT point);
+    bool back();
+    bool reset();   // home view, as Reset and double-click
+    bool leave();
+    [[nodiscard]] bool dragging() const { return drag_.has_value() || box_.has_value(); }
+    [[nodiscard]] LPCWSTR cursor(POINT point) const;
+
+    [[nodiscard]] SweepView view() const { return view_; }
+    [[nodiscard]] SweepView home() const { return home_; }
+    void setView(SweepView view);
+    [[nodiscard]] std::size_t pointsInView() const;
+    [[nodiscard]] std::size_t sampleCount() const { return sweepData_ ? static_cast<std::size_t>(sweepData_->count) : y_.size(); }
+    bool detailPending() const;
+    bool detailChanged() const {
+        return spatialSweepShown() ? (volumeChanged() || (rasterWorker_ && rasterWorker_->latest() != raster_)) : rasterWorker_ && rasterWorker_->latest() != raster_;
+    }
+    [[nodiscard]] std::size_t modeCount() const { return modes_.size(); }
+    [[nodiscard]] std::size_t mode() const { return mode_; }
+    void setMode(std::size_t mode) { if (mode < modes_.size()) mode_ = mode; }
+    [[nodiscard]] bool stripes() const { return stripes_; }
+    [[nodiscard]] bool logAxis() const { return logAxis_; }
+    [[nodiscard]] bool volumeShown() const;
+    [[nodiscard]] bool circleDomain() const;
+    [[nodiscard]] bool circleAvailable() const;
+    [[nodiscard]] bool spatialSweepShown() const;
+    void toggleCircleDomain();
+    [[nodiscard]] std::size_t runningJobs() const { return jobs_.size(); }
+    [[nodiscard]] bool runsOpen() const { return runsOpen_; }
+    void toggleRuns() { runsOpen_ = !runsOpen_; }
+    void retainPreferencesForNextSheet(bool retain = true) { retainSheetPreferences_ = retain; }
+    // The job board's data (SweepBoard.hpp), drawn by the Workbench's toolbar beside the plot controls.
+    void setBoardWorker(std::string worker);
+    [[nodiscard]] const std::vector<Figure::SweepJob>& jobs() const { return boardWorker_ == "all" ? jobs_ : filteredJobs_; }
+    [[nodiscard]] const std::vector<Figure::SweepRun>& runs() const { return boardWorker_ == "all" ? runs_ : filteredRuns_; }
+    [[nodiscard]] std::string queueDatabase() const { return figure_ ? figure_->sweepQueueDatabase : std::string{}; }
+    void updateActivity(Figure activity) {
+        jobs_ = std::move(activity.sweepJobs);
+        runs_ = std::move(activity.sweepRuns);
+        filterBoard();
+    }
+    void setLogAxis(bool on);
+    // "MODE[+clock][+log][+runs]" (MODE: sweep, address, bands, resonance or attractor; +runs expands
+    // the run indicator), applied when the
+    // next figure is loaded fresh, once.
+    void setStart(std::string options) { start_ = std::move(options); }
+    [[nodiscard]] bool boxMode() const { return boxMode_; }
+
+    // "Nice" tick spacing (1, 2 or 5 times a power of ten) for about `count` ticks over `span`,
+    // and the decimals that show it.
+    [[nodiscard]] static double niceStep(double span, int count);
+    [[nodiscard]] static int decimals(double step);
+
+private:
+    // Samples in figure order: x relative to xOrigin_ (float keeps the parameter's digits), the shown x
+    // (the same, or the log-axis coordinate), y, and per colour mode each sample's category.
+    struct Mode {
+        std::string name;
+        std::vector<std::string> labels;
+        std::vector<std::uint32_t> colors;   // 0x00RRGGBB
+        std::vector<std::size_t> legend, counts;
+        struct KeyItem { std::vector<std::uint32_t> colors; std::string text; };
+        std::vector<KeyItem> key;   // the compact key drawn in the bar (Figure::SweepMode::key)
+    };
+    std::vector<Figure::SweepJob> jobs_;   // running chunks: strips until their data arrives
+    std::vector<Figure::SweepRun> runs_;   // running sweeps: the job board and grey planned-range strips
+    std::string boardWorker_ = "all";
+    std::vector<Figure::SweepRun> filteredRuns_;
+    std::vector<Figure::SweepJob> filteredJobs_;
+    void filterBoard();
+    bool retainSheetPreferences_ = false;
+    bool runsOpen_ = false;                // the job board open as a grid of cells
+    std::vector<float> rawX_, x_, y_;
+    std::vector<std::vector<std::uint16_t>> categories_;
+    std::vector<Mode> modes_;
+    std::size_t mode_ = 0;
+    std::vector<double> clock_;
+    std::optional<double> accumulation_;
+    bool stripes_ = false, logAxis_ = false;
+    std::string start_;
+    double shownOrigin_ = 0;   // xOrigin_ on the linear axis, 0 on the log axis
+    // action -1..-4: buttons; -10 - m: colour mode m; -20: Psi-clock stripes; -21: log axis;
+    struct Hit { Gdiplus::RectF rect; int action; std::wstring tooltip{}; };
+    const Figure* figure_ = nullptr;
+    std::string key_, xLabel_, yLabel_, title_;
+    std::wstring notice_;
+    double xOrigin_ = 0;
+    SweepView view_, home_;
+    std::vector<SweepView> history_;
+    bool boxMode_ = false, selectSweep_ = false;
+    std::optional<SweepRangeSelection> selectedRange_;
+    bool selectPoint_{};
+    std::optional<SweepPointSelection> selectedPoint_;
+    std::optional<double> pointMarker_;
+    void drawPointMarker(Gdiplus::Graphics&) const;
+    float scale_ = 1.0f;
+    Gdiplus::RectF plot_{};
+    std::vector<Hit> hits_;
+    int toolbarFocus_ = 0;
+    std::unique_ptr<Gdiplus::Bitmap> barImage_;
+    std::unique_ptr<Gdiplus::Bitmap> titleImage_;
+    std::string titleImageText_;
+    float titleImageScale_{};
+    std::array<double, 11> barState_{};
+    std::vector<Hit> barHits_;
+    float barBottom_{};
+    float periodRowY_{}, periodRowRight_{};
+    std::optional<POINT> cursor_;
+    struct Drag { POINT start; SweepView view; };
+    std::optional<Drag> drag_;
+    struct Box { POINT start, end; };
+    std::optional<Box> box_;
+    ULONGLONG lastWheel_ = 0;
+
+    std::shared_ptr<const SweepLodData> sweepData_;
+    std::shared_ptr<SweepRasterWorker> rasterWorker_;
+    std::shared_ptr<const SweepRaster> raster_;
+    std::shared_ptr<const SweepRaster> overviewRaster_;
+    bool interactive_ = true;
+    struct VolumeState;
+    std::shared_ptr<VolumeState> volume_;
+    std::size_t volumeEpoch_ = 1;
+    void toggleVolume();
+    bool volumeChanged() const;
+    void cycleVolumeAxis();
+    std::wstring volumeAxisLabel() const;
+    void resetVolume();
+    void rememberVolume();
+    bool backVolume();
+    void boxZoomVolume(POINT first, POINT last);
+    void zoomVolume(double multiplier);
+    void orbitVolume(double dx, double dy);
+    struct SpatialParameterAxis {
+        Gdiplus::PointF left, right;
+        double first{}, last{};
+    };
+    std::optional<SpatialParameterAxis> spatialParameterAxis_;
+    double spatialParameter(POINT point) const;
+    void drawSpatialSelection(Gdiplus::Graphics& g) const;
+    void drawVolume(Gdiplus::Graphics&);
+    void drawCylinder(Gdiplus::Graphics& g, const SweepVolume& data, const Plot3DCamera& camera);
+    std::size_t volumeRequestDepth() const;
+    void selectVolumeData();
+    void drawLodPoints(Gdiplus::Graphics&, std::uint32_t* pixels, int stride, bool prepareOverview = false);
+    void push();
+    void rebuildX();
+    [[nodiscard]] double shownX(double x) const;      // a parameter value on the shown axis
+    [[nodiscard]] double parameterOf(double shown) const;
+    struct RunTrack { std::size_t index{}, row{}; float centre{}, width{}, left{}, y{}; };
+    void drawStripLabels(Gdiplus::Graphics&, const std::vector<RunTrack>&, std::size_t rowCount, float pillY, bool spatial);
+    void drawKey(Gdiplus::Graphics&, const Gdiplus::RectF&, float& x, float& y, float rowHeight,
+                 std::size_t mode, bool paint, float wrapBelow = 0.0f);
+    void zoomAt(double px, double py, double fx, double fy);
+    void clampValueAxis(SweepView& view) const;
+    bool backgroundRaster_ = false;
+    bool showCurves_ = false;
+    bool showQCurves_ = false;
+    bool hasPCurves_ = false, hasQCurves_ = false;
+    void drawCurves(Gdiplus::Graphics& g);
+    [[nodiscard]] double dataX(double px) const;
+    [[nodiscard]] double dataY(double py) const;
+    void drawBar(Gdiplus::Graphics&, const Gdiplus::RectF& area, bool interactive, float& bottom);
+    void drawBarContents(Gdiplus::Graphics&, const Gdiplus::RectF& area, bool interactive, float& bottom);
+    void drawPoints(Gdiplus::Graphics&, std::uint32_t* pixels, int stride, std::size_t visible);
+    void drawAxes(Gdiplus::Graphics&);
+    void drawReadoutTitle(Gdiplus::Graphics&, const Gdiplus::RectF&, float);
+    void drawReadout(Gdiplus::Graphics&, const Gdiplus::RectF& strip, std::size_t visible);
+};
+
+// A sweep figure drawn for export (Viewer CLI render, snapshots): the same picture without the
+// buttons and readout cursor, at `limits` when given.
+void drawSweepFigure(Gdiplus::Graphics& graphics, const Figure& figure, const Gdiplus::RectF& card,
+                     const std::optional<AxisLimits>& limits);
+
+}  // namespace dsl

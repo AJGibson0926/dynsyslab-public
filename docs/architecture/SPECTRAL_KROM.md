@@ -29,6 +29,9 @@ dialog with estimator, dictionary, rank, normalization and explicit structural a
 
 ## Supported calculations
 
+Viewer can also display a [resolvent plot](RESOLVENT_PLOT.md) for a
+supplied finite normal spectrum, including a chosen Koopman lattice.
+
 | Method | Actual implemented calculation |
 |---|---|
 | EDMD / ResDMD | Weighted, SVD-whitened least-squares compression; explicit eigenfunction coefficients and residuals |
@@ -46,7 +49,12 @@ dialog with estimator, dictionary, rank, normalization and explicit structural a
 | SpecRKHS adjoint calculation | Gaussian kernel Gram matrices, rank truncation, adjoint eigenvectors and kernel-norm residual/pseudoresidual calculations |
 | Personalized PageRank | Nonnegative graph normalization, dangling-row handling, personalization and converged iteration |
 
-The original exact DMD, Hankel DMD, DMDc and EDMDc remain available. Existing
+The original exact DMD, Hankel DMD, DMDc and EDMDc remain available. `dmd` is exact DMD with no dictionary
+(Tu et al., J. Comput. Dyn. 1, 2014, Algorithm 2): X = UΣV*, Ã = U*YVΣ⁻¹, Ãw = μw, exact modes YVΣ⁻¹w (stored
+without the optional 1/μ scaling) and projected modes UW, eigenfunctions ψ = W⁻¹U*x. Settings: `rank`,
+`svd_tolerance`, `exact`, and `time_window` [start, stop] and `sample_stride` k to fit a stretch of the record at
+k samples per step. With the state coordinates as its dictionary, EDMD gives the same eigenvalues (Williams,
+Kevrekidis and Rowley 2015, section 2.4); the eigenfunction scale differs, so compare KLQR at a fixed `loop_rate`. Existing
 `edmd` Post-Processor jobs retain their old implementation. Use
 `koopman_spectral` with `settings.method="edmd"` for the new common spectral contract.
 Radial sections support a kernel dictionary but are **not labeled as the full
@@ -60,6 +68,29 @@ existing capabilities, certified infinite-dimensional error bounds, complete PAD
 selection, and application-specific ENSO workflows. These require distinct
 contracts or further validation. The published DeepMDMD repository URL was
 unavailable; no substitute code was invented.
+
+## Ensemble Floquet decomposition
+
+Use `dynsyslab-cli periodic-analysis request.json` with
+`schema: dynsyslab.periodic-query/v1` and `operation: ensemble_floquet`.
+Specify `sample_interval`, `samples_per_period`, and optionally `rank`.
+Supply either rectangular `measurements` rows or an NPZ `archive` containing a
+two-dimensional `array` (default `values`). The uniformly sampled record must
+begin at a consistent phase and contain complete periods.
+
+The native spectral engine stacks the phase samples of each period and applies
+projected DMD to successive period stacks. The result contains the multipliers,
+principal Floquet exponents, phase-aligned modes, and their dominant carrier
+frequencies within the sampling band. For periodic perturbations, subtract a
+phase-matched base orbit before fitting or retain a rank that includes the base
+state's unit multiplier. The measured perturbation must excite the modes of
+interest, and the phase blocks must observe their span.
+
+The `ensemble_floquet_benchmark` operation generates nonlinear driven-pendulum
+angle measurements and compares EFD to the variational return map. It also
+checks one-period predictions on a held-out perturbation direction. The
+[pendulum report](../reports/koopman-renormalization-2026-12/REPORT.md#ensemble-floquet-decomposition-benchmark)
+records the case and its reproducible input. [Quinlan's EFD paper](https://arxiv.org/abs/2611.34901)
 
 ## What a spectral fit contains
 

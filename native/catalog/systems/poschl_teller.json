@@ -70,5 +70,87 @@
     ]
    }
   }
+ ],
+ "regions": [
+  {
+   "conditions": "Zero damping and driver; escaping orbits H >= 0.",
+   "references": [],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping"
+    ]
+   },
+   "multiplicity": "infinite",
+   "id": "escape_c0",
+   "part": "point",
+   "space_label": "C^0",
+   "label": "\\mathbb{C}",
+   "function_space": "continuous functions on the open set of escaping orbits (H >= 0)",
+   "description": "every complex number is an eigenvalue",
+   "derivation": "Every orbit with this energy leaves every compact set and crosses the turning-point section once, so every eigenfunction is exp(mu t(x)) g(orbit) with t the time since the crossing: any mu and any g.",
+   "pieces": [
+    {
+     "real": [
+      null,
+      null
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "completeness": {
+    "status": "proved",
+    "statement": "Every orbit with this energy leaves every compact set and crosses the turning-point section once, so every eigenfunction is exp(mu t(x)) g(orbit) with t the time since the crossing: any mu and any g. So the eigenvalues are all of C, with nothing else to find."
+   }
+  },
+  {
+   "conditions": "Zero damping and driver; escaping orbits H >= 0.",
+   "references": [],
+   "requires": {
+    "zero": [
+     "driver_amplitude",
+     "damping"
+    ]
+   },
+   "multiplicity": "",
+   "id": "escape_l2",
+   "part": "continuous",
+   "space_label": "L^2",
+   "label": "\\mathrm{Re}\\,\\lambda = 0",
+   "function_space": "L2 (Liouville) of the escaping orbits (H >= 0)",
+   "description": "the imaginary axis, with no eigenvalues",
+   "derivation": "Every orbit with this energy leaves every compact set and crosses the turning-point section once, so every eigenfunction is exp(mu t(x)) g(orbit) with t the time since the crossing: any mu and any g. |G| is constant along an orbit of infinite length and measure, so no G is square integrable; the flow preserves the measure, so the spectrum lies on the imaginary axis.",
+   "pieces": [
+    {
+     "real": [
+      0,
+      0
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      false,
+      false,
+      true,
+      true
+     ]
+    }
+   ],
+   "completeness": {
+    "status": "proved",
+    "statement": "No L2 eigenfunctions on the escaping orbits; the spectrum is the imaginary axis."
+   }
+  }
  ]
 }

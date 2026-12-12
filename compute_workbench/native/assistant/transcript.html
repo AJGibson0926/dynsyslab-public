@@ -1,0 +1,94 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:">
+<link rel="stylesheet" href="katex/katex.min.css">
+<script src="katex/katex.min.js"></script>
+<script src="marked.min.js"></script>
+<style>
+  body { margin: 0; padding: 16px; background: #fafafc; color: #1f2328; font: 14px/1.5 "Segoe UI", sans-serif; overflow-wrap: break-word; }
+  /* Entries off screen are not laid out or painted, so long conversations scroll smoothly. */
+  .entry { margin: 0 0 10px; content-visibility: auto; contain-intrinsic-size: auto 80px; }
+  .user { margin-left: 28%; background: #dde9fc; border-radius: 10px; padding: 2px 12px; }
+  .user .text { white-space: pre-wrap; padding: 6px 0; }
+  .tool, .cost, .notice { color: #6e747e; font-size: 12.5px; }
+  .error { color: #b02028; white-space: pre-wrap; }
+  p { margin: 6px 0; } h1, h2, h3, h4 { font-size: 15.5px; margin: 12px 0 4px; }
+  pre { background: #eef0f4; padding: 8px; border-radius: 6px; overflow-x: auto; font: 12.5px Consolas, monospace; }
+  code { font-family: Consolas, monospace; background: #eef0f4; border-radius: 3px; padding: 0 3px; } pre code { padding: 0; }
+  table { border-collapse: collapse; margin: 8px 0; } th, td { border: 1px solid #d4d7dc; padding: 3px 9px; }
+  img.figure { max-width: min(100%, 760px); cursor: pointer; display: block; }
+  .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+</style>
+</head>
+<body>
+<div id="log"></div>
+<script>
+const log = document.getElementById("log");
+const escape = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// Raw HTML in an answer is shown as text; links and remote images are not followed by the page itself.
+marked.use({ renderer: { html: token => escape(typeof token === "string" ? token : token.text) } });
+
+// Math is lifted out before Markdown sees it (code is left alone), typeset with KaTeX, and put back.
+function render(source) {
+  const math = [];
+  const keep = (tex, display) => {
+    math.push(katex.renderToString(tex, { displayMode: display, throwOnError: false }));
+    return "⁣" + (math.length - 1) + "⁣";
+  };
+  const parts = source.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/);
+  for (let i = 0; i < parts.length; i += 2) {
+    parts[i] = parts[i]
+      .replace(/\$\$([\s\S]+?)\$\$/g, (m, t) => keep(t, true))
+      .replace(/\\\[([\s\S]+?)\\\]/g, (m, t) => keep(t, true))
+      .replace(/\\\(([\s\S]+?)\\\)/g, (m, t) => keep(t, false))
+      .replace(/\$(?![\s\d])([^$\n]+?)(?<!\s)\$(?!\d)/g, (m, t) => keep(t, false));
+  }
+  return marked.parse(parts.join("")).replace(/⁣(\d+)⁣/g, (m, i) => math[+i]);
+}
+
+async function fetch_blob(data) {
+  const [head, body] = data.split(",", 2);
+  const bytes = Uint8Array.from(atob(body), c => c.charCodeAt(0));
+  return URL.createObjectURL(new Blob([bytes], { type: head.slice(5, head.indexOf(";")) }));
+}
+function atEnd() { return window.innerHeight + window.scrollY >= document.body.scrollHeight - 40; }
+function toEnd() { window.scrollTo(0, document.body.scrollHeight); }
+let follow = true;
+window.addEventListener("scroll", () => { follow = atEnd(); });
+window.addEventListener("resize", () => { if (follow) toEnd(); });
+
+window.chrome.webview.addEventListener("message", event => {
+  const item = event.data;
+  if (item.kind === "clear") { log.querySelectorAll("img").forEach(i => URL.revokeObjectURL(i.src)); log.textContent = ""; follow = true; return; }
+  if (item.kind === "top") { follow = false; window.scrollTo(0, 0); return; }
+  const div = document.createElement("div");
+  div.className = "entry " + item.kind;
+  if (item.kind === "image") {
+    const img = document.createElement("img");
+    img.className = "figure";
+    img.decoding = "async";
+    // A blob, not a long data address held in the page.
+    fetch_blob(item.data).then(url => { img.src = url; });
+    img.title = item.path + " (click to open)";
+    img.onclick = () => window.chrome.webview.postMessage(item.path);
+    img.onload = () => { if (follow) toEnd(); };
+    div.appendChild(img);
+  } else if (item.kind === "assistant") {
+    div.innerHTML = render(item.text);
+  } else {
+    const text = document.createElement("div");
+    text.className = "text";
+    text.textContent = item.text;
+    div.appendChild(text);
+  }
+  if (item.kind === "user") follow = true;
+  log.appendChild(div);
+  if (follow) toEnd();
+});
+document.addEventListener("click", e => { if (e.target.closest("a")) e.preventDefault(); });
+window.chrome.webview.postMessage("");
+</script>
+</body>
+</html>

@@ -11,6 +11,7 @@
 //   dynsyslab.research-figure/v1 {"figure": kind, ...}: the research figures of
 //       ResearchFigurePayload.cpp (finite-cycle spectra, cocycles, coordinate reconstruction,
 //       clock changes).
+//   dynsyslab.resolvent-plot/v1: finite normal spectrum, plotted at two scales on the complex plane.
 #include "dynsyslab_viewer/Model.hpp"
 
 #include <dynsyslab/core/Json.hpp>

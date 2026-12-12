@@ -1,5 +1,7 @@
 // JSON result documents as Viewer payloads (DocumentPayload.hpp).
 #include "DocumentPayload.hpp"
+#include "ResolventPayload.hpp"
+#include "SweepPayload.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -147,9 +149,13 @@ Payload phaseCover(const json::Value& geometry, const std::string& source) {
 }  // namespace
 
 bool isDocumentPayload(const json::Value& document) {
-    const auto schema = document.at("schema").string();
+    const auto& data = document.at("result").isNull() ? document : document.at("result");
+    const auto schema = data.at("schema").string();
     return document.at("method").string() == "periodic-spectral-comparison"
-        || schema == "dynsyslab.phase-cover-geometry/v1" || schema == "dynsyslab.research-figure/v1";
+        || data.at("method").string() == "periodic-spectral-comparison"
+        || schema == "dynsyslab.phase-cover-geometry/v1" || schema == "dynsyslab.research-figure/v1"
+        || schema == "dynsyslab.map-shadow-curves/v1" || schema == "dynsyslab.resolvent-plot/v1"
+        || isSweepStatus(document);
 }
 
 bool isDocumentPayloadFile(const std::filesystem::path& path) {
@@ -158,9 +164,12 @@ bool isDocumentPayloadFile(const std::filesystem::path& path) {
 }
 
 Payload buildDocumentPayload(const json::Value& document, const std::string& view, const std::string& source) {
+    if (isSweepStatus(document)) return buildSweepPayload(document, source, view);
     const auto& data = document.at("result").isNull() ? document : document.at("result");
     if (data.at("method").string() == "periodic-spectral-comparison") return periodicComparison(data, view, source);
     if (data.at("schema").string() == "dynsyslab.phase-cover-geometry/v1") return phaseCover(data, source);
+    if (data.at("schema").string() == "dynsyslab.map-shadow-curves/v1") return buildMapShadowPayload(data, source);
+    if (data.at("schema").string() == "dynsyslab.resolvent-plot/v1") return buildResolventPayload(data, view, source);
     if (data.at("schema").string() == "dynsyslab.research-figure/v1") {
         auto payload = buildResearchFigurePayload(data);
         payload.source = source;
@@ -181,7 +190,24 @@ int addDocument(Catalog& catalog, const std::filesystem::path& path) {
     item.subtitle = "JSON result document"; item.source = source.u8string();
     item.views = {"document"};
     const auto document = json::load(source.wstring());
+    if (isSweepStatus(document)) {
+        // A parameter sweep, live while it runs (the Workbench polls its update counter).
+        item.id = "sweep-" + document.at("sweep_id").string(); item.lineageId = item.id;
+        item.kind = "sweep"; item.category = "Sweeps"; item.label = document.at("label").string("sweep");
+        item.subtitle = "Parameter sweep " + document.at("sweep_id").string();
+        item.views = {"sweep_composite", "sweep_bifurcation", "sweep_bifurcation_mono", "sweep_union"};
+        catalog.items.push_back(std::move(item));
+        return static_cast<int>(catalog.items.size()) - 1;
+    }
     const auto& data = document.at("result").isNull() ? document : document.at("result");
+    if (data.at("schema").string() == "dynsyslab.resolvent-plot/v1") {
+        item.label = data.at("title").string("Resolvent plot");
+        item.subtitle = "Resolvent plot";
+        item.views = {"resolvent_plot", "resolvent_overview", "resolvent_detail"};
+        catalog.viewLabels.insert_or_assign("resolvent_plot", "Resolvent plot");
+        catalog.viewLabels.insert_or_assign("resolvent_overview", "Resolvent overview");
+        catalog.viewLabels.insert_or_assign("resolvent_detail", "Resolvent detail");
+    }
     if (!data.at("validation_parameters").array().empty()) item.views.push_back("parameter");
     catalog.items.push_back(std::move(item));
     return static_cast<int>(catalog.items.size()) - 1;

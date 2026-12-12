@@ -430,6 +430,10 @@
      "hq_c2*hq_c1 - hq_c0",
      "0 - hq_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
    }
   },
   {
@@ -459,6 +463,10 @@
      "hq_c2*hq_c1 - hq_c0",
      "hq_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
    }
   }
  ]

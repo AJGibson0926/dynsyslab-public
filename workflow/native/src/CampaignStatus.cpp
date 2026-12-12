@@ -8,11 +8,13 @@
 #include <dynsyslab/workflow/Campaign.hpp>
 
 #include "CampaignDesign.hpp"
+#include "SweepDesign.hpp"
 
 #include <algorithm>
 #include <map>
 #include <thread>
 #include <stdexcept>
+#include <utility>
 
 namespace dynsyslab::workflow {
 namespace {
@@ -132,7 +134,9 @@ json::Value campaignValidation(const std::filesystem::path& archiveRoot, const s
             if (json::dump(point.at("coordinates")) != json::dump(expected[index]))
                 mismatched.emplace_back(json::Value::Object{{"index", raw},
                     {"planned", expected[index]}, {"published", point.at("coordinates")}});
-            const auto& archives = point.at("solution_archives").array();
+            // A sweep point's results live in its chunk archive (result_archive).
+            auto archives = point.at("solution_archives").array();
+            if (!point.at("result_archive").string().empty()) archives.push_back(point.at("result_archive"));
             if (archives.empty())
                 missingArchives.emplace_back(json::Value::Object{{"index", raw}, {"archive", ""}});
             for (const auto& archive : archives)
@@ -164,8 +168,24 @@ json::Value campaignRepair(const std::filesystem::path& archiveRoot, const std::
     const auto plan = requirePlan(registry, id);
     JobQueue queue(archiveRoot);
     json::Value::Array resubmitted;
+    // A continuation sweep's chunk starts from the final state of the point before it, so a chunk
+    // repaired behind an unpublished predecessor in its line waits for that predecessor's job.
+    const auto original = json::parse(plan.planJson);
+    const bool continuation = detail::isSweepJob(original) && detail::sweepSettings(original).continuation;
+    const std::size_t line = continuation ? detail::campaignAxisSizes(original).front() : 0;
+    const std::size_t segments = continuation ? detail::sweepSettings(original).segments : 1;
+    std::map<std::size_t, std::pair<std::string, bool>> byLast;  // last point -> (job id, published)
     for (const auto& chunk : registry.chunks(id)) {
-        if (!chunk.manifestPath.empty()) continue;
+        std::string predecessor;
+        if (continuation && chunk.firstPoint % line != 0) {
+            const auto found = byLast.find(detail::sweepPreviousPoint(chunk.firstPoint, line, segments));
+            if (found != byLast.end() && !found->second.second) predecessor = found->second.first;
+        }
+        const auto remember = [&](const std::string& jobId, bool published) {
+            if (chunk.pointCount) byLast[chunk.firstPoint + chunk.pointCount - 1] = {jobId, published};
+        };
+        if (!chunk.manifestPath.empty()) { remember(chunk.jobId, true); continue; }
+        remember(chunk.jobId, false);
         if (!chunk.jobId.empty()) {
             const auto job = queue.find(chunk.jobId);
             if (job && job->status != dynsyslab::core::JobStatus::failed
@@ -180,7 +200,11 @@ json::Value campaignRepair(const std::filesystem::path& archiveRoot, const std::
             json::Value(static_cast<double>(chunk.pointCount))});
         child.at("campaign").object().erase("systems_per_job");  // one task for this chunk
         child.at("campaign").object().erase("profile");
+        if (!predecessor.empty())
+            child.at("queue").at("depends_on") = json::Value(json::Value::Array{
+                json::Value::Object{{"job", predecessor}, {"condition", "afterok"}}});
         const auto jobId = queue.submit(child);
+        remember(jobId, false);
         registry.recordChunk({id, chunk.firstPoint, chunk.pointCount, jobId, {}, {}});
         resubmitted.emplace_back(json::Value::Object{
             {"first_point", static_cast<double>(chunk.firstPoint)},

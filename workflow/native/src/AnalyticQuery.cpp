@@ -10,8 +10,18 @@
 #include <dynsyslab/workflow/SystemResolution.hpp>
 #include <stdexcept>
 #include "TorusQuery.hpp"
+#include "RenormalizationQuery.hpp"
 namespace dynsyslab::workflow {
 json::Value evaluateAnalyticHistoryQuery(const json::Value&,const dynsyslab::core::ODESystem&);
+json::Value evaluateFlipCurvesQuery(const json::Value&);  // FlipCurvesQuery.cpp
+json::Value evaluateEnsembleRelaxationQuery(const json::Value&);  // EnsembleRelaxationQuery.cpp
+json::Value evaluateHalfPeriodMapQuery(const json::Value&);  // HalfPeriodQuery.cpp
+json::Value evaluateQCurvesQuery(const json::Value&);  // MapRenormalizationQuery.cpp
+json::Value evaluateMapPCurvesQuery(const json::Value&);
+json::Value evaluateMapShadowCurvesQuery(const json::Value&);
+json::Value evaluatePeriodicCurvesQuery(const json::Value&);  // ForcedOrbitQuery.cpp
+json::Value evaluateMapCascadeQuery(const json::Value&);  // MapRenormalizationQuery.cpp
+json::Value evaluateRenormalizationModesQuery(const json::Value&);  // MapRenormalizationQuery.cpp
 namespace {
 json::Value vectorJson(const std::vector<double> &values) {
     json::Value::Array result;
@@ -54,6 +64,23 @@ json::Value evaluateAnalyticQuery(const json::Value &request) {
     if (request.at("schema").string() != "dynsyslab.analytic-query/v1")
         throw std::invalid_argument("Unsupported analytic query schema");
     if (request.at("operation").string() == "phase_cover") return evaluatePhaseCoverQuery(request);  // PhaseCoverQuery.cpp
+    if (request.at("operation").string() == "flip_cascade") return evaluateFlipCascadeQuery(request);  // FlipCascadeQuery.cpp
+    if (request.at("operation").string() == "certify_flips") return evaluateCertifyFlipsQuery(request);  // CertifyFlipsQuery.cpp
+    if (request.at("operation").string() == "certify_flip_curves" || request.at("operation").string() == "certify_hill_flip")
+        return evaluateFlipCurvesQuery(request);  // FlipCurvesQuery.cpp
+    if (request.at("operation").string() == "cycle_fields") return evaluateCycleFieldsQuery(request);  // CycleFieldsQuery.cpp
+    if (request.at("operation").string() == "half_period_map") return evaluateHalfPeriodMapQuery(request);  // HalfPeriodQuery.cpp
+    if (request.at("operation").string() == "q_curves") return evaluateQCurvesQuery(request);
+    if (request.at("operation").string() == "map_p_curves") return evaluateMapPCurvesQuery(request);
+    if (request.at("operation").string() == "map_shadow_curves") return evaluateMapShadowCurvesQuery(request);
+    if (request.at("operation").string() == "periodic_curves") return evaluatePeriodicCurvesQuery(request);
+    if (request.at("operation").string() == "map_cascade") return evaluateMapCascadeQuery(request);  // MapRenormalizationQuery.cpp
+    if (request.at("operation").string() == "renormalization_modes") return evaluateRenormalizationModesQuery(request);  // MapRenormalizationQuery.cpp
+    if (request.at("operation").string() == "horseshoe") return evaluateHorseshoeQuery(request);  // HorseshoeQuery.cpp
+    if (request.at("operation").string() == "ensemble_relaxation") return evaluateEnsembleRelaxationQuery(request);  // EnsembleRelaxationQuery.cpp
+    if (request.at("operation").string() == "feigenbaum_fixed_point") return evaluateFeigenbaumFixedPointQuery(request);  // RenormalizationQuery.cpp
+    if (request.at("operation").string() == "renormalization_profile") return evaluateRenormalizationProfileQuery(request);  // RenormalizationQuery.cpp
+    if (request.at("operation").string() == "forced_orbit") return evaluateForcedOrbitQuery(request);  // ForcedOrbitQuery.cpp
     const auto &spec = request.at("system");
     dynsyslab::core::SystemConfiguration config;
     config.identifier = spec.at("name").string(spec.at("identifier").string());

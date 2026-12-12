@@ -119,7 +119,9 @@ void PlotCanvas::pointerDown(POINT point, unsigned modifiers, int button) {
             const auto control = hitPlot3DControl(viewport, point.x, point.y);
             if (control != Plot3DControl::none && button == 0) {
                 Plot3DCamera camera(cameras3D_[hit.figureIndex]);
-                camera.apply(control); cameras3D_[hit.figureIndex] = camera.state();
+                if (control == Plot3DControl::reset) camera.setState(Plot3DCameraState::initialFor(figure));
+                else camera.apply(control);
+                cameras3D_[hit.figureIndex] = camera.state();
                 rasterCache_.reset(); InvalidateRect(window_, nullptr, FALSE); return;
             }
             if (button == 0 && modifiers == 0) {
@@ -385,6 +387,9 @@ LRESULT CALLBACK PlotCanvas::procedure(HWND window, UINT message,
         SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
     }
     if (!self) return DefWindowProcW(window, message, wparam, lparam);
+    if (self->sweepInput(message, wparam, lparam)) return 0;   // a sweep plot handles its own gestures
+    if ((message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK || message == WM_MBUTTONDOWN
+         || message == WM_RBUTTONDOWN) && self->sweepMode()) return 0;
     if (message == WM_SETCURSOR && reinterpret_cast<HWND>(wparam) == window
         && LOWORD(lparam) == HTCLIENT) {
         // pointerMove owns the cursor, including during captured drags. Prevent
@@ -393,16 +398,25 @@ LRESULT CALLBACK PlotCanvas::procedure(HWND window, UINT message,
     }
     if (message == WM_PAINT) {
         PAINTSTRUCT paint{}; HDC target = BeginPaint(window, &paint);
-        self->paint(target, true); EndPaint(window, &paint); return 0;
+        self->paintWindow(target); EndPaint(window, &paint); return 0;
     }
     if (message == WM_PRINTCLIENT) {
-        self->paint(reinterpret_cast<HDC>(wparam), false); return 0;
+        // Windows can capture the window during a drag. A sweep capture uses the
+        // same cached viewport as WM_PAINT so it never opens indexes on this thread.
+        self->paint(reinterpret_cast<HDC>(wparam), true); return 0;
     }
     if (message == WM_LBUTTONDBLCLK && self->zoomPlotAt({GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam)},0,true)) return 0;
     if (message == WM_SIZE) { self->stopScroll(); self->updateScrollLayout(); InvalidateRect(window,nullptr,FALSE); return 0; }
     if (message == WM_TIMER && wparam == cacheTimerId_) { self->warmPlotCache(); return 0; }
     if (message == WM_TIMER && wparam == scrollTimerId_) { self->advanceScroll(); return 0; }
-    if (message == WM_DESTROY) { KillTimer(window,cacheTimerId_); self->stopScroll(); self->rasterCache_.reset(); return 0; }
+    if (message == WM_DESTROY) {
+        self->hoverSweepTooltip(0);
+        if (self->sweepTooltip_) DestroyWindow(self->sweepTooltip_);
+        self->sweepTooltip_ = nullptr;
+        self->sweepTools_.clear();
+        KillTimer(window,cacheTimerId_); self->stopScroll(); self->rasterCache_.reset(); self->dropFrame();
+        return 0;
+    }
     if (message == WM_MOUSEWHEEL) {
         POINT point{GET_X_LPARAM(lparam),GET_Y_LPARAM(lparam)}; ScreenToClient(window,&point);
         if (!GET_WHEEL_DELTA_WPARAM(wparam) || self->zoomPlotAt(point, GET_WHEEL_DELTA_WPARAM(wparam))) return 0;

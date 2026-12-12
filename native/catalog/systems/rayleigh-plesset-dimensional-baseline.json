@@ -165,6 +165,7 @@
  "lattices": [
   {
    "id": "lattice",
+   "completeness": {"status": "proved", "statement": "Every C^infinity eigenfunction on the basin of this equilibrium is a polynomial in the principal eigenfunctions and their conjugates (Kvalheim and Revzen 2021, Thm. 3: C^infinity field, diagonalizable linearization, non-resonant; a focus is never resonant). Domain: this basin only; a non-constant one is unbounded at the basin boundary, so on a phase space with several basins the only globally smooth eigenfunctions are the constants."},
    "generators": ["principal", "principal_conjugate"],
    "space_label": "C^{\\infty}",
    "function_space": "smooth (C^infinity) functions on the basin",

@@ -1,5 +1,9 @@
 #include "dynsyslab_viewer/VerticalSplitter.hpp"
 
+#include <windowsx.h>
+
+#include <cstdlib>
+
 #include "dynsyslab_viewer/Theme.hpp"
 
 #include <algorithm>
@@ -38,24 +42,60 @@ void VerticalSplitter::show(bool visible) {
     ShowWindow(window_, visible ? SW_SHOW : SW_HIDE);
 }
 
-void VerticalSplitter::reportPosition() const {
+void VerticalSplitter::reportPosition() {
     POINT cursor{};
     if (!GetCursorPos(&cursor)) return;
     HWND parent = GetParent(window_);
     ScreenToClient(parent, &cursor);
+    pending_ = false;
+    lastReport_ = GetTickCount64();
     SendMessageW(parent, kVerticalSplitterMovedMessage,
         static_cast<WPARAM>(GetDlgCtrlID(window_)), static_cast<LPARAM>(cursor.x));
 }
 
+void VerticalSplitter::setCollapsed(bool collapsed) {
+    if (collapsed_ == collapsed) return;
+    collapsed_ = collapsed;
+    if (window_) InvalidateRect(window_, nullptr, FALSE);
+}
+
+namespace {
+// The pull-tab: the middle 56 px (DPI-scaled) of the splitter.
+RECT pullTab(HWND window) {
+    RECT area{}; GetClientRect(window, &area);
+    const int half = MulDiv(28, static_cast<int>(GetDpiForWindow(window)), 96);
+    const int middle = (area.top + area.bottom) / 2;
+    return {area.left, middle - half, area.right, middle + half};
+}
+}  // namespace
+
+void VerticalSplitter::endDrag() {
+    if (!dragging_) return;
+    dragging_ = false;
+    KillTimer(window_, 1);
+    const HWND parent = GetParent(window_);
+    const auto id = static_cast<WPARAM>(GetDlgCtrlID(window_));
+    if (moved_) reportPosition();   // the final position, even when the last move was throttled
+    SendMessageW(GetParent(window_), kVerticalSplitterDragMessage, static_cast<WPARAM>(GetDlgCtrlID(window_)), 0);
+    if (!moved_ && onTab_) SendMessageW(parent, kVerticalSplitterToggleMessage, id, 0);
+    InvalidateRect(window_, nullptr, FALSE);
+}
+
+// The parent relayouts on every report, so moves are coalesced to about 30 per second; the capture
+// holds the drag when the cursor leaves the thin splitter.
 LRESULT VerticalSplitter::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
     if (messageValue == WM_SETCURSOR) {
         SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
         return TRUE;
     }
     if (messageValue == WM_LBUTTONDOWN) {
-        dragging_ = true;
+        dragging_ = true; moved_ = false;
+        GetCursorPos(&down_);
+        POINT local{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        const RECT tab = pullTab(window_);
+        onTab_ = PtInRect(&tab, local) != FALSE;
         SetCapture(window_);
-        reportPosition();
+        SendMessageW(GetParent(window_), kVerticalSplitterDragMessage, static_cast<WPARAM>(GetDlgCtrlID(window_)), 1);
         InvalidateRect(window_, nullptr, FALSE);
         return 0;
     }
@@ -66,7 +106,19 @@ LRESULT VerticalSplitter::message(UINT messageValue, WPARAM wparam, LPARAM lpara
             TrackMouseEvent(&tracking);
             InvalidateRect(window_, nullptr, FALSE);
         }
-        if (dragging_) reportPosition();
+        if (dragging_ && !moved_) {   // a drag starts after 3 px; less is a click (the pull-tab)
+            POINT now{}; GetCursorPos(&now);
+            moved_ = std::abs(now.x - down_.x) > 3 || std::abs(now.y - down_.y) > 3;
+        }
+        if (dragging_ && moved_) {
+            if (GetTickCount64() - lastReport_ >= 33) reportPosition();
+            else if (!pending_) { pending_ = true; SetTimer(window_, 1, 33, nullptr); }
+        }
+        return 0;
+    }
+    if (messageValue == WM_TIMER && wparam == 1) {
+        KillTimer(window_, 1);
+        if (dragging_ && pending_) reportPosition();
         return 0;
     }
     if (messageValue == WM_MOUSELEAVE) {
@@ -75,15 +127,12 @@ LRESULT VerticalSplitter::message(UINT messageValue, WPARAM wparam, LPARAM lpara
         return 0;
     }
     if (messageValue == WM_LBUTTONUP) {
-        if (dragging_) reportPosition();
-        dragging_ = false;
+        endDrag();
         if (GetCapture() == window_) ReleaseCapture();
-        InvalidateRect(window_, nullptr, FALSE);
         return 0;
     }
     if (messageValue == WM_CAPTURECHANGED) {
-        dragging_ = false;
-        InvalidateRect(window_, nullptr, FALSE);
+        endDrag();
         return 0;
     }
     if (messageValue == WM_PAINT) {
@@ -100,6 +149,20 @@ LRESULT VerticalSplitter::message(UINT messageValue, WPARAM wparam, LPARAM lpara
             hovered_ || dragging_ ? theme::accent : theme::border);
         FillRect(target, &grip, line);
         DeleteObject(line);
+        // The pull-tab: a filled handle with a chevron toward where the tree goes on a click.
+        const RECT tab = pullTab(window_);
+        HBRUSH handle = CreateSolidBrush(hovered_ || dragging_ ? theme::accent : theme::border);
+        FillRect(target, &tab, handle);
+        DeleteObject(handle);
+        HPEN pen = CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
+        const auto old = SelectObject(target, pen);
+        const int cx = (tab.left + tab.right) / 2, cy = (tab.top + tab.bottom) / 2, d = collapsed_ ? 1 : -1;
+        for (int k = 0; k < 2; ++k) {
+            MoveToEx(target, cx - d * 2, cy - 4 + k, nullptr); LineTo(target, cx + d * 2, cy + k);
+            MoveToEx(target, cx + d * 2, cy + k, nullptr); LineTo(target, cx - d * 2, cy + 4 + k);
+        }
+        SelectObject(target, old);
+        DeleteObject(pen);
         EndPaint(window_, &state);
         return 0;
     }

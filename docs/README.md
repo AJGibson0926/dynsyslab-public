@@ -116,6 +116,7 @@ studies and are intentionally not listed as narrative documents.
 - [Inverse-scattering building blocks](architecture/INVERSE_SCATTERING.md)
 - [Mathematics toolkit](architecture/MATHEMATICS_TOOLKIT.md)
 - [System-owned research metadata and bibliographies](SYSTEM_RESEARCH_METADATA.md)
+- [Koopman renormalization and bifurcation certificates](reports/koopman-renormalization-2026-12/REPORT.md)
 
 - [Gravity-free double-pendulum analytic reference](GRAVITY_FREE_DOUBLE_PENDULUM.md)
 

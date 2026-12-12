@@ -322,7 +322,7 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
         if (auto t = pseudospectrumTrace(own, plane.discrete, plane.dt, why)) {
             shownX0 = std::min(shownX0, t->x.front()); shownX1 = std::max(shownX1, t->x.back());
             shownY0 = std::min(shownY0, t->y.front()); shownY1 = std::max(shownY1, t->y.back());
-            figure.colorLabel = "\\log_{10} residual";
+            figure.colorLabel = "\\log_{10} res.";
             figure.traces.push_back(std::move(*t));
             shaded = true;
         } else payload.warnings.push_back(why);
@@ -441,6 +441,38 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
         figure.traces.push_back(std::move(t));
     }
     if (referenced && own.size()) appendFitted(own, plane, {shownX0, shownX1, shownY0, shownY1}, figure, payload);
+    // The eigenvalues a K-ROM keeps (the pair used for control): small diamonds above everything.
+    if (!options.keptSpectrum.empty()) {
+        const auto kept = loadSpectrum(options.keptSpectrum);
+        Trace t; t.label = "kept by the K-ROM"; t.color = "#D2691E"; t.marker = true; t.markerShape = "diamond"; t.lineStyle = "none";
+        for (std::size_t j = 0; j < kept.size(); ++j) {
+            const auto z = plane.map(kept.sampleInterval() > 0
+                ? std::log(kept.discreteMultipliers()[j]) / kept.sampleInterval() : kept.continuousRates().at(j));
+            t.x.push_back(z.real()); t.y.push_back(z.imag());
+        }
+        // The note then describes the kept pair (upper half plane), not the fit's first listed eigenvalue; its
+        // residual is the fit's, at the nearest fitted eigenvalue.
+        if (!t.x.empty()) {
+            std::size_t up = 0;
+            for (std::size_t j = 1; j < t.y.size(); ++j) if (t.y[j] > t.y[up]) up = j;
+            const std::complex<double> z{t.x[up], t.y[up]};
+            char text[160];
+            std::snprintf(text, sizeof text, "kept by the K-ROM: %s = %.5f %s %.5f\\,i", plane.discrete ? "\\mu" : "\\lambda",
+                          z.real(), z.imag() < 0 ? "−" : "+", std::abs(z.imag()));
+            std::string note = text;
+            for (std::size_t j = 0; j < own.size(); ++j) {
+                const auto w = plane.map(own.sampleInterval() > 0
+                    ? std::log(own.discreteMultipliers()[j]) / own.sampleInterval() : own.continuousRates().at(j));
+                if (std::abs(w - z) < 1e-8 * std::max(1.0, std::abs(z)) && own.residual(j)) {
+                    std::snprintf(text, sizeof text, ",  residual %.3g", own.residual(j)->value);
+                    note += text;
+                    break;
+                }
+            }
+            if (referenced) figure.notes.assign(1, note);
+        }
+        figure.traces.push_back(std::move(t));
+    }
     payload.figures.push_back(std::move(figure));
     appendEigenfunctions(source, own, options, payload);
     // Each figure on its own page: the plane, then every eigenfunction field.

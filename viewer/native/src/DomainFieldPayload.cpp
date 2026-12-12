@@ -10,6 +10,7 @@
 // Several frames (e.g. the Koopman action g o Phi^{k dt}) become one dashboard page each.
 #include "DomainFieldPayload.hpp"
 #include "ComplexLandscape.hpp"
+#include "RiemannSurfacePayload.hpp"
 #include "ComplexHeatmap.hpp"
 #include "dynsyslab_viewer/MathText.hpp"
 #include <dynsyslab/core/GridFieldArchive.hpp>
@@ -61,7 +62,7 @@ Figure heatFigure(const std::string& title, const std::vector<double>& x, const 
 // One output on a 2-D cut (rows = second axis): value panels for a real or complex function.
 void addValuePanels(std::vector<Figure>& out, const std::string& name, const std::vector<double>& x,
                     const std::vector<double>& y, const std::vector<std::complex<double>>& values, bool complex,
-                    const std::string& xLabel, const std::string& yLabel) {
+                    const std::string& xLabel, const std::string& yLabel, bool keepComplex = false) {  // an input map: |b| and arg b even when real
     // A complex function that is real everywhere (an isostable) is drawn as a real one; one of constant modulus (an isochron
     // e^{i theta}) by its phase alone; colour and magnitude ranges stop at the 2nd and 98th percentiles, so a function that
     // grows without bound toward an edge or a point does not wash out the rest.
@@ -80,7 +81,7 @@ void addValuePanels(std::vector<Figure>& out, const std::string& name, const std
         const double a = v[std::size_t(low * double(v.size() - 1))], b = v[std::size_t(high * double(v.size() - 1))];
         return b > a ? std::optional<std::pair<double, double>>{{a, b}} : std::nullopt;
     };
-    if (real) {
+    if (real && !keepComplex) {
         std::vector<double> z;
         for (const auto v : values) z.push_back(v.real());
         auto f = heatFigure(name, x, y, z, xLabel, yLabel);
@@ -131,7 +132,7 @@ Figure buildDomainField3D(const c::GridField& field, const std::vector<std::size
     Figure f{"three_d", name + " — slices" + titleSuffix, axisName(g, 0), axisName(g, 1), false};
     f.zLabel = axisName(g, 2);
     f.boxAxes3D = true;
-    f.colorLabel = field.complexValued ? "phase (rad); brightness = magnitude" : name;
+    f.colorLabel = field.complexValued ? "phase (rad)" : name;
     // One colour scale for every plane of the first output.
     double low = std::numeric_limits<double>::infinity(), high = -low, largest = 0;
     for (std::size_t k = 0; k < g.size(); ++k) {
@@ -173,6 +174,14 @@ Payload buildDomainFieldPayload(const std::filesystem::path& source, const c::Np
     const auto series = c::readGridFieldArchive(record);
     const auto& meta = series.metadata;
     Payload payload{source.u8string(), "domain_field", meta.at("label").string(source.stem().u8string()), 2};
+    if (!meta.at("lift").isNull()) {
+        appendLiftedSurface(payload, series);
+        return payload;
+    }
+    if (!meta.at("riemann").isNull()) {
+        appendRiemannSurface(payload, series, record);
+        return payload;
+    }
     const auto& grid = series.frames.front().grid;
     const auto dims = grid.axes.size();
     const auto operation = meta.at("domain_field_settings").at("operation").string("evaluate");
@@ -213,7 +222,8 @@ Payload buildDomainFieldPayload(const std::filesystem::path& source, const c::Np
             for (const auto s : slices) {
                 const auto where = dims == 3 ? " at " + axisName(grid, 2) + " = " + number(grid.axes[2].value(s)) : std::string();
                 const auto values = cut(one, s);
-                addValuePanels(figures, name + where + when, x, y, values.values, complex, axisName(grid, 0), axisName(grid, 1));
+                addValuePanels(figures, name + where + when, x, y, values.values, complex, axisName(grid, 0), axisName(grid, 1),
+                               complex && operation == "input_action");
                 if (!one.spread.empty()) {
                     auto f = heatFigure("fibre spread of " + name + where, x, y, values.spread, axisName(grid, 0), axisName(grid, 1));
                     f.colorLabel = "max |g - fibre mean|";

@@ -5,6 +5,7 @@
 #include "BalancedTruncationSettings.hpp"
 #include "BilinearCertificateBinding.hpp"
 #include "HistoryControl.hpp"
+#include "SensorBinding.hpp"
 #include "MeasuredJetControl.hpp"
 #include "IoDelayControl.hpp"
 #include "DerivativeSettings.hpp"
@@ -223,6 +224,19 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
             assign([bank](std::size_t trajectory,double time,const double* state) {
                 return bank->at(trajectory).value(time,state);
             });
+        } else if(!settings.at("sensor_feedthrough").isNull()) {
+            // Raw sensor with the drive's own term: the KROM's coordinate observable h read as
+            // y = h(x) + d u_prev s(x), u_prev the input returned at the previous sample (SensorBinding.hpp).
+            if(reduction||inputs!=1)throw std::invalid_argument("sensor_feedthrough needs one input and no balanced_truncation");
+            const auto sensor=bindInputSensor(settings,{model->coordinateObservable()},system.observableCatalog());
+            if(sensor->outputDimension()!=model->coordinateDimension())
+                throw std::invalid_argument("sensor_feedthrough needs one coefficient per KROM coordinate");
+            auto held=std::make_shared<std::vector<double>>(trajectoryCount,settings.at("warmup_input").number(0));
+            result.modelBindingEvidence.object()["sensor_feedthrough"]=settings.at("sensor_feedthrough");
+            result.policy.value=[controller,sensor,held](std::size_t k,double time,const double* state) {
+                const auto y=sensor->evaluate(state,held->at(k));
+                return held->at(k)=controller->valueFromCoordinates(time,y.data()).front();
+            };
         } else {
             if(reduction)result.appendDiagnostics=[controller](std::size_t,dynsyslab::core::NpzRecord& archive) {
                 storeKlqrReduction(*controller,archive);
@@ -261,9 +275,16 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
             result.historyTransform=std::make_shared<const dynsyslab::core::FrozenHistoryTransform>(*history);
             result.historyMeasurement=observable; result.historyRepresentation=representation; result.historyModel=model;
         }
-        if(!historyExact&&!memoryLaw)
+        if(!historyExact&&!memoryLaw) {
+            std::shared_ptr<const dynsyslab::core::InputAffineSensor> sensor;   // raw sensor with the drive's own term
+            if(!settings.at("sensor_feedthrough").isNull()) {
+                sensor=bindInputSensor(settings,{catalog.at(observable)},catalog);
+                result.modelBindingEvidence.object()["sensor_feedthrough"]=settings.at("sensor_feedthrough");
+            }
             result.policy.value=detail::historyControlLaw(std::move(result.policy.value),*history,
-                catalog.at(observable),trajectoryCount,settings.at("warmup_input").number(0));
+                catalog.at(observable),trajectoryCount,settings.at("warmup_input").number(0),std::move(sensor));
+        } else if(!settings.at("sensor_feedthrough").isNull())
+            throw std::invalid_argument("sensor_feedthrough is not available for history_exact or input-memory laws");
     }
     // target_domain_policy: the plant state and the state target checked against the K-ROM's
     // training domain on every evaluation (error | warn | ignore; KromDomainPolicy.cpp).

@@ -37,6 +37,7 @@ struct Plot3DCameraState {
     double panY = 0.0;
     Plot3DProjection projection = Plot3DProjection::perspective;
     bool boxAxes = false;  // independent per-axis scaling (stem plots)
+    bool equalHorizontalAxes = false;
 
     bool operator==(const Plot3DCameraState& other) const;
     bool operator!=(const Plot3DCameraState& other) const { return !(*this == other); }
@@ -48,6 +49,7 @@ struct Plot3DCameraState {
         if (figure.cameraAzimuthDegrees) state.azimuthDegrees = *figure.cameraAzimuthDegrees;
         if (figure.cameraElevationDegrees) state.elevationDegrees = *figure.cameraElevationDegrees;
         state.boxAxes = figure.boxAxes3D;
+        state.equalHorizontalAxes = figure.equalHorizontalAxes3D;
         if (state.boxAxes) {  // a full cube must fit the panel; no perspective distortion of heights
             state.zoom = 0.7;
             state.projection = Plot3DProjection::orthographic;

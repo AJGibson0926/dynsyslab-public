@@ -55,6 +55,16 @@ class Layout:
         return self
 
 
+def owner() -> dict:
+    """The maintainer's own folders, from <agent state>\\admin.json: {"repository": ..., "claude_project": ...}. The file is
+    written by hand on that machine only; without it there is no admin mode."""
+    try:
+        data = json.loads((LOCALAPPDATA / "DynSysLab" / "agent" / "admin.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if k in ("repository", "claude_project") and Path(v).is_dir()}
+
+
 def layout(install: str | None = None, data: str | None = None, workspace: str | None = None) -> Layout:
     runtime = _runtime()
     install_root = Path(install or os.environ.get("DYNSYSLAB_INSTALL") or runtime.get("install_root")

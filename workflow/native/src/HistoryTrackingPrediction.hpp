@@ -45,9 +45,21 @@ struct HistoryLoop {
     double unstableFraction{};                               // of the sampled times with radius > 1
 };
 
+// One sampled step of the frozen loop at a target time: state [x_k, y_{k-1} ... y_{k-L+1}], F the one-sample matrix with the
+// law's weights on the window, g the plant's input direction, target the state the plant is linearised at.
+// exp([A B; 0 0] interval) ((n+1)^2, row-major) of the plant linearised at (x, u) at `time`; `input` receives B = df/du.
+[[nodiscard]] std::vector<double> zeroOrderHoldStep(const core::ODESystem& plant, double time, const std::vector<double>& x, double u, double interval, std::vector<double>& input);
+
+struct HistoryStep { std::vector<double> F, g; std::size_t size{}; std::vector<double> target; };
+[[nodiscard]] HistoryStep historyStepMatrix(const core::ODESystem& plant, const HistoryLawPieces& law, const core::ControlPolicy& equivalent, double time);
+
 // The window xi(x) the unforced plant leaves behind the state x.
 [[nodiscard]] std::vector<double> unforcedHistoryCoordinates(const core::ODESystem& plant, const HistoryLawPieces& law,
                                                              double time, const double* state);
+
+// d(output)/d(state) of the measured observable, and the law's weight du/dy_j on each sample of the window (oldest first).
+[[nodiscard]] std::vector<double> measurementGradient(const HistoryLawPieces& law, const std::vector<double>& state);
+[[nodiscard]] std::vector<double> historyWindowWeights(const HistoryLawPieces& law, double time, const std::vector<double>& state);
 
 [[nodiscard]] core::ControlPolicy historyEquivalentPolicy(std::shared_ptr<const core::ODESystem> plant, HistoryLawPieces law,
                                                           core::ControlEvaluationMode evaluation, double sampleTime);

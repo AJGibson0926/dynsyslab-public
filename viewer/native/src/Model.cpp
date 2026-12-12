@@ -107,6 +107,8 @@ Figure figureFrom(const json::Value& value) {
     result.coordinates = value.at("coordinates").string();
     result.colorLabel = value.at("color_label").string();
     result.boxAxes3D = value.at("box_axes").boolean(false);
+    result.equalHorizontalAxes3D = value.at("equal_horizontal_axes").boolean(false);
+    if (!value.at("height_floor").isNull()) result.heightFloor3D = value.at("height_floor").number();
     result.automaticInset = value.at("automatic_inset").boolean(true);
     for (const auto& span : value.at("spans").array())
         result.spans.push_back({span.at("start").number(), span.at("stop").number(),
@@ -151,8 +153,12 @@ Figure figureFrom(const json::Value& value) {
         axes.colorLabel = alternate.at("color_label").string();
         result.alternateCoordinates = std::move(axes);
     }
-    for (const auto& a : value.at("annotations").array())
-        result.annotations.push_back({a.at("x").number(), a.at("y").number(), a.at("label").string()});
+    for (const auto& a : value.at("annotations").array()) {
+        Figure::Annotation mark{a.at("x").number(), a.at("y").number(), a.at("label").string()};
+        if (!a.at("z").isNull()) mark.z = a.at("z").number();
+        mark.color = a.at("color").string();
+        result.annotations.push_back(std::move(mark));
+    }
     for (const auto& ref : value.at("references").array())
         result.references.push_back({ref.at("x").number(),ref.at("y").number(),
             ref.at("label").string(),ref.at("equilibrium").boolean()});

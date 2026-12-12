@@ -38,6 +38,10 @@ std::optional<PlotColorbar> plotColorbar(const Figure& figure) {
             return PlotColorbar{PlotColorbar::Kind::time, low, high, figure.colorLabel};
         }
     for (const auto& trace : figure.traces)
+        if (trace.encoding == "surface-scalar" && trace.colorLimits && !figure.colorLabel.empty())
+            return PlotColorbar{PlotColorbar::Kind::scalar, trace.colorLimits->first, trace.colorLimits->second,
+                                figure.colorLabel};
+    for (const auto& trace : figure.traces)
         if (trace.heatmap) {
             const auto [low, high] = heatmapColorRange(trace, scalesColorValues(figure) ? resolveValueScale(figure) : ValueScale{});
             return PlotColorbar{PlotColorbar::Kind::scalar, low, high, figure.colorLabel};
@@ -88,7 +92,8 @@ void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const G
     const double lower = logScale ? valueScale.forward(bar->low) : bar->low;
     const double upper = logScale ? valueScale.forward(bar->high) : bar->high;
     const Trace* heat = nullptr;   // the first heat map: its colour map and bands
-    for (const auto& trace : figure.traces) if (trace.heatmap) { heat = &trace; break; }
+    for (const auto& trace : figure.traces)
+        if (trace.heatmap || (trace.encoding == "surface-scalar" && trace.colorLimits)) { heat = &trace; break; }
     constexpr int slices = 128;
     for (int i = 0; i < slices; ++i) {  // bottom = low, top = high
         const double fraction = (i + 0.5) / slices;

@@ -3,6 +3,7 @@ set(DYNSYSLAB_VIEWER_NATIVE "${DYNSYSLAB_ROOT}/viewer/native")
 
 add_library(dynsyslab_viewer_interaction STATIC
   ${DYNSYSLAB_VIEWER_NATIVE}/src/MathText.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepLabels.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotScale.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotPresentation.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/Plot3D.cpp
@@ -35,8 +36,19 @@ add_library(dynsyslab_ui_support STATIC
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotCanvas.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotCanvasCoordinates.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotCanvasState.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotCanvasSweep.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/FolderTab.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotSeries.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlot.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotLod.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotChrome.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepLod.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepRaster.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepOverviewCache.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotDraw.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlot3D.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/Sweep3DData.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepBoard.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotHeatmap.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotColorbar.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotHeatmapBands.cpp

@@ -1,4 +1,5 @@
 #include "dynsyslab_viewer/PlotExport.hpp"
+#include "dynsyslab_viewer/PlotCanvas.hpp"
 
 #include <commdlg.h>
 #include <objidl.h>
@@ -18,7 +19,8 @@ namespace {
 
 class CapturedBitmap {
 public:
-    explicit CapturedBitmap(HWND window) {
+    explicit CapturedBitmap(PlotCanvas& canvas) {
+        const HWND window = canvas.handle();
         RECT area{};
         GetClientRect(window, &area);
         width_ = std::max(1L, area.right - area.left);
@@ -27,8 +29,7 @@ public:
         HDC memory = CreateCompatibleDC(source);
         bitmap_ = CreateCompatibleBitmap(source, width_, height_);
         HGDIOBJ previous = SelectObject(memory, bitmap_);
-        SendMessageW(window, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(memory),
-                     PRF_CLIENT | PRF_ERASEBKGND);
+        canvas.renderForExport(memory);
         SelectObject(memory, previous);
         DeleteDC(memory);
         ReleaseDC(window, source);
@@ -134,8 +135,8 @@ bool saveBitmapAsPdf(const std::filesystem::path& path,HBITMAP bitmap,
     return bitmap&&width>0&&height>0&&savePdf(path,bitmap,width,height);
 }
 
-PlotExportResult copyPlotToClipboard(HWND owner, HWND plotWindow) {
-    CapturedBitmap image(plotWindow);
+PlotExportResult copyPlotToClipboard(HWND owner, PlotCanvas& canvas) {
+    CapturedBitmap image(canvas);
     if (!image.get()) return {false, false, L"Unable to capture the visible plot page"};
     if (!OpenClipboard(owner)) return {false, false, L"The Windows clipboard is currently unavailable"};
     EmptyClipboard();
@@ -146,7 +147,7 @@ PlotExportResult copyPlotToClipboard(HWND owner, HWND plotWindow) {
                     PlotExportResult{false, false, L"Windows could not copy the plot image"};
 }
 
-PlotExportResult savePlotAsPng(HWND owner, HWND plotWindow,
+PlotExportResult savePlotAsPng(HWND owner, PlotCanvas& canvas,
                                const std::wstring& suggestedStem) {
     std::wstring initial = safeStem(suggestedStem) + L".png";
     std::vector<wchar_t> path(32768, L'\0');
@@ -164,14 +165,14 @@ PlotExportResult savePlotAsPng(HWND owner, HWND plotWindow,
         return {false, false, L"Windows could not open the plot save dialog"};
     }
 
-    CapturedBitmap capture(plotWindow);
+    CapturedBitmap capture(canvas);
     if (!capture.get()) return {false, false, L"Unable to capture the visible plot page"};
     if (!savePng(path.data(),capture))
         return {false, false, L"The plot image could not be written"};
     return {true, false, L"Saved plot page to " + std::filesystem::path(path.data()).filename().wstring()};
 }
 
-PlotExportResult savePlotToDisk(HWND owner,HWND plotWindow,
+PlotExportResult savePlotToDisk(HWND owner,PlotCanvas& canvas,
                                 const std::wstring& suggestedStem){
     std::wstring initial=safeStem(suggestedStem)+L".png";
     std::vector<wchar_t> path(32768,L'\0');std::copy(initial.begin(),initial.end(),path.begin());
@@ -183,7 +184,7 @@ PlotExportResult savePlotToDisk(HWND owner,HWND plotWindow,
         return {false,false,L"Windows could not open the plot save dialog"};}
     std::filesystem::path destination(path.data());auto extension=destination.extension().wstring();
     std::transform(extension.begin(),extension.end(),extension.begin(),::towlower);
-    CapturedBitmap capture(plotWindow);if(!capture.get())
+    CapturedBitmap capture(canvas);if(!capture.get())
         return {false,false,L"Unable to capture the visible plot page"};
     const bool pdf=extension==L".pdf"||dialog.nFilterIndex==2;
     if(pdf&&extension!=L".pdf")destination.replace_extension(L".pdf");

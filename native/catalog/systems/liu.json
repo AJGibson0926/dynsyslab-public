@@ -389,7 +389,11 @@
      "radial_frequency"
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
+   }
   }
  ]
 }

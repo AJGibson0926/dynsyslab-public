@@ -55,12 +55,18 @@ add_library(dynsyslab_viewer_services STATIC
   src/ReportDocument.cpp
   src/ReportPdf.cpp
   src/DocumentPayload.cpp
+  src/ResolventPayload.cpp
+  src/SweepPayload.cpp
+  src/SweepDisplayData.cpp
+  src/SweepColouring.cpp
+  src/SweepActivity.cpp
   src/ComparisonGridPayload.cpp
   src/ArchiveArraysPayload.cpp
   src/ResearchFigurePayload.cpp
   src/ObservablePayload.cpp
   src/DomainFieldPayload.cpp
   src/ComplexLandscape.cpp
+  src/RiemannSurfacePayload.cpp
   src/ObservablePhasePayload.cpp
   src/PayloadSampling.cpp
   src/AnimationPayload.cpp
@@ -90,6 +96,7 @@ target_compile_features(dynsyslab_viewer_services PUBLIC cxx_std_17)
 add_executable(dynsyslab_viewer WIN32
   src/main.cpp
   src/AxisRangeDialog.cpp
+  src/ResolventSettingsDialog.cpp
   src/ComparisonDialog.cpp
   src/PanelPickerDialog.cpp
   src/PlotExport.cpp
@@ -121,7 +128,7 @@ endif()
 
 install(TARGETS dynsyslab_viewer RUNTIME DESTINATION bin)
 
-add_executable(dynsyslab_viewer_cli tools/ViewerCli.cpp tools/ViewerSessionCli.cpp tools/ViewerReportCli.cpp)
+add_executable(dynsyslab_viewer_cli tools/ViewerCli.cpp tools/ViewerSessionCli.cpp tools/ViewerReportCli.cpp tools/ViewerSweepBoardCli.cpp)
 set_target_properties(dynsyslab_viewer_cli PROPERTIES OUTPUT_NAME "DynSysLabViewerCli")
 target_link_libraries(dynsyslab_viewer_cli PRIVATE dynsyslab_viewer_services)
 target_compile_features(dynsyslab_viewer_cli PRIVATE cxx_std_17)
@@ -142,9 +149,22 @@ install(FILES include/dynsyslab_viewer/ViewerSession.hpp
   DESTINATION include/dynsyslab_viewer)
 
 if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
+  add_executable(dynsyslab_sweep_lod_tests tests/sweep_lod_tests.cpp src/SweepLod.cpp src/SweepRaster.cpp src/SweepOverviewCache.cpp)
+  target_compile_features(dynsyslab_sweep_lod_tests PRIVATE cxx_std_17)
+  target_link_libraries(dynsyslab_sweep_lod_tests PRIVATE dynsyslab_foundation)
+  if(MSVC)
+    target_compile_definitions(dynsyslab_sweep_lod_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  endif()
+  add_test(NAME dynsyslab_sweep_lod_tests COMMAND dynsyslab_sweep_lod_tests)
   add_executable(dynsyslab_document_export_tests tests/document_export_tests.cpp)
   target_link_libraries(dynsyslab_document_export_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_document_export_tests COMMAND dynsyslab_document_export_tests)
+  add_executable(dynsyslab_sweep_payload_tests tests/sweep_payload_tests.cpp)
+  target_link_libraries(dynsyslab_sweep_payload_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_sweep_payload_tests COMMAND dynsyslab_sweep_payload_tests)
+  add_executable(dynsyslab_sweep_streaming_tests tests/sweep_streaming_tests.cpp)
+  target_link_libraries(dynsyslab_sweep_streaming_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_sweep_streaming_tests COMMAND dynsyslab_sweep_streaming_tests)
   add_executable(dynsyslab_comparison_grid_tests tests/comparison_grid_tests.cpp)
   target_link_libraries(dynsyslab_comparison_grid_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_comparison_grid_tests COMMAND dynsyslab_comparison_grid_tests)

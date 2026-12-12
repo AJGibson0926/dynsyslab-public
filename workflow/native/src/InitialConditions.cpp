@@ -157,6 +157,33 @@ std::vector<double> stratified(const json::Value& spec, std::size_t dimension, s
     return result;
 }
 
+// A tensor grid over a box (basin coverage): ranges [[lo, hi], ...] and points [n_0, ...] per
+// state, endpoints included (n = 1: the midpoint); count must equal the product. The first state
+// varies fastest.
+std::vector<double> grid(const json::Value& spec, std::size_t dimension, std::size_t count) {
+    const auto ranges = rangePairs(spec.at("ranges"), dimension);
+    const auto points = numbers(spec.at("points"));
+    if (points.size() != dimension) throw std::invalid_argument("grid IC needs points per state");
+    std::size_t total = 1;
+    for (const double n : points) {
+        if (!(n >= 1.0) || std::floor(n) != n) throw std::invalid_argument("grid IC points must be positive integers");
+        total *= static_cast<std::size_t>(n);
+    }
+    if (total != count) throw std::invalid_argument("grid IC count must equal the product of its points");
+    std::vector<double> result(count * dimension);
+    for (std::size_t row = 0; row < count; ++row) {
+        std::size_t rest = row;
+        for (std::size_t column = 0; column < dimension; ++column) {
+            const auto n = static_cast<std::size_t>(points[column]);
+            const std::size_t k = rest % n; rest /= n;
+            const double fraction = n == 1 ? 0.5 : static_cast<double>(k) / static_cast<double>(n - 1);
+            result[row * dimension + column] = ranges[column].first
+                + (ranges[column].second - ranges[column].first) * fraction;
+        }
+    }
+    return result;
+}
+
 // Points on a multisine target tube, x(tau) = offset + sum a_k sin(w_k tau + phi_k) in the
 // first state and its derivative in the second (when present), at `count` times spread over
 // tau_span (end excluded), plus Gaussian jitter of standard deviation jitter[i] per state.
@@ -235,6 +262,7 @@ std::vector<double> generate(const json::Value& spec,
     const std::size_t dimension = system.descriptor().stateDimension;
     const std::string mode = spec.at("mode").string("default");
     if (mode == "stratified") return stratified(spec, dimension, count);
+    if (mode == "grid") return grid(spec, dimension, count);
     if (mode == "target_tube") return targetTube(spec, dimension, count);
     if (mode == "continue_from") return continuation(spec, dimension, count);
     if (mode == "archive_states") return archiveStates(spec, dimension, count);
@@ -348,7 +376,7 @@ std::vector<double> generate(const json::Value& spec,
 
 std::vector<std::string> supportedOdeInitialConditionModes() {
     return {"default", "explicit", "uniform", "normal", "sphere", "ellipsoid",
-            "stratified", "target_tube", "concatenate", "continue_from", "archive_states", "file"};
+            "stratified", "grid", "target_tube", "concatenate", "continue_from", "archive_states", "file"};
 }
 
 OdeInitialConditionSet resolveOdeInitialConditions(const json::Value& job) {

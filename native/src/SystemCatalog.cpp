@@ -18,6 +18,9 @@
 // "regions" (SpectralRegions.hpp): id, part (point | continuous), function_space, multiplicity, description, pieces
 // [{"real": [low, high], "imag": [low, high], "open": [4 booleans]}] whose bounds are expressions or "-inf" / "inf",
 // conditions, derivation, references and requires; "label" and "space_label" are the same in TeX for plots. "lattices": id, generators (entry ids), function_space and the same.
+// Either may carry "completeness": {"status": "proved" | "open", "statement": the theorem, hypotheses and domain}. A region
+// with "orders": [k, ...] is one region per smoothness order k: "<k>" in its id and texts becomes k, and k is defined for
+// its bounds (e.g. C^k eigenvalues Re lambda < k lambda_slow; docs/architecture/EIGENFUNCTION_OBJECTS.md).
 // Expressions name the system's state, its parameters, its
 // dimensionless groups and the driver (driver_amplitude, driver_frequency_hz, driver_phase_radians).
 #include "DynamicalKnowledgeInternal.hpp"
@@ -141,17 +144,40 @@ std::vector<SpectralSetEntry> catalogSpectralSets(const SystemDescriptor& d, con
     std::vector<SpectralSetEntry> out;
     for (const char* kind : {"regions", "lattices"})
         for (const auto& e : catalog.at(kind).array()) {
+          std::vector<std::string> orders{""};   // one pass; "orders" makes one per smoothness order
+          if (const auto& list = e.at("orders"); !list.isNull()) {
+              orders.clear();
+              for (const auto& k : list.array()) {
+                  const auto n = k.number();
+                  if (!(n >= 1) || n != std::floor(n)) throw std::invalid_argument("catalogue " + d.identifier + ": orders are integers >= 1");
+                  orders.push_back(std::to_string(static_cast<long long>(n)));
+              }
+          }
+          for (const auto& order : orders) {
+            const auto text = [&](const char* key) {   // "<k>" becomes the order
+                auto out = e.at(key).string();
+                for (auto at = out.find("<k>"); !order.empty() && at != std::string::npos; at = out.find("<k>", at + order.size()))
+                    out.replace(at, 3, order);
+                return out;
+            };
+            const auto defined = shared + (order.empty() ? std::string() : "k = " + order + "; ");
             SpectralSetEntry s;
-            s.id = e.at("id").string();
+            s.id = text("id");
             s.kind = kind[0] == 'r' ? "region" : "lattice";
             s.part = e.at("part").string("point");
-            s.functionSpace = e.at("function_space").string();
+            s.functionSpace = text("function_space");
             s.multiplicity = e.at("multiplicity").string();
-            s.description = e.at("description").string();
-            s.label = e.at("label").string();
-            s.spaceLabel = e.at("space_label").string();
+            s.description = text("description");
+            s.label = text("label");
+            s.spaceLabel = text("space_label");
             s.conditions = e.at("conditions").string();
-            s.derivation = e.at("derivation").string();
+            s.derivation = text("derivation");
+            if (const auto& c = e.at("completeness"); !c.isNull()) {
+                s.completeness = c.at("status").string();
+                s.completenessStatement = c.at("statement").string();
+                if (s.completeness != "proved" && s.completeness != "open")
+                    throw std::invalid_argument("catalogue " + d.identifier + "/" + s.id + ": completeness status is proved or open");
+            }
             for (const auto& key : e.at("references").array()) {
                 const auto text = catalog.at("references").at(key.string()).string();
                 s.references.push_back(text.empty() ? key.string() : text);
@@ -165,8 +191,8 @@ std::vector<SpectralSetEntry> catalogSpectralSets(const SystemDescriptor& d, con
                     if (std::holds_alternative<double>(v.storage())) { std::ostringstream o; o.precision(17); o << v.number(); return o.str(); }
                     return v.string();
                 };
-                piece.realLow = shared + bound(p.at("real").array().at(0), "-inf"); piece.realHigh = shared + bound(p.at("real").array().at(1), "inf");
-                piece.imagLow = shared + bound(p.at("imag").array().at(0), "-inf"); piece.imagHigh = shared + bound(p.at("imag").array().at(1), "inf");
+                piece.realLow = defined + bound(p.at("real").array().at(0), "-inf"); piece.realHigh = defined + bound(p.at("real").array().at(1), "inf");
+                piece.imagLow = defined + bound(p.at("imag").array().at(0), "-inf"); piece.imagHigh = defined + bound(p.at("imag").array().at(1), "inf");
                 if (const auto& open = p.at("open"); !open.isNull())
                     for (int k = 0; k < 4; ++k) piece.open[k] = open.array().at(std::size_t(k)).boolean(true);
                 s.pieces.push_back(std::move(piece));
@@ -175,6 +201,7 @@ std::vector<SpectralSetEntry> catalogSpectralSets(const SystemDescriptor& d, con
                 throw std::invalid_argument("catalogue " + d.identifier + ": a region needs an id and pieces, a lattice an id and generators");
             s.applicable = satisfied(e.at("requires"), shared, d.stateNames, constants, d.identifier + "/" + s.id);
             out.push_back(std::move(s));
+          }
         }
     return out;
 }

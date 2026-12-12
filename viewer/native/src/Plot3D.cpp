@@ -76,7 +76,8 @@ bool Plot3DCameraState::operator==(const Plot3DCameraState& other) const {
     return azimuthDegrees == other.azimuthDegrees
         && elevationDegrees == other.elevationDegrees
         && zoom == other.zoom && panX == other.panX && panY == other.panY
-        && projection == other.projection && boxAxes == other.boxAxes;
+        && projection == other.projection && boxAxes == other.boxAxes
+        && equalHorizontalAxes == other.equalHorizontalAxes;
 }
 
 bool Plot3DControlBounds::contains(double x, double y) const {
@@ -98,8 +99,9 @@ void Plot3DCamera::normalize() {
     state_.azimuthDegrees = finiteOr(state_.azimuthDegrees, 42.0);
     state_.azimuthDegrees = std::fmod(state_.azimuthDegrees, 360.0);
     if (state_.azimuthDegrees < 0.0) state_.azimuthDegrees += 360.0;
-    state_.elevationDegrees = std::clamp(
-        finiteOr(state_.elevationDegrees, 24.0), -89.0, 89.0);
+    const double elevationLimit = state_.boxAxes ? 90.0 : 89.0;
+    state_.elevationDegrees = std::clamp(finiteOr(state_.elevationDegrees, 24.0),
+                                          -elevationLimit, elevationLimit);
     state_.zoom = std::clamp(finiteOr(state_.zoom, 1.0), 0.12, 16.0);
     state_.panX = std::clamp(finiteOr(state_.panX, 0.0), -4.0, 4.0);
     state_.panY = std::clamp(finiteOr(state_.panY, 0.0), -4.0, 4.0);
@@ -179,8 +181,10 @@ Plot3DProjectedPoint Plot3DCamera::project(
         bounds.maximum.z - bounds.minimum.z, 1.0e-14});
     Plot3DPoint normalized = subtract(point, center);
     if (state_.boxAxes) {  // each axis fills the box independently
-        normalized.x *= 2.0 / std::max(bounds.maximum.x - bounds.minimum.x, 1.0e-14);
-        normalized.y *= 2.0 / std::max(bounds.maximum.y - bounds.minimum.y, 1.0e-14);
+        const double xSpan = std::max(bounds.maximum.x - bounds.minimum.x, 1.0e-14);
+        const double ySpan = std::max(bounds.maximum.y - bounds.minimum.y, 1.0e-14);
+        normalized.x *= 2.0 / (state_.equalHorizontalAxes ? std::max(xSpan, ySpan) : xSpan);
+        normalized.y *= 2.0 / (state_.equalHorizontalAxes ? std::max(xSpan, ySpan) : ySpan);
         normalized.z *= 2.0 / std::max(bounds.maximum.z - bounds.minimum.z, 1.0e-14);
     } else {
         normalized.x *= 2.0 / span;
@@ -245,6 +249,9 @@ Figure plot3DDisplayFigure(const Figure& figure) {
     Figure result = figure;
     for (auto& trace : result.traces)
         for (auto& z : trace.z) z = scale.forward(z);
+    for (auto& annotation : result.annotations)
+        if (annotation.z) annotation.z = scale.forward(*annotation.z);
+    if (result.heightFloor3D) result.heightFloor3D = scale.forward(*result.heightFloor3D);
     return result;
 }
 
@@ -277,6 +284,8 @@ Plot3DBounds plot3DBounds(const Figure& figure) {
     expand(result.minimum.x, result.maximum.x);
     expand(result.minimum.y, result.maximum.y);
     expand(result.minimum.z, result.maximum.z);
+    if (figure.heightFloor3D && *figure.heightFloor3D < result.maximum.z)
+        result.minimum.z = *figure.heightFloor3D;
     return result;
 }
 

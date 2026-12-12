@@ -1,0 +1,44 @@
+{
+  "schema": "dynsyslab.compute-job/v1",
+  "kind": "solve",
+  "label": "pendulum-multistart-sweep",
+  "description": "Coexisting attractors of the driven damped pendulum theta'' + 0.75 theta' + 2.25 sin(theta) = 2.25 gamma cos(t) (Taylor, Classical Mechanics, 2005, sec. 12.5-12.7), gamma 1.06 to 1.10, from four starts (theta, theta') = (-pi/2, 0), (pi/2, 0), (0, 2.8), (0, -2.8). Each start continues its own orbit from one gamma to the next; the Viewer colours the samples by start. Reverse start and stop (1.10 to 1.06) to run the continuation downward and see hysteresis. Orbits already in the point store (from earlier sweeps with the same settings) are reused. Submit with: dynsyslab-cli sweep submit examples/native/pendulum-multistart-sweep.json --detach",
+  "system": {
+    "name": "nonlinear_pendulum",
+    "parameters": {"length_m": 1.0, "mass_kg": 1.0, "gravity_m_s2": 2.25, "damping_n_m_s": 0.75},
+    "driver": {"amplitude": 2.385, "frequency_hz": 0.15915494309189535, "phase_rad": 0.0}
+  },
+  "time": {
+    "start": 0.0,
+    "transient_cycles": 500,
+    "retained_cycles": 128,
+    "samples_per_cycle": 64,
+    "coordinate_system": "dimensional"
+  },
+  "initial_conditions": {
+    "mode": "explicit",
+    "count": 4,
+    "values": [[-1.5707963267948966, 0.0], [1.5707963267948966, 0.0], [0.0, 2.8], [0.0, -2.8]]
+  },
+  "controller": {"kind": "none"},
+  "solver": {"method": "dop853", "rtol": 1e-10, "atol": 1e-12, "max_internal_steps": 1000000000},
+  "campaign": {
+    "enabled": true,
+    "kind": "bifurcation_sweep",
+    "systems_per_job": 10,
+    "axes": [
+      {"path": "system.driver.amplitude", "label": "gamma", "scale": 2.25,
+       "start": 1.06, "stop": 1.10, "points": 401}
+    ],
+    "sweep": {
+      "sampling": "stroboscopic",
+      "value_component": 0,
+      "wrap_period": 6.283185307179586,
+      "value_label": "theta (wrapped)",
+      "continuation": true,
+      "cycles_per_block": 256,
+      "status_interval_seconds": 5
+    }
+  },
+  "queue": {"retry_limit": 2}
+}

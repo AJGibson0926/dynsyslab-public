@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -33,6 +34,12 @@ struct QueueSubmitResult {
     std::string reusedJob;            // an identical completed job; nothing new was queued
     json::Value extensionCandidates;  // shorter or longer completed runs of the same solve
     std::string extendedFrom;         // queue.reuse "extend": the shorter job continued
+    std::size_t orbitCount{};         // a sweep: planned orbits (point x start)
+    std::size_t reusedOrbits{};       // ... of which the point store already held this many
+    // The campaign was already registered (its id is the content hash of its spec): nothing new was
+    // queued; its failed, cancelled, paused or quarantined jobs were requeued (jobIds lists them).
+    bool existingCampaign{};
+    std::size_t registeredChunks{};   // chunks an interrupted registration had left out, added now
     [[nodiscard]] json::Value toJson() const;
 };
 
@@ -45,6 +52,11 @@ struct QueueServeOptions {
     std::size_t maxJobs{};         // 0: unlimited
     double idleExitSeconds{-1.0};  // < 0: never exit when idle
     double watchdogGraceSeconds{120.0};
+    // Steward pass interval: requeue jobs whose local worker process died, refresh unfinished
+    // sweeps' status files (Sweep.hpp). <= 0 disables it.
+    double stewardSeconds{5.0};
+    // Called on every steward pass (the scheduler's heartbeat file, QueueService.hpp).
+    std::function<void()> stewardHook;
     // When set, each claimed job is written to job_manager/remote/<id>.json and the command
     // runs with {job_file}, {job_id}, {archive_root} and {result_file} substituted.
     std::string commandTemplate;
@@ -87,6 +99,11 @@ public:
 
     [[nodiscard]] const std::filesystem::path& archiveRoot() const { return archiveRoot_; }
     [[nodiscard]] const std::filesystem::path& database() const { return database_; }
+
+    // A registered campaign submitted again, or `campaign resume`: requeues its failed, cancelled, paused
+    // and quarantined jobs with a fresh retry budget, and registers (one transaction) the chunks an
+    // interrupted registration left out, with `queueBlock` (null: a registered chunk's) as their queue.
+    [[nodiscard]] QueueSubmitResult resumeCampaign(const std::string& campaignId, const json::Value& queueBlock = {});
 
 private:
     QueueRunResult runRemote(const dynsyslab::core::JobRecord& job,

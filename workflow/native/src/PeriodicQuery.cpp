@@ -5,6 +5,7 @@
 namespace dynsyslab::workflow {
 core::json::Value evaluatePeriodicSnapshotQuery(const core::json::Value&);
 core::json::Value evaluatePeriodicSpectralQuery(const core::json::Value&);
+core::json::Value evaluateEnsembleFloquetQuery(const core::json::Value&);
 core::json::Value evaluatePeriodicControlQuery(const core::json::Value&,const math::PeriodicAtlas&);
 core::json::Value evaluatePeriodicIdentificationQuery(const core::json::Value&,const math::PeriodicAtlas&);
 core::json::Value evaluatePeriodicFeatureQuery(const core::json::Value&,const math::PeriodicAtlas&);
@@ -25,6 +26,7 @@ math::FourierSeries series(const J& q){math::FourierSeries s{num(q.at("angular_f
 core::json::Value evaluatePeriodicQuery(const core::json::Value& q){
     if(q.at("schema").string()!="dynsyslab.periodic-query/v1")throw std::invalid_argument("Expected periodic-query/v1");
     const auto operation=q.at("operation").string();
+    if(operation=="ensemble_floquet"||operation=="ensemble_floquet_benchmark")return evaluateEnsembleFloquetQuery(q);
     if(operation=="snapshot_pairs")return evaluatePeriodicSnapshotQuery(q);
     if(operation=="spectral_sweep"||operation=="spectral_compare"||operation=="quadrature_audit"||operation=="delay_fit"||operation=="delay_forecast_audit"||operation=="packet_features")return evaluatePeriodicSpectralQuery(q);
     std::vector<math::PeriodicAtlasKnot> knots;

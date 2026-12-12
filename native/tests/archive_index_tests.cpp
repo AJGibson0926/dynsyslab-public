@@ -1,9 +1,14 @@
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
 
+#include <sqlite3.h>
+
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 void require(bool value, const char* message) {
@@ -65,6 +70,27 @@ int main() {
             !dynsyslab::core::loadArchiveCatalogSnapshot(
                 root, "archive-index-test", 7).has_value(),
             "archive changes invalidate derived catalog snapshots");
+
+    // Every solve job indexes its own archives on publication. A job that finds the index's write lock held
+    // (another job's commit, or the Viewer reconciling a large root) waits for it instead of failing with
+    // "database is locked" after the old 10 s.
+    dynsyslab::core::writeNpzAtomic(source, record);
+    std::atomic<bool> locked{false};
+    std::thread holder([&] {
+        sqlite3* other = nullptr;
+        sqlite3_open(dynsyslab::core::archiveIndexPath(root).u8string().c_str(), &other);
+        sqlite3_exec(other, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr);
+        locked = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10500));  // longer than the old 10 s limit
+        sqlite3_exec(other, "COMMIT", nullptr, nullptr, nullptr);
+        sqlite3_close(other);
+    });
+    while (!locked) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    std::size_t waited = 0;
+    try { waited = dynsyslab::core::indexArchiveFiles(root, {source}).indexed; } catch (...) {}
+    holder.join();
+    require(waited == 1, "indexing waits for another connection's long write instead of failing");
+
     std::filesystem::remove_all(root, ignored);
     std::cout << "archive index tests passed\n";
     return 0;

@@ -1,0 +1,14 @@
+{
+  "schema": "dynsyslab.analytic-query/v1",
+  "operation": "map_shadow_curves",
+  "family": {
+    "name": "logistic"
+  },
+  "first": 2.8,
+  "last": 4,
+  "points": 241,
+  "max_period": 6,
+  "iterates": 6,
+  "orbit_transient": 1000,
+  "orbit_samples": 128
+}

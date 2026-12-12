@@ -139,6 +139,91 @@ numerics zero-order hold, and the numerics CARE.
   (linearization) and says nothing about global ambiguity (distinct states with similar
   output histories).
 
+**Loops with a given controller and root locus** (`LoopAnalysis.hpp`)
+- `analyzeFeedback(plant, controller)`: `u = -e^{-sT} (C(s) + sum_k K_k e^{-s tau_k}) y` around a single-input
+  plant. `C` is a static gain, a state-space compensator or a transfer function (`transferFunctionModel`); the
+  taps are a delay-line (history) controller. Returns margins including the **delay margin**, the gang of four
+  `S`, `T`, `P S`, `C S` (Astrom & Murray 2008), open- and closed-loop poles and zeros (delay-free loops), and
+  the Nyquist count `Z` of closed-loop unstable poles (argument principle for delayed loops; Nyquist 1932).
+- `rootLocus(loop, gains)`: poles of `1 + k L = 0` with matched branches and the stable gain intervals
+  (Evans 1948, 1950). Delay-free loops only.
+
+## `loop_analysis` workflow method
+
+Analyzes controllers you already have; nothing is designed. Several loops go in one archive, so a model's loop
+and the plant's own linearization can be compared.
+
+```json
+{"schema": "dynsyslab.compute-job/v1", "kind": "postprocess", "label": "loops",
+ "sources": ["plant.npz"],
+ "methods": [{"name": "loop_analysis", "settings": {"loops": [
+   {"name": "model", "plant": {"A": [[-0.06, 6.28], [-6.28, -0.06]], "B": [0, 1], "C": [[1, 0], [0, 1]]},
+    "controller": {"gain": [0.2, 1.1]}},
+   {"name": "sampled", "controller": {"gain": [2.0]}, "input_delay": 0.05}]}}]}
+```
+
+| Setting | Meaning |
+|---|---|
+| `loops[].name`, `label` | unique id and legend text |
+| `loops[].plant` | `{A, B, C[, D]}`; omitted: those arrays of the source archive |
+| `loops[].controller` | `{"gain": [...]}`, `{"A","B","C","D"}`, `{"numerator","denominator"}`, and/or `{"taps": [{"delay", "gain"}]}`; sign convention `u = -C y` |
+| `loops[].input_delay` | pure delay in model time units |
+| other controllers | `{"pid": {"kp","ki","kd","filter_time"}}` or `{"pid": {"ziegler_nichols": {"type","ultimate_gain","ultimate_period"}}}`; `{"zeros","poles","overall_gain"}` (lead, lag, notch) |
+| designs | `{"pole_placement": {"poles"}}`, `{"lqr": {"state_penalty","input_penalty"}}` (plant `C = I`), `{"lqg": {..., "process_covariance","measurement_covariance"}}` |
+| `step_responses` | `{"horizon","samples"}`: reference and input-disturbance steps (delay-free loops) |
+| `loops[].open_loop` | the controller is a prefilter with no feedback |
+| `loops[].reference`, `unit_dc_gain` | which output follows the reference; prefilter to unit DC gain |
+| `root_locus`, `root_locus_gains` | default on; multipliers of the loop (default 0 and 400 points on 1e-3..1e3) |
+| `frequency_points` | base grid (default 2000), refined where the curve turns |
+
+A job whose loops all state their plants needs no sources (`"sources": []`). Worked example:
+`examples/native/case-studies/classical-servo`.
+
+Run with `dynsyslab-cli run job.json`; plot with the Viewer views `nyquist`, `loop_bode`, `sensitivity`,
+`gang_of_four`, `root_locus` and `step_response`. Arrays are `loop__<name>__*`; metadata `loop_robustness.<name>` holds every
+margin (null = infinite). `linear_systems` loops also record `delay_margin` now. These are linear, local
+statements: they say nothing about large excursions from the operating point.
+
+## `controller_loops`: the classical loop of a Koopman controller
+
+Reads a control run (the source), rebuilds its controller from the controller and solver blocks the run recorded about
+itself (or from `controller` / `solver` settings, when no run is kept), and freezes it at each time in `times` along the
+target (default state: the target state; `state` overrides). Plant and law are linearized by central differences at
+`(x0, u0)`, then closed by the same `loop_analysis` as above, so the archive and Viewer views are the same.
+
+| Law | Plant output | Controller `u = -C(s) y` |
+|---|---|---|
+| state law (exact ψ, ResDMD, static ψ(e(x))) | `y = x` | `C = -du/dx`, a gain row |
+| causal-history law on a window of the measured echo | `y = e = ∇e · x` | delay line `-Σ w_j e^{-s (L-1-j) T}`, `w_j = du/dy_j`, window length `L`, sample interval `T` |
+
+A sampled law adds the zero-order hold as an input delay of half a sample to first order (Åström & Wittenmark,
+*Computer-Controlled Systems*, 3rd ed., 1997, §7.3); loops with a delay report margins and the argument-principle count,
+and list no poles. The coefficients are frozen at `t0`, as in `tracking_prediction`: the verdicts describe the loop at that
+time, not the time-varying loop. Laws with their own state (`input_memory`, estimators) and history laws that also read the
+state are refused. Tests: `dynsyslab_principal_postprocess_tests` (open-loop poles of the plant at the equilibrium are the
+eigenvalue pair, the principal-eigenfunction loop is stable and more damped); for a history law the stable/unstable
+verdicts at ten times agree with the frozen sampled loop of `tracking_prediction`.
+
+## `controller_floquet`: stability of the time-varying loop
+
+`controller_loops` freezes the loop at single times. Where the target is periodic the linearization along it is a periodic
+linear system, and its stability is that of the **monodromy matrix**, the product of the one-sample matrices over one period
+(Floquet 1883; Hartman 1964, *Ordinary Differential Equations*, ch. IV; sampled data: Åström & Wittenmark 1997, ch. 7).
+`{"name": "controller_floquet", "settings": {"period": P, "controller": ..., "solver": ..., "start": 0}}` reads the same run as
+`controller_loops` and divides the period into `P / T` samples (`T` the control clock, the history transform's sample interval
+for a window law; `samples_per_period` overrides).
+
+| Law | One-sample matrix |
+|---|---|
+| state law | `Φ_k + Γ_k (du/dx)_k`, the zero-order hold of the plant linearised at `(x_d(t_k), u_d(t_k))` |
+| causal-history law | the frozen sampled loop of `tracking_prediction` on `[x_k, y_{k-1} … y_{k-L+1}]` |
+
+The archive's `controller_floquet` block holds the multipliers, the exponents `ln μ / P`, the spectral radius, `stable`
+(radius < 1), the Frobenius norm of the monodromy and its peak over the period (`partial_product_norm` is stored against time).
+Like the other steps it describes the linearization on the target, not large excursions, and a period that is not a multiple of
+the clock is rounded into equal samples. Test: at the equilibrium (a target of vanishing amplitude) the leading exponent equals
+the least damped closed-loop pole of `controller_loops` with the continuous clock, to within the 0.002 clock's effect.
+
 ## Balanced-truncation sidecars for estimation and control
 
 `designReducedLQE` / `designReducedKoopmanLQE` balance `(A, G, C)`, where `G` is
@@ -296,6 +381,9 @@ the K-ROM's eigenvalues, eigenfunctions and `B_ψ`.
   the LQR loop on a minimum-phase plant, both gain margins and the sensitivity
   peaks of `2/(s+1)³`, transfer function of `(s+2)/((s+1)(s+3))`, a reported
   cancellation, Bode magnitude and unwrapped phase.
+- `dynsyslab_loop_robustness_tests` also covers given controllers: delay margins of `2/(s+1)` and `2/(s-1)`,
+  Nyquist counts either side of them (input delay and delay tap), gang-of-four closed forms, the root-locus
+  limit `k = 8` of `1/(s+1)^3`, and agreement with the state-feedback and LQG loops.
 - `dynsyslab_empirical_observability_tests`: the empirical gramian of a linear Duffing
   plant equals the finite-horizon gramian, descending positive eigenvalues, the output
   Jacobian, both Cramér–Rao bounds, scaling `S W S`, a nonlinear case.

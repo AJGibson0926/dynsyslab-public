@@ -35,6 +35,7 @@ json::Value::Object summary(const LoopRobustness& r) {
         {"gain_margin_lower", r.gainMarginLower},
         {"gain_margin_upper_db", finiteOrNull(20.0 * std::log10(r.gainMarginUpper))},
         {"phase_margin_deg", finiteOrNull(r.phaseMargin)},
+        {"delay_margin", finiteOrNull(r.delayMargin)},
         {"phase_crossover", finiteOrNull(r.phaseCrossover)},
         {"gain_crossover", finiteOrNull(r.gainCrossover)},
         {"minimum_return_difference", r.minimumReturnDifference},

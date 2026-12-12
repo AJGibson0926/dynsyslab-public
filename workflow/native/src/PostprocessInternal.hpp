@@ -111,6 +111,11 @@ std::filesystem::path runLinearAnalysis(const std::filesystem::path& source,
     const json::Value& settings,const std::filesystem::path& root,const std::string& label);
 std::filesystem::path runLinearSystems(const std::filesystem::path& source,
     const json::Value& settings,const std::filesystem::path& root,const std::string& label);
+// A loop_analysis whose loops all state their plants: the settings are written as its source record.
+std::filesystem::path runInlineLoopAnalysis(const json::Value& settings,
+    const std::filesystem::path& root,const std::string& label);
+std::filesystem::path runLoopAnalysis(const std::filesystem::path& source,
+    const json::Value& settings,const std::filesystem::path& root,const std::string& label);
 std::filesystem::path runEmpiricalObservability(const std::filesystem::path& source,
     const json::Value& settings,const std::filesystem::path& root,const std::string& label);
 // The input a coordinate change reads: a measured window integral reads its measurement array,

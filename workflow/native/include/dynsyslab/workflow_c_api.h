@@ -43,6 +43,11 @@ DSL_WORKFLOW_API dsl_status dsl_workflow_phase_space_json(
 /* List or add a system paper using dynsyslab.research-query/v1. */
 DSL_WORKFLOW_API dsl_status dsl_workflow_research_json(
     const char* query_json, const char* archive_root_utf8, dsl_workflow_result_handle** output);
+/* Explicitly queue a range with dynsyslab.sweep-refinement/v1. */
+DSL_WORKFLOW_API dsl_status dsl_workflow_sweep_trajectory_json(
+    const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** out);
+DSL_WORKFLOW_API dsl_status dsl_workflow_submit_sweep_refinement_json(
+    const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** output);
 /* Read-only system-owned analytic and special-function queries (v1 schemas). */
 DSL_WORKFLOW_API dsl_status dsl_workflow_analytic_json(
     const char* query_json, dsl_workflow_result_handle** output);

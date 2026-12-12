@@ -3,6 +3,7 @@
 #include "PlotExportData.hpp"
 
 #include "DomainColor.hpp"
+#include "SweepLod.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "dynsyslab_viewer/PlotScale.hpp"
 
@@ -73,13 +74,54 @@ std::string exportColor(const Trace& trace, std::size_t index) {
     return trace.color.empty() ? kPalette[index % 10] : trace.color;
 }
 
-Payload exportSelection(const Payload& payload, const PlotExportOptions& options) {
-    if (!options.figure) return payload;
-    if (*options.figure >= payload.figures.size()) throw std::invalid_argument("Figure index is out of range");
+Payload exportSelection(const Payload& payload, const PlotExportOptions& options, int width, int height) {
     Payload one = payload;
-    one.figures = {payload.figures[*options.figure]};
-    one.figures[0].dashboardPage = -1;
-    one.pageLabels.clear(); one.layout.clear(); one.columns = 1;
+    if (options.figure) {
+        if (*options.figure >= payload.figures.size()) throw std::invalid_argument("Figure index is out of range");
+        one.figures = {payload.figures[*options.figure]};
+        one.figures[0].dashboardPage = -1;
+        one.pageLabels.clear(); one.layout.clear(); one.columns = 1;
+    }
+    // Vector/HTML exports get a bounded display-resolution selection too, instead of empty traces
+    // or millions of SVG elements. The native Viewer can still zoom down to the original samples.
+    for (auto& figure : one.figures) {
+        if (!figure.sweepData || std::any_of(figure.traces.begin(), figure.traces.end(),
+            [](const auto& trace) { return !trace.x.empty(); })) continue;
+        const auto limits = automaticAxisLimits(figure);
+        SweepProjection projection{{limits.xMin, limits.xMax, limits.yMin, limits.yMax},
+            std::clamp(width, 1, 2048), std::clamp(height, 1, 2048)};
+        if (options.xRange) { projection.view.x0 = options.xRange->first; projection.view.x1 = options.xRange->second; }
+        if (options.yRange) { projection.view.y0 = options.yRange->first; projection.view.y1 = options.yRange->second; }
+        if (!(projection.view.x1 > projection.view.x0 && projection.view.y1 > projection.view.y0))
+            throw std::invalid_argument("Invalid sweep export range");
+        const double period = figure.sweepWrapPeriod;
+        if (period > 0 && projection.view.y1 - projection.view.y0 <= period
+            && (projection.view.y0 < -period / 2 || projection.view.y1 > period / 2))
+            projection.valuePeriod = period;
+        std::vector<bool> occupied(std::size_t(projection.width) * projection.height);
+        std::map<std::uint16_t, Trace> traces;
+        const auto mode = std::min<std::size_t>(4, figure.sweepMode);
+        SweepLodStats statistics;
+        for (const auto& part : figure.sweepData->parts) part.visit(projection, [&](const SweepPoint& point, std::uint64_t) {
+            const auto& v = projection.view;
+            const int x = std::clamp(int((point.x - v.x0) / (v.x1 - v.x0) * projection.width), 0, projection.width - 1);
+            const int y = std::clamp(int((point.y - v.y0) / (v.y1 - v.y0) * projection.height), 0, projection.height - 1);
+            const auto cell = std::size_t(y) * projection.width + x;
+            if (occupied[cell]) return;
+            occupied[cell] = true;
+            const auto category = point.orbit < part.styles.size() ? part.styles[point.orbit].at(mode, point.sample) : std::uint16_t{0};
+            auto& trace = traces[category]; trace.x.push_back(point.x); trace.y.push_back(point.y);
+            trace.marker = true; trace.lineStyle = "none"; trace.opacity = 0.7;
+            if (mode < figure.sweepModes.size()) {
+                const auto& colors = figure.sweepModes[mode];
+                if (category < colors.colors.size()) trace.color = colors.colors[category];
+                if (category < colors.labels.size()) trace.label = colors.labels[category];
+            }
+        }, {}, statistics);
+        figure.traces.clear();
+        for (auto& entry : traces) figure.traces.push_back(std::move(entry.second));
+        figure.notes.push_back("Display level of detail from " + std::to_string(figure.sweepData->count) + " original samples");
+    }
     return one;
 }
 

@@ -548,6 +548,22 @@ unit circle) and the line Re μ = −σ is continuous spectrum, the eigenvalues'
 with every function of the energy and continuous spectrum on the whole imaginary axis: Ω(E) falls from ω₀ = √(3κG − S) toward 0
 (about E^{−1/3}), so the bands n Ω(E) cover it (Mezić 2020, section 11).
 
+**Smoothness orders and completeness.** Between C⁰ and C^∞, a region with `"orders": [1, 2, 3]` loads one region per order k
+(`"<k>"` in its id and texts becomes k, and `k` is defined for its bounds): non-polynomial C^k eigenfunctions exist exactly for
+Re μ < k λ_slow, λ_slow the largest real part of the linearization (functions |ψ_slow|^ν, ν > k not an integer), and off the
+lattice none has Re μ > k λ_slow (Kvalheim and Revzen 2021, Prop. 6); the line itself is open. Any region or lattice may carry
+`"completeness": {"status": "proved" | "open", "statement": ...}`, archived as `completeness` and `completeness_statement`:
+"proved" means the set holds every eigenfunction of its function space on its stated domain. The proofs: on a basin every
+eigenfunction is e^{−μτ(x)} g(σ(x)), with τ and σ the time and point at which the orbit crosses a closed surface around the
+equilibrium, for any μ and any g, so the function space decides everything at the equilibrium; the C^∞ lattice is complete when
+the field is C^∞, the linearization diagonalizable and the rates non-resonant (Kvalheim and Revzen 2021, Thm. 3; Thm. 4 for an
+attracting cycle). A planar lattice function is unbounded at its basin's boundary, so a phase space with several basins (Duffing,
+the pendulum's cylinder) has no globally smooth eigenfunctions but constants. The viscous RPE has one basin, the whole phase space
+(its energy decreases, its sublevel sets are compact for κ ≥ 1, and it has one equilibrium), so its lattice is its complete smooth
+spectrum. On escaping orbits (Morse, Pöschl–Teller, Kepler with H at or above the escape energy) every μ is a C⁰ eigenvalue and
+L² has none. Lattices whose non-resonance or basin is unchecked (Lorenz, Rössler, Chua, Hindmarsh–Rose, Hodgkin–Huxley, the
+Van der Pol node, Marmottant across its kink, Reddy–Szeri, Liu, FPUT, Hénon–Heiles) are marked "open".
+
 **Isochrons, isostables and B_ψ as fields** (stage `domain_field`). `operation: "phase_amplitude"` turns an eigenfunction (from the
 library, any krom, or a `laplace_average`) into its phase arg ψ, whose level sets are the isochrons, and ln|ψ|/Re λ, whose level
 sets are the isostables (Mauroy, Mezić and Moehlis 2013, *Physica D* 261:19-30). `operation: "input_action"` is ∇ψ·g, the

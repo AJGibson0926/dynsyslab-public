@@ -185,6 +185,8 @@ bool PlotCanvas::setAxisLimits(std::size_t panel, std::optional<AxisLimits> limi
 }
 
 void PlotCanvas::paint(HDC target, bool interactive) {
+    if (sweepMode()) { paintSweep(target, interactive); return; }
+    if (interactive && !sweepTools_.empty()) syncSweepTooltips({});
     RECT client{}; GetClientRect(window_, &client);
     const int width = std::max(1L, client.right), height = std::max(1L, client.bottom);
     const float renderScale = 1.0f;
@@ -227,7 +229,7 @@ void PlotCanvas::paint(HDC target, bool interactive) {
                 ? hovered3DControl_ : Plot3DControl::none;
             const PlotTransform transform = drawCachedPanel(
                 graphics, entry.first, *entry.second, card, limits(entry.first),
-                cameraState, hoveredControl);
+                cameraState, hoveredControl, interactive);
             const RECT cardRect = panelRectangle(card);
             PanelHitRegion hit;
             hit.visualIndex = visualIndex; hit.figureIndex = entry.first;
@@ -315,7 +317,9 @@ void PlotCanvas::paint(HDC target, bool interactive) {
                     cardWidth*placement.columnSpan+gap*(placement.columnSpan-1),
                     scrollRowHeight_*placement.rowSpan+gap*(placement.rowSpan-1));
                 if (card.GetBottom() <= 0 || card.Y >= height) {
-                    queueCachedPanel(displayed[placement.panel].first,card); continue;
+                    if (!displayed[placement.panel].second->sweepData)
+                        queueCachedPanel(displayed[placement.panel].first,card);
+                    continue;
                 }
                 renderPanel(placement.panel,displayed[placement.panel],card);
             }

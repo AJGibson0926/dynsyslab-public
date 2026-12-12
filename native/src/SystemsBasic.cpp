@@ -177,10 +177,15 @@ std::unique_ptr<ODESystem> lorenz(SystemConfiguration configuration) {
         return std::vector<double>{-sigma, sigma, 0.0, rho - x[2], -1.0, -x[0],
                                    x[1], x[0], -beta};
     };
+    // The equations as expressions too: equilibria, the library's series and principal_eigenfunctions need them (EquilibriumSeries.hpp).
+    const auto x = AnalyticExpression::state(3, 0), y = AnalyticExpression::state(3, 1), z = AnalyticExpression::state(3, 2);
     return std::make_unique<FunctionalSystem>(descriptorFor("lorenz"), configuration,
         selectedInitial(configuration, {1.0, 1.0, 1.0}), rhs, jacobian,
         [](const double*) { return std::vector<double>{1.0, 0.0, 0.0}; },
-        [](double, const double* x) { return genericInvalid(x, 3); });
+        [](double, const double* x) { return genericInvalid(x, 3); }, std::vector<double>{}, std::vector<Observable>{},
+        std::map<std::string, std::string>{}, std::map<std::string, std::vector<std::string>>{},
+        std::vector<AnalyticExpression>{sigma * (y - x), x * (rho - z) - y, x * y - beta * z},
+        std::vector<AnalyticExpression>{AnalyticExpression::constant(1., 3), AnalyticExpression::constant(0., 3), AnalyticExpression::constant(0., 3)});
 }
 
 std::unique_ptr<ODESystem> rossler(SystemConfiguration configuration) {
@@ -200,10 +205,14 @@ std::unique_ptr<ODESystem> rossler(SystemConfiguration configuration) {
     auto jacobian = [a, c](double, const double* x) {
         return std::vector<double>{0,-1,-1, 1,a,0, x[2],0,x[0]-c};
     };
+    const auto x = AnalyticExpression::state(3, 0), y = AnalyticExpression::state(3, 1), z = AnalyticExpression::state(3, 2);
     return std::make_unique<FunctionalSystem>(descriptorFor("rossler"), configuration,
         selectedInitial(configuration, initial), rhs, jacobian,
         [](const double*) { return std::vector<double>{1,0,0}; },
-        [](double, const double* x) { return genericInvalid(x, 3); });
+        [](double, const double* x) { return genericInvalid(x, 3); }, std::vector<double>{}, std::vector<Observable>{},
+        std::map<std::string, std::string>{}, std::map<std::string, std::vector<std::string>>{},
+        std::vector<AnalyticExpression>{-1.0 * y - z, x + a * y, AnalyticExpression::constant(b, 3) + z * (x - c)},
+        std::vector<AnalyticExpression>{AnalyticExpression::constant(1., 3), AnalyticExpression::constant(0., 3), AnalyticExpression::constant(0., 3)});
 }
 
 std::unique_ptr<ODESystem> chua(SystemConfiguration configuration) {

@@ -61,6 +61,12 @@ json::Value tools() {
              schema({{"archive", text("Trajectory .npz archive")}, {"component", Object{{"type", "integer"}}},
                      {"window_length", Object{{"type", "number"}}}, {"overlap", Object{{"type", "number"}}},
                      {"at", Object{{"type", "number"}}}}, {"archive"})),
+        tool("submit_sweep", "Submit a parameter sweep (a solve job with campaign.sweep, e.g. a bifurcation diagram) "
+             "and start a detached queue server for it; returns the sweep id and its status file. The sweep then runs "
+             "unattended; open it in the Viewer with --sweep ID.", job()),
+        tool("sweep_status", "Progress of a parameter sweep: points done/total, chunks, ETA, worker liveness, result files.",
+             schema({{"sweep", text("Sweep id or path of its status.json")},
+                     {"archive_root", text("Archive folder (default: the installed archive folder)")}}, {"sweep"})),
         tool("render_figure", "Render a Viewer figure of an archive to PNG and return the image.",
              schema({{"archive", text("Archive .npz in the archive folder")},
                      {"view", text("Viewer route: time, phase, fourier, spectrogram, time_frequency, estimator, ...")},
@@ -93,7 +99,7 @@ json::Value cli(std::vector<std::wstring> args) {
     return result(run.exitCode == 0 ? run.out : run.out + run.err, run.exitCode != 0);
 }
 
-json::Value jobCommand(const char* command, const json::Value& args) {
+json::Value jobCommand(const char* command, const json::Value& args, std::vector<std::wstring> extra = {}) {
     std::wstring path = w(args.at("job_path").string());
     if (path.empty()) {
         if (args.at("job").isNull()) return result("give job_path or job", true);
@@ -102,7 +108,10 @@ json::Value jobCommand(const char* command, const json::Value& args) {
         std::ofstream(file, std::ios::binary) << json::dump(args.at("job"));
         path = file.wstring();
     }
-    std::vector<std::wstring> argv{w(command), path};
+    std::vector<std::wstring> argv{w(command)};
+    if (std::string(command) == "sweep") argv.push_back(L"submit");
+    argv.push_back(path);
+    argv.insert(argv.end(), extra.begin(), extra.end());
     if (const auto root = args.at("archive_root").string(); !root.empty()) argv.insert(argv.end(), {L"--archive-root", w(root)});
     return cli(argv);
 }
@@ -138,6 +147,12 @@ json::Value callTool(const std::string& name, const json::Value& args) {
         return cli(argv);
     }
     if (name == "render_figure") return renderFigure(args);
+    if (name == "submit_sweep") return jobCommand("sweep", args, {L"--detach"});
+    if (name == "sweep_status") {
+        std::vector<std::wstring> argv{L"sweep", L"status", w(args.at("sweep").string())};
+        if (const auto root = args.at("archive_root").string(); !root.empty()) argv.insert(argv.end(), {L"--archive-root", w(root)});
+        return cli(argv);
+    }
     return result("unknown tool: " + name, true);
 }
 

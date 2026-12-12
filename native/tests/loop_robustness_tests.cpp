@@ -2,6 +2,7 @@
 // LQR/Kalman guarantees, Doyle's LQG counterexample, loop transfer recovery,
 // classical and disk margins, pole/zero/gain and Bode data.
 #include <dynsyslab/core/ControlDesign.hpp>
+#include <dynsyslab/core/LoopAnalysis.hpp>
 #include <dynsyslab/core/LoopMargins.hpp>
 #include <dynsyslab/core/StateSpace.hpp>
 #include <dynsyslab/core/SystemNorms.hpp>
@@ -29,6 +30,103 @@ std::vector<double> outer(double s, std::vector<double> v) {
     std::vector<double> o(v.size() * v.size());
     for (std::size_t i = 0; i < v.size(); ++i) for (std::size_t j = 0; j < v.size(); ++j) o[i * v.size() + j] = s * v[i] * v[j];
     return o;
+}
+
+// Loops with a given controller (LoopAnalysis.hpp): closed forms for delay margins, root locus and Nyquist counts.
+void givenControllers() {
+    const double pi = std::acos(-1.0), root3 = std::sqrt(3.0);
+    // P = 1/(s+1), K = 2: crossover sqrt(3), phase margin 120 deg, delay margin (2 pi / 3) / sqrt(3).
+    const auto lag = ss({-1}, {1}, {1}, 1);
+    const auto a = analyzeFeedback(lag, staticController({2}));
+    const double margin = 2 * pi / 3 / root3;
+    check(a.rational && a.loop.closedLoopStable && near(a.loop.delayMargin, margin, 1e-8) &&
+          near(a.loop.phaseMargin, 120, 1e-8), "first-order delay margin");
+    check(a.closedLoopPoles.size() == 1 && std::abs(a.closedLoopPoles[0] + 3.0) < 1e-12, "closed-loop pole");
+    bool identity = true;
+    for (std::size_t k = 0; k < a.loop.frequencies.size(); ++k) {
+        const Cx P = 1.0 / Cx(1.0, a.loop.frequencies[k]);
+        identity = identity && std::abs(a.sensitivity[k] + a.complementarySensitivity[k] - 1.0) < 1e-12 &&
+            std::abs(a.loadSensitivity[k] - P / (1.0 + 2.0 * P)) < 1e-12 &&
+            std::abs(a.controlSensitivity[k] - 2.0 / (1.0 + 2.0 * P)) < 1e-12;
+    }
+    check(identity, "gang of four closed forms");
+    // Either side of the delay margin, by input delay and by a delay tap.
+    for (double scale : {0.95, 1.05}) {
+        auto c = staticController({2});
+        c.inputDelay = scale * margin;
+        FeedbackController tapped = staticController({0});
+        tapped.taps.push_back({scale * margin, {2}});
+        for (const auto& d : {analyzeFeedback(lag, c), analyzeFeedback(lag, tapped)})
+            check(!d.rational && d.loop.closedLoopStable == (scale < 1) &&
+                  d.closedLoopUnstablePoles == (scale < 1 ? 0u : 2u), "Nyquist count of a delayed loop");
+    }
+    // Unstable P = 1/(s-1), K = 2: delay margin (pi / 3) / sqrt(3), one open-loop unstable pole.
+    const auto unstable = ss({1}, {1}, {1}, 1);
+    const auto u = analyzeFeedback(unstable, staticController({2}));
+    check(u.openLoopUnstablePoles == 1 && u.loop.closedLoopStable && near(u.loop.delayMargin, pi / 3 / root3, 1e-8) &&
+          near(u.loop.gainMarginLower, 0.5, 1e-8), "unstable plant: delay margin and gain reduction margin");
+    for (double delay : {0.55, 0.66}) {
+        auto c = staticController({2});
+        c.inputDelay = delay;
+        const auto d = analyzeFeedback(unstable, c);
+        check(d.closedLoopUnstablePoles == (delay < pi / 3 / root3 ? 0u : 2u), "unstable plant with delay");
+    }
+    // Integrator P = 1/s with K = 1: delay margin pi / 2, counted with the indented origin.
+    for (double delay : {1.5, 1.65}) {
+        auto c = staticController({1});
+        c.inputDelay = delay;
+        const auto d = analyzeFeedback(ss({0}, {1}, {1}, 1), c);
+        check(d.closedLoopUnstablePoles == (delay < pi / 2 ? 0u : 2u), "integrator plant with delay");
+    }
+    // Root locus of 1/(s+1)^3: stable up to k = 8.
+    const auto cubic = transferFunctionModel({1}, {1, 3, 3, 1});
+    const auto locus = rootLocus(cubic);
+    check(locus.order == 3 && locus.stableGains.size() == 1 && near(locus.stableGains[0].second, 8, 1e-8), "root locus limit");
+    check(locus.poles.size() == 3 * locus.gains.size(), "root locus branches");
+    const auto biproper = transferFunctionModel({1, 5, 7}, {1, 4, 3});
+    const Cx s(0, 1.7);
+    check(std::abs(at(biproper, 1.7) - (s * s + 5.0 * s + 7.0) / (s * s + 4.0 * s + 3.0)) < 1e-12, "canonical realization");
+    // A static state feedback given as a controller is the state-feedback input loop; a dynamic compensator
+    // given as C(s) with u = -C y reproduces the LQG loop's robustness.
+    const auto two = ss({0, 1, 0, 0}, {0, 1}, {1, 0, 0, 1}, 2, 1, 2);
+    const auto full = analyzeFeedback(two, staticController({1, 2}));
+    const auto direct = stateFeedbackInputLoop(two, {1, 2});
+    bool same = true;
+    for (std::size_t k = 0; k < full.loop.frequencies.size(); k += 7) {
+        const Cx l = at(direct, full.loop.frequencies[k]);
+        same = same && std::abs(full.loop.response[k] - l) < 1e-9 * std::max(1.0, std::abs(l));
+    }
+    check(same && full.loop.closedLoopStable, "two-output static controller");
+    const auto position = ss({0, 1, 0, 0}, {0, 1}, {1, 0}, 2);
+    const auto lqg = designLQG(position, {1, 0, 0, 1}, {1}, {1, 0, 0, 1}, {1});
+    FeedbackController given;
+    given.rational = lqg.compensator;
+    for (double& v : given.rational.C) v = -v;
+    for (double& v : given.rational.D) v = -v;
+    const auto mine = analyzeFeedback(position, given);
+    const auto theirs = loopRobustness(outputFeedbackInputLoop(position, lqg.compensator));
+    check(mine.loop.closedLoopStable == theirs.closedLoopStable &&
+          near(mine.loop.minimumReturnDifference, theirs.minimumReturnDifference, 1e-4) &&
+          near(mine.loop.phaseMargin, theirs.phaseMargin, 1e-6), "given compensator matches the LQG loop");
+}
+
+// Classical compensator forms and the reference loop.
+void compensators() {
+    const double w = 1.7;
+    const Cx s(0, w);
+    check(std::abs(at(pidModel(2, 3, 0.5, 0.1), w) - (2.0 + 3.0 / s + 0.5 * s / (0.1 * s + 1.0))) < 1e-12, "PID transfer function");
+    check(std::abs(at(pidModel(2, 0, 0.5, 0.1), w) - (2.0 + 0.5 * s / (0.1 * s + 1.0))) < 1e-12, "PD transfer function");
+    check(std::abs(at(pidModel(2, 3, 0, 0), w) - (2.0 + 3.0 / s)) < 1e-12, "PI transfer function");
+    check(std::abs(at(zeroPoleGainModel({-1.0}, {-10.0}, 5), w) - 5.0 * (s + 1.0) / (s + 10.0)) < 1e-12, "lead compensator");
+    const auto zn = zieglerNichols("pid", 30, 2);
+    check(near(zn[0], 18, 1e-12) && near(zn[1], 18, 1e-12) && near(zn[2], 4.5, 1e-12), "Ziegler-Nichols PID");
+    const auto lag = ss({-1}, {1}, {1}, 1);
+    const auto loop = referenceLoop(lag, staticController({3}), {1});
+    check(near(dcGain(loop)[0], 0.75, 1e-12) && near(dcGain(loop)[1], 0.25, 1e-12), "P loop: r and d to y");
+    FeedbackController integral;
+    integral.rational = pidModel(1, 2, 0, 0);
+    const auto pi = referenceLoop(lag, integral, {1});
+    check(near(dcGain(pi)[0], 1, 1e-12) && std::abs(dcGain(pi)[1]) < 1e-12, "integral action removes both errors");
 }
 }  // namespace
 
@@ -118,6 +216,8 @@ int main() {
         const auto two = ss({-1, 0, 1, 0, -1, 0, 0, 0, -3}, {1, 0, 0, 0, 1, 0}, {1, 0, 0, 0, 0, 1}, 3, 2, 2);
         const auto ch = channel(two, 1, 1);
         check(ch.states == 3 && ch.inputs == 1 && ch.outputs == 1, "channel extraction");
+        givenControllers();
+        compensators();
     } catch (const std::exception& error) {
         std::cerr << "loop robustness tests threw: " << error.what() << "\n";
         return 1;

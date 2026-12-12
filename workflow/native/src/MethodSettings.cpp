@@ -69,12 +69,12 @@ const std::pair<const char*, const char*> kSettings[] = {
     {"derivative_benchmark",
      "methods:l noises:l observable reference_derivative seeds:n time_window:l trace_window:l"},
     {"dmd",
-     "exact:b rank:n svd_tolerance:n"},
+     "exact:b rank:n sample_stride:n svd_tolerance:n time_window"},
     {"dmdc",
      "augmented_rank:n export_krom:b pool_sources rank:n save_eigenfunction_values:b snapshot_array state_window "
      "svd_tolerance:n time_window validation_sources"},
     {"domain_field",
-     "animation domain function map maximum_step:n operation oversampling:n steps:n target time_step:n tolerance:n"},
+     "animation divide_by domain function height:n map maximum_step:n operation oversampling:n steps:n target time_step:n tolerance:n"},
     {"dynamics_validation",
      "compare_model_archive diagnostic_stride:n evaluation_intervals kinematics model_archive peak_channel:n "
      "peak_prominence:n rollout_duration rollout_inverse rollout_map rollout_max_steps:n rollout_segment:n "
@@ -164,6 +164,8 @@ const std::pair<const char*, const char*> kSettings[] = {
      "lqe_process_weight:n lqr_input_weight:n lqr_state_weight:n ltr_weights measurement measurements operating_lifted "
      "operating_state readouts reduction_error_tolerance:n reduction_method reduction_order:n sample_time:n "
      "selected_modes stability_margin:n structure_tolerance:n time_domain"},
+    {"loop_analysis",
+     "frequency_points:n loops root_locus:b root_locus_gains step_responses"},
     {"mode_selection",
      "eigenfunction_polynomial_degree forced_time_window imaginary_tolerance:n invariance_horizon:n krom krom_units "
      "max_samples_per_record:n max_units:n measurement pool_size:n readout_records ridge:n sample_stride:n "
@@ -223,6 +225,10 @@ const std::pair<const char*, const char*> kSettings[] = {
      "normal_form_order:n order:n resonance_tolerance:n ridge:n skip_time:n style vector_field"},
     {"state_readout",
      "equilibrium:l mode:s neighbors:n ridge:n scales training"},
+    {"controller_loops",
+     "controller frequency_points:n initial_state:l root_locus:b root_locus_gains:l solver state:l step_responses times:l"},
+    {"controller_floquet",
+     "controller initial_state:l period:n samples_per_period:n solver start:n"},
     {"tracking_prediction",
      "bound:b certificate:b certificate_domain certificate_step:n controller directions:n disturbance:n history_loop_stride:n initial_radius:n initial_state:l kroms:l output:n path:b settle:n solver "
      "state_scale:l time tolerance:n tube:b"},

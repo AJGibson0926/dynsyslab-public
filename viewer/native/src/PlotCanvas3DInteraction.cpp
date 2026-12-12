@@ -25,7 +25,8 @@ bool PlotCanvas::key3D(WPARAM key, unsigned modifiers) {
     const bool alt = (modifiers & modifierAlt) != 0;
     const bool fine = (modifiers & modifierShift) != 0;
     const double step = fine ? 7.0 : 22.0;
-    if (key == VK_HOME || key == L'0' || key == VK_NUMPAD0) camera.reset();
+    if (key == VK_HOME || key == L'0' || key == VK_NUMPAD0)
+        camera.setState(Plot3DCameraState::initialFor(payload_->figures[*index]));
     else if (key == L'P') camera.toggleProjection();
     else if (key == VK_ADD || key == VK_OEM_PLUS) camera.zoomBy(fine ? 1.06 : 1.18);
     else if (key == VK_SUBTRACT || key == VK_OEM_MINUS) camera.zoomBy(fine ? 1.0 / 1.06 : 1.0 / 1.18);

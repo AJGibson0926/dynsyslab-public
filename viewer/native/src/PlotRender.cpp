@@ -86,7 +86,7 @@ json::Value renderPlotPng(const Payload& input, const std::filesystem::path& out
     SetViewportOrgEx(dc,0,top,nullptr);
     const auto redraw = [&] {
         const auto start = std::chrono::steady_clock::now();
-        SendMessageW(canvas.handle(),WM_PRINTCLIENT,reinterpret_cast<WPARAM>(dc),PRF_CLIENT);
+        canvas.renderForExport(dc);
         return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
     };
     if (options.xRange || options.yRange) {

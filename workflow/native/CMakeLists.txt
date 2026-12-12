@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dynsyslab_workflow VERSION 0.12.2 LANGUAGES CXX)
+project(dynsyslab_workflow VERSION 0.13.0 LANGUAGES CXX)
 
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
@@ -20,10 +20,15 @@ add_library(dynsyslab_workflow SHARED
   src/Run.cpp src/Plan.cpp src/SystemResolution.cpp src/SolveDispatch.cpp src/SolveSet.cpp src/Solve.cpp src/SolveSettings.cpp src/SolveCheckpoint.cpp src/SolveArchive.cpp src/SolveContinuation.cpp src/ExtensionModelSolve.cpp src/InitialConditions.cpp src/ControlFactory.cpp src/ControlFactoryKoopman.cpp src/ControlTargets.cpp src/PrescribedControl.cpp src/PrescribedInputs.cpp src/DelaySolve.cpp src/LatticeSolve.cpp src/PDESolve.cpp src/Hierarchy.cpp src/Campaign.cpp src/Experiment.cpp src/ExperimentExpansion.cpp src/Postprocess.cpp src/SindyEigenfunctions.cpp src/PipelineFingerprint.cpp
   src/WorkflowSupport.cpp src/WorkflowExtensions.cpp src/PostprocessSupport.cpp
   src/SourceCoordinates.cpp src/ObservableQuery.cpp src/CoordinateClosureQuery.cpp
-  src/AnalyticQuery.cpp src/PhaseCoverQuery.cpp src/AnalyticHistoryQuery.cpp src/TorusQuery.cpp src/PeriodicQuery.cpp src/PeriodicControlQuery.cpp src/PeriodicSnapshotQuery.cpp src/PeriodicSpectralQuery.cpp src/AnalyticArchive.cpp src/LieAlgebraQuery.cpp src/KromAuditQuery.cpp src/KromTrajectoryAudit.cpp
+  src/AnalyticQuery.cpp src/PhaseCoverQuery.cpp src/FlipCascadeQuery.cpp src/CertifyFlipsQuery.cpp src/CycleFieldsQuery.cpp src/RenormalizationQuery.cpp src/ForcedOrbitQuery.cpp src/AnalyticHistoryQuery.cpp src/TorusQuery.cpp src/PeriodicQuery.cpp src/PeriodicControlQuery.cpp src/PeriodicSnapshotQuery.cpp src/PeriodicSpectralQuery.cpp src/AnalyticArchive.cpp src/LieAlgebraQuery.cpp src/KromAuditQuery.cpp src/KromTrajectoryAudit.cpp
+  src/EnsembleRelaxationQuery.cpp
+  src/HalfPeriodQuery.cpp src/MapRenormalizationQuery.cpp
+  src/EnsembleFloquetQuery.cpp
+  src/HorseshoeQuery.cpp
+  src/FlipCurvesQuery.cpp
   src/PhaseSpaceQuery.cpp src/PhaseSpaceSerialization.cpp src/PhaseForcingConfiguration.cpp
   src/KnowledgeSerialization.cpp src/ResearchCatalogue.cpp
-  src/LinearAnalysisPostprocess.cpp src/LinearSystemsPostprocess.cpp src/LinearSystemsClassical.cpp src/EmpiricalObservabilityPostprocess.cpp src/ReconstructionPostprocess.cpp src/HankelAnalysis.cpp src/HankelArchive.cpp src/HdmdPostprocess.cpp src/HdmdObjects.cpp src/HdmdPooled.cpp src/OperatorFitSupport.cpp src/CoordinateDelayTaps.cpp src/SampledDomain.cpp src/SindyTraining.cpp src/SindyCalibration.cpp src/ObjectPublishing.cpp src/TimeSeriesSource.cpp src/HankelSvdPostprocess.cpp src/MeasurementMap.cpp src/ExpansionArchive.cpp src/EigenfunctionExpansionPostprocess.cpp src/DictionaryTerms.cpp src/DomainFieldPostprocess.cpp src/LcsPostprocess.cpp src/SsmPostprocess.cpp src/OrbitGeometryPostprocess.cpp src/ExperimentSweep.cpp src/ReceiverPostprocess.cpp src/TrajectoryKernelsPostprocess.cpp src/DelayDiagnosticsPostprocess.cpp src/RunInvariantPostprocess.cpp src/FieldModelPostprocess.cpp src/PulseControlPostprocess.cpp src/TrackingPredictionPostprocess.cpp src/HistoryTrackingPrediction.cpp src/AnimationManifest.cpp src/EigenfunctionErrorsPostprocess.cpp src/DmdPostprocess.cpp src/DmdControlPostprocess.cpp
+  src/LinearAnalysisPostprocess.cpp src/LinearSystemsPostprocess.cpp src/LinearSystemsClassical.cpp src/LoopAnalysisPostprocess.cpp src/EmpiricalObservabilityPostprocess.cpp src/ReconstructionPostprocess.cpp src/HankelAnalysis.cpp src/HankelArchive.cpp src/HdmdPostprocess.cpp src/HdmdObjects.cpp src/HdmdPooled.cpp src/OperatorFitSupport.cpp src/CoordinateDelayTaps.cpp src/SampledDomain.cpp src/SindyTraining.cpp src/SindyCalibration.cpp src/ObjectPublishing.cpp src/TimeSeriesSource.cpp src/HankelSvdPostprocess.cpp src/MeasurementMap.cpp src/ExpansionArchive.cpp src/EigenfunctionExpansionPostprocess.cpp src/DictionaryTerms.cpp src/DomainFieldPostprocess.cpp src/DomainFieldDerived.cpp src/DomainFieldLift.cpp src/LcsPostprocess.cpp src/SsmPostprocess.cpp src/OrbitGeometryPostprocess.cpp src/ExperimentSweep.cpp src/ReceiverPostprocess.cpp src/TrajectoryKernelsPostprocess.cpp src/DelayDiagnosticsPostprocess.cpp src/RunInvariantPostprocess.cpp src/FieldModelPostprocess.cpp src/PulseControlPostprocess.cpp src/TrackingPredictionPostprocess.cpp src/ControllerLoopsPostprocess.cpp src/ControllerFloquetPostprocess.cpp src/HistoryTrackingPrediction.cpp src/AnimationManifest.cpp src/EigenfunctionErrorsPostprocess.cpp src/DmdPostprocess.cpp src/DmdControlPostprocess.cpp
   src/KromControlSearch.cpp src/KromControlSearchSupport.cpp src/KromControlSearchVariants.cpp
   src/TrainingPreflight.cpp
   src/EchoHistoryKoopman.cpp src/ObservationSource.cpp src/HistoryControl.cpp src/MeasuredJetControl.cpp src/IoDelayControl.cpp src/IoDelayPostprocess.cpp src/HistoryControlRegression.cpp src/InputMap.cpp src/ModeSelection.cpp src/ModeSelectionData.cpp src/ModeSelectionScore.cpp src/EigenfunctionPolynomialFit.cpp src/KlqrAugmentation.cpp src/ControlTargetLift.cpp src/DerivativeBenchmark.cpp src/HistoryPostprocess.cpp src/CoordinateSindy.cpp
@@ -36,11 +41,11 @@ target_sources(dynsyslab_workflow PRIVATE src/KromValidationPostprocess.cpp src/
   src/KoopmanFeedback.cpp src/EstimatedControl.cpp src/EstimatorFactory.cpp src/KlqeProcessCovariance.cpp
   src/HeldInputRecords.cpp src/BilinearCertificatePostprocess.cpp src/BilinearCertificateBinding.cpp
   src/KromDatasetSupport.cpp src/KromValidationPlan.cpp
-  src/JobGroup.cpp src/JobGroupGraph.cpp src/ArchiveDigest.cpp src/PngCompare.cpp src/ViewerFigureJob.cpp src/ViewerFigureSources.cpp
+  src/JobGroup.cpp src/JobGroupGraph.cpp src/ArchiveDigest.cpp src/PngCompare.cpp src/ViewerFigureJob.cpp src/ViewerFigureSources.cpp src/RiemannSurfaceJob.cpp
   src/DataPack.cpp src/DataPackLineage.cpp
   src/KromEditing.cpp src/ReferenceSignal.cpp src/ControlScore.cpp src/ControlScoreEstimation.cpp src/FigureDataset.cpp src/FigureDatasetOperations.cpp src/BifurcationPoints.cpp src/ObservableSpectrumComparison.cpp
   src/BoundaryPostprocess.cpp src/PrincipalEigenfunctionPostprocess.cpp src/EigenvalueOptimizationPostprocess.cpp src/SpectrumSource.cpp
-  src/CampaignDesign.cpp src/HistoryPolicy.cpp src/JobTemplates.cpp src/PostprocessGeometry.cpp
+  src/CampaignDesign.cpp src/SweepDesign.cpp src/SweepChunk.cpp src/SweepKeys.cpp src/SweepPoints.cpp src/SweepIndex.cpp src/SweepLabels.cpp src/SweepStatus.cpp src/HistoryPolicy.cpp src/JobTemplates.cpp src/PostprocessGeometry.cpp
   src/ClassicalEstimator.cpp src/KromDomainPolicy.cpp src/ControlFactoryClassical.cpp
   src/KromModeRules.cpp src/KromValidationWindows.cpp
   src/SolveHistory.cpp
@@ -62,7 +67,9 @@ else()
 endif()
 
 add_library(dynsyslab_queue SHARED src/Queue.cpp src/QueueSubmit.cpp src/QueueServe.cpp src/QueueContinuation.cpp src/QueueStaging.cpp
-  src/CampaignStatus.cpp src/CampaignRestructure.cpp src/Benchmark.cpp)
+  src/CampaignStatus.cpp src/CampaignRestructure.cpp src/Benchmark.cpp src/SweepSubmit.cpp src/SweepTrajectory.cpp src/SweepLabelsSubmit.cpp
+  src/QueuePlanRef.cpp src/QueueControl.cpp src/QueueService.cpp src/QueueTop.cpp
+  src/QueueIdentity.cpp src/QueueBenchmark.cpp src/QueueMonitor.cpp src/ComputeGuard.cpp)
 target_include_directories(dynsyslab_queue PUBLIC include)
 target_link_libraries(dynsyslab_queue PUBLIC dynsyslab_workflow dynsyslab_operations)
 target_compile_features(dynsyslab_queue PUBLIC cxx_std_17)
@@ -180,6 +187,21 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_test(NAME dynsyslab_queue_recovery_tests COMMAND dynsyslab_queue_recovery_tests)
   set_tests_properties(dynsyslab_queue_recovery_tests PROPERTIES
     LABELS "native;workflow;queue;campaign" TIMEOUT 120)
+  add_executable(dynsyslab_sweep_tests tests/sweep_tests.cpp)
+  target_link_libraries(dynsyslab_sweep_tests PRIVATE dynsyslab_queue)
+  add_test(NAME dynsyslab_sweep_tests COMMAND dynsyslab_sweep_tests)
+  set_tests_properties(dynsyslab_sweep_tests PROPERTIES LABELS "native;workflow;queue;campaign;sweep" TIMEOUT 120)
+  find_package(unofficial-sqlite3 CONFIG REQUIRED)
+  add_executable(dynsyslab_scheduler_tests tests/scheduler_tests.cpp)
+  target_link_libraries(dynsyslab_scheduler_tests PRIVATE dynsyslab_queue unofficial::sqlite3::sqlite3)
+  add_test(NAME dynsyslab_scheduler_tests COMMAND dynsyslab_scheduler_tests)
+  set_tests_properties(dynsyslab_scheduler_tests PROPERTIES LABELS "native;workflow;queue;campaign;sweep" TIMEOUT 120)
+  add_executable(dynsyslab_compute_guard_tests tests/compute_guard_tests.cpp)
+  target_link_libraries(dynsyslab_compute_guard_tests PRIVATE dynsyslab_queue)
+  add_test(NAME dynsyslab_compute_guard_tests COMMAND dynsyslab_compute_guard_tests)
+  set_tests_properties(dynsyslab_compute_guard_tests PROPERTIES LABELS "native;workflow;queue" TIMEOUT 60)
+  add_executable(dynsyslab_scheduler_benchmark tests/scheduler_benchmark.cpp)
+  target_link_libraries(dynsyslab_scheduler_benchmark PRIVATE dynsyslab_queue)
   add_executable(dynsyslab_queue_scheduling_tests tests/queue_scheduling_tests.cpp)
   target_link_libraries(dynsyslab_queue_scheduling_tests PRIVATE dynsyslab_queue)
   add_test(NAME dynsyslab_queue_scheduling_tests COMMAND dynsyslab_queue_scheduling_tests)
@@ -350,7 +372,7 @@ target_include_directories(dynsyslab_workflow_c_api PUBLIC include)
 target_compile_features(dynsyslab_workflow_c_api PUBLIC cxx_std_17)
 target_compile_definitions(dynsyslab_workflow_c_api PRIVATE
   DYNSYSLAB_WORKFLOW_C_API_BUILD=1)
-target_link_libraries(dynsyslab_workflow_c_api PRIVATE dynsyslab_workflow
+target_link_libraries(dynsyslab_workflow_c_api PRIVATE dynsyslab_workflow dynsyslab_queue
   PUBLIC dynsyslab_c_api)
 if(MSVC)
   target_compile_options(dynsyslab_workflow_c_api PRIVATE /W4 /permissive- /EHsc /utf-8)
@@ -365,4 +387,36 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_executable(dynsyslab_krom_audit_query_tests tests/krom_audit_query_tests.cpp)
   target_link_libraries(dynsyslab_krom_audit_query_tests PRIVATE dynsyslab_workflow dynsyslab_workflow_c_api)
   add_test(NAME dynsyslab_krom_audit_query_tests COMMAND dynsyslab_krom_audit_query_tests)
+endif()
+
+# Remote workers (docs/architecture/REMOTE_WORKERS.md): coordinator, worker, bundle and a minimal
+# HTTP/1.1 layer over the system sockets; no further dependency.
+add_library(dynsyslab_remote SHARED src/RemoteHttp.cpp src/RemoteSupport.cpp src/RemoteProtocol.cpp
+  src/RemoteBundle.cpp src/RemoteLease.cpp src/RemoteCoordinator.cpp src/RemoteControl.cpp src/RemoteWorker.cpp)
+target_include_directories(dynsyslab_remote PUBLIC include)
+target_link_libraries(dynsyslab_remote PUBLIC dynsyslab_queue)
+target_compile_features(dynsyslab_remote PUBLIC cxx_std_17)
+if(WIN32)
+  target_link_libraries(dynsyslab_remote PRIVATE ws2_32 bcrypt advapi32)
+  set_target_properties(dynsyslab_remote PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
+  target_compile_definitions(dynsyslab_remote PUBLIC WIN32_LEAN_AND_MEAN NOMINMAX)
+endif()
+if(MSVC)
+  target_compile_options(dynsyslab_remote PRIVATE /W4 /permissive- /EHsc /utf-8)
+else()
+  target_compile_options(dynsyslab_remote PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+install(TARGETS dynsyslab_remote ARCHIVE DESTINATION lib LIBRARY DESTINATION bin RUNTIME DESTINATION bin)
+
+if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+  add_executable(dynsyslab_remote_protocol_tests tests/remote_protocol_tests.cpp)
+  target_include_directories(dynsyslab_remote_protocol_tests PRIVATE src)
+  target_link_libraries(dynsyslab_remote_protocol_tests PRIVATE dynsyslab_remote)
+  add_test(NAME dynsyslab_remote_protocol_tests COMMAND dynsyslab_remote_protocol_tests)
+  set_tests_properties(dynsyslab_remote_protocol_tests PROPERTIES LABELS "native;workflow;queue;remote" TIMEOUT 60)
+  add_executable(dynsyslab_remote_loopback_tests tests/remote_loopback_tests.cpp)
+  target_include_directories(dynsyslab_remote_loopback_tests PRIVATE src)
+  target_link_libraries(dynsyslab_remote_loopback_tests PRIVATE dynsyslab_remote)
+  add_test(NAME dynsyslab_remote_loopback_tests COMMAND dynsyslab_remote_loopback_tests)
+  set_tests_properties(dynsyslab_remote_loopback_tests PROPERTIES LABELS "native;workflow;queue;remote;sweep" TIMEOUT 300)
 endif()

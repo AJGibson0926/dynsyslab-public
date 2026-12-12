@@ -10,16 +10,19 @@ namespace c = dynsyslab::core;
 dynsyslab::core::ScalarControlLaw historyControlLaw(
     dynsyslab::core::ScalarControlLaw coordinateLaw,
     dynsyslab::core::FrozenHistoryTransform transform,
-    dynsyslab::core::Observable measurement,std::size_t count,double warmupInput) {
+    dynsyslab::core::Observable measurement,std::size_t count,double warmupInput,
+    std::shared_ptr<const dynsyslab::core::InputAffineSensor> sensor) {
     if(!count||!std::isfinite(warmupInput)||measurement.outputDimension()!=1)
         throw std::invalid_argument("History control requires scalar measurements and a finite warmup input");
+    if(sensor&&sensor->outputDimension()!=1)throw std::invalid_argument("History control sensor_feedthrough needs one coefficient");
     auto streams=std::make_shared<std::vector<dynsyslab::core::CausalHistoryProjector>>();
     streams->reserve(count);for(std::size_t j=0;j<count;++j)streams->emplace_back(transform);
-    return [streams,measurement=std::move(measurement),coordinateLaw=std::move(coordinateLaw),warmupInput](
+    auto held=std::make_shared<std::vector<double>>(count,warmupInput);
+    return [streams,held,sensor,measurement=std::move(measurement),coordinateLaw=std::move(coordinateLaw),warmupInput](
         std::size_t stream,double time,const double* state) {
-        const auto measured=measurement.evaluateReal(state);
-        const auto q=streams->at(stream).push(time,measured.front());
-        return q?coordinateLaw(stream,time,q->data()):warmupInput;
+        const double y=sensor?sensor->evaluate(state,held->at(stream)).front():measurement.evaluateReal(state).front();
+        const auto q=streams->at(stream).push(time,y);
+        return held->at(stream)=q?coordinateLaw(stream,time,q->data()):warmupInput;
     };
 }
 

@@ -1,5 +1,6 @@
 #pragma once
 #include <dynsyslab/core/HistoryObservation.hpp>
+#include <dynsyslab/core/InputAffineSensor.hpp>
 #include <dynsyslab/core/Integrator.hpp>
 #include <dynsyslab/core/KoopmanModel.hpp>
 #include <dynsyslab/core/LQR.hpp>
@@ -7,10 +8,14 @@
 #include <memory>
 namespace dynsyslab::workflow::detail {
 // Simulator measurement adapter only: the controller receives coordinates, not x.
+// With `sensor` (settings "sensor_feedthrough", SensorBinding.hpp) each sample is the raw sensor
+// y = h(x) + d u_prev s(x), u_prev the input this law returned at the previous sample (the held input
+// under a sampled clock; Astrom & Murray, Feedback Systems, 2008). Without it, y = h(x).
 dynsyslab::core::ScalarControlLaw historyControlLaw(
     dynsyslab::core::ScalarControlLaw coordinateLaw,
     dynsyslab::core::FrozenHistoryTransform transform,
-    dynsyslab::core::Observable measurement,std::size_t streams,double warmupInput);
+    dynsyslab::core::Observable measurement,std::size_t streams,double warmupInput,
+    std::shared_ptr<const dynsyslab::core::InputAffineSensor> sensor={});
 template<class Controller>
 dynsyslab::core::ScalarControlLaw coordinateControllerBank(
     const Controller& prototype,std::size_t count) {

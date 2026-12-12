@@ -4,15 +4,30 @@ The native job store (`<archive_root>/job_manager/state.sqlite`, `native/src/Job
 only job history. The queue (`workflow/native/src/Queue*.cpp`, library `dynsyslab_queue`) submits,
 schedules and runs `dynsyslab.compute-job/v1` jobs; the CLI is `dynsyslab-cli queue ...`.
 
+The job store, the campaign registry and the sweep point index share this one SQLite file in WAL mode.
+SQLite admits one writer at a time. Every write here only adds rows or moves a job's status, so a
+connection that finds the write lock taken waits up to 10 minutes (`jobstore::kBusyTimeoutMs`) rather
+than failing: a sweep server registering a large plan may hold it for longer than a few seconds.
+
+Every solve job also indexes its own archives on publication in `management/archive_index.sqlite`
+(`core/ArchiveIndex.hpp`). Its connections wait up to 10 minutes as well (`kArchiveIndexBusyTimeoutMs`,
+was 10 s), and the archives are read and hashed before the write transaction starts, so the lock is held
+only for the row updates. Before 2026-12-10 the SHA-256 digests (and a Viewer reconcile's whole walk of the
+archive root) ran inside `BEGIN IMMEDIATE`, and concurrent solve jobs failed with "database is locked".
+
 ## Scheduling
 
 Scheduling follows the batch-scheduler conventions of Slurm (Yoo, Jette & Grondona 2003,
 "SLURM: Simple Linux Utility for Resource Management", JSSPP, LNCS 2862). A job is claimed only
-when every rule below allows it; jobs are considered in submission order.
+when every rule below allows it. Among admissible jobs the claim takes the highest `queue.priority`, then
+the job array (campaign) with the fewest running jobs (fair share), then the oldest job. Every rule reads
+an index only, never a manifest. Details, the single scheduler per root and the full runbook:
+[SCHEDULER.md](SCHEDULER.md).
 
 | Rule | Job key | Meaning |
 |---|---|---|
-| Retry | `queue.retry_limit` | A failed attempt is requeued while attempts <= retry_limit. |
+| Retry | `queue.retry_limit`, `queue.retry_backoff_seconds` | A failed attempt is requeued while attempts <= retry_limit, not before base * 2^(attempt-1) seconds (at most an hour). |
+| Priority | `queue.priority` (whole number, default 0) | Higher runs first; `campaign|sweep priority ID N` sets a whole campaign. |
 | Dependencies | `queue.depends_on: [id, {"job": id, "condition": c}]` | `afterok` (default): the job completed. `afterany`: it ended (completed, failed, cancelled or quarantined). `afternotok`: it failed, was cancelled or quarantined. `aftercorr`: `job` names an array id; task *i* waits for task *i* of that array to complete. A dependency that can no longer be met cancels the job with the reason. |
 | Arrays | campaign `systems_per_job`, `queue.array`, `queue.max_concurrent` | A campaign job becomes one queue task per chunk of points; at most `max_concurrent` tasks of one array run at once. |
 | Spec claims | `queue.spec_claim` (default true) | Jobs with the same scientific content (the job minus `label`, `queue`, `execution` and the campaign id) never run at the same time. |
@@ -75,15 +90,61 @@ added to the job result under `staging`. A remote command gets the folder as `{s
 The folder is removed afterwards unless `cleanup_scratch` is false. Primary archives are only
 read (port of `job_manager/staging.py`).
 
+## Runbook
+
+| Task | Command (all take `--archive-root R`; output JSON; `--help` on each) |
+|---|---|
+| Submit a job / a campaign / a sweep | `queue submit job.json` / `queue submit campaign.json` / `sweep submit spec.json` |
+| Start the root's scheduler | `queue serve --detach` (one per root; a second one exits with `started: false`) |
+| Is it running? | `queue scheduler` |
+| Job board | `queue top --format text` |
+| One job | `queue status JOB_ID`, its full manifest `queue expand JOB_ID` |
+| Pause / resume / cancel one job | `queue pause|resume|cancel JOB_ID` |
+| Pause / resume / cancel a campaign or sweep | `campaign pause|resume|cancel ID`, `sweep pause|resume|cancel ID` |
+| Recover a failed continuation chain | fix the cause, then `sweep resume ID` (or submit the spec again) |
+| Recover after a crash | start `queue serve --detach`; orphaned jobs are requeued within 5 s |
+| Duplicates from older binaries | `campaign dedupe`, then `campaign dedupe --apply --keep ID` |
+| Upgrade an old store | `queue migrate`, later `queue migrate --compact` |
+
+Expected outputs and troubleshooting: [SCHEDULER.md, Runbook](SCHEDULER.md#runbook).
+
 ## Resident loop and remote execution
 
 `queue serve [--workers N] [--poll-seconds S] [--max-jobs N] [--idle-exit S]` runs admissible jobs
-until stopped, idle for S seconds, or N jobs have run. With
+until stopped, idle for S seconds, or N jobs have run. It holds the root's scheduler lock
+(`job_manager/scheduler.lock`, [SCHEDULER.md](SCHEDULER.md)); a second `queue serve` on the same root
+exits at once. With
 `--command-template "ssh host dynsyslab-cli run {job_file} --archive-root {archive_root}"` each
 claimed job is written to `job_manager/remote/<id>.json` and the command runs instead of the
 in-process workflow; `{job_id}` and `{result_file}` are also substituted. Exit status 0 completes
 the job (with the JSON the command left in `{result_file}`, if any); any other status fails it
 under its retry limit. Use the same template for scheduler front ends (`sbatch --wait ...`).
+
+A steward thread of `queue serve` runs every 5 s (`QueueServeOptions::stewardSeconds`). It does three
+things:
+
+- `JobStore::recoverOrphans` requeues running jobs of this host whose worker process has exited
+  (crash, kill, reboot). Such a job is failed only after `retry_limit + 3` attempts.
+- It refreshes the status file of every unfinished parameter sweep.
+- `JobStore::recoverRemoteLeases` requeues remote leases (below) whose heartbeat is older than 120 s.
+
+### Remote workers over HTTP
+
+`queue coordinator --listen ADDRESS:PORT --token-file FILE` serves sweep chunks to `queue worker`
+processes on other machines, as claims of the root's single scheduler (`--coordinator-listen` on
+`queue serve` / `sweep serve`, or `queue coordinator` holding the scheduler lock when none runs). A remote
+lease is a `claimNext` claim restricted by `AdmissionPolicy::accept` to sweep chunks, held with process
+id 0 by worker `remote:<host>/<slot>`; its heartbeat is `updated_utc`. The worker computes in a scratch
+archive root with the point-store records and input archives the coordinator ships, and the
+coordinator publishes the uploaded chunk through the local publication path. Token, build check,
+bootstrap bundle, firewall rule and troubleshooting: [REMOTE_WORKERS.md](REMOTE_WORKERS.md).
+
+## Parameter sweeps
+
+A campaign with a `campaign.sweep` block reduces every point to section samples and publishes one
+immutable chunk archive per job under `sweeps/<id>/`. A sweep is always a job array. Continuation
+sweeps chain the chunks of each line with `afterok`, `campaign repair` keeps that order, and
+`campaign restructure` refuses them. See [PARAMETER_SWEEPS.md](PARAMETER_SWEEPS.md).
 
 ## Campaigns
 

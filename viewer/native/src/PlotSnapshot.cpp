@@ -75,6 +75,8 @@ Value figureValue(const Figure& figure, bool samples) {
             {"azimuth_degrees",figure.cameraAzimuthDegrees.value_or(42.0)},
             {"elevation_degrees",figure.cameraElevationDegrees.value_or(24.0)}};
     if (figure.boxAxes3D) result["box_axes"] = true;
+    if (figure.equalHorizontalAxes3D) result["equal_horizontal_axes"] = true;
+    if (figure.heightFloor3D) result["height_floor"] = *figure.heightFloor3D;
     result["value_scale"] = figure.valueScale;
     result["observable_identity"] = figure.observableIdentity;
     if (figure.kind == "three_d" && figure.boxAxes3D) {
@@ -101,6 +103,7 @@ Value figureValue(const Figure& figure, bool samples) {
             {"z_range",range(trace.z)},{"x_range",range(trace.x)},{"y_range",range(trace.y)},{"time_range",
                 trace.encoding == "time" ? range(trace.colorValues) : Value()}};
         if (!trace.markerShape.empty()) entry["marker_shape"] = trace.markerShape;
+        if (!trace.colorMap.empty()) entry["color_map"] = trace.colorMap;
         if (trace.rightAxis) entry["right_axis"] = true;
         if (trace.colorLimits) entry["color_limits"] = numbers({trace.colorLimits->first, trace.colorLimits->second});
         if (samples) {
@@ -128,7 +131,12 @@ Value figureValue(const Figure& figure, bool samples) {
     result["references"] = std::move(references);
     if (!figure.annotations.empty()) {
         Value::Array notes;
-        for (const auto& a : figure.annotations) notes.emplace_back(Value::Object{{"x", a.x}, {"y", a.y}, {"label", a.label}});
+        for (const auto& a : figure.annotations) {
+            Value::Object mark{{"x", a.x}, {"y", a.y}, {"label", a.label}};
+            if (a.z) mark["z"] = *a.z;
+            if (!a.color.empty()) mark["color"] = a.color;
+            notes.emplace_back(std::move(mark));
+        }
         result["annotations"] = std::move(notes);
     }
     if (figure.alternateCoordinates) {

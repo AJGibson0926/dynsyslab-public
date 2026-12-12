@@ -1148,6 +1148,10 @@
      "beta^2",
      "0 - co_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
    }
   },
   {
@@ -1174,6 +1178,10 @@
      "beta^2",
      "co_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
    }
   },
   {
@@ -1202,6 +1210,10 @@
      "ch_k - 1",
      "0 - cp_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
    }
   },
   {
@@ -1230,6 +1242,10 @@
      "ch_k - 1",
      "cp_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
    }
   },
   {
@@ -1258,6 +1274,10 @@
      "ch_k - 1",
      "0 - cn_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
    }
   },
   {
@@ -1286,6 +1306,10 @@
      "ch_k - 1",
      "cn_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known."
    }
   }
  ]

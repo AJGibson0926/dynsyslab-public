@@ -36,6 +36,8 @@ their results and figures, as Markdown, without opening a window. All data is ge
 locally: the release ships no solver output, and every shipped example creates its own data in
 your archive folder.
 
+For a first bifurcation computation, follow the [logistic-map tutorial](LOGISTIC_MAP_BIFURCATION.md).
+
 For source development, install and launch from the repository root:
 
 ```powershell
@@ -180,11 +182,20 @@ wrapper or adaptation. Do not infer permission to copy legacy behavior.
 ## Where to go next
 
 - [Solver and Post-processor guide](SOLVER_POSTPROCESSOR.md)
+- [Job queue and campaigns, with a runbook](architecture/JOB_QUEUE.md)
+- [Scheduler runbook: submit, serve, watch, pause, resume and recover sweeps](architecture/SCHEDULER.md)
+- [Parameter sweeps](PARAMETER_SWEEPS.md)
 - [Native observable derivatives and echo control](architecture/NATIVE_OBSERVABLE_EXPRESSIONS_AND_TARGETS.md)
+- [Parallel streams: several agents (Claude or Codex) building and running at once](PARALLEL_STREAMS.md)
 - [Tutorial](TUTORIAL.md)
 - [Documentation map](README.md)
 - [AI context and package contracts](AI_CONTEXT.md)
 - [Native Viewer architecture](architecture/VIEWER_CPP_WORKBENCH.md)
+- [Parameter sweeps: run unattended and view live](PARAMETER_SWEEPS.md)
+- [Sweep Viewer: colour modes, launch flags, job board, strips, failure states, PNG renders, `sweep labels` and `sweep clock`](architecture/SWEEP_COLOURING.md)
+- [Viewer CLI: headless renders and the sweep job board as JSON](architecture/VIEWER_CLI.md)
 - [Functions on their domains and coordinate maps](architecture/DOMAIN_FIELDS.md)
+- [Riemann surfaces of inverse maps](architecture/RIEMANN_SURFACES.md)
 - [Lagrangian coherent structures and spectral submanifolds](architecture/LCS_AND_SSM.md)
 - [Native Solver/Post-processor architecture](architecture/SOLVER_POSTPROCESSOR_CPP_WORKBENCH.md)
+- [Remote workers: another computer computes queue jobs (runbook)](architecture/REMOTE_WORKERS.md)

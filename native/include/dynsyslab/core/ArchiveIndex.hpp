@@ -10,6 +10,10 @@
 namespace dynsyslab::core {
 
 inline constexpr std::uint32_t kArchiveSummaryVersion = 5;  // 5: value_space, eigenfunction, data_object.kind
+// How long a connection to archive_index.sqlite waits for SQLite's single write lock before failing with
+// "database is locked". Every solve job indexes its own archives on publication, so many concurrent jobs
+// queue here; each write is short (digests are computed before the lock is taken), so waiting is safe.
+inline constexpr int kArchiveIndexBusyTimeoutMs = 10 * 60 * 1000;
 
 struct ArchiveIndexEntry {
     std::filesystem::path path;

@@ -1,0 +1,250 @@
+{
+  "schema": "dynsyslab.compute-job/v1",
+  "kind": "experiment",
+  "label": "rpe-psi-pushforward",
+  "description": "Viscous RPE: the exact principal eigenfunction psi (catalogue 'principal', continued over the basin) on (r, r'), pushed forward onto the instantaneous far-field echo e and onto the echo-history coordinates (xi1, xi2) of the pipeline's frozen history transforms with windows 0.05 tau (50 delays) and 1.275 tau (1275 delays), both fitted on the unforced free run r0 = 2.333. Fibre spread and conflict status say where psi is a function of the new coordinates.",
+  "reuse_identical_stages": true,
+  "parameters": {
+    "system": {
+      "name": "rpe",
+      "preset": "air_water_20c",
+      "parameters": {
+        "ambient_pressure_pa": 100000,
+        "equilibrium_radius_m": 1e-05,
+        "kappa": 1.3333333333333333,
+        "mu_pa_s": 0.001,
+        "pressure_input_sign": -1,
+        "rho_kg_m3": 998,
+        "sigma_n_m": 0.0725,
+        "vapor_pressure_pa": 2330
+      }
+    },
+    "domain": {
+      "lower": [
+        0.45,
+        -3.0
+      ],
+      "upper": [
+        2.0,
+        3.0
+      ],
+      "points": 241
+    }
+  },
+  "stages": [
+    {
+      "id": "train",
+      "job": {
+        "kind": "solve",
+        "system": "${params.system}",
+        "time": {
+          "start": 0,
+          "stop": 80,
+          "output_step": 0.001,
+          "coordinate_system": "dimensionless"
+        },
+        "initial_conditions": {
+          "mode": "explicit",
+          "count": 1,
+          "clusters": 1,
+          "seed": 0,
+          "values": [
+            [
+              2.333386598601735,
+              0
+            ]
+          ],
+          "ranges": []
+        },
+        "solver": {
+          "method": "BDF",
+          "rtol": 1e-09,
+          "atol": 1e-09
+        },
+        "archive": {
+          "enabled": true,
+          "data_role": "free_training"
+        }
+      }
+    },
+    {
+      "id": "xi_short",
+      "job": {
+        "kind": "postprocess",
+        "sources": [
+          "${train.archive}"
+        ],
+        "methods": [
+          {
+            "name": "coordinate_transform",
+            "settings": {
+              "kind": "history",
+              "measurement": "far_field_acoustic_echo",
+              "decimation": 1,
+              "hankel_rank": 8,
+              "coordinate_rank": 2,
+              "hankel_oversampling": 16,
+              "hankel_subspace_iterations": 32,
+              "seed": 20261204,
+              "observation_units": "Pa m",
+              "delays": 50
+            }
+          }
+        ],
+        "archive": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "xi_long",
+      "job": {
+        "kind": "postprocess",
+        "sources": [
+          "${train.archive}"
+        ],
+        "methods": [
+          {
+            "name": "coordinate_transform",
+            "settings": {
+              "kind": "history",
+              "measurement": "far_field_acoustic_echo",
+              "decimation": 1,
+              "hankel_rank": 8,
+              "coordinate_rank": 2,
+              "hankel_oversampling": 16,
+              "hankel_subspace_iterations": 32,
+              "seed": 20261204,
+              "observation_units": "Pa m",
+              "delays": 1275
+            }
+          }
+        ],
+        "archive": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "psi",
+      "job": {
+        "kind": "postprocess",
+        "sources": [
+          "${train.archive}"
+        ],
+        "methods": [
+          {
+            "name": "domain_field",
+            "settings": {
+              "function": {
+                "continued": {
+                  "library": "principal"
+                }
+              },
+              "domain": "${params.domain}"
+            }
+          }
+        ],
+        "archive": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "psi_to_echo",
+      "job": {
+        "kind": "postprocess",
+        "sources": [
+          "${train.archive}"
+        ],
+        "methods": [
+          {
+            "name": "domain_field",
+            "settings": {
+              "function": {
+                "field": "${psi.archive}"
+              },
+              "map": {
+                "observables": [
+                  "far_field_acoustic_echo"
+                ]
+              },
+              "target": {
+                "points": 201
+              },
+              "operation": "push_forward",
+              "tolerance": 0.02
+            }
+          }
+        ],
+        "archive": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "psi_to_xi_short",
+      "job": {
+        "kind": "postprocess",
+        "sources": [
+          "${train.archive}"
+        ],
+        "methods": [
+          {
+            "name": "domain_field",
+            "settings": {
+              "function": {
+                "field": "${psi.archive}"
+              },
+              "map": {
+                "history": {
+                  "transform_archive": "${xi_short.archive}"
+                }
+              },
+              "target": {
+                "points": 121
+              },
+              "operation": "push_forward",
+              "tolerance": 0.02
+            }
+          }
+        ],
+        "archive": {
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "psi_to_xi_long",
+      "job": {
+        "kind": "postprocess",
+        "sources": [
+          "${train.archive}"
+        ],
+        "methods": [
+          {
+            "name": "domain_field",
+            "settings": {
+              "function": {
+                "field": "${psi.archive}"
+              },
+              "map": {
+                "history": {
+                  "transform_archive": "${xi_long.archive}"
+                }
+              },
+              "target": {
+                "points": 121
+              },
+              "operation": "push_forward",
+              "tolerance": 0.02
+            }
+          }
+        ],
+        "archive": {
+          "enabled": true
+        }
+      }
+    }
+  ]
+}

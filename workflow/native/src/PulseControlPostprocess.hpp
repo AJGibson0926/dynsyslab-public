@@ -17,4 +17,12 @@ std::filesystem::path runControlMapAudit(const std::vector<std::filesystem::path
 std::filesystem::path runTrackingPrediction(const std::vector<std::filesystem::path>& sources, const dynsyslab::core::json::Value& settings,
                                             const std::filesystem::path& root, const std::string& label);
 
+// ControllerLoopsPostprocess.cpp, docs/architecture/LINEAR_SYSTEMS_TOOLKIT.md: the classical loop of a controller, frozen along its target.
+std::filesystem::path runControllerLoops(const std::vector<std::filesystem::path>& sources, const dynsyslab::core::json::Value& settings,
+                                         const std::filesystem::path& root, const std::string& label);
+
+// ControllerFloquetPostprocess.cpp: the monodromy of the loop along a periodic target.
+std::filesystem::path runControllerFloquet(const std::vector<std::filesystem::path>& sources, const dynsyslab::core::json::Value& settings,
+                                           const std::filesystem::path& root, const std::string& label);
+
 }  // namespace dynsyslab::workflow::postprocess_detail

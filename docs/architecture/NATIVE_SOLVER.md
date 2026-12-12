@@ -26,6 +26,12 @@ budget, checkpoints and the failure policy. A *stepper* only advances a state ac
 
 The RK23 and DOP853 tableaus (`native/src/IntegratorTableaus.hpp`) are the published constants.
 RK45 keeps the historical max-norm step controller, so earlier archives reproduce bit for bit;
+a trial step whose error estimate is not finite (an overflow such as `exp` of a huge stage value, or a
+negative power of a bubble radius that crossed zero) is rejected and shrunk by 5. Before 2026-12-10 the
+max-norm `std::max` dropped a NaN error ratio and accepted the non-finite state, so forced cosh and
+Rayleigh-Plesset solves failed with "left its validity domain" unless `max_step` was set. Without
+`max_step` the RK45 step is capped at the output step (`time.output_step`); with arbitrary output
+times it is uncapped.
 RK23 and DOP853 use the RMS-norm controller of Hairer, Norsett & Wanner (1993), Sec. II.4.
 Radau's Jacobian is a forward difference of the controlled right-hand side, refreshed when Newton
 converges slowly.

@@ -7,4 +7,6 @@ namespace dsl {
 // The colour at `fraction` (0 = low end, 1 = high end) of the trace's colour map, snapped to its band when it has bands.
 Gdiplus::Color heatmapColor(const Trace& trace, double fraction);
 void drawBandedHeatmap(Gdiplus::Graphics& graphics, const Trace& trace, const PlotTransform& transform);
+// trace.contourLevels of trace.contourValues (on the trace's grid) as dark lines over the heat map.
+void drawHeatmapContours(Gdiplus::Graphics& graphics, const Trace& trace, const PlotTransform& transform);
 }  // namespace dsl

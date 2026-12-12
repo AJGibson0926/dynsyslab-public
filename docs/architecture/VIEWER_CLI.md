@@ -200,6 +200,32 @@ DynSysLabViewerCli time-series --source run.npz --output comparison.png `
 Arrays on different clocks of one archive can be plotted directly by naming the clock,
 for example `--source RUN.npz --time-key estimator_time --curve applied_input=drive`.
 
+## Parameter sweeps: `render` and `sweep-board`
+
+A sweep's status file is a source like an archive. The views are `sweep_composite` (all sweeps of
+the problem), `sweep_bifurcation` (this sweep) and `sweep_union` (all known orbits). A colour mode
+and toggles follow a colon, in the grammar `MODE[+clock][+log][+runs]` with `MODE` one of `sweep`,
+`address`, `bands`, `resonance`, `attractor`:
+
+```
+DynSysLabViewerCli render --archives <empty folder> --source <root>/sweeps/<id>/status.json --view "sweep_composite:bands+clock" --width 1400 --height 860 --output bands.png
+```
+
+`--x-range a:b` and `--y-range a:b` set the view. While sweeps run, the PNG also shows the job
+board (open with `+runs`) and the grey planned-range, green running-chunk and red failing-chunk
+strips with their % labels.
+
+```
+DynSysLabViewerCli sweep-board <root>/sweeps/<id>/status.json [--all]
+```
+
+prints the job board as JSON (`dynsyslab.viewer.sweep-board/v1`): per running sweep its %, ETA,
+planned range and status, and per running chunk its range, %, ETA, worker, host and failure text.
+`--all` takes every sweep with the same first axis, as the composite view. Every mode, the board,
+the strips, the failure states, the status fields they read and the launch flags of the Viewer
+(`--sweep`, `--sweep-mode`, `--sweep-poll-seconds`) are documented in
+[SWEEP_COLOURING.md](SWEEP_COLOURING.md#viewer).
+
 ## C++ API
 
 `dynsyslab_viewer/ViewerSession.hpp` (target `dynsyslab_viewer_services`):

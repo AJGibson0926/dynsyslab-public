@@ -1,9 +1,14 @@
 #include <dynsyslab/core/CampaignRegistry.hpp>
 #include <dynsyslab/core/JobStore.hpp>
 
+#include <sqlite3.h>
+
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 using dynsyslab::core::DependencyCondition;
@@ -159,10 +164,33 @@ void registry(const std::filesystem::path& database) {
                 && chunks.front().manifestPath == "manifest.json", "chunk upsert keeps both fields");
 }
 
+// Writers wait for SQLite's single write lock instead of failing after a few seconds: another process
+// (a sweep server registering a large plan) may hold it longer, and every write here only adds rows.
+void writersWaitTheirTurn(const std::filesystem::path& database) {
+    JobStore store(database);
+    std::atomic<bool> locked{false};
+    std::thread holder([&] {
+        sqlite3* other = nullptr;
+        sqlite3_open(database.u8string().c_str(), &other);
+        sqlite3_exec(other, "BEGIN IMMEDIATE", nullptr, nullptr, nullptr);
+        locked = true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(6500));  // longer than the old 5 s limit
+        sqlite3_exec(other, "COMMIT", nullptr, nullptr, nullptr);
+        sqlite3_close(other);
+    });
+    while (!locked) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    bool submitted = false;
+    try { submitted = !store.submit("waits", "test", "{\"waits\":true}").empty(); } catch (...) {}
+    holder.join();
+    require(submitted, "a submit waits for another connection's long write instead of failing");
+}
+
 }  // namespace
 
-int main() {
-    const auto root = std::filesystem::temp_directory_path() / "dynsyslab-native-job-store-test";
+int main(int, char** argv) {
+    // One folder per test binary: the plain and embedded builds of this file run in parallel under ctest.
+    const auto root = std::filesystem::temp_directory_path()
+        / ("dynsyslab-" + std::filesystem::path(argv[0]).stem().string());
     std::error_code ignored; std::filesystem::remove_all(root, ignored);
     try {
         {
@@ -171,6 +199,7 @@ int main() {
             claimsAndAdmission(store); pauseTrayWatchdog(store);
         }
         registry(root / "state.sqlite");
+        writersWaitTheirTurn(root / "state.sqlite");
         std::filesystem::remove_all(root, ignored);
         std::cout << "dynsyslab_job_store_tests: PASS\n";
         return 0;

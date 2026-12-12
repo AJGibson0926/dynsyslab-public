@@ -15,7 +15,7 @@ struct Database {
                                     : SQLITE_OPEN_READONLY) | SQLITE_OPEN_FULLMUTEX;
         if (sqlite3_open_v2(path.u8string().c_str(), &value, flags, nullptr) != SQLITE_OK)
             throw std::runtime_error("unable to open archive index snapshot store");
-        sqlite3_busy_timeout(value, 10000);
+        sqlite3_busy_timeout(value, kArchiveIndexBusyTimeoutMs);
         if (writable) {
             execute("CREATE TABLE IF NOT EXISTS archive_index_state("
                 "singleton INTEGER PRIMARY KEY CHECK(singleton=1),"

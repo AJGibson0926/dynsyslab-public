@@ -304,6 +304,15 @@ A nonlinear sensor transform generally changes the input dependence as well;
 the user must supply an appropriate transformed observer model. Adding a raw
 feedthrough term does not make a fitted measurement reconstruction exact.
 
+KLQR without an estimator accepts the same block in `controller.settings`. On a state-coordinate
+K-ROM the controller reads its coordinate observable as the raw sensor, one coefficient per coordinate; on a
+causal-history K-ROM (not `history_exact` or input memory) each window sample is the raw sensor. In both,
+`u_prev` is the input the law returned at the previous sample, the held input under the sampled clock. This is
+how a hydrophone echo, which carries the drive's own pressure, is simulated: for the RPE,
+`{"coefficients": [-1.0], "scale_observable": "radius"}` adds $-C P_\infty r\,u$ (here $C P_\infty \approx 1$)
+to `far_field_acoustic_echo`. Evidence records the block. Tests: `koopman_feedback_tests` (state coordinates),
+`pipeline_boundary_tests` (history law).
+
 Validation covers default, constant and observable-scaled sensors, both workflow
 paths, and a complete sampled feedback solve. The latter checks at every sample
 that the archived measurement equals the actual state readout plus the direct

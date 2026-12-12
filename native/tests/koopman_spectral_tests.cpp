@@ -1,4 +1,5 @@
 #include <dynsyslab/core/KoopmanSpectralAnalysis.hpp>
+#include <dynsyslab/core/EnsembleFloquet.hpp>
 #include <dynsyslab/core/KromSpectralObservables.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/math/SpectralFilters.hpp>
@@ -303,5 +304,24 @@ void solversAndValues() {
     const auto rate=c::Spectrum::fromContinuousRates({C(0,2)}).eigenvalue(0);
     require(rate.continuous==C(0,2)&&std::isnan(rate.discrete.real()),"a rate without a sample interval has no multiplier");
 }
-int main(){try{solversAndValues();rotationAndRollout();measures();periodicComparison();existingModelAttachments();libraryBands();stochasticAndRkhs();dictionariesAndStructure();std::cout<<"spectral Koopman tests passed\n";return 0;}
+
+void ensembleFloquet() {
+    // The scalar measurement sees a different coordinate at each phase.
+    std::vector<double> record;
+    for (int k = 0; k < 8; ++k) {
+        record.push_back(std::pow(.81, k));
+        record.push_back(std::pow(.43, k));
+    }
+    const auto result = c::fitEnsembleFloquet(record, 1, 2, .125, c::DMDOptions{2});
+    auto multipliers = result.fit.spectrum.values();
+    std::sort(multipliers.begin(), multipliers.end(), [](auto a, auto b) { return a.real() < b.real(); });
+    require(result.fit.rank == 2 && result.fit.deltaTime == .25 && result.phaseModes.size() == 4,
+        "EFD fits the period stride and retains both measured phase blocks");
+    require(std::abs(multipliers[0] - .43) < 1e-12 && std::abs(multipliers[1] - .81) < 1e-12,
+        "EFD reconstructs multipliers hidden from either individual phase");
+    record.pop_back();
+    rejects([&] { (void)c::fitEnsembleFloquet(record, 1, 2, .125); });
+}
+
+int main(){try{solversAndValues();ensembleFloquet();rotationAndRollout();measures();periodicComparison();existingModelAttachments();libraryBands();stochasticAndRkhs();dictionariesAndStructure();std::cout<<"spectral Koopman tests passed\n";return 0;}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

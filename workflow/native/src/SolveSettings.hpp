@@ -5,6 +5,7 @@
 // checkpoints and pause.
 
 #include <dynsyslab/core/Integrator.hpp>
+#include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/TimeSeries.hpp>
 #include <dynsyslab/workflow/Json.hpp>
 
@@ -43,5 +44,9 @@ struct SolveSettings {
 [[nodiscard]] SolveSettings solveSettings(const json::Value& job);
 
 [[nodiscard]] const char* failurePolicyName(FailurePolicy policy);
+
+// The ODE system a solve job names: system.name, preset, parameters and system.driver
+// (absent/"none", "preset" = the preset's recommended driver, or {amplitude, frequency_hz, phase_rad}).
+[[nodiscard]] core::SystemConfiguration jobSystemConfiguration(const json::Value& job);
 
 }  // namespace dynsyslab::workflow::detail

@@ -21,6 +21,14 @@ Catalog Backend::loadCatalog() const {
     const auto presented = [&](Catalog catalog) {
         applyArchiveFocus(catalog, config_.archiveFocus, config_.projectRoot);
         applyCatalogPresentation(catalog);
+        // Parameter sweeps are read through their status files (sweeps/<id>/status.json), which the
+        // archive index skips; each appears under "Sweeps" while it runs and after.
+        std::error_code error;
+        const auto sweeps = config_.archiveRoot / L"sweeps";
+        if (config_.archiveFocus.empty() && std::filesystem::is_directory(sweeps, error))
+            for (const auto& entry : std::filesystem::directory_iterator(sweeps, error))
+                if (std::filesystem::is_regular_file(entry.path() / L"status.json", error))
+                    (void)addDocument(catalog, entry.path() / L"status.json");
         return catalog;
     };
     auto indexed = Catalog::indexed(config_.projectRoot, config_.archiveRoot);

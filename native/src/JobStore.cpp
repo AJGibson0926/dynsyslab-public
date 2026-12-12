@@ -1,4 +1,4 @@
-#include "JobStoreInternal.hpp"
+#include "JobReadiness.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -58,17 +58,23 @@ Statement& Statement::integer(long long value) {
 Statement& Statement::real(double value) {
     sqlite3_bind_double(statement_, parameter_++, value); return *this;
 }
+Statement& Statement::null() {
+    sqlite3_bind_null(statement_, parameter_++); return *this;
+}
 bool Statement::row() {
     const int status = sqlite3_step(statement_);
     check(status, database_, operation_);
     return status == SQLITE_ROW;
 }
 void Statement::run() { while (row()) {} }
+void Statement::reset() {
+    sqlite3_reset(statement_); sqlite3_clear_bindings(statement_); parameter_ = 1;
+}
 
 const char* const columns =
     "id,label,kind,manifest_json,status,progress,message,worker,created_utc,updated_utc,attempts,"
     "retry_limit,dependencies,threads,memory_bytes,array_id,array_index,array_max_concurrent,"
-    "spec_key,process_id,host,pause_requested";
+    "spec_key,process_id,host,pause_requested,priority,retry_backoff,not_before,worker_targets";
 
 JobRecord record(sqlite3_stmt* statement) {
     const auto count = [statement](int index) {
@@ -87,6 +93,10 @@ JobRecord record(sqlite3_stmt* statement) {
     result.arrayMaxConcurrent = count(17); result.specKey = column(statement, 18);
     result.processId = static_cast<std::uint64_t>(sqlite3_column_int64(statement, 19));
     result.host = column(statement, 20); result.pauseRequested = count(21) != 0;
+    result.priority = sqlite3_column_int(statement, 22);
+    result.retryBackoffSeconds = sqlite3_column_double(statement, 23);
+    result.notBefore = sqlite3_column_double(statement, 24);
+    result.workerTargets = column(statement, 25);
     return result;
 }
 
@@ -130,6 +140,17 @@ std::vector<JobRecord> select(sqlite3* database, const std::string& where,
     return result;
 }
 
+std::vector<JobRecord> selectWithoutManifests(sqlite3* database, const std::string& where,
+                                              const std::vector<std::string>& texts) {
+    std::string light = columns;
+    light.replace(light.find("manifest_json"), 13, "''");  // same column order, no manifest text
+    Statement query(database, "SELECT " + light + " FROM jobs " + where, "query jobs");
+    for (const auto& text : texts) query.text(text);
+    std::vector<JobRecord> result;
+    while (query.row()) result.push_back(record(query.get()));
+    return result;
+}
+
 }  // namespace jobstore
 
 using namespace jobstore;
@@ -165,6 +186,7 @@ void migrate(sqlite3* database) {
     execute(database,
         "CREATE INDEX IF NOT EXISTS jobs_spec_key ON jobs(spec_key,status);"
         "CREATE INDEX IF NOT EXISTS jobs_array ON jobs(array_id,array_index);");
+    ensureSchedulingSchema(database);  // priority, backoff and the scheduler's covering indexes
 }
 
 void requireStatus(sqlite3* database, const std::string& id,
@@ -183,7 +205,9 @@ JobStore::Implementation::Implementation(const std::filesystem::path& path) {
     check(sqlite3_open_v2(path.u8string().c_str(), &database,
         SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr),
         database, "open job store");
-    sqlite3_busy_timeout(database, 5000);
+    // Writers only add rows or move a job's status, so a writer waits its turn rather than failing; the
+    // longest legitimate holder is a large sweep's registration (tens of thousands of inserts).
+    sqlite3_busy_timeout(database, kBusyTimeoutMs);
     execute(database, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
     execute(database,
         "CREATE TABLE IF NOT EXISTS jobs("
@@ -226,20 +250,9 @@ std::string JobStore::submit(const std::string& label, const std::string& kind,
 }
 
 std::string JobStore::submit(const JobSubmission& item) {
-    const std::string id = identifier(item.manifestJson + item.arrayId
-                                      + std::to_string(item.arrayIndex));
-    const std::string now = timestamp();
-    Statement(implementation_->database,
-        "INSERT INTO jobs(id,label,kind,manifest_json,status,created_utc,updated_utc,retry_limit,"
-        "dependencies,threads,memory_bytes,array_id,array_index,array_max_concurrent,spec_key)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", "insert job")
-        .text(id).text(item.label).text(item.kind).text(item.manifestJson)
-        .text(item.reserved ? "reserved" : "queued").text(now).text(now)
-        .integer(static_cast<long long>(item.retryLimit)).text(encodeDependencies(item.dependencies))
-        .integer(static_cast<long long>(item.resources.threads))
-        .integer(static_cast<long long>(item.resources.memoryBytes))
-        .text(item.arrayId).integer(static_cast<long long>(item.arrayIndex))
-        .integer(static_cast<long long>(item.arrayMaxConcurrent)).text(item.specKey).run();
+    const std::string id = item.id.empty()
+        ? identifier(item.manifestJson + item.arrayId + std::to_string(item.arrayIndex)) : item.id;
+    insertJob(implementation_->database, id, item);
     return id;
 }
 
@@ -258,12 +271,17 @@ void JobStore::complete(const std::string& id, const std::string& message) {
 bool JobStore::fail(const std::string& id, const std::string& message) {
     const auto current = find(id);
     if (current && current->attempts <= current->retryLimit) {
+        // Exponential backoff (queue.retry_backoff_seconds): base, 2 base, 4 base, ... at most an hour.
+        double wait = 0.0;
+        if (current->retryBackoffSeconds > 0.0)
+            wait = std::min(3600.0, current->retryBackoffSeconds
+                * static_cast<double>(1ull << std::min<std::size_t>(20, current->attempts ? current->attempts - 1 : 0)));
         Statement(implementation_->database,
             "UPDATE jobs SET status='queued',worker='',process_id=0,progress=0,message=?,"
-            "updated_utc=? WHERE id=?", "requeue failed job")
+            "updated_utc=?,not_before=? WHERE id=?", "requeue failed job")
             .text("retry " + std::to_string(current->attempts) + " of "
                   + std::to_string(current->retryLimit) + " after failure: " + message)
-            .text(timestamp()).text(id).run();
+            .text(timestamp()).real(wait > 0.0 ? unixNow() + wait : 0.0).text(id).run();
         return true;
     }
     setStatus(implementation_->database, id, JobStatus::failed, message, 0.0);
@@ -300,7 +318,7 @@ void JobStore::resume(const std::string& id) {
     requireStatus(implementation_->database, id, {JobStatus::paused, JobStatus::quarantined},
                   "resume");
     Statement(implementation_->database,
-        "UPDATE jobs SET status='queued',worker='',process_id=0,pause_requested=0,"
+        "UPDATE jobs SET status='queued',worker='',process_id=0,pause_requested=0,not_before=0,"
         "message='resumed',updated_utc=? WHERE id=?", "resume job")
         .text(timestamp()).text(id).run();
 }
@@ -340,6 +358,12 @@ std::vector<JobRecord> JobStore::list(std::size_t limit,
 
 std::optional<JobRecord> JobStore::find(const std::string& id) const {
     auto rows = select(implementation_->database, "WHERE id=?", {id});
+    if (rows.empty()) return std::nullopt;
+    return std::move(rows.front());
+}
+
+std::optional<JobRecord> JobStore::findSummary(const std::string& id) const {
+    auto rows = selectWithoutManifests(implementation_->database, "WHERE id=?", {id});
     if (rows.empty()) return std::nullopt;
     return std::move(rows.front());
 }

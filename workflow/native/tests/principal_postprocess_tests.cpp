@@ -93,6 +93,43 @@ int main() {
         check(std::abs(back.at("first_order_error").number() / back.at("run_error").number() - 1) < 0.1 && back.at("growth_exponent").number() < -0.5
               && back.at("bound").number() >= 0.999 * back.at("run_error").number() && fed.at("run_error").number() < 0.2 * back.at("run_error").number()
               && fed.at("verdict").string() == "certified", "tracking prediction: " + json::dump(back) + json::dump(fed));
+        // The classical loop of the same controller at the equilibrium (a target of vanishing amplitude): the plant's open-loop poles are
+        // the eigenvalue of the linearization, the loop is stable, and the feedback damps it further. With the continuous clock there is no hold delay (a sampled law adds half a sample).
+        {
+            const auto out = stage(first, "controller_loops", "{\"controller\":{\"kind\":\"klqr\",\"settings\":{\"krom\":\"" + krom.generic_u8string()
+                + R"(","Q":100,"R":1,"control_representation":"exact","feedforward":true,"twist":true},"target":{"kind":"waveform","offset":[1,0],
+                "amplitudes":[1e-9],"angular_frequencies":[0.7],"phases_rad":[0]}},"solver":{"method":"RK45","control_evaluation":"continuous_rhs"},
+                "initial_state":[1.0,0.14],"times":[0]})", root);
+            const auto loop = json::parse(core::readNpz(out).metadataJson()).at("loop_robustness").at("t0");
+            double open = 0, closed = 0;
+            for (const auto& p : loop.at("open_loop_poles").array()) {
+                const Complex pole(p.array().at(0).number(), p.array().at(1).number());
+                open = std::max(open, std::min(std::abs(pole - lambda), std::abs(pole - std::conj(lambda))));
+            }
+            for (const auto& p : loop.at("closed_loop_poles").array()) closed = std::min(closed, p.array().at(0).number());
+            check(loop.at("open_loop_poles").array().size() == 2 && open < 1e-4, "the plant's poles at the equilibrium are the eigenvalue pair: " + json::dump(loop.at("open_loop_poles")));
+            check(loop.at("closed_loop_stable").boolean(false) && closed < -0.1 && loop.at("input_delay").number() == 0,
+                  "the principal-eigenfunction loop is stable and more damped: " + json::dump(loop.at("closed_loop_poles")));
+        }
+        // The Floquet analysis at the equilibrium (a target of vanishing amplitude, any period): the loop is time-invariant, so the multipliers are
+        // exp(pole T) of the sampled loop, and the leading exponent is the least damped closed-loop pole of the continuous loop to within the clock's O(T).
+        {
+            const std::string controllerBlock = "\"controller\":{\"kind\":\"klqr\",\"settings\":{\"krom\":\"" + krom.generic_u8string()
+                + R"(","Q":100,"R":1,"control_representation":"exact","feedforward":true,"twist":true},"target":{"kind":"waveform","offset":[1,0],
+                "amplitudes":[1e-9],"angular_frequencies":[0.7],"phases_rad":[0]}},"solver":{"method":"RK45","control_evaluation":"sampled","control_sample_time":0.002},
+                "initial_state":[1.0,0.14])";
+            auto continuous = controllerBlock;   // the loop's poles are listed without the hold delay
+            continuous.replace(continuous.find("\"sampled\""), 9, "\"continuous_rhs\"");
+            const auto loops = json::parse(core::readNpz(stage(first, "controller_loops", "{" + continuous + R"(,"times":[0]})", root)).metadataJson())
+                .at("loop_robustness").at("t0");
+            const auto floquet = json::parse(core::readNpz(stage(first, "controller_floquet", "{" + controllerBlock + R"(,"period":8.976})", root)).metadataJson())
+                .at("controller_floquet");
+            double slowest = -1e9;
+            for (const auto& p : loops.at("closed_loop_poles").array()) slowest = std::max(slowest, p.array().at(0).number());
+            check(floquet.at("stable").boolean(false) && floquet.at("multipliers").array().size() == 2
+                  && std::abs(floquet.at("leading_exponent").number() - slowest) < 0.01,
+                  "Floquet at the equilibrium: " + json::dump(floquet.at("exponents")) + " against the loop's poles " + json::dump(loops.at("closed_loop_poles")));
+        }
         // Isochrons, isostables and B_psi as fields; the Laplace average finds the same function without the equations' series.
         const auto field = [&](const std::string& function, const std::string& operation) {
             return core::readNpz(stage(first, "domain_field", "{\"function\":" + function + ",\"operation\":\"" + operation
@@ -151,7 +188,7 @@ int main() {
             const auto loaded = workflow::executePostprocess(job, root, {}).archives.front();
             const auto bubble = core::loadKoopmanModel(loaded);
             const auto meta = json::parse(core::readNpz(loaded).metadataJson());
-            check(bubble.spectrum().size() == 2 && bubble.spectrum().regions().size() == 3 && bubble.spectrum().lattices().size() == 1
+            check(bubble.spectrum().size() == 2 && bubble.spectrum().regions().size() == 6 && bubble.spectrum().lattices().size() == 1
                   && meta.at("series_order").number() == 30, "the RPE's spectrum from the system alone");
             bool refused = false;
             try {

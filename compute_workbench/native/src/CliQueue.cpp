@@ -1,7 +1,11 @@
 #include "CliQueue.hpp"
 
 #include "CliDataPack.hpp"
+#include "CliRemote.hpp"
+#include "CliScheduler.hpp"
 #include "CliUsage.hpp"
+
+#include <dynsyslab/workflow/Remote.hpp>
 
 #include <dynsyslab/core/OutputPath.hpp>
 #include <dynsyslab/core/Text.hpp>
@@ -11,6 +15,7 @@
 #include <dynsyslab/workflow/JobGroup.hpp>
 #include <dynsyslab/workflow/JobTemplates.hpp>
 #include <dynsyslab/workflow/Queue.hpp>
+#include <dynsyslab/workflow/QueueControl.hpp>
 #include <dynsyslab/workflow/Run.hpp>
 
 #include <fstream>
@@ -33,7 +38,8 @@ struct Tokens {
     std::set<std::string> flags;
 
     Tokens(const Arguments& args, std::size_t first) {
-        static const std::set<std::string> flagNames{"--hold", "--any-runtime"};
+        static const std::set<std::string> flagNames{"--hold", "--any-runtime", "--apply", "--compact",
+                                                     "--compact-unstarted", "--vacuum", "--prune-members", "--detach"};
         for (std::size_t index = first; index < args.positional.size(); ++index) {
             const auto token = narrow(args.positional[index]);
             if (token.rfind("--", 0) != 0) { operands.push_back(token); continue; }
@@ -131,6 +137,47 @@ std::string requiredId(const Tokens& tokens, const char* operation) {
 
 }  // namespace
 
+int schedulerServe(const Arguments& args, const std::string& sweepId,
+                   dynsyslab::core::CancellationProbe stop) {
+    const Tokens tokens(args, sweepId.empty() ? 2 : 3);
+    dynsyslab::workflow::QueueServeOptions options;
+    options.admission = {tokens.count("--max-running"), tokens.count("--pool-threads"),
+        static_cast<std::size_t>(tokens.number("--pool-memory-mib", 0.0) * 1024.0 * 1024.0)};
+    const auto workers = tokens.text("--workers", "auto");
+    options.workers = dynsyslab::workflow::schedulerWorkers(workers == "auto" ? 0 : tokens.count("--workers"),
+                                                            options.admission);
+    options.limits = limitsFrom(tokens);
+    options.pollSeconds = tokens.number("--poll-seconds", 2.0);
+    options.maxJobs = tokens.count("--max-jobs");
+    options.idleExitSeconds = tokens.number("--idle-exit", -1.0);
+    options.watchdogGraceSeconds = tokens.number("--grace-seconds", 120.0);
+    options.commandTemplate = tokens.text("--command-template");
+    if (!sweepId.empty()) options.worker = "dynsyslab-sweep-" + sweepId;
+    // One scheduler per archive root: a second one reports the live one and leaves.
+    auto lease = dynsyslab::workflow::SchedulerLease::acquire(args.archiveRoot);
+    if (!lease) {
+        printQueue("serve", json::Value::Object{{"started", false},
+            {"reason", "a scheduler already serves this archive root"},
+            {"scheduler", dynsyslab::workflow::schedulerInfo(args.archiveRoot)}});
+        return 0;
+    }
+    lease->publish(options.workers, options.admission);
+    options.stewardHook = [&lease] { lease->heartbeat(); };
+    // Remote workers lease through this scheduler (REMOTE_WORKERS.md).
+    const auto coordinator = startEmbeddedCoordinator(args.archiveRoot, tokens.text("--coordinator-listen"),
+                                                      tokens.text("--token-file"));
+    if (coordinator) {  // remote leases keep it busy: no idle exit; `queue coordinator stop` stops it
+        options.idleExitSeconds = -1.0;
+        stop = [inner = std::move(stop), coordinator] { return (inner && inner()) || coordinator->stopRequested(); };
+    }
+    dynsyslab::workflow::JobQueue jobs(args.archiveRoot);
+    auto summary = jobs.serve(options, std::move(stop)).toJson();  // the counts stay top-level
+    summary.at("started") = true;
+    summary.at("workers") = static_cast<double>(options.workers);
+    printQueue("serve", std::move(summary));
+    return 0;
+}
+
 dynsyslab::core::ExecutionLimits executionLimits(const Arguments& args) {
     return limitsFrom(Tokens(args, 2));
 }
@@ -208,18 +255,45 @@ int queueCommand(const Arguments& args) {
         }
         return 0;
     }
-    if (operation == "serve") {
-        dynsyslab::workflow::QueueServeOptions options;
-        options.workers = tokens.count("--workers", 1);
-        options.admission = {tokens.count("--max-running"), tokens.count("--pool-threads"),
-            static_cast<std::size_t>(tokens.number("--pool-memory-mib", 0.0) * 1024.0 * 1024.0)};
-        options.limits = limitsFrom(tokens);
-        options.pollSeconds = tokens.number("--poll-seconds", 2.0);
-        options.maxJobs = tokens.count("--max-jobs");
-        options.idleExitSeconds = tokens.number("--idle-exit", -1.0);
-        options.watchdogGraceSeconds = tokens.number("--grace-seconds", 120.0);
-        options.commandTemplate = tokens.text("--command-template");
-        printQueue("serve", jobs.serve(options).toJson());
+    if (operation == "serve" && tokens.flags.count("--detach")) {  // the scheduler in the background
+        std::map<std::string, std::string> options(tokens.options.begin(), tokens.options.end());
+        printQueue("serve", detachScheduler(args.archiveRoot, options));
+        return 0;
+    }
+    if (operation == "serve") return schedulerServe(args, {}, {});
+    if (operation == "top") {
+        const auto top = dynsyslab::workflow::queueTop(args.archiveRoot);
+        if (tokens.text("--format") == "text") std::cout << dynsyslab::workflow::queueTopText(top);
+        else printQueue("top", top);
+        return 0;
+    }
+    if (operation == "scheduler") {
+        printQueue("scheduler", dynsyslab::workflow::schedulerInfo(args.archiveRoot));
+        return 0;
+    }
+    if (operation == "migrate") {
+        dynsyslab::workflow::QueueMigrationOptions migration;
+        migration.compact = tokens.flags.count("--compact") || tokens.flags.count("--compact-unstarted");
+        migration.compactUnstarted = tokens.flags.count("--compact-unstarted") != 0;
+        migration.vacuum = tokens.flags.count("--vacuum") != 0;
+        printQueue("migrate", dynsyslab::workflow::queueMigrate(args.archiveRoot, migration));
+        return 0;
+    }
+    if (operation == "expand") {  // a job's full manifest, a plan reference expanded
+        if (tokens.operands.empty()) throw std::invalid_argument("queue expand needs a job id");
+        printQueue("expand", dynsyslab::workflow::expandedJob(args.archiveRoot, tokens.operands.front()));
+        return 0;
+    }
+    if (operation == "benchmark") {  // synthetic store under --archive-root (never a live root)
+        const std::string mode = tokens.operands.empty() ? std::string() : tokens.operands.front();
+        if (mode == "create")
+            printQueue("benchmark", dynsyslab::workflow::createSchedulerBenchmarkStore(args.archiveRoot,
+                {tokens.count("--jobs", 4000), tokens.count("--arrays", 20), tokens.count("--line", 10),
+                 tokens.count("--manifest-kib", 126)}));
+        else if (mode == "claim")
+            printQueue("benchmark", dynsyslab::workflow::measureSchedulerClaims(args.archiveRoot,
+                tokens.count("--claims", 200), tokens.count("--threads", 1)));
+        else throw std::invalid_argument("queue benchmark create|claim");
         return 0;
     }
     throw std::invalid_argument("unknown queue operation");
@@ -227,12 +301,47 @@ int queueCommand(const Arguments& args) {
 
 int campaignCommand(const Arguments& args) {
     if (args.positional.size() < 2)
-        throw std::invalid_argument("campaign requires list, status, validate, repair, restructure, review or profiles");
+        throw std::invalid_argument("campaign requires list, status, validate, repair, restructure, review, profiles, "
+                                    "cancel, pause, resume, priority or dedupe");
     const auto operation = narrow(args.positional[1]);
     const Tokens tokens(args, 2);
     if (operation == "list") { std::cout << json::dump(dynsyslab::workflow::campaignList(args.archiveRoot)) << '\n'; return 0; }
     if (operation == "profiles") { std::cout << json::dump(dynsyslab::workflow::campaignProfiles()) << '\n'; return 0; }
+    if (operation == "dedupe") {
+        dynsyslab::workflow::CampaignDedupeOptions options;
+        options.apply = tokens.flags.count("--apply") != 0 || args.apply;
+        options.pruneMembers = tokens.flags.count("--prune-members") != 0;
+        for (const auto& id : tokens.all("--keep")) options.keep.insert(id);
+        for (const auto& pair : tokens.all("--duplicate")) {
+            const auto equals = pair.find('=');
+            if (equals == std::string::npos) throw std::invalid_argument("--duplicate expects DUPLICATE=KEPT");
+            options.duplicates[pair.substr(0, equals)] = pair.substr(equals + 1);
+        }
+        std::cout << json::dump(dynsyslab::workflow::campaignDedupe(args.archiveRoot, options)) << '\n';
+        return 0;
+    }
     if (tokens.operands.empty()) throw std::invalid_argument("campaign " + operation + " needs a campaign id");
+    if (operation == "cancel" || operation == "pause" || operation == "resume") {
+        std::cout << json::dump(dynsyslab::workflow::campaignControl(args.archiveRoot, tokens.operands.front(),
+                                                                     operation)) << '\n';
+        return 0;
+    }
+    if (operation == "identity") {  // the id a submission of this spec gets, and whether it exists
+        const std::filesystem::path file = dynsyslab::core::wide(tokens.operands.front());
+        const auto spec = dynsyslab::workflow::bindJobFile(json::parse(readText(file)), file);
+        std::cout << json::dump(dynsyslab::workflow::campaignIdentity(args.archiveRoot, spec)) << '\n';
+        return 0;
+    }
+    if (operation == "jobs") {
+        std::cout << json::dump(dynsyslab::workflow::campaignJobs(args.archiveRoot, tokens.operands.front())) << '\n';
+        return 0;
+    }
+    if (operation == "priority") {
+        if (tokens.operands.size() < 2) throw std::invalid_argument("campaign priority needs an id and a priority");
+        std::cout << json::dump(dynsyslab::workflow::campaignPriority(args.archiveRoot, tokens.operands[0],
+                                                                      std::stoi(tokens.operands[1]))) << '\n';
+        return 0;
+    }
     if (operation == "status") {
         std::cout << json::dump(dynsyslab::workflow::campaignStatus(args.archiveRoot, tokens.operands.front())) << '\n';
         return 0;

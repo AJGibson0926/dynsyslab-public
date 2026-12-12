@@ -1231,6 +1231,10 @@
      "rho + 3",
      "lo_disc"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known. At the classical parameters the attractor is mixing (Luzzatto, Melbourne and Paccaut 2005), so on L^2 of its SRB measure the only eigenfunctions are constants."
    }
   },
   {
@@ -1260,6 +1264,10 @@
      "cp_c2*cp_c1 - cp_c0",
      "0 - cp_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known. At the classical parameters the attractor is mixing (Luzzatto, Melbourne and Paccaut 2005), so on L^2 of its SRB measure the only eigenfunctions are constants."
    }
   },
   {
@@ -1289,6 +1297,10 @@
      "cp_c2*cp_c1 - cp_c0",
      "cp_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known. At the classical parameters the attractor is mixing (Luzzatto, Melbourne and Paccaut 2005), so on L^2 of its SRB measure the only eigenfunctions are constants."
    }
   },
   {
@@ -1318,6 +1330,10 @@
      "cm_c2*cm_c1 - cm_c0",
      "0 - cm_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known. At the classical parameters the attractor is mixing (Luzzatto, Melbourne and Paccaut 2005), so on L^2 of its SRB measure the only eigenfunctions are constants."
    }
   },
   {
@@ -1347,6 +1363,10 @@
      "cm_c2*cm_c1 - cm_c0",
      "cm_D"
     ]
+   },
+   "completeness": {
+    "status": "open",
+    "statement": "Not established: non-resonance (no rate an integer combination of the others) has not been checked at these parameters, or the equilibrium is not attracting or its basin is not known. At the classical parameters the attractor is mixing (Luzzatto, Melbourne and Paccaut 2005), so on L^2 of its SRB measure the only eigenfunctions are constants."
    }
   }
  ]

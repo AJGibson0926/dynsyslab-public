@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import sys
 import warnings
 
@@ -18,9 +19,9 @@ from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ClaudeSDKCli
                               PermissionResultDeny, ResultMessage, TextBlock, ToolUseBlock)
 
 from . import __version__, agent_tools, credentials, pipeline
-from .guard import Policy, pre_tool_hook
-from .paths import Layout, layout
-from .prompts import SYSTEM_APPEND
+from .guard import PUBLISHING, Policy, pre_tool_hook
+from .paths import Layout, layout, owner
+from .prompts import ADMIN_APPEND, OWNER_APPEND, SYSTEM_APPEND
 
 MODEL = "claude-opus-5-5"
 # Auto-allowed tools still pass the PreToolUse hook, which is the gate; the SDK's shadowing warning does not apply.
@@ -37,7 +38,10 @@ async def ask(question: str) -> bool:
 def options(lay: Layout, key: str, args, ask=ask, serve=None) -> ClaudeAgentOptions:
     """The agent's options. `ask` answers permission questions (the terminal, or the chat window); `serve`, the window's channel,
     receives open_viewer requests (without one, the Viewer is launched directly)."""
-    policy = Policy(lay, trust_shell=args.trust_shell)
+    auto = getattr(args, "auto", False)
+    mine = owner()
+    admin = bool(getattr(args, "admin", False) and mine.get("repository"))
+    policy = Policy(lay, trust_shell=args.trust_shell or auto, owner=mine, admin=admin)
     own_server, own_tools = agent_tools.server(lay, ask, (lambda path: serve.send(type="open_viewer", path=path)) if serve else None)
     integrity_cache = {}
 
@@ -47,6 +51,10 @@ def options(lay: Layout, key: str, args, ask=ask, serve=None) -> ClaudeAgentOpti
         return integrity_cache["result"]
 
     async def can_use_tool(name, data, context):
+        command = str(data.get("command", ""))
+        publishing = admin and any(re.search(p, command, re.IGNORECASE) for p in PUBLISHING)
+        if auto and not publishing:   # the window's Auto-approve; the guard's refusals still apply before this is reached
+            return PermissionResultAllow()
         detail = data.get("command") or data.get("file_path") or data.get("url") or ""
         if await ask(f"Allow {name}: {str(detail)[:400]}"):
             return PermissionResultAllow()
@@ -55,24 +63,28 @@ def options(lay: Layout, key: str, args, ask=ask, serve=None) -> ClaudeAgentOpti
     pipeline_tools = ["run_job", "validate_job", "plan_job", "list_systems", "fourier", "render_figure", "doctor", "quickstart"]
     return ClaudeAgentOptions(
         model=args.model,
-        cwd=str(lay.workspace),
-        add_dirs=[str(lay.install / "resources"), str(lay.archives)],
-        tools=BUILTIN_TOOLS,
+        cwd=mine["repository"] if admin else str(lay.workspace),
+        add_dirs=[str(lay.install / "resources"), str(lay.archives)] + list(mine.values()) + ([str(lay.workspace)] if admin else []),
+        tools={"type": "preset", "preset": "claude_code"} if admin else BUILTIN_TOOLS,
         allowed_tools=["Read", "Glob", "Grep", "Write", "Edit", "TodoWrite", "WebSearch", "WebFetch", "Agent"]
         + [f"mcp__dynsyslab__{t}" for t in pipeline_tools] + own_tools,
         mcp_servers={"dynsyslab": {"type": "stdio", "command": str(lay.cli), "args": ["mcp"]}, "dynsyslab_agent": own_server},
         strict_mcp_config=True,
-        setting_sources=[],  # isolation: no user or project Claude settings, hooks or CLAUDE.md files
+        setting_sources=["project"] if admin else [],  # admin: the checkout's CLAUDE.md; otherwise isolated
         system_prompt={"type": "preset", "preset": "claude_code",
                        "append": SYSTEM_APPEND.format(version=pipeline.installed_version(lay), install=lay.install,
-                                                      workspace=lay.workspace, archives=lay.archives)},
+                                                      workspace=lay.workspace, archives=lay.archives)
+                       + (OWNER_APPEND.format(**{"repository": "", "claude_project": "", **mine}) if mine else "")
+                       + (ADMIN_APPEND.format(**{"repository": "", "claude_project": "", **mine}) if admin else "")},
         hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[pre_tool_hook(policy, integrity)])]},
         can_use_tool=can_use_tool,
         permission_mode="default",
         max_budget_usd=args.budget_usd,
+        max_buffer_size=64 * 1024 * 1024,   # large tool results and images exceed the SDK default of 1 MiB
         effort=args.effort,
         thinking={"type": "adaptive"},
-        env={"ANTHROPIC_API_KEY": key, "CLAUDE_AGENT_SDK_CLIENT_APP": f"dynsyslab-agent/{__version__}",
+        env={"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8",   # scripts print Greek letters
+             "ANTHROPIC_API_KEY": key, "CLAUDE_AGENT_SDK_CLIENT_APP": f"dynsyslab-agent/{__version__}",
              "CLAUDE_CODE_USE_BEDROCK": "0", "CLAUDE_CODE_USE_VERTEX": "0",
              **({"ANTHROPIC_WORKSPACE_ID": args.console_workspace} if args.console_workspace else {})},
     )
@@ -176,6 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--auto-update", action="store_true", help="install pipeline updates without asking")
     parser.add_argument("--install", help="installed DynSysLab folder (default: from the installer's runtime.json)")
     parser.add_argument("--workspace", help="agent workspace (default: <DynSysLab data folder>\\agent-workspace)")
+    parser.add_argument("--install-latest", action="store_true", help="install the latest public release and exit")
     parser.add_argument("--serve", action="store_true", help="run behind a chat window: JSON lines on stdin/stdout")
     parser.add_argument("--console-workspace", help="Console workspace ID for an organization-level key (saved with the key)")
     parser.add_argument("--version", action="version", version=__version__)
@@ -185,6 +198,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     lay = layout(install=args.install, workspace=args.workspace)
     turn.budget = args.budget_usd
+    if args.install_latest:   # run with no session open: a session keeps dynsyslab-cli running from the install folder
+        latest = pipeline.latest_release()
+        if not latest:
+            print("The latest release could not be looked up.")
+            return 1
+        lay.ensure()
+        return 0 if pipeline.install_release(lay, latest) else 1
     if args.serve:   # a chat window drives the session; nothing is asked on this console
         from .serve import serve
         lay.ensure()

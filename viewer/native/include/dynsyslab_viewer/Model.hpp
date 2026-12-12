@@ -3,13 +3,17 @@
 #include "dynsyslab_viewer/Json.hpp"
 
 #include <complex>
+#include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace dsl {
+struct SweepLodData;
+struct SweepVolumeSource;
 // Default size of plot text relative to the application UI text.
 inline constexpr double defaultPlotFontScale = 2.3;
 
@@ -103,6 +107,12 @@ struct Trace {
     int colorBands = 0;
     // Fill the closed polygon (x, y) in `color` at `opacity` instead of drawing a curve (a region of the plane).
     bool fillArea = false;
+    // Contour lines over a heat map: the values on its grid (same order as z) and the levels drawn, e.g. |psi| over the
+    // phase colours of a domain-coloured eigenfunction.
+    std::vector<double> contourValues, contourLevels;
+    // Sweep bifurcation figures: per colour mode of the figure (Figure::sweepModes), each sample's
+    // category (an index into that mode's colours); empty when the mode has no category for the trace.
+    std::vector<std::vector<std::uint16_t>> sweepCategories;
 };
 
 struct DetailInset {
@@ -163,7 +173,12 @@ struct Figure {
         bool equilibrium = false;
     };
     // Text set beside points of the plot (e.g. an eigenvalue's name), in plot coordinates.
-    struct Annotation { double x = 0, y = 0; std::string label; };
+    struct Annotation {
+        double x = 0, y = 0;
+        std::string label;
+        std::optional<double> z;
+        std::string color;
+    };
     std::vector<Annotation> annotations;
     // Lines of text in a box at the plot's top left (e.g. fitted eigenvalues and their residuals); TeX allowed.
     std::vector<std::string> notes;
@@ -180,6 +195,9 @@ struct Figure {
     // "three_d" figures that are not state-space trajectories (e.g. stem plots):
     // scale each axis to the box independently and omit the trajectory IC marker.
     bool boxAxes3D = false;
+    // Share the x/y scale in a 3-D box with a separately scaled height axis.
+    bool equalHorizontalAxes3D = false;
+    std::optional<double> heightFloor3D;
     // Index abscissas (singular-value index, mode number): ticks and grid at integers.
     bool integerXTicks = false;
     // Optional right ordinate for a curve plotted as offset + scale * value.
@@ -205,6 +223,67 @@ struct Figure {
     int gridRow = -1, gridColumn = -1;
     // A table of (name, value) rows; such a figure has no axes or traces.
     std::vector<std::pair<std::string, std::string>> table;
+    // Sweep bifurcation figures (SweepPayload.hpp): the colour modes offered as radio buttons, each with
+    // its category colours and legend (legend[i] = index of a category shown in the legend), the mode
+    // shown first, and the Psi-clock marks (flips and merges) with their accumulation point for the
+    // stripes and the log axis (both toggles start off unless set).
+    struct SweepMode {
+        std::string name;
+        std::vector<std::string> labels, colors;
+        std::vector<std::size_t> legend;
+        // The compact key drawn in place of a legend: swatches (a hue family or a lightness ramp) and
+        // a short text each, one or two lines in all.
+        struct KeyItem { std::vector<std::string> colors; std::string text; };
+        std::vector<KeyItem> key;
+    };
+    // Running chunk jobs of the shown sweeps (from their status files' workers[]): the parameter range
+    // each computes (a green strip, red when `failed`), its worker and host (empty: this machine), and
+    // a status such as "Publishing", "Attempt 2 of 3", or "remote stalled 3 min".
+    // Per running sweep its progress and its whole planned range (a grey strip until it finishes).
+    struct SweepJob {
+        std::string sweepId, worker, host, status;
+        double x0{}, x1{}, fraction{}, eta{-1};
+        bool alive{}, failed{};
+    };
+    struct SweepRun {
+        std::string label, status;
+        double fraction{}, eta{-1}, x0{}, x1{};
+        std::size_t chunks{}, workers{};
+        std::string sweepId;
+        std::vector<std::pair<double, double>> published;
+    };
+    std::vector<SweepJob> sweepJobs;
+    std::vector<SweepRun> sweepRuns;
+    std::string sweepQueueDatabase;
+    bool sweepRunsOpen = false;   // the job board starts expanded
+    std::vector<SweepMode> sweepModes;
+    std::size_t sweepMode = 0;
+    std::vector<double> sweepClock;
+    std::optional<double> sweepAccumulation;
+    bool sweepStripes = false, sweepLogAxis = false;
+    std::string sweepRefinementSource;
+    std::optional<double> sweepRefinementSlice;
+    double sweepWrapPeriod{};
+    struct SweepCurves {
+        std::string label;
+        struct Series {
+            std::vector<double> x, y, spectralRadius;
+            std::size_t period{};
+        };
+        std::vector<Series> series;
+    };
+    std::shared_ptr<const SweepCurves> sweepCurves;
+    bool showSweepCurves = false;
+    // Immutable, disk-backed display hierarchy. Shared across live payloads; sample arrays in traces
+    // remain available for small plots and explicit exports, never duplicated for large live sweeps.
+    std::shared_ptr<const SweepLodData> sweepData;
+    std::shared_ptr<const SweepVolumeSource> sweepVolumeSource;
+};
+
+struct SweepRangeSelection {
+    std::string source, axis;
+    double first{}, last{};
+    std::optional<double> slice;
 };
 
 // What lists of panels call a figure: its identity, else its title, else its ordinate.

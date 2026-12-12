@@ -108,10 +108,16 @@ private:
         for (std::size_t i=0;i<n;++i) {
             fourth_[i]=y[i]+dt*(5179.0/57600.0*k1[i]+7571.0/16695.0*k3[i]+393.0/640.0*k4[i]-92097.0/339200.0*k5[i]+187.0/2100.0*k6[i]+1.0/40.0*k7[i]);
             const double scale=options_.absoluteTolerance+options_.relativeTolerance*std::max(std::abs(y[i]),std::abs(fifth_[i]));
-            error=std::max(error,std::abs(fifth_[i]-fourth_[i])/scale);
+            const double ratio=std::abs(fifth_[i]-fourth_[i])/scale;
+            // A trial step that overflowed (exp, a negative power of a radius that crossed zero) has no
+            // error estimate: reject it and shrink. std::max would silently drop a NaN ratio and accept
+            // the non-finite state, which the validity guard then reported as a failed solve.
+            error=std::isfinite(ratio)&&std::isfinite(fifth_[i]) ? std::max(error,ratio)
+                                                                 : (std::numeric_limits<double>::infinity)();
         }
         accepted = error <= 1.0;
-        const double factor = error == 0.0 ? 5.0 : std::clamp(0.9*std::pow(error,-0.2),0.2,5.0);
+        const double factor = error == 0.0 ? 5.0
+            : std::isinf(error) ? 0.2 : std::clamp(0.9*std::pow(error,-0.2),0.2,5.0);
         if (accepted) y.swap(fifth_);
         return dt * factor;
     }

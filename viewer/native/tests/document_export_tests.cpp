@@ -3,11 +3,14 @@
 // presentation.
 #include "../src/ArchiveMatrixPayload.hpp"
 #include "../src/DocumentPayload.hpp"
+#include "../src/ResolventPayload.hpp"
 #include "../src/PlotSvg.hpp"
 #include "../src/ReportDocument.hpp"
 #include "../src/SystemViewDefaults.hpp"
+#include "dynsyslab_viewer/ViewerSession.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/NormalResolvent.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -31,7 +34,97 @@ json::Value circle(std::size_t samples) {
     return json::Value(values);
 }
 
-void documents() {
+void documents(const fs::path& root) {
+    const auto resolvent = json::parse(R"({
+        "schema":"dynsyslab.resolvent-plot/v1","operator":"normal",
+        "generators":[{"value":[0.87,0.26],"label":"\\mu_{+}"},
+                      {"value":[0.87,-0.26],"label":"\\mu_{-}"}],
+        "products":[[0,0],[1,0],[0,1],[2,1],[1,2]],"height_cap":180,
+        "overview_markers":true,"detail_level_labels":["1"],"detail_level_heights":[40,90]
+    })");
+    require(dsl::isDocumentPayload(resolvent), "resolvent document recognized");
+    const auto plots = dsl::buildDocumentPayload(resolvent, "resolvent_plot");
+    require(plots.figures.size() == 2 && plots.columns == 2, "same resolvent in two viewports");
+    const auto zoom = dsl::buildDocumentPayload(resolvent, "resolvent_detail");
+    require(zoom.figures.size() == 1 && zoom.figures.front().identity == plots.figures.back().identity,
+            "standalone detail uses the same construction");
+    require(plots.figures[0].traces.size() == 2 && plots.figures[1].traces.size() == 4,
+            "two optional exact equal-gain sections are only in detail");
+    for (std::size_t i = 2; i < zoom.figures.front().traces.size(); ++i) {
+        const auto& ring = zoom.figures.front().traces[i];
+        for (std::size_t k = 0; k < ring.x.size(); ++k)
+            require(std::abs(1.0 / std::hypot(ring.x[k] - 1.0, ring.y[k]) - ring.z[k]) < 1e-11,
+                    "the ring intersects the inverse-distance gain surface at its stated height");
+    }
+    for (const auto& plot : plots.figures) {
+        require(plot.xLabel == "Re z" && plot.yLabel == "Im z" && plot.equalHorizontalAxes3D,
+                "complex plane uses Cartesian axes with equal data scales");
+        require(plot.traces.front().encoding == "surface-scalar" && plot.traces.front().colorMap == "jet",
+                "resolvent uses scalar surface with a Jet palette");
+        require(plot.annotations.size() == 5 && plot.annotations[1].label == "\\mu_{+}"
+                && plot.annotations[3].label == "\\mu_{+}^{2}\\,\\mu_{-}",
+                "principal and product labels use math symbols");
+        const auto& surface = plot.traces.front();
+        for (const auto& mark : plot.annotations) {
+            bool peak = false;
+            for (std::size_t k = 0; k < surface.z.size(); ++k)
+                if (std::hypot(surface.x[k] - mark.x, surface.y[k] - mark.y) < 1e-11
+                    && surface.z[k] == 180) peak = true;
+            require(peak && mark.z == 0.0 && mark.color == "#a51625", "gain caps above each red floor mark");
+        }
+    }
+    require(std::isinf(dynsyslab::core::normalResolventGain({1.0}, 1.0)), "the analytic pole is unbounded");
+    require(std::abs(dynsyslab::core::normalResolventGain({1.0}, {0.88, 0.16})
+                     - dynsyslab::core::normalResolventGain({1.0}, {1.20, 0.0})) < 1e-12,
+            "equal gain at equal Cartesian distance from an isolated pole");
+    auto settings = dsl::readResolventSettings(resolvent);
+    settings.selected = {0, 2};
+    settings.colorMap = "viridis";
+    settings.colorScale = "linear";
+    settings.colorMinimum = 0.0;
+    settings.colorMaximum = 18.0;
+    settings.showColorbar = true;
+    settings.gainScale = "log";
+    settings.camera = "top";
+    settings.equalHorizontalAxes = false;
+    auto configured = resolvent;
+    dsl::writeResolventSettings(configured, settings);
+    const auto result = dsl::buildDocumentPayload(configured, "resolvent_detail");
+    const auto& panel = result.figures.front();
+    require(result.selectedModes == settings.selected && panel.annotations.size() == 2,
+            "settings change the finite operator to the selected modes");
+    require(panel.traces.front().colorMap == "viridis" && panel.traces.front().colorLimits
+            && panel.traces.front().colorLimits->first == 0.0 && panel.traces.front().colorLimits->second == 18.0
+            && panel.colorLabel == "Gain",
+            "the requested colormap, linear color bounds and color bar reach the renderer");
+    require(!panel.equalHorizontalAxes3D && panel.valueScale == "log"
+            && panel.cameraElevationDegrees == 90 && panel.cameraAzimuthDegrees == -90,
+            "axes, gain scale and top-down camera use the plot settings");
+    settings.selected.clear();
+    auto invalid = configured;
+    dsl::writeResolventSettings(invalid, settings);
+    bool rejectedEmpty = false;
+    try { (void)dsl::readResolventSettings(invalid); } catch (const std::invalid_argument&) { rejectedEmpty = true; }
+    require(rejectedEmpty, "an empty selected spectrum is rejected");
+    const auto source = root / "resolvent.json";
+    std::ofstream(source) << json::dump(resolvent);
+    dsl::BackendConfig config;
+    config.projectRoot = root;
+    config.archiveRoot = root / "archive";
+    config.cache = root / "cache";
+    fs::create_directory(config.archiveRoot);
+    dsl::ViewerSession session(config);
+    const auto& item = session.selectSource(source);
+    require(item.kind == "document" && item.subtitle == "Resolvent plot"
+            && item.views == std::vector<std::string>{"resolvent_plot", "resolvent_overview", "resolvent_detail"},
+            "regular source-open registers all three named Resolvent views");
+    const auto choices = session.panels();
+    require(choices.size() == 2 && choices[0].family == "Resolvent" && choices[1].family == "Resolvent",
+            "the standard panel picker lists both reusable Resolvent panels");
+    dsl::ViewRequest detail;
+    detail.view = "Resolvent detail";
+    require(session.workspace(detail).figures.size() == 1, "the named detail route loads from the standard Viewer session");
+
     const auto comparison = json::parse(R"({"method":"periodic-spectral-comparison","angles":[-1,0,1],
         "validation_frequencies":[1.0,2.0],"validation_families":["circle","circle"],"packet_centers":[0.2,0.4],
         "references":[{"name":"position","channel":0,"density":[0,1,0],"packet_rms":[1,2,3,4]}],
@@ -172,7 +265,7 @@ int main() {
         + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     try {
         fs::create_directories(root);
-        documents();
+        documents(root);
         exports(root);
         presentation();
         fs::remove_all(root);

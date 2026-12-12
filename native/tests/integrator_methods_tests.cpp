@@ -296,6 +296,34 @@ void testDelayAndLatticeCheckpoints() {
     require(sweeps == std::vector<std::size_t>({4, 8}) && run.observations.size() == 20, "lattice checkpoints");
 }
 
+// Forced cosh oscillator q'' = -2 sinh q - 0.1 q' + 10 cos t sampled once per forcing period. The
+// default RK45 step cap is the output step (2 pi); an early trial step that long overflows sinh, and
+// the controller used to accept the non-finite state (std::max ignores a NaN error ratio), so the
+// solve failed with "left its validity domain" unless max_step was set. It must now reject and shrink.
+void testOverflowingTrialStepIsRejected() {
+    const double period = 2.0 * 3.141592653589793;
+    auto solve = [&](double maximumStep) {
+        core::SystemConfiguration configuration;
+        configuration.identifier = "cosh_oscillator";
+        configuration.parameters = {{"strength", 1.0}, {"damping", 0.1}};
+        configuration.driver = {10.0, 1.0 / period, 0.0};
+        auto model = core::createSystem(configuration);
+        core::IntegrationOptions options;
+        options.finalTime = 20.0 * period;
+        options.outputStep = period;
+        options.relativeTolerance = 1.0e-10;
+        options.absoluteTolerance = 1.0e-12;
+        options.maximumStep = maximumStep;
+        return core::integrate(*model, {0.0, 0.0}, 1, options);
+    };
+    const auto free = solve(0.0), capped = solve(0.05);
+    require(free.statistics.rejectedSteps > 0, "the overflowing trial steps are counted as rejections");
+    for (std::size_t sample = 0; sample < free.sampleCount; ++sample)
+        for (std::size_t component = 0; component < 2; ++component)
+            require(std::abs(free.state(0, sample)[component] - capped.state(0, sample)[component]) < 1.0e-7,
+                    "RK45 without max_step matches a capped step on the forced cosh oscillator");
+}
+
 }  // namespace
 
 int main() {
@@ -310,6 +338,7 @@ int main() {
         testDelayRollout();
         testAdaptivePDE();
         testDelayAndLatticeCheckpoints();
+        testOverflowingTrialStepIsRejected();
         std::cout << "dynsyslab_integrator_methods_tests: PASS\n";
         return 0;
     } catch (const std::exception& error) {

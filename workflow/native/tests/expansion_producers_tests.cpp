@@ -69,6 +69,17 @@ int main() {
 
         const auto dmd = dynsyslab::workflow::executeJob(job(sourcePath, "dmd", {{"rank", 2.0}}), root / "dmd");
         reproducesStoredValues(dmd.archives.front(), states, "DMD");
+        // Exact DMD on a window, every second sample: the record is linear, so the eigenvalues stay -0.1 +- 1.7i
+        // while the snapshots are the 21 rows of t = 0.5 ... 2.5 at step 0.1.
+        const auto windowed = dynsyslab::workflow::executeJob(job(sourcePath, "dmd", {{"rank", 2.0},
+            {"time_window", json::Value::Array{0.5, 2.5}}, {"sample_stride", 2.0}}), root / "dmd-window");
+        const auto w = core::readNpz(windowed.archives.front());
+        require(w.at("eigenfunction_values").shape.at(0) == 21, "dmd time_window and sample_stride select 21 snapshots");
+        const auto meta = json::parse(w.metadataJson());
+        require(std::abs(meta.at("delta_t").number() - 0.1) < 1e-12, "dmd sample_stride sets the step");
+        const auto rates = w.at("continuous_eigenvalues").complexDoubles();
+        for (const auto z : rates)
+            require(std::abs(z.real() + 0.1) < 1e-8 && std::abs(std::abs(z.imag()) - 1.7) < 1e-8, "windowed dmd eigenvalues");
         const auto edmd = dynsyslab::workflow::executeJob(job(sourcePath, "edmd", {
             {"dictionary", "polynomial"}, {"polynomial_degree", 1.0}, {"include_constant", false}}), root / "edmd");
         reproducesStoredValues(edmd.archives.front(), states, "EDMD");

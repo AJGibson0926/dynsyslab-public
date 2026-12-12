@@ -1,0 +1,170 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "job_group",
+ "label": "latent-lift",
+ "cleanup": {
+  "enabled": false
+ },
+ "parameters": {
+  "observable": "position",
+  "delays": 50,
+  "decimation": 1,
+  "hankel_rank": 8,
+  "coordinates": [
+   0,
+   1,
+   2
+  ],
+  "function": {
+   "continued": {
+    "library": "principal"
+   }
+  },
+  "domain": {
+   "lower": [
+    -1.0,
+    -1.0
+   ],
+   "upper": [
+    1.0,
+    1.0
+   ],
+   "points": 121
+  }
+ },
+ "jobs": [
+  {
+   "id": "measurement",
+   "keep": true,
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "measurement",
+    "sources": [
+     "${params.run}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "coordinate_transform",
+      "settings": {
+       "kind": "observable",
+       "observable": "${params.observable}",
+       "store_values": true,
+       "names": [
+        "${params.observable}"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "latent",
+   "keep": true,
+   "inputs": {
+    "source": "${measurement.archive}"
+   },
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "latent coordinates",
+    "sources": [
+     "${inputs.source}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "coordinate_transform",
+      "settings": {
+       "kind": "history",
+       "measurement": "${params.observable}",
+       "delays": "${params.delays}",
+       "decimation": "${params.decimation}",
+       "hankel_rank": "${params.hankel_rank}",
+       "coordinate_rank": "${params.hankel_rank}"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "lift",
+   "keep": true,
+   "inputs": {
+    "run": "${params.run}",
+    "latent": "${latent.archive}"
+   },
+   "job": {
+    "schema": "dynsyslab.compute-job/v1",
+    "kind": "postprocess",
+    "label": "latent lift",
+    "sources": [
+     "${inputs.run}"
+    ],
+    "archive": {
+     "enabled": true
+    },
+    "methods": [
+     {
+      "name": "domain_field",
+      "settings": {
+       "function": "${params.function}",
+       "domain": "${params.domain}",
+       "operation": "lift",
+       "map": {
+        "history": {
+         "transform_archive": "${inputs.latent}",
+         "coordinates": "${params.coordinates}",
+         "observable": "${params.observable}"
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "figure-lifted-surface",
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "lifted-surface",
+    "source": "${inputs.source}",
+    "output": "lifted-surface.png",
+    "figure": {
+     "view": "domain_field",
+     "figure": 0,
+     "width": 1200,
+     "height": 1000
+    }
+   },
+   "inputs": {
+    "source": "${lift.archive}"
+   }
+  },
+  {
+   "id": "figure-fold-lines",
+   "job": {
+    "kind": "viewer_figure",
+    "schema": "dynsyslab.compute-job/v1",
+    "label": "fold-lines",
+    "source": "${inputs.source}",
+    "output": "fold-lines.png",
+    "figure": {
+     "view": "domain_field",
+     "figure": 1,
+     "width": 1200,
+     "height": 1000
+    }
+   },
+   "inputs": {
+    "source": "${lift.archive}"
+   }
+  }
+ ]
+}

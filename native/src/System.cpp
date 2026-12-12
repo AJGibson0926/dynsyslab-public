@@ -71,6 +71,36 @@ CoordinateScaling ODESystem::coordinates() const {
     return result;
 }
 
+double ODESystem::configuredInput(double time) const {
+    const auto driver = configuration().driver;
+    if (driver.amplitude == 0.0) return 0.0;
+    const auto scaling = coordinates();
+    const double physical = driver.value(scaling.physicalTimeAvailable ? scaling.physicalTime(time) : time);
+    return scaling.physicalInputAvailable ? scaling.modelInput(physical) : physical;
+}
+
+std::vector<double> ODESystem::jacobianWithInput(double time, const double* state, double input) const {
+    auto result = jacobian(time, state);
+    const double shift = input - configuredInput(time);
+    if (shift == 0.0) return result;
+    // jacobian() differentiates f(x) + c(t) B(x) with the configured input c(t); the integrated field is
+    // f(x) + u B(x), so add (u - c(t)) dB/dx. Central differences; a state-independent B adds zero.
+    const std::size_t n = descriptor().stateDimension;
+    if (result.size() != n * n) throw std::runtime_error("system Jacobian shape mismatch");
+    std::vector<double> x(state, state + n);
+    for (std::size_t j = 0; j < n; ++j) {
+        const double h = 1.0e-6 * (1.0 + std::abs(x[j]));
+        x[j] = state[j] + h; const auto up = inputMatrix(x.data());
+        x[j] = state[j] - h; const auto down = inputMatrix(x.data());
+        x[j] = state[j];
+        if (up.size() < n || down.size() < n) throw std::runtime_error("system input matrix shape mismatch");
+        const std::size_t inputs = up.size() / n;   // rhsWithInput drives the first input column
+        for (std::size_t i = 0; i < n; ++i)
+            result[i * n + j] += shift * (up[i * inputs] - down[i * inputs]) / (2.0 * h);
+    }
+    return result;
+}
+
 ObservableCatalog ODESystem::observableCatalog() const {
     const auto& description = descriptor();
     std::vector<std::string> names = description.stateNames;
@@ -320,7 +350,7 @@ void registerSystemCatalogProvider(SystemCatalogProvider provider) {
 std::unique_ptr<ODESystem> createSystem(const SystemConfiguration& configuration) {
     SystemConfiguration resolved = configuration;
     if (resolved.equationsVersion.empty())
-        resolved.equationsVersion = "dynsyslab." + resolved.identifier + "/1";
+        resolved.equationsVersion = "dynsyslab." + resolved.identifier + (resolved.identifier == "reddy_szeri" ? "/2" : "/1");
     using Factory = std::unique_ptr<ODESystem> (*)(const SystemConfiguration&);
     for (const Factory factory : {detail::makeBasicSystem, detail::makeMultiwellSystem, detail::makeIntegrableSystem, detail::makeTodaSystem, detail::makeMechanicalSystem,
                                   detail::makeBiologicalSystem, detail::makeBubbleSystem}) {

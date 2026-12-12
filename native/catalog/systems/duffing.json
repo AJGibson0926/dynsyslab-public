@@ -327,7 +327,11 @@
     ]
    },
    "space_label": "L^2",
-   "label": "\\mathrm{Re}\\,\\lambda < \\delta/2"
+   "label": "\\mathrm{Re}\\,\\lambda < \\delta/2",
+   "completeness": {
+    "status": "proved",
+    "statement": "Every eigenfunction on the basin minus the equilibrium is exp(-mu tau) g(sigma), tau and sigma the crossing time and point of a closed curve around the equilibrium that each orbit crosses once, for any mu and any g; square integrability at the focus, |G| ~ |w|^(Re mu / Re lambda), admits exactly Re mu < -Re lambda = -trace/2. Nothing else."
+   }
   },
   {
    "id": "l2_boundary",
@@ -429,7 +433,63 @@
     ]
    },
    "space_label": "C^0",
-   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0"
+   "label": "\\mathrm{Re}\\,\\lambda < 0 and \\lambda = 0",
+   "completeness": {
+    "status": "proved",
+    "statement": "Every eigenfunction on the basin minus the equilibrium is exp(-mu tau) g(sigma), tau and sigma the crossing time and point of a closed curve around the equilibrium that each orbit crosses once, for any mu and any g; continuity at the equilibrium admits exactly Re mu < 0 (G zero there) and mu = 0 (g constant). Nothing else."
+   }
+  },
+  {
+   "id": "ck_eigenvalues_c<k>",
+   "orders": [
+    1,
+    2,
+    3
+   ],
+   "part": "point",
+   "space_label": "C^{<k>}",
+   "label": "\\mathrm{Re}\\,\\lambda < <k>\\,\\lambda_{\\rm slow}",
+   "function_space": "C^<k> functions on a neighbourhood of the equilibrium in its basin",
+   "multiplicity": "infinite",
+   "description": "Re lambda < <k> lambda_slow, with lambda_slow = -delta/2",
+   "pieces": [
+    {
+     "real": [
+      null,
+      "k*(-delta/2)"
+     ],
+     "imag": [
+      null,
+      null
+     ],
+     "open": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   ],
+   "conditions": "Unforced, the equilibrium attracting (damped, underdamped wells at x = +-sqrt(alpha/beta)).",
+   "derivation": "Non-polynomial C^k eigenfunctions exist exactly for Re mu < k lambda_slow (lambda_slow the largest real part of the linearization; functions of the slow principal coordinate, |psi|^nu with nu > k not an integer); off the lattice none has Re mu > k lambda_slow (Kvalheim and Revzen 2021, Prop. 6). The line Re mu = k lambda_slow is open. The lattice adds its points.",
+   "references": [
+    "kvalheim"
+   ],
+   "requires": {
+    "zero": [
+     "driver_amplitude"
+    ],
+    "positive": [
+     "alpha",
+     "beta",
+     "delta",
+     "2*alpha - delta^2/4"
+    ]
+   },
+   "completeness": {
+    "status": "proved",
+    "statement": "Non-polynomial C^k eigenfunctions exist exactly for Re mu < k lambda_slow (lambda_slow the largest real part of the linearization; functions of the slow principal coordinate, |psi|^nu with nu > k not an integer); off the lattice none has Re mu > k lambda_slow (Kvalheim and Revzen 2021, Prop. 6). The line Re mu = k lambda_slow is open. The lattice adds its points."
+   }
   }
  ],
  "lattices": [
@@ -457,7 +517,11 @@
      "2*alpha - delta^2/4"
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {
+    "status": "proved",
+    "statement": "Every C^infinity eigenfunction on the basin of this equilibrium is a polynomial in the principal eigenfunctions and their conjugates (Kvalheim and Revzen 2021, Thm. 3: C^infinity field, diagonalizable linearization, non-resonant; a focus is never resonant). Domain: this basin only; a non-constant one is unbounded at the basin boundary, so on a phase space with several basins the only globally smooth eigenfunctions are the constants."
+   }
   },
   {
    "id": "lattice_left",
@@ -483,7 +547,11 @@
      "2*alpha - delta^2/4"
     ]
    },
-   "space_label": "C^{\\infty}"
+   "space_label": "C^{\\infty}",
+   "completeness": {
+    "status": "proved",
+    "statement": "Every C^infinity eigenfunction on the basin of this equilibrium is a polynomial in the principal eigenfunctions and their conjugates (Kvalheim and Revzen 2021, Thm. 3: C^infinity field, diagonalizable linearization, non-resonant; a focus is never resonant). Domain: this basin only; a non-constant one is unbounded at the basin boundary, so on a phase space with several basins the only globally smooth eigenfunctions are the constants."
+   }
   }
  ]
 }

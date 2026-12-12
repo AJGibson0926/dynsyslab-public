@@ -148,6 +148,25 @@ int main(int argc,char** argv) {
         auto unsafe=request;
         unsafe.at("solver").at("control_evaluation")="continuous_rhs";
         rejects([&]{(void)w::buildController(unsafe.at("controller"),unsafe.at("solver"),*system,1,.01,{.1,0});});
+        {   // sensor_feedthrough on a state-coordinate KLQR: y = h(x) + d u_prev, u_prev the previous returned input.
+            auto plain=c::json::parse(R"({"kind":"klqr","settings":{"control_representation":"fit","Q":1,"R":0.1},
+                "target":{"kind":"constant","state":[0,0]}})");
+            plain.at("settings").at("krom")=modelPath.generic_u8string();
+            auto fed=plain;fed.at("settings").at("sensor_feedthrough")=c::json::parse(R"({"coefficients":[0.3,-0.2]})");
+            const auto p=w::buildController(plain,request.at("solver"),*system,1,.01,{0,0});
+            const auto f=w::buildController(fed,request.at("solver"),*system,1,.01,{0,0});
+            const double x[]{.1,.05};
+            const double u1=f.policy.value(0,0,x);
+            check(std::abs(u1-p.policy.value(0,0,x))<1e-12,"sensor_feedthrough first sample must use the warmup input 0");
+            const double shifted[]{x[0]+.3*u1,x[1]-.2*u1};
+            check(std::abs(f.policy.value(0,.005,x)-p.policy.value(0,.005,shifted))<1e-12,
+                  "sensor_feedthrough did not add d u_prev to the coordinates");
+            auto zero=plain;zero.at("settings").at("sensor_feedthrough")=c::json::parse(R"({"coefficients":[0,0]})");
+            const auto z=w::buildController(zero,request.at("solver"),*system,1,.01,{0,0});
+            for(int k=0;k<3;++k)check(z.policy.value(0,.005*k,x)==p.policy.value(0,.005*k,x),"zero feedthrough changed the law");
+            auto wrong=plain;wrong.at("settings").at("sensor_feedthrough")=c::json::parse(R"({"coefficients":[0.3]})");
+            rejects([&]{(void)w::buildController(wrong,request.at("solver"),*system,1,.01,{0,0});});
+        }
         // A short BDF run exercises the other solver's sampled callback path.
         auto bdf=request;bdf.at("label")="estimated-klqr-bdf";
         bdf.at("solver").at("method")="BDF";bdf.at("time").at("stop")=.04;

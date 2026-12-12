@@ -1,98 +1,46 @@
+// The Assistant window: its layout, the conversation and the agent's protocol (the parts: AssistantWindowImpl.hpp).
 #include "AssistantWindow.hpp"
-
-#include "AssistantAgent.hpp"
-#include "AssistantTranscript.hpp"
-#include "dynsyslab_compute/PanelCommon.hpp"
-#include "dynsyslab_viewer/Json.hpp"
-#include "dynsyslab_viewer/Model.hpp"
+#include "AssistantWindowImpl.hpp"
 
 #include "dynsyslab_resource.h"
 
-#include <objidl.h>
-#include <gdiplus.h>
-#include <shellapi.h>
-#include <commctrl.h>
-
-#include <algorithm>
-#include <cstdio>
-#include <filesystem>
-#include <memory>
-#include <string>
-
 namespace dsl::compute {
+
+std::wstring dollars(double v) { wchar_t s[32]; swprintf_s(s, v > 0 && v < 0.1 ? L"$%.4f" : L"$%.2f", v); return s; }
+std::wstring thousands(double v) {
+    wchar_t s[32];
+    swprintf_s(s, v >= 1e6 ? L"%.1fM" : v >= 1000 ? L"%.1fk" : L"%.0f", v >= 1e6 ? v / 1e6 : v >= 1000 ? v / 1000 : v);
+    return s;
+}
+
 namespace {
 constexpr wchar_t kClass[] = L"DynSysLabAssistant";
-constexpr UINT kAgentLine = WM_APP + 20;
-constexpr int kTranscriptId = 7001, kInputId = 7002, kSendId = 7003, kStopId = 7004, kKeyId = 7005, kWorkspaceId = 7006,
-              kSaveId = 7007, kConnectId = 7008;
-
-std::wstring dollars(double v) { wchar_t s[32]; swprintf_s(s, v < 0.1 ? L"$%.4f" : L"$%.2f", v); return s; }
-std::wstring thousands(double v) { wchar_t s[32]; swprintf_s(s, v >= 1000 ? L"%.1fk" : L"%.0f", v >= 1000 ? v / 1000 : v); return s; }
-
-class AssistantWindow {
-public:
-    HWND window = nullptr;
-    void open(HINSTANCE instance) {
-        window = CreateWindowExW(0, kClass, L"DynSysLab Assistant", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 980, 860,
-                                 nullptr, nullptr, instance, this);
-        ShowWindow(window, SW_SHOW);
-    }
-    LRESULT message(UINT message, WPARAM wparam, LPARAM lparam);
-
-private:
-    AssistantAgent agent_;
-    AssistantTranscript transcript_;
-    HFONT body_ = nullptr, small_ = nullptr;
-    HWND input_ = nullptr, send_ = nullptr, stop_ = nullptr, key_ = nullptr, workspace_ = nullptr, save_ = nullptr, connect_ = nullptr,
-         keyLabel_ = nullptr, workspaceLabel_ = nullptr;
-    std::wstring status_ = L"Starting the agent…", setupReason_;
-    bool busy_ = false, setup_ = false, ready_ = false;
-    double session_ = 0, last_ = 0, budget_ = 0, tokensIn_ = 0, tokensOut_ = 0;
-    WNDPROC inputProcedure_ = nullptr;
-
-    int px(int v) const { return MulDiv(v, int(GetDpiForWindow(window)), 96); }
-    void create();
-    void layout();
-    void paintHeader(HDC dc);
-    void handle(const std::string& line);
-    void sendMessage();
-    void connect();
-    void showSetup(bool show);
-    void refresh() { RECT r{0, 0, 10000, px(64)}; InvalidateRect(window, &r, TRUE); EnableWindow(send_, ready_ && !busy_); EnableWindow(stop_, busy_); }
-    void openViewer(const std::wstring& path);
-    static LRESULT CALLBACK inputHook(HWND edit, UINT message, WPARAM wparam, LPARAM lparam);
-};
-
 std::unique_ptr<AssistantWindow> instanceWindow;
+}  // namespace
+
+void AssistantWindow::open(HINSTANCE instance) {
+    window = CreateWindowExW(0, kClass, L"DynSysLab Assistant", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
+                             980, 860, nullptr, nullptr, instance, this);
+    ShowWindow(window, SW_SHOW);
+}
 
 void AssistantWindow::create() {
     body_ = CreateFontW(-px(15), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     small_ = CreateFontW(-px(13), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
     transcript_.create(window, kTranscriptId);
-    input_ = makeEdit(window, kInputId, L"", body_, true);
-    SetWindowLongPtrW(input_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
-    inputProcedure_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(input_, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(inputHook)));
-    SendMessageW(input_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(L"Ask the DynSysLab Agent…  (Enter sends, Shift+Enter starts a new line)"));
-    send_ = makeButton(window, kSendId, L"Send", body_);
-    stop_ = makeButton(window, kStopId, L"Stop", body_);
     keyLabel_ = makeLabel(window, L"Anthropic API key (Console > Settings > API keys):", small_);
     key_ = makeEdit(window, kKeyId, L"", body_);
     SetWindowLongPtrW(key_, GWL_STYLE, GetWindowLongPtrW(key_, GWL_STYLE) | ES_PASSWORD);
-    SendMessageW(key_, EM_SETPASSWORDCHAR, L'●', 0);
+    SendMessageW(key_, EM_SETPASSWORDCHAR, L'\x25CF', 0);
     workspaceLabel_ = makeLabel(window, L"Workspace ID, only for an organization-level key (wrkspc_...):", small_);
     workspace_ = makeEdit(window, kWorkspaceId, L"", body_);
     save_ = makeCheck(window, kSaveId, L"Save in Windows Credential Manager", small_, true);
     connect_ = makeButton(window, kConnectId, L"Connect", body_);
+    createBar();
     showSetup(false);
-    std::wstring error;
-    if (!agent_.start(window, kAgentLine, error)) {
-        status_ = L"The agent could not start";
-        transcript_.add({AssistantEntry::Kind::error, error, {}});
-    } else {
-        transcript_.add({AssistantEntry::Kind::notice, L"The Assistant runs the DynSysLab pipeline through the DynSysLab Agent, on your own API key. "
-                                                       L"Figures it makes appear here; click one to open it.", {}});
-    }
-    refresh();
+    CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);   // for the speech voice; already initialised is fine
+    startAgent();
+    SetFocus(input_);
 }
 
 void AssistantWindow::showSetup(bool show) {
@@ -102,9 +50,15 @@ void AssistantWindow::showSetup(bool show) {
 }
 
 void AssistantWindow::layout() {
+    if (!input_) return;
     RECT r{}; GetClientRect(window, &r);
-    const int w = r.right, h = r.bottom, m = px(12), header = px(64), button = px(86), inputH = px(84);
-    int bottom = h - m - inputH;
+    const int w = r.right, h = r.bottom, m = px(12), header = px(kHeader);
+    const int textHeight = inputHeight(std::max(px(100), w - 2 * m - px(152)));
+    const int boxHeight = std::max(px(44), textHeight + px(18));
+    const int boxTop = h - px(kBottom) - boxHeight;
+    layoutBar(w, boxTop, boxHeight);
+    activityRect_ = RECT{m, boxTop - px(kActivity), w - m, boxTop - px(3)};
+    int top = header;
     if (setup_) {
         const int rowH = px(28), labelH = px(18);
         int y = header + m;
@@ -113,50 +67,71 @@ void AssistantWindow::layout() {
         MoveWindow(workspaceLabel_, m, y, w - 2 * m, labelH, TRUE); y += labelH;
         MoveWindow(workspace_, m, y, w / 2, rowH, TRUE);
         MoveWindow(save_, m + w / 2 + m, y, px(280), rowH, TRUE); y += rowH + px(6);
-        MoveWindow(connect_, m, y, button, rowH, TRUE); y += rowH + m;
-        MoveWindow(transcript_.handle(), 0, y, w, std::max(0, bottom - m - y), TRUE);
-    } else {
-        MoveWindow(transcript_.handle(), 0, header, w, std::max(0, bottom - m - header), TRUE);
+        MoveWindow(connect_, m, y, px(86), rowH, TRUE); y += rowH + m;
+        top = y;
     }
-    MoveWindow(input_, m, bottom, w - 3 * m - button, inputH, TRUE);
-    MoveWindow(send_, w - m - button, bottom, button, inputH / 2 - px(3), TRUE);
-    MoveWindow(stop_, w - m - button, bottom + inputH / 2 + px(3), button, inputH / 2 - px(3), TRUE);
+    MoveWindow(transcript_.handle(), 0, top, w, std::max(0, boxTop - px(kActivity) - top), TRUE);
+    InvalidateRect(window, nullptr, TRUE);
 }
 
-void AssistantWindow::paintHeader(HDC dc) {
+void AssistantWindow::paint(HDC target) {
     RECT r{}; GetClientRect(window, &r);
-    RECT band{0, 0, r.right, px(64)};
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP buffer = CreateCompatibleBitmap(target, std::max(1L, r.right), std::max(1L, r.bottom));
+    HGDIOBJ oldBitmap = SelectObject(dc, buffer);
+    FillRect(dc, &r, GetSysColorBrush(COLOR_WINDOW));
+    RECT band{0, 0, r.right, px(kHeader)};
     HBRUSH fill = CreateSolidBrush(RGB(243, 245, 248)); FillRect(dc, &band, fill); DeleteObject(fill);
     SetBkMode(dc, TRANSPARENT);
     const int m = px(14);
     HGDIOBJ old = SelectObject(dc, body_);
     SetTextColor(dc, RGB(31, 35, 40));
-    RECT title{m, px(8), r.right / 2, px(32)};
-    DrawTextW(dc, L"DynSysLab Assistant", -1, &title, DT_LEFT | DT_SINGLELINE);
+    RECT title{m, px(8), r.right - px(60), px(30)};
+    DrawTextW(dc, admin_ ? L"DynSysLab Assistant  -  Admin" : L"DynSysLab Assistant", -1, &title, DT_LEFT | DT_SINGLELINE);
     SelectObject(dc, small_);
     SetTextColor(dc, RGB(110, 116, 126));
-    RECT status{m, px(34), r.right / 2, px(58)};
-    const std::wstring state = busy_ ? L"Working…  " + status_ : status_;
-    DrawTextW(dc, state.c_str(), -1, &status, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
-    // The cost meter: the session against its cap, the last request, and the request in progress.
-    SelectObject(dc, body_);
-    SetTextColor(dc, session_ > 0.8 * budget_ && budget_ > 0 ? RGB(176, 32, 40) : RGB(31, 35, 40));
-    const std::wstring spent = L"Session " + dollars(session_) + (budget_ > 0 ? L" of " + dollars(budget_) : L"");
-    RECT right{r.right / 2, px(8), r.right - m, px(32)};
-    DrawTextW(dc, spent.c_str(), -1, &right, DT_RIGHT | DT_SINGLELINE);
-    SelectObject(dc, small_);
-    SetTextColor(dc, RGB(110, 116, 126));
-    const std::wstring detail = L"Last request " + dollars(last_) + L"   ·   this request: " + thousands(tokensIn_) + L" in, "
-                              + thousands(tokensOut_) + L" out tokens";
-    RECT lower{r.right / 2 - px(120), px(34), r.right - m, px(58)};
-    DrawTextW(dc, detail.c_str(), -1, &lower, DT_RIGHT | DT_SINGLELINE);
-    if (budget_ > 0) {   // a thin bar: the share of the session's cap spent
-        RECT track{r.right - m - px(220), px(58), r.right - m, px(61)};
-        HBRUSH back = CreateSolidBrush(RGB(222, 226, 232)); FillRect(dc, &track, back); DeleteObject(back);
-        RECT used = track; used.right = used.left + LONG(double(track.right - track.left) * std::min(1.0, session_ / budget_));
-        HBRUSH bar = CreateSolidBrush(session_ > 0.8 * budget_ ? RGB(176, 32, 40) : RGB(31, 95, 191)); FillRect(dc, &used, bar); DeleteObject(bar);
-    }
+    RECT status{m, px(31), r.right - px(60), px(52)};
+    DrawTextW(dc, status_.c_str(), -1, &status, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
+    RECT line = activityRect_;
+    DrawTextW(dc, activity_.c_str(), -1, &line, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    HPEN border = CreatePen(PS_SOLID, 1, RGB(200, 204, 212));
+    HGDIOBJ pen = SelectObject(dc, border), brush = SelectObject(dc, GetStockObject(WHITE_BRUSH));
+    RoundRect(dc, box_.left, box_.top, box_.right, box_.bottom, px(16), px(16));
+    SelectObject(dc, pen); SelectObject(dc, brush); DeleteObject(border);
     SelectObject(dc, old);
+    BitBlt(target, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, oldBitmap); DeleteObject(buffer); DeleteDC(dc);
+}
+
+void AssistantWindow::refresh() {
+    RECT r{0, 0, 10000, px(kHeader)}; InvalidateRect(window, &r, FALSE);
+    if (!busy_) { KillTimer(window, kTick); showActivity(L""); }
+    updateLabels();
+}
+
+void AssistantWindow::showActivity(const std::wstring& line) {
+    if (line == activity_) return;
+    activity_ = line;
+    InvalidateRect(window, &activityRect_, FALSE);
+}
+
+void AssistantWindow::working() {
+    if (busy_) return;
+    busy_ = true; doing_.clear(); started_ = GetTickCount64(); SetTimer(window, kTick, 250, nullptr); tick();
+    refresh();
+}
+
+void AssistantWindow::tick() {
+    static const wchar_t* spin[] = {L"\x2736", L"\x2738", L"\x2739", L"\x273A", L"\x2739", L"\x2737"};
+    const auto seconds = (GetTickCount64() - started_) / 1000;
+    showActivity(std::wstring(spin[frame_++ % 6]) + L"  " + (doing_.empty() ? std::wstring(L"Thinking...") : doing_)
+                 + L"   (" + std::to_wstring(seconds) + L" s, Esc stops)");
+}
+
+void AssistantWindow::newChat() {
+    context_ = contextTokens_ = 0;
+    agent_.send("{\"type\":\"new_session\"}");
+    transcript_.clear(); session_ = last_ = 0; refresh();
 }
 
 void AssistantWindow::openViewer(const std::wstring& path) {
@@ -172,8 +147,11 @@ void AssistantWindow::handle(const std::string& line) {
     const auto type = item.at("type").string();
     using K = AssistantEntry::Kind;
     const auto text = [&](const char* key) { return wide(item.at(key).string()); };
+    // The agent can start working on its own (a background command finished, or a request sent while it was busy).
+    if (type == "tool" || type == "usage") working();
     if (type == "ready") {
         ready_ = true; budget_ = item.at("budget_usd").number(budget_);
+        workspaceFolder_ = text("workspace");
         status_ = L"Connected  ·  " + text("model") + L"  ·  pipeline " + text("pipeline")
                 + (item.at("verified").boolean(true) ? L" (verified)" : L" (MODIFIED)");
         showSetup(false);
@@ -182,20 +160,32 @@ void AssistantWindow::handle(const std::string& line) {
         status_ = L"Needs an API key: " + setupReason_;
         transcript_.add({K::notice, L"Enter your Anthropic API key above (" + setupReason_ + L"). It is checked for free before anything is billed.", {}});
         showSetup(true);
-    } else if (type == "text") transcript_.add({K::assistant, text("text"), {}});
-    else if (type == "tool") {
-        const auto detail = text("detail");
-        transcript_.add({K::tool, L"⚙  " + text("name") + (detail.empty() ? L"" : L"   " + detail), {}});
+    } else if (type == "context") {
+        context_ = item.at("percent").number(); contextTokens_ = item.at("tokens").number(); contextMax_ = item.at("max").number();
+    } else if (type == "text") { say(text("text")); doing_.clear(); transcript_.add({K::assistant, text("text"), {}}); }
+    else if (type == "tool") {   // shown on the activity line, kept in the transcript file
+        auto detail = text("detail");
+        std::replace(detail.begin(), detail.end(), L'\n', L' ');
+        doing_ = text("name") + (detail.empty() ? L"" : L"   " + detail);
+        tick();
+    } else if (type == "settings") {
+        modelName_ = item.at("model").string(); effortName_ = item.at("effort").string();
+        budget_ = item.at("budget_usd").number(budget_); creditTotal_ = item.at("credits_usd").number();
+        total_ = item.at("total_usd").number(); session_ = item.at("session_usd").number(session_);
+        transcripts_ = text("transcripts");
+        monthSpent_ = item.at("month_usd").number(); monthLimit_ = item.at("month_limit_usd").number(); remaining_ = item.at("remaining_usd").number();
+        adminAvailable_ = item.at("admin_available").boolean(false); admin_ = item.at("admin").boolean(false);
+        auto_ = item.at("auto").boolean(false);
+        sessions_.clear();
+        for (const auto& entry : item.at("history").array())
+            sessions_.push_back({entry.at("id").string(), wide(entry.at("date").string()) + L"   " + wide(entry.at("title").string())});
     } else if (type == "image") transcript_.add({K::image, {}, std::filesystem::path(text("path"))});
     else if (type == "open_viewer") { openViewer(text("path")); transcript_.add({K::notice, L"Opened in the Viewer: " + text("path"), {}}); }
     else if (type == "permission") {
         const std::wstring question = L"The agent wants to use " + text("tool") + L":\n\n" + text("detail") + L"\n\nAllow it?";
         const bool allow = MessageBoxW(window, question.c_str(), L"DynSysLab Assistant", MB_YESNO | MB_ICONQUESTION) == IDYES;
         agent_.send("{\"type\":\"permission_reply\",\"id\":" + std::to_string(int(item.at("id").number())) + ",\"allow\":" + (allow ? "true" : "false") + "}");
-        transcript_.add({K::tool, (allow ? L"✔  allowed " : L"✖  declined ") + text("tool"), {}});
-    } else if (type == "usage") {
-        tokensIn_ += item.at("input_tokens").number() + item.at("cache_read_tokens").number() + item.at("cache_write_tokens").number();
-        tokensOut_ += item.at("output_tokens").number();
+        if (!allow) transcript_.add({K::tool, L"✖  declined " + text("tool"), {}});
     } else if (type == "turn_end") {
         busy_ = false;
         last_ = item.at("turn_usd").number(); session_ = item.at("session_usd").number(session_); budget_ = item.at("budget_usd").number(budget_);
@@ -212,12 +202,12 @@ void AssistantWindow::handle(const std::string& line) {
 
 void AssistantWindow::sendMessage() {
     const auto request = utf8Text(input_);
-    if (!ready_ || busy_ || request.find_first_not_of(" \t\r\n") == std::string::npos) return;
+    if (!ready_ || request.find_first_not_of(" \t\r\n") == std::string::npos) return;
     transcript_.add({AssistantEntry::Kind::user, windowText(input_), {}});
     agent_.send("{\"type\":\"message\",\"text\":\"" + jsonEscape(request) + "\"}");
     SetWindowTextW(input_, L"");
-    busy_ = true; tokensIn_ = tokensOut_ = 0;
-    refresh();
+    layout();
+    working();   // while it is already working the agent takes this up between its steps
 }
 
 void AssistantWindow::connect() {
@@ -226,30 +216,77 @@ void AssistantWindow::connect() {
     agent_.send("{\"type\":\"set_key\",\"key\":\"" + jsonEscape(key) + "\",\"workspace\":\"" + jsonEscape(workspace) + "\",\"save\":"
                 + (checked(save_) ? "true" : "false") + "}");
     SetWindowTextW(key_, L"");   // the key is not kept in the window
-    status_ = L"Checking the key…";
+    status_ = L"Checking the key...";
     refresh();
 }
 
 LRESULT CALLBACK AssistantWindow::inputHook(HWND edit, UINT message, WPARAM wparam, LPARAM lparam) {
     auto* self = reinterpret_cast<AssistantWindow*>(GetWindowLongPtrW(edit, GWLP_USERDATA));
+    if (message == WM_PASTE && self->pasteImage()) return 0;
+    if (message == WM_KEYDOWN && wparam == 'M' && (GetKeyState(VK_CONTROL) & 0x8000) && (GetKeyState(VK_SHIFT) & 0x8000)) {
+        self->modeMenu(); return 0;
+    }
+    if (message == WM_KEYDOWN && wparam == VK_ESCAPE) { self->stopAnswer(); return 0; }
     if (message == WM_KEYDOWN && wparam == VK_RETURN && !(GetKeyState(VK_SHIFT) & 0x8000)) { self->sendMessage(); return 0; }
-    if (message == WM_CHAR && wparam == L'\r' && !(GetKeyState(VK_SHIFT) & 0x8000)) return 0;
-    return CallWindowProcW(self->inputProcedure_, edit, message, wparam, lparam);
+    if (message == WM_CHAR && ((wparam == L'\r' && !(GetKeyState(VK_SHIFT) & 0x8000)) || wparam == VK_ESCAPE)) return 0;
+    const LRESULT result = CallWindowProcW(self->inputProcedure_, edit, message, wparam, lparam);
+    if (message == WM_PAINT && GetWindowTextLengthW(edit) == 0) {   // multiline edits have no cue banner of their own
+        HDC dc = GetDC(edit); HGDIOBJ old = SelectObject(dc, self->body_);
+        SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(150, 155, 164));
+        RECT r{}; GetClientRect(edit, &r); r.left += 4;
+        DrawTextW(dc, L"Ask the DynSysLab Agent...", -1, &r, DT_LEFT | DT_SINGLELINE);
+        SelectObject(dc, old); ReleaseDC(edit, dc);
+    }
+    return result;
 }
 
 LRESULT AssistantWindow::message(UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
     case WM_CREATE: create(); return 0;
-    case WM_SIZE: layout(); InvalidateRect(window, nullptr, TRUE); return 0;
-    case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(window, &ps); paintHeader(dc); EndPaint(window, &ps); return 0; }
+    case WM_SIZE: layout(); return 0;
+    case WM_MOVE: if (usage_) ShowWindow(usage_, SW_HIDE); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(window, &ps); paint(dc); EndPaint(window, &ps); return 0; }
     case WM_CTLCOLORSTATIC: { SetBkMode(HDC(wparam), TRANSPARENT); return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW)); }
+    case WM_DRAWITEM: drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(lparam)); return TRUE;
     case WM_COMMAND:
         switch (LOWORD(wparam)) {
-        case kSendId: sendMessage(); return 0;
-        case kStopId: if (busy_) agent_.send("{\"type\":\"interrupt\"}"); return 0;
+        case kInputId:
+            if (HIWORD(wparam) == EN_CHANGE) {   // grow or shrink with the text
+                RECT text{}; GetWindowRect(input_, &text);
+                // Only a change in height moves anything: resizing the box while typing makes the text flash.
+                if (std::max(px(44), inputHeight(text.right - text.left) + px(18)) != box_.bottom - box_.top) layout();
+                else updateLabels();
+            }
+            return 0;
+        case kSendId: if (stopShown()) stopAnswer(); else sendMessage(); SetFocus(input_); return 0;
         case kConnectId: connect(); return 0;
+        case kAttachId: attachImage(); return 0;
+        case kMicId: dictate(); return 0;
+        case kSpeakId: speakOn_ = !speakOn_; say(L""); updateLabels(); SetFocus(input_); return 0;
+        case kModelId: modelMenu(); return 0;
+        case kModeId: modeMenu(); return 0;
+        case kRingId: toggleUsage(); return 0;
+        case kMoreId: moreMenu(); return 0;
         }
         break;
+    case kUpdated:
+        updating_ = false;
+        transcript_.add({wparam ? AssistantEntry::Kind::error : AssistantEntry::Kind::notice,
+                         wparam ? L"The update failed. Close every DynSysLab app that runs from the installed folder, then try again."
+                                : L"The latest pipeline release is installed.", {}});
+        startAgent(); return 0;
+    case WM_NOTIFY: {
+        auto* header = reinterpret_cast<NMHDR*>(lparam);
+        if (header->hwndFrom == tip_ && header->code == TTN_GETDISPINFOW) {
+            auto* info = reinterpret_cast<NMTTDISPINFOW*>(lparam);
+            tipText_ = tipFor(reinterpret_cast<HWND>(header->idFrom));
+            info->lpszText = tipText_.data();
+            return 0;
+        }
+        break;
+    }
+    case WM_TIMER: if (wparam == kTick) tick(); return 0;
     case kAgentLine:
         if (!lparam) {
             ready_ = busy_ = false; status_ = L"The agent stopped";
@@ -261,10 +298,12 @@ LRESULT AssistantWindow::message(UINT message, WPARAM wparam, LPARAM lparam) {
             handle(*line);
         }
         return 0;
-    case WM_CLOSE: agent_.stop(); DestroyWindow(window); return 0;
+    case WM_CLOSE:
+        if (updating_) { MessageBoxW(window, L"The pipeline is still installing.", L"DynSysLab Assistant", MB_OK); return 0; }
+        if (voice_) { voice_->Release(); voice_ = nullptr; }
+        agent_.stop(); DestroyWindow(window); return 0;
     case WM_DESTROY:
-        if (body_) DeleteObject(body_);
-        if (small_) DeleteObject(small_);
+        for (HFONT font : {body_, small_, icons_}) if (font) DeleteObject(font);
         return 0;
     case WM_NCDESTROY: {
         LRESULT result = DefWindowProcW(window, message, wparam, lparam);
@@ -275,6 +314,7 @@ LRESULT AssistantWindow::message(UINT message, WPARAM wparam, LPARAM lparam) {
     return DefWindowProcW(window, message, wparam, lparam);
 }
 
+namespace {
 LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
     if (message == WM_NCCREATE) {
         auto* self = static_cast<AssistantWindow*>(reinterpret_cast<CREATESTRUCTW*>(lparam)->lpCreateParams);
@@ -284,7 +324,6 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
     auto* self = reinterpret_cast<AssistantWindow*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     return self ? self->message(message, wparam, lparam) : DefWindowProcW(window, message, wparam, lparam);
 }
-
 }  // namespace
 
 bool registerAssistantClasses(HINSTANCE instance) {

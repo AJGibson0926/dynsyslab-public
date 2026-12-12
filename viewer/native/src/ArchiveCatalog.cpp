@@ -239,14 +239,20 @@ void enrichArchiveCatalogItem(CatalogItem& item,
             item.kind="linear_systems";
             item.subtitle="Classical LTI analysis: gramians, balanced truncation, norms, transfer functions, loop margins";
             item.views.clear();
-            for(const char* view:{"hankel_spectrum","gramian_spectrum","frequency_response","pole_zero"})
+            if(method!="loop-analysis")for(const char* view:{"hankel_spectrum","gramian_spectrum","frequency_response","pole_zero"})
                 appendUnique(item.views,view);
             if(archive.contains("bode_magnitude_db"))appendUnique(item.views,"bode");
             if(std::any_of(archive.arrays.begin(),archive.arrays.end(),[](const std::string& a){return a.rfind("loop__",0)==0;}))
                 for(const char* view:{"nyquist","loop_bode","sensitivity"})appendUnique(item.views,view);
+            const auto hasArray=[&](const std::string& tail){return std::any_of(archive.arrays.begin(),archive.arrays.end(),
+                [&](const std::string& a){return a.rfind("loop__",0)==0&&a.find(tail)!=std::string::npos;});};
+            if(hasArray("__load_sensitivity"))appendUnique(item.views,"gang_of_four");
+            if(hasArray("__root_locus_poles"))appendUnique(item.views,"root_locus");
+            if(hasArray("__step_output"))appendUnique(item.views,"step_response");
             item.properties["time domain"]=metadata.at("time_domain").string();
-            item.properties["reduced order"]=std::to_string(static_cast<std::size_t>(
+            if(method!="loop-analysis")item.properties["reduced order"]=std::to_string(static_cast<std::size_t>(
                 metadata.at("reduction").at("order").number()));
+            else item.subtitle="Feedback loops with a given controller: margins, sensitivities, root locus";
         } else if(method=="sindy_dynamics" && objectKind=="dynamical_model") {
             if(item.parentId.empty())item.category="Post-processing";
             item.kind="sindy_dynamics";item.subtitle="Identified autonomous vector field";

@@ -57,7 +57,14 @@ struct Parser {
                     const auto top=group(), bottom=group();
                     result.push_back({{},MathTextRole::fraction,
                         parseMathText(top),parseMathText(bottom)});
+                } else if(name==L"overline"||name==L"bar") {
+                    result.push_back({{},MathTextRole::overline,parseMathText(group())});
                 } else if(name==L"mathrm"||name==L"text"||name==L"operatorname") text(group());
+                else if(name==L"mathit") {
+                    std::wstring slanted;
+                    for(const auto& part:parseMathText(group())) slanted+=part.text;
+                    result.push_back({slanted,MathTextRole::italic});
+                }
                 else if(name==L"dot") {
                     for(const auto& part:parseMathText(group())) text(part.text);
                     text(L"\u0307");

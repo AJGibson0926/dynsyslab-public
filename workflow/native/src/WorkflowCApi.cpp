@@ -13,6 +13,7 @@
 #include <dynsyslab/workflow/SystemKnowledge.hpp>
 #include <dynsyslab/workflow/Run.hpp>
 #include <dynsyslab/workflow/Solve.hpp>
+#include <dynsyslab/workflow/Sweep.hpp>
 
 #include <cstring>
 #include <initializer_list>
@@ -128,6 +129,20 @@ dsl_status dsl_workflow_research_json(const char* query_json, const char* archiv
                                       dsl_workflow_result_handle** output) {
     return answer(output, {query_json, archive_root_utf8}, [&] {
         return dynsyslab::workflow::evaluateResearchCatalogueQuery(parse(query_json), utf8Path(archive_root_utf8));
+    });
+}
+
+dsl_status dsl_workflow_sweep_trajectory_json(const char* request_json, const char* archive_root_utf8,
+                                            dsl_workflow_result_handle** output) {
+    return answer(output, {request_json, archive_root_utf8}, [&] {
+        return dynsyslab::workflow::sweepTrajectory(utf8Path(archive_root_utf8), parse(request_json));
+    });
+}
+
+dsl_status dsl_workflow_submit_sweep_refinement_json(const char* request_json, const char* archive_root_utf8,
+                                                     dsl_workflow_result_handle** output) {
+    return answer(output, {request_json, archive_root_utf8}, [&] {
+        return dynsyslab::workflow::submitSweepRefinement(utf8Path(archive_root_utf8), parse(request_json));
     });
 }
 

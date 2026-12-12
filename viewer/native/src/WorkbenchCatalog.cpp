@@ -33,6 +33,35 @@ void Workbench::applyCatalog(Catalog catalog) {
     }
 }
 
+bool Workbench::startWithDocument() {
+    if (arguments_.backgroundCheck || arguments_.initialSource.empty() || !isDocumentPayloadFile(arguments_.initialSource))
+        return false;
+    applyCatalog(Catalog{});   // the document alone, selected and loading
+    catalogPending_ = true;
+    catalogTask_ = std::async(std::launch::async, [this] { return backend_.loadCatalog(); });
+    return true;
+}
+
+void Workbench::mergeCatalog(Catalog catalog) {
+    if (selected_ < 0 || static_cast<std::size_t>(selected_) >= catalog_.items.size()) {
+        applyCatalog(std::move(catalog));
+        return;
+    }
+    const auto shown = std::filesystem::u8path(catalog_.items[static_cast<std::size_t>(selected_)].source);
+    updatingCatalog_ = true;   // selection notifications of the rebuilt tree are not user choices
+    inspector_.setItem(nullptr, nullptr);
+    catalog_ = std::move(catalog);
+    selected_ = addDocument(catalog_, shown);
+    navigation_.setCatalog(&catalog_);
+    if (selected_ >= 0) {
+        navigation_.selectIndex(selected_);
+        inspector_.setItem(&catalog_, &catalog_.items[static_cast<std::size_t>(selected_)]);
+    }
+    updatingCatalog_ = false;
+    if (!catalog_.focusLabel.empty())
+        SetWindowTextW(window_, (L"DynSysLab Viewer — Mask: " + wide(catalog_.focusLabel)).c_str());
+}
+
 void Workbench::openDocument(const std::filesystem::path& path) {
     if (taskActive_) return;
     updatingCatalog_ = true;  // the inspector borrows an item of the catalog this may reallocate
@@ -45,7 +74,9 @@ void Workbench::openDocument(const std::filesystem::path& path) {
         updateExportButtons();
         return;
     }
+    updatingCatalog_ = true;
     navigation_.selectIndex(index);
+    updatingCatalog_ = false;
     selectItem(index);
 }
 

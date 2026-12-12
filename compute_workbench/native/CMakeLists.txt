@@ -31,9 +31,9 @@ endif()
 if(DYNSYSLAB_COMPUTE_BUILD_CLI)
 add_executable(dynsyslab_cli src/Cli.cpp src/CliArguments.cpp src/CliRuntimePaths.cpp
   src/CliQuickstart.cpp src/CliViewerFigures.cpp src/CliResources.cpp
-  src/CliHub.cpp src/CliMcp.cpp src/CliProcess.cpp src/CliAgentSetup.cpp src/CliUsage.cpp src/CliArchiveTools.cpp src/CliArchive.cpp src/CliExperimentReport.cpp src/CliQueue.cpp
-  src/CliDataPack.cpp)
-  target_link_libraries(dynsyslab_cli PRIVATE dynsyslab_queue dynsyslab_math)
+  src/CliHub.cpp src/CliMcp.cpp src/CliProcess.cpp src/CliAgentSetup.cpp src/CliUsage.cpp src/CliArchiveTools.cpp src/CliArchive.cpp src/CliExperimentReport.cpp src/CliQueue.cpp src/CliSweep.cpp src/CliRemote.cpp
+  src/CliDataPack.cpp src/CliScheduler.cpp src/CliSchedulerHelp.cpp)
+  target_link_libraries(dynsyslab_cli PRIVATE dynsyslab_queue dynsyslab_remote dynsyslab_math)
   target_compile_features(dynsyslab_cli PRIVATE cxx_std_17)
   if(MSVC)
     target_compile_options(dynsyslab_cli PRIVATE /W4 /permissive- /EHsc /utf-8)
@@ -68,7 +68,8 @@ add_executable(dynsyslab_compute WIN32
   src/DmdControlDialog.cpp src/SpectralKoopmanDialog.cpp
   src/PostprocessPanel.cpp src/Workbench.cpp src/WorkbenchArguments.cpp
   src/WorkbenchCheck.cpp src/WorkbenchChrome.cpp
-  src/WorkbenchLayout.cpp src/AssistantAgent.cpp src/AssistantTranscript.cpp src/AssistantWindow.cpp)
+  src/WorkbenchLayout.cpp src/AssistantAgent.cpp src/AssistantTranscript.cpp src/AssistantWindow.cpp
+  src/AssistantBar.cpp src/AssistantDevices.cpp src/AssistantReader.cpp)
 if(WIN32)
   target_sources(dynsyslab_compute PRIVATE
     ../../native_ui/windows/DynSysLabAppIcon.rc)
@@ -159,8 +160,9 @@ if(BUILD_TESTING AND DYNSYSLAB_COMPUTE_BUILD_TESTS)
   add_executable(dynsyslab_embedded_c_api_tests ../../native/tests/c_api_tests.cpp)
   target_link_libraries(dynsyslab_embedded_c_api_tests PRIVATE dynsyslab_c_api)
   add_test(NAME dynsyslab_embedded_c_api_tests COMMAND dynsyslab_embedded_c_api_tests)
+  find_package(unofficial-sqlite3 CONFIG REQUIRED)  # the test holds a write lock from a second connection
   add_executable(dynsyslab_embedded_job_store_tests ../../native/tests/job_store_tests.cpp)
-  target_link_libraries(dynsyslab_embedded_job_store_tests PRIVATE dynsyslab_operations)
+  target_link_libraries(dynsyslab_embedded_job_store_tests PRIVATE dynsyslab_operations unofficial::sqlite3::sqlite3)
   add_test(NAME dynsyslab_embedded_job_store_tests COMMAND dynsyslab_embedded_job_store_tests)
   add_executable(dynsyslab_workflow_c_api_tests
     ../../workflow/native/tests/workflow_c_api_tests.cpp)
@@ -196,6 +198,13 @@ if(BUILD_TESTING AND DYNSYSLAB_COMPUTE_BUILD_TESTS)
       -DJOB=${CMAKE_SOURCE_DIR}/examples/native/duffing-free-solve.json
       -DROOT=${CMAKE_BINARY_DIR}/cli-queue-contract
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/CliQueueContract.cmake)
+  add_test(NAME dynsyslab_cli_sweep_detach_contract
+    COMMAND ${CMAKE_COMMAND}
+      -DCLI=$<TARGET_FILE:dynsyslab_cli>
+      -DSPEC=${CMAKE_SOURCE_DIR}/examples/native/pendulum-cascade-sweep.json
+      -DROOT=${CMAKE_BINARY_DIR}/cli-sweep-detach-contract
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/CliSweepDetachContract.cmake)
+  set_tests_properties(dynsyslab_cli_sweep_detach_contract PROPERTIES LABELS "native;cli;sweep" TIMEOUT 90)
   add_test(NAME dynsyslab_cli_legacy_import_contract
     COMMAND ${CMAKE_COMMAND}
       -DCLI=$<TARGET_FILE:dynsyslab_cli>
@@ -221,4 +230,30 @@ if(BUILD_TESTING AND DYNSYSLAB_COMPUTE_BUILD_TESTS)
   target_link_libraries(dynsyslab_embedded_extension_tests PRIVATE dynsyslab_foundation)
   add_test(NAME dynsyslab_embedded_extension_tests COMMAND
     dynsyslab_embedded_extension_tests $<TARGET_FILE:dynsyslab_embedded_test_extension>)
+endif()
+
+# The Assistant's chat view: Microsoft Edge WebView2 (SDK headers and static loader) showing Markdown (marked) with
+# LaTeX (KaTeX). Downloaded at configure time, pinned by SHA-256.
+if(WIN32)
+  include(FetchContent)
+  FetchContent_Declare(webview2
+    URL https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4370.26/microsoft.web.webview2.1.0.4370.26.nupkg
+    URL_HASH SHA256=1c0dacac84b70109b3fd42f90c53a0ba942abc3a87590d7a4e0ccd86e4a06cf4
+    DOWNLOAD_NAME webview2.zip)
+  FetchContent_Declare(katex URL https://registry.npmjs.org/katex/-/katex-0.16.11.tgz
+    URL_HASH SHA256=8c5494c5f7d8e8bf73ff3fe64d4bd09a340e4878b7eec9bbd9ef8d8f3e24193f)
+  FetchContent_Declare(marked URL https://registry.npmjs.org/marked/-/marked-12.0.2.tgz
+    URL_HASH SHA256=6cfd2d09c6bce2541558a1547e5f3b9895ed743f0d287536ff2280e318e8a074)
+  FetchContent_MakeAvailable(webview2 katex marked)
+  target_include_directories(dynsyslab_compute PRIVATE "${webview2_SOURCE_DIR}/build/native/include")
+  target_link_libraries(dynsyslab_compute PRIVATE "${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib")
+  # Beside the build tree's bin/ and the installed one: resources/assistant.
+  set(_assistant "${CMAKE_BINARY_DIR}/resources/assistant")
+  file(COPY assistant/transcript.html "${marked_SOURCE_DIR}/marked.min.js" DESTINATION "${_assistant}")
+  file(COPY "${katex_SOURCE_DIR}/dist/katex.min.js" "${katex_SOURCE_DIR}/dist/katex.min.css" "${katex_SOURCE_DIR}/dist/fonts"
+    DESTINATION "${_assistant}/katex")
+  install(DIRECTORY "${_assistant}/" DESTINATION resources/assistant)
+  install(FILES "${katex_SOURCE_DIR}/LICENSE" DESTINATION resources/third-party-licenses/katex)
+  install(FILES "${marked_SOURCE_DIR}/LICENSE.md" DESTINATION resources/third-party-licenses/marked)
+  install(FILES "${webview2_SOURCE_DIR}/LICENSE.txt" DESTINATION resources/third-party-licenses/webview2)
 endif()

@@ -21,6 +21,8 @@ struct KromWorkspaceOptions {
     // A spectrum archive (e.g. a system's library load) whose regions, lattices and pairs the spectrum view draws beneath
     // the source's pseudospectrum and eigenvalues; empty: the source's own.
     std::filesystem::path referenceSpectrum;
+    // A K-ROM whose eigenvalues the spectrum view marks as the ones kept (e.g. the pair used for control); empty: none.
+    std::filesystem::path keptSpectrum;
 };
 Payload buildKromWorkspace(const std::filesystem::path& source,
     const KromWorkspaceOptions& options = {});

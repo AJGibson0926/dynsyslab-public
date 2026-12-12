@@ -10,6 +10,7 @@
 #include <dynsyslab/core/SystemNorms.hpp>
 
 #include <complex>
+#include <functional>
 #include <vector>
 
 namespace dynsyslab::core {
@@ -29,6 +30,9 @@ struct LoopRobustness {
     double sensitivityPeak{};                 // ||1 / (1 + L)||_inf
     double complementarySensitivityPeak{};    // ||L / (1 + L)||_inf
     bool closedLoopStable{};                  // nominal loop
+    // Smallest extra input delay that destabilizes a stable loop (model time units; infinite if |L| < 1
+    // throughout, 0 for an unstable loop): min over gain crossovers of ((arg L + pi) mod 2 pi) / w.
+    double delayMargin{};
     std::vector<double> frequencies;          // evaluation grid
     std::vector<std::complex<double>> response;  // L(jw) on that grid
 };
@@ -49,6 +53,12 @@ struct LoopRobustness {
 
 // Classical, disk and sensitivity measures of a SISO negative-feedback loop.
 [[nodiscard]] LoopRobustness loopRobustness(const StateSpaceModel& loop, std::size_t gridPoints = 4000);
+
+// The same measures for any continuous loop given as a function, on frequencies that resolve its crossings
+// (delay loops included). `direct` is L(inf). closedLoopStable and delayMargin's zero for an unstable loop are
+// left to the caller (delayMargin is computed as if the loop were stable).
+[[nodiscard]] LoopRobustness marginsFromResponse(const std::function<std::complex<double>(double)>& loop,
+                                                 std::vector<double> frequencies, double direct = 0.0);
 
 // Loop transfer recovery at the plant input (Doyle-Stein): W + q2 B B^T as the
 // estimator's process covariance. As q2 grows, the LQG input loop approaches the
