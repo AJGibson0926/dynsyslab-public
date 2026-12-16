@@ -2,7 +2,10 @@
 #include "dynsyslab_viewer/NativePayload.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "ComplexHeatmap.hpp"
+#include "EigenfunctionPanel.hpp"
+#include "KromParentSpectrum.hpp"
 #include "KromTraining.hpp"
+#include "SpectrumPseudospectrum.hpp"
 #include <dynsyslab/core/DomainGrid.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <algorithm>
@@ -90,14 +93,34 @@ std::string componentLabel(const std::string& psi, const std::string& display, u
     return complexComponentLabel(psi, display, part);
 }
 }
+static std::string valueLabel(const std::string& symbol, std::complex<double> z, int digits) {
+    char text[96];
+    if (z.imag() == 0) std::snprintf(text, sizeof text, " = %.*g", digits, z.real());
+    else std::snprintf(text, sizeof text, " = %.*g %s %.*g\\,i", digits, z.real(), z.imag() < 0 ? "−" : "+", digits, std::abs(z.imag()));
+    return symbol + text;
+}
 Payload buildKromWorkspace(const std::filesystem::path& source, const KromWorkspaceOptions& options) {
     const auto& display = options.complexDisplay;
     if (!validComplexDisplay(display))
-        throw std::invalid_argument("complex-display must be real-imaginary, magnitude-phase, or domain-coloring");
+        throw std::invalid_argument(std::string("complex-display must be ") + kComplexDisplays);
     const auto archive = composedKrom(source, dynsyslab::core::readNpz(source));
     const auto metadata = json::parse(archive.metadataJson());
     const auto model = loadKromEigenfunctions(source,archive,metadata);
-    const auto discrete = spectrum(archive,metadata,model);
+    // The eigenvalues shown: multipliers mu = e^{lambda dt} over the K-ROM's own step or the one asked for, or rates lambda.
+    // Multipliers are the default: a K-ROM of rates alone has them over a step of 0.01.
+    const double step = model.spectrum().sampleInterval() > 0 ? model.spectrum().sampleInterval() : kromSampleTime(metadata);
+    const bool ratesComputed = !(step > 0) && model.spectrum().pseudospectrum() && !model.spectrum().pseudospectrum()->empty();
+    const bool rates = options.timeDomain.empty() ? ratesComputed : options.timeDomain == "continuous";
+    const double dt = options.deltaT > 0 ? options.deltaT : step > 0 ? step : 0.01;
+    if (rates && !model.spectrum().hasContinuousRates()) throw std::invalid_argument("This spectrum has no continuous rates; view it in discrete time");
+    const auto shown = [&](const dynsyslab::core::NpzRecord& record, const json::Value& meta, const dynsyslab::core::KoopmanModel& of) {
+        if (rates) return of.spectrum().continuousRates();
+        if (dt == step) return spectrum(record, meta, of);
+        auto values = of.spectrum().continuousRates();
+        for (auto& z : values) z = std::exp(z * dt);
+        return values;
+    };
+    const auto discrete = shown(archive,metadata,model);
     const auto ids = sourceIndices(archive,metadata,discrete.size());
     auto modes = options.modes.value_or(discrete.empty() ? std::vector<std::size_t>{} : std::vector<std::size_t>{0});
     if (options.allModes) { modes.resize(discrete.size()); std::iota(modes.begin(),modes.end(),0); }
@@ -107,8 +130,12 @@ Payload buildKromWorkspace(const std::filesystem::path& source, const KromWorksp
     Payload result{source.u8string(),"krom_dashboard",metadata.at("label").string(source.stem().u8string()),2};
     result.layout = "krom"; result.complexDisplay = display; result.selectedModes = modes;
     result.warnings = training.warnings;
-    const bool rates = !(model.spectrum().sampleInterval() > 0) && !(kromSampleTime(metadata) > 0);
-    Figure spec{"krom_spectrum","KROM eigenvalues",rates ? "Re(\\lambda)" : "Re(\\mu)",rates ? "Im(\\lambda)" : "Im(\\mu)",!rates};
+    result.eigenpairView.emplace();
+    result.eigenpairView->discrete = !rates; result.eigenpairView->deltaT = dt;
+    result.eigenpairView->hasContinuous = model.spectrum().hasContinuousRates(); result.eigenpairView->hasDiscrete = true;
+    describeMeasures("select an eigenvalue", *result.eigenpairView);
+    result.eigenpairView->measure = options.measure;   // kept while nothing is selected
+    Figure spec{"krom_spectrum","KROM eigenvalues",rates ? "Re(\\lambda)" : "Re(\\mu)",rates ? "Im(\\lambda)" : "Im(\\mu)",true};
     spec.dashboardPage = -2;
     Trace circle; circle.label = rates ? "imaginary axis" : "unit circle"; circle.color = "#777777"; circle.lineStyle = "dash";
     if (rates) {
@@ -117,19 +144,46 @@ Payload buildKromWorkspace(const std::filesystem::path& source, const KromWorksp
         circle.x = {0, 0}; circle.y = {-reach, reach};
     } else for (int i = 0; i <= 360; ++i) { circle.x.push_back(std::cos(2*pi*i/360)); circle.y.push_back(std::sin(2*pi*i/360)); }
     spec.traces.push_back(std::move(circle));
-    if (const auto& pseudo = model.spectrum().pseudospectrum(); pseudo && !pseudo->empty()) {
-        if (auto heat = pseudospectrumTrace(*pseudo)) {
+    const auto& known = model.spectrum().pseudospectrum();
+    result.eigenpairView->hasPseudospectrum = known && !known->empty();
+    result.eigenpairView->pseudospectrum = result.eigenpairView->hasPseudospectrum && options.pseudospectrum.value_or(true);
+    result.eigenpairView->pseudospectrumNote = result.eigenpairView->hasPseudospectrum ? "The smallest residual at each point, as the method computed it"
+        : "Not available: the method that made this K-ROM computed none (ResDMD with a residual grid does)";
+    if (const auto& pseudo = known; result.eigenpairView->pseudospectrum) {
+        std::string why;
+        const bool native = rates == !(step > 0) && (rates || dt == step);   // the plane it was computed in
+        if (auto heat = native ? pseudospectrumTrace(*pseudo) : pseudospectrumTrace(model.spectrum(), !rates, dt, why)) {
             spec.colorLabel = "log10 min residual (" + pseudo->definition + ")";
             spec.traces.insert(spec.traces.begin(), std::move(*heat));
         } else result.warnings.push_back("The pseudospectrum grid is not a rectangular lattice; it is not drawn.");
     }
+    auto left = parentEigenvalues(metadata, discrete, [&](const std::filesystem::path& parent) {
+        const auto record = composedKrom(parent, dynsyslab::core::readNpz(parent));
+        const auto parentModel = loadKromEigenfunctions(parent, record, json::parse(record.metadataJson()));
+        return shown(record, json::parse(record.metadataJson()), parentModel);
+    });
+    if (!left.x.empty()) { spec.title = "KROM eigenvalues (faded: parent)"; spec.legendPlacement = "none"; spec.traces.push_back(std::move(left)); }
     for (std::size_t i = 0; i < discrete.size(); ++i) {
         // Each eigenvalue with its pair's residual, when the method computed one.
         Trace point; point.label = "\\psi_{" + std::to_string(ids[i]) + "}" + residualLabel(model.spectrum().residual(i));
         point.marker = true; point.selectionId = static_cast<int>(i);
         point.selected = std::binary_search(modes.begin(),modes.end(),i);
         point.color = point.selected ? colors[i%6] : "#9a9a9a";
-        point.x = {discrete[i].real()}; point.y = {discrete[i].imag()}; spec.traces.push_back(std::move(point));
+        point.x = {discrete[i].real()}; point.y = {discrete[i].imag()};
+        if (point.selected) spec.annotations.push_back({point.x[0], point.y[0], "\\psi_{" + std::to_string(ids[i]) + "}", {}, point.color});
+        spec.traces.push_back(std::move(point));
+    }
+    if (!rates && !discrete.empty()) {
+        // Multipliers of a short sample interval crowd near 1: open on them, not on the whole circle (double-click resets).
+        double low = INFINITY, high = -INFINITY;
+        for (const auto z : discrete) { low = std::min(low, z.real()); high = std::max(high, z.real()); }
+        if (const double pad = std::max(0.15 * (high - low), step > 0 ? 0.01 : 0.002); high - low < 0.4) {
+            spec.focusX = {low - pad, std::max(high, 1.0) + pad};
+            double side = 0;
+            for (const auto z : discrete) side = std::max(side, 1.08 * std::abs(z.imag()));
+            side = std::max(side, 0.5 * (spec.focusX->second - spec.focusX->first));
+            spec.focusY = {-side, side};
+        }
     }
     coordinates(spec,training,false,true); result.figures.push_back(std::move(spec));
     if (modes.empty()) { result.pageLabels = {"Select eigenvalues"}; return result; }
@@ -143,7 +197,9 @@ Payload buildKromWorkspace(const std::filesystem::path& source, const KromWorksp
         starts.push_back(samples.size());
     }
     std::vector<std::vector<std::complex<double>>> values(modes.size()), grid(modes.size());
-    for (const auto row : samples) {
+    // psi along the training runs: drawn beside the maps, except in one whole-value panel, which has only maps.
+    const bool single = singlePanelDisplay(display);
+    if (dimension != 2 || !single) for (const auto row : samples) {
         const auto v = selected.requiresExternalCoordinates()
             ? selected.evaluateCoordinates(states.data()+row*dimension)
             : selected.evaluate(states.data()+row*dimension);
@@ -180,41 +236,47 @@ Payload buildKromWorkspace(const std::filesystem::path& source, const KromWorksp
         auto domainGrid = dynsyslab::core::DomainGrid::box(
             external ? dynsyslab::core::FunctionDomain::supplied(2) : dynsyslab::core::FunctionDomain::physicalState(2),
             {bounds.xMin,bounds.yMin},{bounds.xMax,bounds.yMax},101);
-        const auto field = dynsyslab::core::evaluateOnGrid([&](const double* point) {
-            return external ? selected.evaluateCoordinates(point) : selected.evaluate(point);
-        },modes.size(),domainGrid);
-        x = field.grid.axisValues(0); y = field.grid.axisValues(1);
-        for (std::size_t k = 0; k < field.grid.size(); ++k)
-            for (std::size_t i = 0; i < modes.size(); ++i) grid[i].push_back(field.value(k,i));
-        const auto invalid = field.count(dynsyslab::core::GridStatus::undefined);
+        const auto fields = eigenfunctionFields(source, model, domainGrid);
+        std::vector<dynsyslab::core::EigenfunctionFactors> factors;
+        for (const auto mode : modes) factors.push_back({{mode, 1}});
+        if (external) describeMeasures("psi is a function of history coordinates, not of the state", *result.eigenpairView);
+        else {
+            describeMeasures(*fields->measures(), options.measure, *result.eigenpairView);
+            if (result.eigenpairView->measure != "value") {
+                std::vector<EigenfunctionMember> members;
+                for (std::size_t i = 0; i < modes.size(); ++i)
+                    members.push_back({"\\psi_{"+std::to_string(ids[modes[i]])+"}", colors[modes[i]%6], factors[i]});
+                std::size_t shown = 0;
+                for (auto& f : measurePanels(*fields, result.eigenpairView->measure, members,
+                         training.coordinates.stateLabels[0], training.coordinates.stateLabels[1])) {
+                    coordinates(f,training,true); f.dashboardPage = 0; f.eigenpair = int(modes[shown++]); result.figures.push_back(std::move(f));
+                }
+                return result;
+            }
+        }
+        x = domainGrid.axisValues(0); y = domainGrid.axisValues(1);
+        grid = fields->values(factors);
+        std::size_t invalid = 0;
+        for (std::size_t k = 0; k < domainGrid.size(); ++k)
+            invalid += std::any_of(grid.begin(),grid.end(),[k](const auto& f) { return !std::isfinite(std::abs(f[k])); });
         if (invalid) result.warnings.push_back(std::to_string(invalid)+" grid points could not be evaluated and are left blank.");
-    } else result.warnings.push_back("Phase-space heat maps require a two-state system; training time series are shown.");
-    std::vector<double> magnitudeScale(modes.size(),0);
-    for (std::size_t i = 0; i < modes.size(); ++i) {
-        for (const auto v : values[i]) if (std::isfinite(std::abs(v))) magnitudeScale[i] = std::max(magnitudeScale[i],std::abs(v));
-        for (const auto v : grid[i]) if (std::isfinite(std::abs(v))) magnitudeScale[i] = std::max(magnitudeScale[i],std::abs(v));
-        if (!(magnitudeScale[i] > 0)) magnitudeScale[i] = 1;
-    }
+    } else describeMeasures("eigenfunctions are drawn over two-state systems only", *result.eigenpairView);
+    if (dimension != 2) result.warnings.push_back("Phase-space heat maps require a two-state system; training time series are shown.");
     const auto panel = [&](bool map, std::size_t i, unsigned part) {
             const char* grays[]{"#111827","#26313d","#3f4b57","#5f6b76","#7f8993"};
             const auto psi = "\\psi_{"+std::to_string(ids[modes[i]])+"}";
             const auto label = componentLabel(psi,display,part);
             Figure f{map ? "krom_heatmap" : "krom_time",
-                map && display == "domain-coloring" ? psi+" — domain coloring" : label,
+                map && single ? psi + ":   " + valueLabel(rates ? "\\lambda" : "\\mu", discrete[modes[i]], modes.size() > 1 ? 3 : 4) : label,
                 map ? training.coordinates.stateLabels[0] : training.coordinates.timeLabel,
                 map ? training.coordinates.stateLabels[1] : label,false};
-            f.square = map;
-            f.titleColor = colors[modes[i]%6];
-            f.colorLabel = map && display == "domain-coloring"
-                ? "phase (rad); brightness = magnitude" : map ? label : "";
+            f.titleColor = colors[modes[i]%6]; f.eigenpair = int(modes[i]);
+            if (map) f.legendPlacement = "none";  // the dashed curves are the training orbits
             if (map) {
                 Trace t; t.label = psi; t.heatmap = true; t.x = x; t.y = y;
                 t.zShape = {static_cast<int>(y.size()),static_cast<int>(x.size())};
-                t.encoding = display == "domain-coloring" ? "domain-color" : "scalar";
-                for (const auto v : grid[i]) {
-                    t.z.push_back(display == "domain-coloring" ? std::arg(v) : component(v,display,part));
-                    if (display == "domain-coloring") t.magnitudes.push_back(std::abs(v)/magnitudeScale[i]);
-                }
+                encodeEigenfunction(f,t,grid[i],display,part);
+                if (!single) f.colorLabel = label;
                 f.traces.push_back(std::move(t));
                 for (std::size_t trajectory = 0; trajectory + 1 < starts.size(); ++trajectory) {
                     Trace curve; curve.label = training.labels[trajectory];
@@ -240,18 +302,35 @@ Payload buildKromWorkspace(const std::filesystem::path& source, const KromWorksp
             return f;
     };
     for (std::size_t i = 0; i < modes.size(); ++i) {
-        if (display == "domain-coloring") {
-            if (!x.empty()) {
-                auto map = panel(true,i,0); map.rowSpan = 2;
-                result.figures.push_back(std::move(map));
-            }
-            result.figures.push_back(panel(false,i,0));
-            result.figures.push_back(panel(false,i,1));
+        if (single) {
+            // One panel per eigenvalue: its eigenfunction, or (no plane to draw it on) its magnitude and phase in time.
+            if (!x.empty()) result.figures.push_back(panel(true,i,0));
+            else for (const unsigned part : {0u, 1u}) result.figures.push_back(panel(false,i,part));
         } else for (unsigned part = 0; part < 2; ++part) {
             if (!x.empty()) result.figures.push_back(panel(true,i,part));
             result.figures.push_back(panel(false,i,part));
         }
     }
+    shareColorKey(result);
     return result;
+}
+KromWorkspaceOptions workspaceOptions(const Payload& payload) {
+    KromWorkspaceOptions options;
+    options.complexDisplay = payload.complexDisplay;
+    if (payload.layout == "eigenpairs") {
+        options.eigenpairs = true;
+        for (const auto id : payload.selectedModes) {
+            options.selection.push_back(id);
+            options.chosen.push_back(id < payload.spectralChoices.size() ? payload.spectralChoices[id] : SpectralChoice{payload.source, id, {}, 0});
+        }
+    } else options.modes = payload.selectedModes;
+    if (const auto& view = payload.eigenpairView) {
+        options.measure = view->measure;
+        if (view->hasPseudospectrum) options.pseudospectrum = view->pseudospectrum;
+        options.timeDomain = view->discrete ? "discrete" : "continuous";
+        options.deltaT = view->discrete ? view->deltaT : 0;
+        if (view->latticeOrder) options.latticeOrder = view->latticeOrder;
+    }
+    return options;
 }
 }

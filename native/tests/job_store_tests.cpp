@@ -1,8 +1,10 @@
 #include <dynsyslab/core/CampaignRegistry.hpp>
 #include <dynsyslab/core/JobStore.hpp>
+#include <dynsyslab/core/SweepPointIndex.hpp>
 
 #include <sqlite3.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -164,6 +166,90 @@ void registry(const std::filesystem::path& database) {
                 && chunks.front().manifestPath == "manifest.json", "chunk upsert keeps both fields");
 }
 
+void sweepOverlap(const std::filesystem::path& database) {
+    JobStore store(database), secondWorker(database);
+    dynsyslab::core::CampaignRegistry campaigns(database);
+    dynsyslab::core::SweepPointIndex points(database);
+    const auto enqueue = [&](const std::string& label, const std::string& key) {
+        auto submission = job(label);
+        submission.arrayId = "array-" + label;
+        const auto id = store.submit(submission);
+        campaigns.registerPlan({label, label, "bifurcation_sweep", 1, "{}", {}});
+        campaigns.recordChunk({label, 0, 1, id, {}, {}});
+        points.setMembers(label, {{label, 0, 0, key}});
+        return id;
+    };
+    const auto first = enqueue("first", "shared-orbit");
+    const auto overlapping = enqueue("overlapping", "shared-orbit");
+    const auto separate = enqueue("separate", "different-ic");
+    require(store.claimNext("local-worker")->id == first, "first requested orbit is claimed");
+    const auto readiness = secondWorker.readiness();
+    const auto state = std::find_if(readiness.begin(), readiness.end(), [&](const auto& row) {
+        return row.job.id == overlapping;
+    });
+    require(state != readiness.end() && state->wait == dynsyslab::core::JobWait::sweepOverlap
+                && state->detail == first, "scheduler reports the chunk producing the shared orbit");
+    require(secondWorker.claimNext("remote:pc/1")->id == separate, "a different initial condition can run concurrently");
+    require(!secondWorker.claimNext("remote:pc/2"), "overlapping exact work cannot receive a concurrent lease");
+    dynsyslab::core::SweepPointRecord published;
+    published.orbitKey = "shared-orbit";
+    published.sweepId = "first";
+    points.record({published});
+    store.complete(first, "published");
+    require(secondWorker.claimNext("remote:pc/2")->id == overlapping, "the waiting chunk can now reuse the published orbit");
+}
+
+void queuedSweepOwnership(const std::filesystem::path& database) {
+    JobStore store(database), secondWorker(database);
+    dynsyslab::core::CampaignRegistry campaigns(database);
+    dynsyslab::core::SweepPointIndex points(database);
+    const auto chunk = [&](const std::string& campaign, std::size_t point, int priority,
+                           std::string worker = {}, std::string prerequisite = {}) {
+        auto submission = job(campaign);
+        submission.arrayId = "array-" + campaign;
+        submission.arrayIndex = point;
+        submission.priority = priority;
+        submission.workerTargets = std::move(worker);
+        if (!prerequisite.empty()) submission.dependencies.push_back({std::move(prerequisite), DependencyCondition::afterok});
+        const auto id = store.submit(submission);
+        campaigns.recordChunk({campaign, point, 1, id, {}, {}});
+        return id;
+    };
+    campaigns.registerPlan({"large-grid", "large grid", "bifurcation_sweep", 100, "{}", {}});
+    campaigns.registerPlan({"small-grid", "small grid", "bifurcation_sweep", 5, "{}", {}});
+    points.setMembers("large-grid", {{"large-grid", 0, 0, "same-orbit"}, {"large-grid", 1, 0, "large-only"},
+        {"large-grid", 2, 0, "worker-target"}, {"large-grid", 3, 0, "dependency"}});
+    points.setMembers("small-grid", {{"small-grid", 0, 0, "small-only"}, {"small-grid", 1, 0, "same-orbit"},
+        {"small-grid", 2, 0, "worker-target"}, {"small-grid", 3, 0, "dependency"}});
+    const auto largeShared = chunk("large-grid", 0, 50);
+    const auto largeOnly = chunk("large-grid", 1, 50);
+    const auto smallOnly = chunk("small-grid", 0, 2);
+    const auto smallShared = chunk("small-grid", 1, 2);
+    const auto largeTarget = chunk("large-grid", 2, 1);
+    const auto smallTarget = chunk("small-grid", 2, 2, "other");
+    const auto largeDependency = chunk("large-grid", 3, 1);
+    const auto smallDependency = chunk("small-grid", 3, 2, {}, largeDependency);
+    require(store.claimNext("local-worker")->id == largeOnly, "large campaign can bypass a shared chunk to compute unique work");
+    require(secondWorker.claimNext("remote:pc/1")->id == smallOnly, "smaller campaign keeps the order of its ready chunks");
+    require(secondWorker.claimNext("remote:pc/2")->id == smallShared, "smaller ready sweep gets the exact overlap despite lower manual priority");
+    auto published = dynsyslab::core::SweepPointRecord{};
+    published.orbitKey = "same-orbit";
+    published.sweepId = "small-grid";
+    points.record({published});
+    store.complete(smallShared, "published");
+    require(secondWorker.claimNext("remote:pc/2")->id == largeShared, "after publication the larger sweep can reuse the shared orbit");
+    require(store.claimNext("local-worker")->id == largeTarget, "an ineligible worker target does not reserve shared work");
+    require(store.claimNext("local-worker")->id == largeDependency, "a waiting dependency does not reserve shared work");
+    require(!store.claimNext("local-worker"), "smaller jobs still respect their worker and dependency requirements");
+    store.complete(largeDependency, "published");
+    require(store.claimNext("local-worker")->id == smallDependency, "dependent chunk can run once the prerequisite succeeds");
+    published.orbitKey = "worker-target";
+    published.sweepId = "large-grid";
+    points.record({published});
+    store.complete(largeTarget, "published");
+    require(secondWorker.claimNext("remote:other/1")->id == smallTarget, "targeted chunk is eligible on its selected worker");
+}
+
 // Writers wait for SQLite's single write lock instead of failing after a few seconds: another process
 // (a sweep server registering a large plan) may hold it longer, and every write here only adds rows.
 void writersWaitTheirTurn(const std::filesystem::path& database) {
@@ -199,6 +285,8 @@ int main(int, char** argv) {
             claimsAndAdmission(store); pauseTrayWatchdog(store);
         }
         registry(root / "state.sqlite");
+        sweepOverlap(root / "overlap.sqlite");
+        queuedSweepOwnership(root / "queued-overlap.sqlite");
         writersWaitTheirTurn(root / "state.sqlite");
         std::filesystem::remove_all(root, ignored);
         std::cout << "dynsyslab_job_store_tests: PASS\n";

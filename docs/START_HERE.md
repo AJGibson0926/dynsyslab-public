@@ -58,7 +58,7 @@ In the workbench:
 4. Use **Plan / validate** before **Run and archive**.
 5. In Post-processor, select an existing solution and configure H-DMD, SINDy,
    HAVOK, DMD, POD, PCA, or SVD without rerunning the dynamics.
-6. Open Viewer to inspect the full compact `system → physics → major lane → study` data
+6. Click **Viewer** to inspect the full compact `system → physics → major lane → study` data
    tree. Viewer initially selects a fully contextualized training set, preferring
    the newest peer when several are available.
    Numbered IC, KROM, Bψ, error, control, and estimator records retain their
@@ -192,6 +192,7 @@ wrapper or adaptation. Do not infer permission to copy legacy behavior.
 - [AI context and package contracts](AI_CONTEXT.md)
 - [Native Viewer architecture](architecture/VIEWER_CPP_WORKBENCH.md)
 - [Parameter sweeps: run unattended and view live](PARAMETER_SWEEPS.md)
+- [Drawing large bifurcation diagrams: progressive refinement, the display copy of the samples, measurements](architecture/SWEEP_DISPLAY.md)
 - [Sweep Viewer: colour modes, launch flags, job board, strips, failure states, PNG renders, `sweep labels` and `sweep clock`](architecture/SWEEP_COLOURING.md)
 - [Viewer CLI: headless renders and the sweep job board as JSON](architecture/VIEWER_CLI.md)
 - [Functions on their domains and coordinate maps](architecture/DOMAIN_FIELDS.md)

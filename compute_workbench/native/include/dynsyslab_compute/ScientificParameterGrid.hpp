@@ -30,6 +30,7 @@ void setScientificParameterGridSection(
     const std::map<std::string, std::string>& units);
 void setScientificParameterGridSectionMessage(
     HWND grid, ScientificParameterSection section, const std::wstring& message);
+int scientificParameterGridContentHeight(HWND grid, int width);
 void setScientificParameterGridLongPrecision(HWND grid, bool enabled);
 
 }  // namespace dsl::compute

@@ -66,8 +66,11 @@ dated evidence. Case studies are reproducibility records, not default policy.
 - [Script lifecycle policy](architecture/SCRIPT_LIFECYCLE_POLICY.md) — boundary
   between reusable suite features and retired one-off experiment code.
 - [Solver/Post-processor C++ workbench](architecture/SOLVER_POSTPROCESSOR_CPP_WORKBENCH.md) — shared archives, versioned jobs, and panel design.
+- [From a spectrum plot to a controller](architecture/CONTROLLER_WINDOW.md): selecting eigenvalues, Extract KROM, Build controller, and the loop plots along a target.
 - [Viewer C++ workbench](architecture/VIEWER_CPP_WORKBENCH.md) — native Viewer information model and performance boundaries.
 - [Viewer CLI](architecture/VIEWER_CLI.md) — headless figures from archives and arrays: views, windows, spectra, comparisons.
+- [The mouse on a plot](architecture/PLOT_GESTURES.md) — zooming, one axis at a time, and moving, sizing and turning what is drawn.
+- [Display settings of a plot](architecture/PLOT_SETTINGS.md) — the right-click menu, the settings window and `--set`.
 - [Integral action and PID](architecture/INTEGRAL_AND_PID_CONTROL.md) — general PID and LQI components with KLQR adapters.
 - [TimeSeries and Fourier contract](architecture/TIME_SERIES_AND_FOURIER.md) —
   native sample ownership, zero-copy solver views, lazy spectral analysis, and
@@ -112,11 +115,16 @@ studies and are intentionally not listed as narrative documents.
 - [Koopman resolvent tools](architecture/KOOPMAN_RESOLVENT_TOOLS.md) - Laplace and inverse transforms, pole/residue models with Jordan blocks, GLA, pseudospectra, harmonic and Volterra response, orbit-shell boundary values, frequency-domain Gramians, Prony identification, continuation and contraction checks.
 - [Spectral diagnostics tools](architecture/SPECTRAL_DIAGNOSTICS_TOOLS.md) - eigenvalue-lattice candidates, rational-kernel shell packets, and Reeb graphs of sampled scalar functions.
 - [Certified bilinear control tools](architecture/CERTIFIED_BILINEAR_CONTROL_TOOLS.md) - dense LMI/SDP solver with an independent verifier, bilinear K-ROM fit, residual sector, and robust state-feedback design.
+- [Periodic orbits and period doublings of driven systems](architecture/FORCED_PERIODIC_ORBITS.md), [cascades, merges and renormalization of maps](architecture/MAP_RENORMALIZATION.md), [renormalization fixed points](architecture/RENORMALIZATION_PROFILES.md), [covering relations](architecture/COVERING_RELATIONS.md) and [certified cascades](architecture/CASCADE_CERTIFICATE.md) - analytic queries for bifurcations, crises and certified horseshoes.
+- [Ergodic partition and ergodic quotient](architecture/ERGODIC_PARTITION.md) - time averages of a Fourier dictionary, convergence flags, ergodic components, a diffusion-map embedding, and the Viewer's ergodic colouring of sweeps.
+- [One-dimensional maps](architecture/INTERVAL_MAPS.md) - twelve map families in the system library, their exact facts, the floating-point traps they avoid, and map solves.
+- [Classical ergodic theory of one-dimensional maps](architecture/ERGODIC_THEORY.md) - Birkhoff and Lyapunov averages, Ulam densities and spectra, kneading and lap entropy, correlations, Kac's lemma, recurrence plots, and their Viewer pages.
+- [Drawing large bifurcation diagrams](architecture/SWEEP_DISPLAY.md) - audit, display columns, progressive refinement and measurements.
 - [Toda lattice and Lax API](architecture/TODA_LATTICE.md)
 - [Inverse-scattering building blocks](architecture/INVERSE_SCATTERING.md)
 - [Mathematics toolkit](architecture/MATHEMATICS_TOOLKIT.md)
 - [System-owned research metadata and bibliographies](SYSTEM_RESEARCH_METADATA.md)
-- [Koopman renormalization and bifurcation certificates](reports/koopman-renormalization-2026-12/REPORT.md)
+- Koopman renormalization and bifurcation certificates (`docs/reports/koopman-renormalization-2026-12/REPORT.md`, development repository)
 
 - [Gravity-free double-pendulum analytic reference](GRAVITY_FREE_DOUBLE_PENDULUM.md)
 

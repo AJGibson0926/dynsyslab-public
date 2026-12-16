@@ -2,76 +2,67 @@
 
 #include "dynsyslab_compute/PanelCommon.hpp"
 #include "SolverPageChrome.hpp"
+#include "ActionIcons.hpp"
+#include "ClusterToolStrip.hpp"
 
 namespace dsl::compute {
 namespace {
 
 constexpr int kRefreshId = 5003;
-constexpr int kSolverTabId = 5004;
-constexpr int kPostTabId = 5005;
 constexpr int kHelpId = 5007;
-constexpr int kStageSystemId = 5017;
-constexpr int kStageInitialConditionsId = 5018;
-constexpr int kStageControlId = 5019;
-constexpr int kStageIntegratorId = 5020;
-constexpr int kStageReviewId = 5021;
-
-bool isStage(int id) {
-    return id >= kStageSystemId && id <= kStageReviewId;
-}
-
-SolverStage stageFor(int id) {
-    if (id == kStageInitialConditionsId) return SolverStage::initialConditions;
-    if (id == kStageControlId) return SolverStage::control;
-    if (id == kStageIntegratorId) return SolverStage::integrator;
-    if (id == kStageReviewId) return SolverStage::review;
-    return SolverStage::system;
-}
+constexpr int kCancelTaskId = 5014;
 
 }  // namespace
 
 void Workbench::drawButton(const DRAWITEMSTRUCT& item) {
-    if (item.CtlID == kSolverSystemPageId || item.CtlID == kSolverControlPageId) {
+    const int id = static_cast<int>(item.CtlID);
+    if (id == kSolverTabId || id == kPostTabId || id == kViewerId || id == kAssistantId) {
+        drawSolverFolderTab(item, appTabActive(id), fonts_.body);
+        return;
+    }
+    if (id == kAddSystemId || (id >= kSystemTabFirstId && id < kSystemTabFirstId + static_cast<int>(kSystemTabLimit))) {
+        drawSolverFolderTab(item, systemTabActive(id), fonts_.body);
+        return;
+    }
+    if (id == kAddBatchId || (id >= kBatchTabFirstId && id < kBatchTabFirstId + static_cast<int>(kBatchTabLimit))) {
+        drawSolverFolderTab(item, solveJobs_.batchTabActive(id), fonts_.body);
+        return;
+    }
+    if (SolverPanel::tabButton(id)) {
         drawSolverFolderTab(item,
             solver_.tabButtonActive(static_cast<int>(item.CtlID)), fonts_.body);
         return;
     }
+    if (solver_.clusterTools().draw(item)) return;
     const bool pressed = (item.itemState & ODS_SELECTED) != 0;
     const bool enabled = (item.itemState & ODS_DISABLED) == 0;
-    const bool active = (item.CtlID == kSolverTabId && solverActive_)
-        || (item.CtlID == kPostTabId && !solverActive_)
-        || (isStage(static_cast<int>(item.CtlID))
-            && stageFor(static_cast<int>(item.CtlID)) == activeSolverStage_)
-        || solver_.tabButtonActive(static_cast<int>(item.CtlID));
     const bool primary = item.CtlID == kSolverRunId || item.CtlID == kPostRunId;
-    const COLORREF fill = item.CtlID == kSolverAddControlId
-        ? dsl::theme::background
-        : !enabled ? dsl::theme::controlBackground
+    const COLORREF fill = !enabled ? dsl::theme::controlBackground
         : pressed ? dsl::theme::accent
         : primary ? dsl::theme::blue
-        : active ? dsl::theme::selection : dsl::theme::panelRaised;
+        : dsl::theme::panelRaised;
     HBRUSH brush = CreateSolidBrush(fill);
     FillRect(item.hDC, &item.rcItem, brush);
     DeleteObject(brush);
-    if (item.CtlID != kSolverAddControlId) {
-        HBRUSH border = CreateSolidBrush(
-            primary ? dsl::theme::blue : active ? dsl::theme::accent : dsl::theme::border);
-        FrameRect(item.hDC, &item.rcItem, border);
-        DeleteObject(border);
-    }
+    HBRUSH border = CreateSolidBrush(
+        primary ? dsl::theme::blue : dsl::theme::border);
+    FrameRect(item.hDC, &item.rcItem, border);
+    DeleteObject(border);
     SetBkMode(item.hDC, TRANSPARENT);
     SetTextColor(item.hDC, !enabled ? dsl::theme::disabled
-        : item.CtlID == kSolverAddControlId ? dsl::theme::accentStrong
         : (pressed || primary) ? dsl::theme::panelRaised
-        : active ? dsl::theme::accentStrong : dsl::theme::text);
+        : dsl::theme::text);
     SelectObject(item.hDC, fonts_.body);
-    std::wstring label = windowText(item.hwndItem);
+    const bool plan = id == kSolverPlanId || id == kPostPlanId, stop = id == kCancelTaskId;
+    if (plan || primary || stop)
+        drawActionIcon(item.hDC, item.rcItem, plan ? ActionIcon::check : primary ? ActionIcon::run : ActionIcon::stop,
+            !enabled ? dsl::theme::disabled : stop ? RGB(0, 0, 0) : pressed || primary ? dsl::theme::panelRaised : dsl::theme::text);
+    std::wstring label = plan || primary || stop ? std::wstring{} : windowText(item.hwndItem);
     if (item.CtlID == kRefreshId) label = L"\u21BB";
     else if (item.CtlID == kHelpId) label = L"?";
     RECT area = item.rcItem;
     DrawTextW(item.hDC, label.c_str(), -1, &area,
-        (item.CtlID == kSolverAddControlId ? DT_LEFT : DT_CENTER)
-        | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     if (item.itemState & ODS_FOCUS) {
         RECT focusBounds = item.rcItem;
         InflateRect(&focusBounds, -scalePixels(window_, 3),

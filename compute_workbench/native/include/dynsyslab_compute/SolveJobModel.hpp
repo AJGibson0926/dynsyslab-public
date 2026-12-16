@@ -35,6 +35,7 @@ struct SolveSystemDraft {
     std::string jobJson;
     std::size_t trajectories = 1;
     std::size_t clusters = 1;
+    std::vector<std::size_t> sizes;   // of the clusters when they are not as equal as they can be; otherwise empty
 };
 
 struct SolveBatchDraft {
@@ -46,6 +47,10 @@ struct SolveBatchDraft {
                                           std::size_t trajectories,
                                           std::size_t clusters);
 
+// The first trajectory of a cluster; for `cluster` == clusters, one past the last.
+[[nodiscard]] std::size_t firstClusterTrajectory(const SolveSystemDraft& system, std::size_t cluster);
+[[nodiscard]] std::size_t clusterOfTrajectory(const SolveSystemDraft& system, std::size_t trajectory);
+
 class SolveJobModel {
 public:
     SolveJobModel();
@@ -53,7 +58,7 @@ public:
     std::size_t addBatch();
     SolveSystemAddress addSystem(std::size_t batch, std::string systemLabel = "New system");
     bool addCluster(const SolveSystemAddress& system);
-    bool addTrajectory(const SolveSystemAddress& system);
+    bool addTrajectory(const SolveSystemAddress& system, std::size_t cluster);   // to this cluster when they have their own sizes
     bool remove(const SolveNodeAddress& node);
     SolveSystemDraft* system(const SolveSystemAddress& address);
     const SolveSystemDraft* system(const SolveSystemAddress& address) const;

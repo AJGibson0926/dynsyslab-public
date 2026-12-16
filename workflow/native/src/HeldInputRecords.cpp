@@ -79,7 +79,8 @@ HeldInputRecords heldInputRecords(const c::KoopmanModel& model, const c::FrozenH
                                                 : "forced records must share one sample time");
         if (external && source.dimension() != model.coordinateDimension())
             throw std::invalid_argument("forced record coordinates differ from the KROM coordinates");
-        if (!history && !external) c::requireCompatibleSystems(model.systemConfiguration(), systemConfiguration(source));
+        // B_psi belongs to one plant: a causal-history K-ROM that names its system is held to it like one of the states.
+        if (!external && model.hasPhysicalSystem()) c::requireCompatibleSystems(model.systemConfiguration(), systemConfiguration(source));
         const auto hold = holdKind(source, dt, strictHold);
 
         std::optional<c::Observable> measurement;

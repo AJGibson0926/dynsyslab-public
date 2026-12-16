@@ -17,7 +17,13 @@
 
 namespace dynsyslab::core { class FrozenHistoryTransform; class KoopmanModel; }
 
+namespace dynsyslab::core { struct OnsetRamp; }
+
 namespace dynsyslab::workflow {
+
+// A "ramp" block {"duration": T, "start": t0 (0), "shape": "smooth" | "cosine" | "linear", "enabled": true}; none when
+// absent, null, false or switched off.
+[[nodiscard]] std::optional<dynsyslab::core::OnsetRamp> onsetRamp(const json::Value& ramp, const std::string& name);
 
 // A resolved controller plus the target and provenance needed by the archive.
 // State-space LQR/SDRE and Koopman KLQR remain separate controller families.
@@ -30,6 +36,9 @@ struct ControllerSetup {
     std::string kind{"none"};
     std::string family{"none"};
     std::string evaluation{"none"};
+    // An open-loop input that is the same function of time for every trajectory (a waveform, one tape): one signal drives
+    // them all. Feedback computes one signal for each.
+    bool sharedInput{false};
     std::string settingsCoordinates{"model"};
     double sampleTime{};
     json::Value modelBindingEvidence;
@@ -49,6 +58,9 @@ struct ControllerSetup {
     // history_exact: the law reads the state as well (its map is grad_xi psi * newest-sample weight * L_g y at x).
     std::function<double(double, const double*, const double*)> historyStateLaw;               // (time, xi, x)
     std::function<std::complex<double>(const double*, const double*)> historyInputMap;          // b of the first mode at (xi, x)
+
+    // A Koopman law with states of its own (integral action, PID, KPID) frozen at (t, x): for controller_loops.
+    std::function<dynsyslab::core::FrozenKoopmanFeedback(double, const std::vector<double>&, double)> frozenFeedback;
 
     explicit operator bool() const noexcept {
         return static_cast<bool>(policy);

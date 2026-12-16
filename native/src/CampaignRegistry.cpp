@@ -24,6 +24,7 @@ struct CampaignRegistry::Implementation {
             "first_point INTEGER NOT NULL,point_count INTEGER NOT NULL,job_id TEXT NOT NULL DEFAULT '',"
             "manifest_path TEXT NOT NULL DEFAULT '',updated_utc TEXT NOT NULL,"
             "PRIMARY KEY(campaign_id,first_point));"
+            "CREATE INDEX IF NOT EXISTS campaign_chunks_job ON campaign_chunks(job_id);"
             "CREATE TABLE IF NOT EXISTS campaign_specs(spec_hash TEXT PRIMARY KEY,campaign_id TEXT NOT NULL,"
             "created_utc TEXT NOT NULL);"
             "CREATE TABLE IF NOT EXISTS campaign_duplicates(campaign_id TEXT PRIMARY KEY,kept_id TEXT NOT NULL,"
@@ -83,6 +84,16 @@ std::vector<CampaignPlanRecord> CampaignRegistry::plans(std::size_t limit) const
     std::vector<CampaignPlanRecord> result;
     while (query.row()) result.push_back(planRecord(query.get()));
     return result;
+}
+
+std::vector<std::string> CampaignRegistry::chunkManifestPaths(const std::string& kind) const {
+    Statement query(implementation_->database,
+        "SELECT c.manifest_path FROM campaign_plans p JOIN campaign_chunks c ON c.campaign_id=p.id"
+        " WHERE p.kind=? AND c.manifest_path<>''", "list campaign chunk manifests");
+    query.text(kind);
+    std::vector<std::string> paths;
+    while (query.row()) paths.push_back(column(query.get(), 0));
+    return paths;
 }
 
 bool CampaignRegistry::registerCampaign(const CampaignRegistration& registration) {

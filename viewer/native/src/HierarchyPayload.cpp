@@ -312,7 +312,8 @@ Payload buildHierarchyPayload(const CatalogItem& item, const std::string& view,
         for(const auto row:samples){line.x.push_back(phase?t.analytic[row*t.columns]:t.time[row]);line.y.push_back(t.analytic[row*t.columns+component]);}
         return line;
     };
-    if (view == "ensemble_phase") {
+    const bool overview = view == "data_overview";   // the control signals, every state against time, and the phase plane
+    const auto addPhase = [&] {
         if (dimensions < 2) throw std::runtime_error("ensemble phase view requires two state components");
         Figure figure{"phase", "Trajectory ensemble", names[0], names[1], false};
         figure.coordinates = coordinates;
@@ -328,18 +329,20 @@ Payload buildHierarchyPayload(const CatalogItem& item, const std::string& view,
             if(!analytic.x.empty())figure.traces.push_back(std::move(analytic));
             appendVerifiedEquilibria(figure,trajectories[index].metadata);
         }
-        payload.figures.push_back(std::move(figure)); return payload;
-    }
-    if (view == "ensemble_control") {
+        payload.figures.push_back(std::move(figure));
+    };
+    if (view == "ensemble_phase") { addPhase(); return payload; }
+    if (view == "ensemble_control" || overview) {
         std::size_t controls = 0;
         for (const auto& trajectory : trajectories)
             controls = std::max(controls, trajectory.controlColumns);
-        if (!controls) throw std::runtime_error("selected hierarchy has no control histories");
+        if (!controls && !overview) throw std::runtime_error("selected hierarchy has no control histories");
         for (std::size_t component = 0; component < controls; ++component) {
             Figure figure{"time", "Control component " + std::to_string(component),
                           "time" + suffix, "u" + std::to_string(component) + suffix, false};
             for (std::size_t index = 0; index < trajectories.size(); ++index) {
                 if (component >= trajectories[index].controlColumns) continue;
+                if (trajectories[index].metadata.at("control_signal").string() == "shared" && !figure.traces.empty()) continue;   // one signal drives them all
                 const auto samples = sampleIndices(std::min(trajectories[index].rows,
                     trajectories[index].controls.size() / trajectories[index].controlColumns));
                 figure.traces.push_back(trace(trajectories[index], index,
@@ -348,7 +351,7 @@ Payload buildHierarchyPayload(const CatalogItem& item, const std::string& view,
             }
             payload.figures.push_back(std::move(figure));
         }
-        return payload;
+        if (!overview) return payload;
     }
     if (view == "campaign_summary") {
         Figure amplitude{"time", "State-0 response amplitude", axis.label,
@@ -407,6 +410,7 @@ Payload buildHierarchyPayload(const CatalogItem& item, const std::string& view,
         }
         payload.figures.push_back(std::move(figure));
     }
+    if (overview && dimensions >= 2) addPhase();
     return payload;
 }
 

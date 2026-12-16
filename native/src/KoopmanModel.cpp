@@ -202,36 +202,24 @@ std::vector<std::complex<double>> KoopmanModel::valuesFromSplit(
 
 std::vector<std::complex<double>> KoopmanModel::exactControlMap(const double* state) const {
     if(!system_&&additiveInput_.empty())throw std::logic_error("State-Jacobian control map needs a physical-system adapter");
-    const auto original = additiveInput_.empty() ? system_->inputMatrix(state) : additiveInput_;
-    const std::size_t inputs = inputDimension();
-    if(scattered_){
-        if(!scattered_->data().coordinateObservable.empty())throw std::logic_error(
-            "an observable-bound scattered KROM needs a fitted input map");
-        const auto gradients=scattered_->gradient(state);
-        std::vector<std::complex<double>> result(liftedDimension()*inputs);
-        for(std::size_t mode=0;mode<liftedDimension();++mode)
-            for(std::size_t input=0;input<inputs;++input)
-                for(std::size_t axis=0;axis<stateDimension();++axis)
-                    result[mode*inputs+input]+=gradients[mode*stateDimension()+axis]
-                        *original[axis*inputs+input];
-        return result;
-    }
-    const auto& map=this->coordinates().stateMap;
-    if (!map)
-        throw std::logic_error(
-            "an exact state-Jacobian control map is unavailable for causal-history coordinates");
-    const auto coordinates=map->evaluateReal(state);
-    const auto coordinateJacobian=map->jacobian(state);
+    if(scattered_&&!scattered_->data().coordinateObservable.empty())throw std::logic_error(
+        "an observable-bound scattered KROM needs a fitted input map");
+    if(!scattered_&&!coordinates().stateMap)throw std::logic_error(
+        "an exact state-Jacobian control map is unavailable for causal-history coordinates");
+    return controlMapFromStateJacobian(state,stateJacobian(state));
+}
+
+std::vector<std::complex<double>> KoopmanModel::controlMapFromStateJacobian(
+    const double* state, const std::vector<std::complex<double>>& jacobian) const {
+    if(!system_&&additiveInput_.empty())throw std::logic_error("State-Jacobian control map needs a physical-system adapter");
+    const auto G = additiveInput_.empty() ? system_->inputMatrix(state) : additiveInput_;
+    const std::size_t inputs = inputDimension(), states = stateDimension();
+    if (jacobian.size() != liftedDimension() * states) throw std::invalid_argument("State Jacobian must be mode x state");
     std::vector<std::complex<double>> result(liftedDimension() * inputs);
-    for (std::size_t mode = 0; mode < liftedDimension(); ++mode) {
-        const auto gradient = polynomial_->gradient(mode,coordinates.data());
-        for (std::size_t input = 0; input < inputs; ++input)
-            for (std::size_t coordinate=0;coordinate<coordinateDimension();++coordinate)
-                for (std::size_t axis = 0; axis < stateDimension(); ++axis)
-                    result[mode * inputs + input] += gradient[coordinate]
-                        * coordinateJacobian[coordinate*stateDimension()+axis]
-                        * original[axis * inputs + input];
-    }
+    for (std::size_t mode = 0; mode < liftedDimension(); ++mode)
+        for (std::size_t axis = 0; axis < states; ++axis)
+            for (std::size_t input = 0; input < inputs; ++input)
+                result[mode * inputs + input] += jacobian[mode * states + axis] * G[axis * inputs + input];
     return result;
 }
 
@@ -243,8 +231,9 @@ std::vector<std::complex<double>> KoopmanModel::controlMapFromCoordinateSensitiv
     if (sensitivity.size() != dimension * inputs)
         throw std::invalid_argument("coordinate sensitivity must be coordinates x inputs");
     std::vector<std::complex<double>> result(liftedDimension() * inputs);
+    const auto gradients = polynomial_->jacobian(coordinates);
     for (std::size_t mode = 0; mode < liftedDimension(); ++mode) {
-        const auto gradient = polynomial_->gradient(mode, coordinates);
+        const auto* gradient = gradients.data() + mode * dimension;
         for (std::size_t input = 0; input < inputs; ++input)
             for (std::size_t c = 0; c < dimension; ++c)
                 result[mode * inputs + input] += gradient[c] * sensitivity[c * inputs + input];

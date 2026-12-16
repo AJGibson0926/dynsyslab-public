@@ -1,9 +1,12 @@
+#include "SpectrumView.hpp"
 #include "dynsyslab_viewer/Workbench.hpp"
+#include "dynsyslab_viewer/OrnamentalComboBox.hpp"
 #include "ResolventPayload.hpp"
 #include "AxisRangeDialog.hpp"
 #include "PanelPickerDialog.hpp"
 #include "SweepPlot.hpp"
 #include "Sweep3D.hpp"
+#include "SweepBoard.hpp"
 #include "dynsyslab_viewer/Help.hpp"
 #include "dynsyslab_viewer/FolderTab.hpp"
 #include "dynsyslab_viewer/RuntimePaths.hpp"
@@ -18,7 +21,9 @@
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 namespace dsl {
+
 namespace {
 constexpr wchar_t kClassName[] = L"DynSysLabViewerWorkbench";
 constexpr int kNavigationId = 100;
@@ -39,15 +44,47 @@ constexpr int kAddPanelId = 113;
 constexpr int kMainTabId = 114;
 constexpr int kObservablesTabId = 115;
 constexpr int kPhaseContextId = 116;
+constexpr int kExtractKromId = 121, kBuildControllerId = 122;
 constexpr int kSortDateId = 117;
 constexpr int kSortTrajectoriesId = 118;
 constexpr int kSortSizeId = 119;
 constexpr int kViewSelectId = 200;
 constexpr int kWorkerSelectId = 201, kAddWorkerId = 202, kWorkerDefaultsId = 203;
 constexpr int kPreviousSheetAxisId = 204, kNextSheetAxisId = 205;
+constexpr int kSweepEtaId = 206;
+constexpr int kPointTrajectoryCloseId = 207, kPointTrajectorySaveId = 208;
 constexpr UINT_PTR kTaskTimer = 301;
 constexpr UINT_PTR kArchiveWatchTimer = 303;  // 302 is the background-check timeout
 constexpr UINT_PTR kSweepWatchTimer = 304;
+int chooseDropdown(HWND owner, HWND anchor, const std::vector<std::wstring>& labels, int selected) {
+    if (labels.size() < 2) return -1;
+    const HMENU menu = CreatePopupMenu();
+    if (!menu) return -1;
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        std::wstring label;
+        for (wchar_t c : labels[i]) {
+            label += c;
+            if (c == L'&') label += c;
+        }
+        AppendMenuW(menu, MF_STRING | (static_cast<int>(i) == selected ? MF_CHECKED : 0),
+                    i + 1, label.c_str());
+    }
+    RECT bounds{};
+    GetWindowRect(anchor, &bounds);
+    TPMPARAMS placement{sizeof(placement), bounds};
+    const int result = TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_TOPALIGN,
+        bounds.left, bounds.bottom + theme::scalePixels(anchor, 2), owner, &placement);
+    DestroyMenu(menu);
+    return result - 1;
+}
+
+void dropdownText(HWND control, std::wstring label, bool hasOptions) {
+    if (hasOptions) label += L"  ▾";
+    wchar_t current[384]{};
+    GetWindowTextW(control, current, static_cast<int>(std::size(current)));
+    if (label != current) SetWindowTextW(control, label.c_str());
+}
+
 HWND button(HWND parent, int id, const wchar_t* label, HFONT font) {
     HWND result = CreateWindowExW(0, L"BUTTON", label, WS_CHILD | WS_VISIBLE |
         WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, parent,
@@ -114,11 +151,32 @@ int Workbench::run(HINSTANCE instance, int /*showCommand*/) {
     }
     MSG event{};
     while (GetMessageW(&event, nullptr, 0, 0) > 0) {
-        if (event.message == WM_MOUSEWHEEL && WindowFromPoint(event.pt) == plots_.handle())
-            event.hwnd = plots_.handle();
+        redirectWheel(event);
         TranslateMessage(&event); DispatchMessageW(&event);
     }
     return static_cast<int>(event.wParam);
+}
+
+void Workbench::redirectWheel(MSG& event) const {
+    if (event.message != WM_MOUSEWHEEL) return;
+    const auto hovered = WindowFromPoint(event.pt);
+    if (hovered && (hovered == plots_.handle() || (pointTrajectoryPlot_ && hovered == pointTrajectoryPlot_->handle())))
+        event.hwnd = hovered;
+}
+
+HWND Workbench::createPane(HWND parent, int controlId, std::function<void(const std::filesystem::path&)> postprocess) {
+    embedded_ = true;
+    postprocess_ = std::move(postprocess);
+    CreateWindowExW(0, kClassName, L"DynSysLab Viewer", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 1280, 800, parent,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(controlId)), GetModuleHandleW(nullptr), this);
+    if (!window_) return nullptr;
+    DragAcceptFiles(window_, TRUE);
+    actions_ = CreateWindowExW(WS_EX_CONTROLPARENT, L"STATIC", L"", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 0, 0, parent, nullptr,
+        GetModuleHandleW(nullptr), nullptr);
+    if (!actions_ || !SetWindowSubclass(actions_, actionStrip, 1, reinterpret_cast<DWORD_PTR>(window_))) return nullptr;
+    for (HWND action : {help_, save_, copy_, axes_, addPanel_, compare_, compute_, phaseContext_, extractKrom_, buildController_})
+        SetParent(action, actions_);
+    return window_;
 }
 
 bool Workbench::createChildren() {
@@ -144,27 +202,20 @@ bool Workbench::createChildren() {
     addTooltip(sortTooltip_, sortSize_,
         L"Sort leaves by total data size (largest first)");
     addTooltip(sortTooltip_, refresh_, L"Refresh the archive index");
+    pointTrajectoryClose_ = button(window_, kPointTrajectoryCloseId, L"Close trajectory", fonts_.heading);
+    pointTrajectorySave_ = button(window_, kPointTrajectorySaveId, L"Save animation", fonts_.body);
+    addTooltip(sortTooltip_, pointTrajectoryClose_, L"Close trajectory and restore the full plot");
+    addTooltip(sortTooltip_, pointTrajectorySave_, L"Save the selected trajectory animation");
     previous_ = button(window_, kPreviousId, L"‹", fonts_.heading);
     next_ = button(window_, kNextId, L"›", fonts_.heading);
-    viewSelect_ = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE |
-        WS_TABSTOP |
-        CBS_DROPDOWNLIST | WS_VSCROLL, 0, 0, 0, 0, window_,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kViewSelectId)),
-        GetModuleHandleW(nullptr), nullptr);
-    theme::styleControl(viewSelect_, fonts_.caption);
-    workerSelect_ = CreateWindowExW(0, L"COMBOBOX", L"Worker filter", WS_CHILD | WS_TABSTOP |
-        CBS_DROPDOWNLIST | WS_VSCROLL, 0, 0, 0, 0, window_,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kWorkerSelectId)), GetModuleHandleW(nullptr), nullptr);
-    theme::styleControl(workerSelect_, fonts_.caption);
+    viewSelect_ = button(window_, kViewSelectId, L"", fonts_.caption);
+    workerSelect_ = button(window_, kWorkerSelectId, L"All workers  ▾", fonts_.caption);
     addWorker_ = button(window_, kAddWorkerId, L"Add worker", fonts_.body);
     EnableWindow(addWorker_, FALSE);
     workerDefaults_ = button(window_, kWorkerDefaultsId, L"Default workers", fonts_.body);
-    pageSelect_ = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE |
-        WS_TABSTOP |
-        CBS_DROPDOWNLIST | WS_VSCROLL, 0, 0, 0, 0, window_,
-        reinterpret_cast<HMENU>(static_cast<INT_PTR>(kPageSelectId)),
-        GetModuleHandleW(nullptr), nullptr);
-    theme::styleControl(pageSelect_, fonts_.caption);
+    sweepEta_ = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_OWNERDRAW, 0, 0, 0, 0,
+        window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kSweepEtaId)), GetModuleHandleW(nullptr), nullptr);
+    pageSelect_ = button(window_, kPageSelectId, L"", fonts_.caption);
     previousSheetAxis_ = button(window_, kPreviousSheetAxisId, L"‹", fonts_.heading);
     nextSheetAxis_ = button(window_, kNextSheetAxisId, L"›", fonts_.heading);
     sheetAxisLabel_ = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | SS_CENTER | SS_CENTERIMAGE,
@@ -178,6 +229,8 @@ bool Workbench::createChildren() {
     compute_ = button(window_, kComputeId, L"Post-process", fonts_.body);
     help_ = button(window_, kHelpId, L"Help / About", fonts_.body);
     phaseContext_ = button(window_, kPhaseContextId, L"Phase context", fonts_.body);
+    extractKrom_ = button(window_, kExtractKromId, L"Extract KROM", fonts_.body);
+    buildController_ = button(window_, kBuildControllerId, L"Build controller", fonts_.body);
     mainTab_ = button(window_, kMainTabId, L"Main", fonts_.heading);
     observablesTab_ = button(window_, kObservablesTabId, L"+ observables", fonts_.heading);
     selectionContext_ = CreateWindowExW(0, L"STATIC", L"Select training data",
@@ -188,8 +241,9 @@ bool Workbench::createChildren() {
         !selectionContext_ ||
         !navigation_.create(window_, kNavigationId, fonts_) ||
         !inspector_.create(window_, fonts_) || !plots_.create(window_, plotFonts_) ||
-        !plotDragToolbar_.create(window_, plots_, fonts_) ||
-        !leftSplitter_.create(window_, kLeftSplitterId)) return false;
+        !plotDragToolbar_.create(window_, plots_, fonts_) || !status_.create(window_, fonts_.caption) ||
+        !leftSplitter_.create(window_, kLeftSplitterId) || !storage_.create(window_, fonts_, arguments_.backend.archiveRoot)) return false;
+    archiveView_ = archiveViewGeneration();
     navigation_.setCatalog(&catalog_);
     if (arguments_.backgroundCheck) installBackgroundPaintCheck();
     plots_.setSweepStart(arguments_.sweepMode);
@@ -225,13 +279,7 @@ void Workbench::setTreeSort(CatalogTreeSort sort) {
 void Workbench::initialSelection() {
     int index = -1;
     if (!arguments_.initialSource.empty()) {
-        std::error_code ignored;
-        const auto target = std::filesystem::weakly_canonical(arguments_.initialSource, ignored);
-        for (std::size_t item = 0; item < catalog_.items.size(); ++item) {
-            if (std::filesystem::equivalent(backend_.resolveSource(catalog_.items[item]), target, ignored)) {
-                index = static_cast<int>(item); break;
-            }
-        }
+        index = catalogItemAt(catalog_, arguments_.initialSource, [this](const CatalogItem& item) { return backend_.resolveSource(item); });
     }
     if (index < 0)
         index = preferredInitialCatalogItem(catalog_, treeSort_);
@@ -256,8 +304,9 @@ void Workbench::paint(HDC target) {
     SetBkMode(target, TRANSPARENT);
     SelectObject(target, fonts_.title);
     SetTextColor(target, theme::text);
-    TextOutW(target, theme::scalePixels(window_, 16),
+    if (!embedded_) TextOutW(target, theme::scalePixels(window_, 16),
         theme::scalePixels(window_, 10), L"DynSysLab Viewer", 16);
+    if (embedded_) return;   // the owner has a line below its tabs
     HPEN line = CreatePen(PS_SOLID, 1, theme::border);
     HGDIOBJ previous = SelectObject(target, line);
     MoveToEx(target, 0, ui.headerHeight - 1, nullptr);
@@ -266,8 +315,34 @@ void Workbench::paint(HDC target) {
 }
 
 void Workbench::drawButton(const DRAWITEMSTRUCT& item) {
+    if (item.CtlID == kSweepEtaId) {
+        auto* sweep = plots_.shownSweepPlot();
+        const auto fill = CreateSolidBrush(theme::background);
+        FillRect(item.hDC, &item.rcItem, fill);
+        DeleteObject(fill);
+        if (sweep) {
+            Gdiplus::Graphics g(item.hDC);
+            const auto& r = item.rcItem;
+            sweepboard::drawEtaLegend(g, {float(r.left), float(r.top), float(r.right-r.left),
+                float(r.bottom-r.top)}, sweep->pageEta(), sweep->systemEta(),
+                GetDpiForWindow(window_) / 96.0f, theme::color(theme::text));
+        }
+        return;
+    }
     if (item.CtlID == kMainTabId || item.CtlID == kObservablesTabId) {
         drawFolderTab(item, (item.CtlID == kObservablesTabId) == observablesActive_, fonts_.body);
+        return;
+    }
+    if (item.CtlID == kViewSelectId || item.CtlID == kWorkerSelectId || item.CtlID == kPageSelectId) {
+        const auto page = CreateSolidBrush(theme::background);
+        FillRect(item.hDC, &item.rcItem, page);
+        DeleteObject(page);
+        auto words = buttonText(item.hwndItem);
+        constexpr std::wstring_view suffix = L"  ▾";
+        const bool options = words.size() >= suffix.size() && words.compare(words.size() - suffix.size(), suffix.size(), suffix) == 0;
+        if (options) words.resize(words.size() - suffix.size());
+        drawInlineChoice(item.hDC, item.rcItem, words, fonts_.body, {(item.itemState & ODS_DISABLED) == 0,
+            (item.itemState & ODS_SELECTED) != 0, (item.itemState & ODS_FOCUS) != 0, options}, GetDpiForWindow(window_));
         return;
     }
     const bool checked = (item.CtlID == kSortDateId && treeSort_ == CatalogTreeSort::date) ||
@@ -287,11 +362,13 @@ void Workbench::drawButton(const DRAWITEMSTRUCT& item) {
         : pressed ? theme::panelRaised : checked ? theme::accentStrong : theme::text);
     SelectObject(item.hDC, fonts_.caption);
     std::wstring label = buttonText(item.hwndItem);
-    if (item.CtlID == kRefreshId) label = L"\u21BB";
+    if (item.CtlID == kPointTrajectoryCloseId) label = L"\u00d7";
+    else if (item.CtlID == kRefreshId) label = L"\u21BB";
     else if (item.CtlID == kSortDateId) label = L"\u25F7";
     else if (item.CtlID == kSortTrajectoriesId) label = L"\u223F";
     else if (item.CtlID == kSortSizeId) label = L"\u25A4";
-    DrawTextW(item.hDC, label.c_str(), -1, const_cast<RECT*>(&item.rcItem),
+    RECT caption = item.rcItem;
+    DrawTextW(item.hDC, label.c_str(), -1, &caption,
               DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     if (item.itemState & ODS_FOCUS) {
         RECT focusBounds = item.rcItem;
@@ -314,6 +391,12 @@ void Workbench::updateExportButtons() {
     if (plotDragToolbar_.rowCount() != toolbarRows) { toolbarRows = plotDragToolbar_.rowCount(); layout(); }
     updateWorkspaceTabs();
     const BOOL enabled = plots_.hasPayload() ? TRUE : FALSE;
+    const bool movie = activeView_ == "system_graphics" && plots_.payloadIdentity()
+        && plots_.payloadIdentity()->animation.has_value();
+    const auto saveLabel = movie ? L"Save GIF" : L"Save PNG/PDF";
+    wchar_t currentSaveLabel[32]{};
+    GetWindowTextW(save_, currentSaveLabel, static_cast<int>(std::size(currentSaveLabel)));
+    if (std::wstring_view(currentSaveLabel) != saveLabel) SetWindowTextW(save_, saveLabel);
     const bool resolvent = !observablesActive_ && selected_ >= 0 && isResolventView(activeView_);
     if (axisButtonShowsResolventSettings_ != resolvent) {
         axisButtonShowsResolventSettings_ = resolvent;
@@ -348,7 +431,13 @@ bool Workbench::showSweepSheetControls() {
         && plots_.pageCount() == 1;
 }
 
+void Workbench::updateWorkerSelector() {
+    const auto label = boardWorker_ == "all" ? L"All workers" : boardWorker_ == "local" ? L"Local" : wide(boardWorker_);
+    dropdownText(workerSelect_, label, sweepWorkers_.size() > 1);
+}
+
 void Workbench::updatePageSelector() {
+    if (sweepEta_) InvalidateRect(sweepEta_, nullptr, FALSE);
     std::vector<std::wstring> choices;
     int page = plots_.page();
     bool previous = plots_.hasPayload() && plots_.pageCount() > 1;
@@ -377,19 +466,14 @@ void Workbench::updatePageSelector() {
             name << std::setprecision(10) << sheet.value * axis->parameter.displayScale;
             choices.push_back(name.str());
         }
-        previous = page > 0;
-        next = page >= 0 && page + 1 < static_cast<int>(choices.size());
+        previous = next = page >= 0 && choices.size() > 1;
     } else {
         for (int index = 0; index < plots_.pageCount(); ++index) choices.push_back(plots_.pageLabel(index));
     }
-    if (choices != pageChoices_) {
-        pageChoices_ = std::move(choices);
-        SendMessageW(pageSelect_, CB_RESETCONTENT, 0, 0);
-        for (const auto& label : pageChoices_)
-            SendMessageW(pageSelect_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
-    }
-    if (SendMessageW(pageSelect_, CB_GETCURSEL, 0, 0) != page)
-        SendMessageW(pageSelect_, CB_SETCURSEL, page, 0);
+    pageChoices_ = std::move(choices);
+    pageChoice_ = page;
+    const auto hasPage = page >= 0 && page < static_cast<int>(pageChoices_.size());
+    dropdownText(pageSelect_, hasPage ? pageChoices_[page] : L"", pageChoices_.size() > 1);
     EnableWindow(pageSelect_, pageChoices_.size() > 1);
     EnableWindow(previous_, previous);
     EnableWindow(next_, next);
@@ -412,18 +496,30 @@ void Workbench::changeSheet(int index) {
     for (const auto& axis : sweepSheets_->axes) {
         if (axis.parameter.path != sweepSheetAxis_ || index < 0 || index >= static_cast<int>(axis.choices.size())) continue;
         const auto& sheet = axis.choices[index];
-        if (std::abs(sheet.value - axis.current) <= 1e-12 * std::max(1.0, std::abs(axis.current))) return;
-        if (auto* plot = plots_.shownSweepPlot()) plot->retainPreferencesForNextSheet();
-        sweepSheetSource_ = sheet.source;
-        requestView(activeView_);
+        const auto& queued = wantedSheetSource_.empty() ? loadingSheetSource_ : wantedSheetSource_;
+        if (!queued.empty() && sheet.source == queued) return;
+        if (queued.empty() &&
+            std::abs(sheet.value - axis.current) <= 1e-12 * std::max(1.0, std::abs(axis.current))) return;
+        wantedSheetSource_ = sheet.source;
+        requestSheetPage();
         return;
     }
 }
 
 void Workbench::stepPage(int step) {
-    if (showSweepSheetControls())
-        changeSheet(static_cast<int>(SendMessageW(pageSelect_, CB_GETCURSEL, 0, 0)) + step);
-    else if (step < 0) plots_.previousPage();
+    if (showSweepSheetControls()) {
+        const int count = static_cast<int>(pageChoices_.size());
+        if (count > 1 && pageChoice_ >= 0) {
+            int current = pageChoice_;
+            const auto& queued = wantedSheetSource_.empty() ? loadingSheetSource_ : wantedSheetSource_;
+            if (!queued.empty()) for (const auto& axis : sweepSheets_->axes) {
+                if (axis.parameter.path != sweepSheetAxis_) continue;
+                for (std::size_t i = 0; i < axis.choices.size(); ++i)
+                    if (axis.choices[i].source == queued) current = static_cast<int>(i);
+            }
+            changeSheet((current + step + count) % count);
+        }
+    } else if (step < 0) plots_.previousPage();
     else plots_.nextPage();
     updatePageSelector();
 }
@@ -431,9 +527,12 @@ void Workbench::stepPage(int step) {
 void Workbench::selectItem(int index, bool loadDefault) {
     if (index < 0 || static_cast<std::size_t>(index) >= catalog_.items.size()) return;
     if (index != selected_) {
+        if (pointTrajectoryPlot_) closePointTrajectoryPane();
         if (auto* plot = plots_.shownSweepPlot()) plot->retainPreferencesForNextSheet(false);
         resetWorkspace();
         sweepSheetSource_.clear();
+        wantedSheetSource_.clear();
+        loadingSheetSource_.clear();
         sweepSheetAxis_.clear();
         sweepSheets_.reset();
     }
@@ -456,32 +555,35 @@ void Workbench::selectItem(int index, bool loadDefault) {
 }
 
 void Workbench::updateViewSelector() {
-    SendMessageW(viewSelect_, CB_RESETCONTENT, 0, 0);
     availableViews_.clear();
-    if (selected_ < 0) { EnableWindow(viewSelect_, FALSE); return; }
-    const CatalogItem& item = catalog_.items[static_cast<std::size_t>(selected_)];
-    int selectedView = 0;
-    for (const auto& view : item.views) {
-        const int index = static_cast<int>(availableViews_.size());
-        availableViews_.push_back(view);
-        const auto found = catalog_.viewLabels.find(view);
-        const std::string label = item.kind == "krom" && (view == "koopman_spectrum" || view == "krom_dashboard")
-            ? "KROM workspace" : found == catalog_.viewLabels.end() ? view : found->second;
-        SendMessageW(viewSelect_, CB_ADDSTRING, 0,
-                     reinterpret_cast<LPARAM>(wide(label).c_str()));
-        if (view == activeView_) selectedView = index;
+    viewChoices_.clear();
+    viewChoice_ = -1;
+    if (selected_ >= 0) {
+        const CatalogItem& item = catalog_.items[static_cast<std::size_t>(selected_)];
+        viewChoice_ = 0;
+        for (const auto& view : item.views) {
+            if (view == activeView_) viewChoice_ = static_cast<int>(availableViews_.size());
+            availableViews_.push_back(view);
+            const auto found = catalog_.viewLabels.find(view);
+            const std::string label = item.kind == "krom" && (view == "koopman_spectrum" || view == "krom_dashboard")
+                ? "KROM workspace" : found == catalog_.viewLabels.end() ? view : found->second;
+            viewChoices_.push_back(wide(label));
+        }
     }
-    SendMessageW(viewSelect_, CB_SETCURSEL, selectedView, 0);
-    EnableWindow(viewSelect_, availableViews_.empty() ? FALSE : TRUE);
+    dropdownText(viewSelect_, viewChoices_.empty() ? L"" : viewChoices_[viewChoice_], viewChoices_.size() > 1);
+    EnableWindow(viewSelect_, !viewChoices_.empty());
+
 }
 
 LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
     if (messageValue == WM_CREATE) return createChildren() ? 0 : -1;
+    if (gesture::altAlone(messageValue, wparam, lparam)) return 0;
     if (messageValue == WM_SIZE) { layout(); return 0; }
     if (messageValue == WM_PAINT) {
         PAINTSTRUCT state{}; HDC target = BeginPaint(window_, &state);
         paint(target); EndPaint(window_, &state); return 0;
     }
+    if (messageValue == WM_PRINTCLIENT) { paint(reinterpret_cast<HDC>(wparam)); return 0; }
     if (messageValue == WM_ERASEBKGND) return 1;
     if (messageValue == WM_DRAWITEM) { drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(lparam)); return TRUE; }
     if (messageValue == kVerticalSplitterMovedMessage && static_cast<int>(wparam) == kLeftSplitterId) {
@@ -526,8 +628,14 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         const int index = navigation_.selectedIndex(); if (index >= 0) selectItem(index); return 0;
     }
     if (messageValue == kSweepBoardLayoutMessage) { layout(); updatePageSelector(); return 0; }
-    if (messageValue == kSweepRangeSelectedMessage) { selectSweepRange(); return 0; }
+    if (messageValue == kSweepRangeSelectedMessage) {
+        if (wparam) {
+            if (const auto* plot = plots_.shownSweepPlot()) status_.event(plot->statusContext());
+        } else selectSweepRange();
+        return 0;
+    }
     if (messageValue == kSweepPointSelectedMessage) { selectSweepPoint(); return 0; }
+    if (messageValue == kSweepFindCurvesMessage) { findSweepCurves(); return 0; }
     if (messageValue == kPlotPageChangedMessage) {
         updatePageSelector(); return 0;
     }
@@ -536,9 +644,11 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         if (selected_ < 0 || !state.payload) return 0;
         const auto item = catalog_.items[static_cast<std::size_t>(selected_)];
         if (plots_.isKrom() && item.kind == "krom") {
-            KromWorkspaceOptions options; options.modes = state.payload->selectedModes;
-            options.complexDisplay = state.payload->complexDisplay;
+            const auto options = workspaceOptions(*state.payload);
             requestUpdate([this,item,options] { return buildKromWorkspace(backend_.resolveSource(item),options); });
+        } else if (plots_.splitWorkspace()) {
+            const auto options = workspaceOptions(*state.payload);
+            requestUpdate([this,item,options] { return buildSpectrumPayload(backend_.resolveSource(item),options); });
         } else if (state.payload->fourier) {
             const auto view = state.payload->view; const auto settings = *state.payload->fourier;
             requestUpdate([this,item,view,settings] { return backend_.loadPayload(item,view,{},settings); });
@@ -550,6 +660,7 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
     }
     if (messageValue == WM_COMMAND) {
         const int id = LOWORD(wparam);
+        if (storage_.command(id, HIWORD(wparam))) return 0;
         if (id == kSearchId && HIWORD(wparam) == EN_CHANGE) {
             const int count = GetWindowTextLengthW(search_);
             std::wstring value(static_cast<std::size_t>(count + 1), L'\0');
@@ -565,34 +676,74 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         if (id == kSortSizeId) { setTreeSort(CatalogTreeSort::totalBytes); return 0; }
         if (id == kObservablesTabId) { activateWorkspace(true); return 0; }
         if (id == kPhaseContextId) { requestPhaseContext(); return 0; }
+        if (id == kExtractKromId) { extractKrom(); return 0; }
+        if (id == kBuildControllerId) { buildController(); return 0; }
         if (id == kRefreshId) { refreshCatalog(); return 0; }
         if (id == kPreviousId) { stepPage(-1); return 0; }
         if (id == kNextId) { stepPage(1); return 0; }
         if (id == kPreviousSheetAxisId) { changeSheetAxis(-1); return 0; }
         if (id == kNextSheetAxisId) { changeSheetAxis(1); return 0; }
-        if (id == kPageSelectId && HIWORD(wparam) == CBN_SELCHANGE) {
-            const int page = static_cast<int>(SendMessageW(pageSelect_, CB_GETCURSEL, 0, 0));
-            if (showSweepSheetControls()) changeSheet(page);
-            else plots_.setPage(page);
+        if (id == kPageSelectId && HIWORD(wparam) == BN_CLICKED) {
+            // A native popup processes timer messages, so archive publication
+            // can update the list of sheets while it is open.
+            const int selection = selected_;
+            const bool sheets = showSweepSheetControls();
+            const auto axisPath = sweepSheetAxis_;
+            const auto snapshot = sweepSheets_;
+            const auto labels = pageChoices_;
+            const int page = chooseDropdown(window_, pageSelect_, labels, pageChoice_);
+            if (page < 0 || selection != selected_ || sheets != showSweepSheetControls()) return 0;
+            if (!sheets) {
+                if (labels == pageChoices_) plots_.setPage(page);
+            } else if (axisPath == sweepSheetAxis_) {
+                const auto oldAxis = std::find_if(snapshot->axes.begin(), snapshot->axes.end(), [&](const auto& axis) {
+                    return axis.parameter.path == axisPath;
+                });
+                const auto newAxis = std::find_if(sweepSheets_->axes.begin(), sweepSheets_->axes.end(), [&](const auto& axis) {
+                    return axis.parameter.path == axisPath;
+                });
+                if (oldAxis == snapshot->axes.end() || newAxis == sweepSheets_->axes.end()
+                    || page >= static_cast<int>(oldAxis->choices.size())) return 0;
+                const double value = oldAxis->choices[page].value;
+                const auto match = std::find_if(newAxis->choices.begin(), newAxis->choices.end(), [&](const auto& choice) {
+                    return std::abs(choice.value - value) <= 1e-12 * std::max(1.0, std::abs(value));
+                });
+                if (match != newAxis->choices.end()) changeSheet(static_cast<int>(match - newAxis->choices.begin()));
+            }
             return 0;
         }
-        if (id == kViewSelectId && HIWORD(wparam) == CBN_SELCHANGE && selected_ >= 0) {
-            const int view = static_cast<int>(SendMessageW(viewSelect_, CB_GETCURSEL, 0, 0));
-            if (view >= 0 && static_cast<std::size_t>(view) < availableViews_.size())
-                requestView(availableViews_[static_cast<std::size_t>(view)]);
+        if (id == kViewSelectId && HIWORD(wparam) == BN_CLICKED && selected_ >= 0) {
+            const int selection = selected_;
+            const auto views = availableViews_;
+            const auto labels = viewChoices_;
+            const int view = chooseDropdown(window_, viewSelect_, labels, viewChoice_);
+            if (view >= 0 && view < static_cast<int>(views.size()) && selected_ == selection
+                && std::find(availableViews_.begin(), availableViews_.end(), views[view]) != availableViews_.end())
+                requestView(views[view]);
             return 0;
         }
-        if (id == kWorkerSelectId && HIWORD(wparam) == CBN_SELCHANGE) {
-            const auto index = SendMessageW(workerSelect_, CB_GETCURSEL, 0, 0);
-            if (index >= 0 && static_cast<std::size_t>(index) < sweepWorkers_.size()) {
-                boardWorker_ = sweepWorkers_[static_cast<std::size_t>(index)];
+        if (id == kWorkerSelectId && HIWORD(wparam) == BN_CLICKED) {
+            const auto available = sweepWorkers_;
+            std::vector<std::wstring> workers;
+            int current = -1;
+            for (const auto& worker : available) {
+                if (worker == boardWorker_) current = static_cast<int>(workers.size());
+                workers.push_back(worker == "all" ? L"All workers" : worker == "local" ? L"Local" : wide(worker));
+            }
+            const int index = chooseDropdown(window_, workerSelect_, workers, current);
+            if (index >= 0 && index < static_cast<int>(available.size()) &&
+                std::find(sweepWorkers_.begin(), sweepWorkers_.end(), available[index]) != sweepWorkers_.end()) {
+                boardWorker_ = available[index];
+                updateWorkerSelector();
                 if (auto* sweep = plots_.shownSweepPlot()) sweep->setBoardWorker(boardWorker_);
                 plotDragToolbar_.updateCoordinates();
-                layout();
+                InvalidateRect(plots_.handle(), nullptr, FALSE);
             }
             return 0;
         }
         if (id == kWorkerDefaultsId) { chooseSweepWorkers(); return 0; }
+        if (id == kPointTrajectoryCloseId && HIWORD(wparam) == BN_CLICKED) { closePointTrajectoryPane(); return 0; }
+        if (id == kPointTrajectorySaveId && HIWORD(wparam) == BN_CLICKED) { savePointTrajectory(); return 0; }
         if (id == kCopyId) { copyPlots(); return 0; }
         if (id == kSaveId) { savePlots(); return 0; }
         if (id == kAxesId) {
@@ -629,7 +780,7 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         HDC dc = reinterpret_cast<HDC>(wparam); SetBkColor(dc, theme::panelRaised);
         SetTextColor(dc, theme::text); return reinterpret_cast<LRESULT>(editBackground);
     }
-    if (messageValue == WM_DESTROY) { if(phaseCancellation_) phaseCancellation_->store(true); KillTimer(window_, kTaskTimer); PostQuitMessage(0); return 0; }
+    if (messageValue == WM_DESTROY) { if(phaseCancellation_) phaseCancellation_->store(true); KillTimer(window_, kTaskTimer); if (!embedded_) PostQuitMessage(0); return 0; }
     return DefWindowProcW(window_, messageValue, wparam, lparam);
 }
 

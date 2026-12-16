@@ -1,10 +1,12 @@
 #pragma once
+#include <array>
 
 #include "dynsyslab_viewer/Json.hpp"
 
 #include <complex>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -60,9 +62,13 @@ struct Catalog {
     static Catalog scan(const std::filesystem::path& projectRoot,
                         const std::filesystem::path& archiveRoot);
     static Catalog indexed(const std::filesystem::path& projectRoot,
-                           const std::filesystem::path& archiveRoot);
+                           const std::filesystem::path& archiveRoot,
+                           bool localOnly = false);   // without what linked folders hold (core ArchiveLinks.hpp)
     int indexOf(const std::string& id) const;
 };
+// The item whose file is `source`, or -1. Compares names first, and asks the disk only about files of the same name.
+int catalogItemAt(const Catalog& catalog, const std::filesystem::path& source,
+                  const std::function<std::filesystem::path(const CatalogItem&)>& fileOf);
 
 struct Trace {
     std::string label;
@@ -107,12 +113,33 @@ struct Trace {
     int colorBands = 0;
     // Fill the closed polygon (x, y) in `color` at `opacity` instead of drawing a curve (a region of the plane).
     bool fillArea = false;
+    bool hatched = false;   // diagonal lines over the fill
     // Contour lines over a heat map: the values on its grid (same order as z) and the levels drawn, e.g. |psi| over the
     // phase colours of a domain-coloured eigenfunction.
     std::vector<double> contourValues, contourLevels;
+    std::string contourColor;   // empty: black
     // Sweep bifurcation figures: per colour mode of the figure (Figure::sweepModes), each sample's
     // category (an index into that mode's colours); empty when the mode has no category for the trace.
     std::vector<std::vector<std::uint16_t>> sweepCategories;
+    // Points selectable one by one: an index into Payload::spectralChoices per point (-1: none), and which are selected.
+    // A trace of one point uses selectionId / selected.
+    std::vector<int> selectionIds;
+    std::vector<bool> selectedPoints;
+    double markerScale = 1;      // marker size relative to its shape's own
+    std::string settingsName;    // what the curve's display settings are filed under (PlotSettings.hpp)
+};
+
+// The panel that keeps its place beside the eigenfunctions of a split workspace.
+struct Figure;
+bool spectrumPanel(const Figure& figure);
+
+// What a selectable eigenvalue stands for: pair `mode` (position) of the spectrum in `source`, or the lattice member
+// prod_j psi_j^{n_j} of its lattice `lattice` when `exponents` is given.
+struct SpectralChoice {
+    std::string source;
+    std::size_t mode{};
+    std::vector<std::size_t> exponents;
+    std::size_t lattice{};
 };
 
 struct DetailInset {
@@ -153,6 +180,7 @@ struct Figure {
     // curves; `wrap` breaks entries after their colon. Replaces legendPlacement when set (PlotLegendPlan.hpp).
     struct LegendSpec { std::string placement; std::vector<std::size_t> entries; bool wrap = false; };
     std::vector<LegendSpec> legends;
+    std::vector<LegendSpec> plannedLegends;   // these, while another placement is chosen in the plot's settings
     // False: no automatic detail inset (automaticDetailInset); the main panel keeps its full range.
     bool automaticInset = true;
     int dashboardPage = -1;
@@ -180,10 +208,14 @@ struct Figure {
         std::string color;
     };
     std::vector<Annotation> annotations;
-    // Lines of text in a box at the plot's top left (e.g. fitted eigenvalues and their residuals); TeX allowed.
+    // Lines of text in a box at the plot's top left, a spectrum's at its bottom left (e.g. fitted eigenvalues and their residuals); TeX allowed.
     std::vector<std::string> notes;
     std::string coordinates;
     std::string colorLabel;
+    // What the mouse does here: "" everything; "view" pans and zooms, with no values read and nothing selected; "none" nothing.
+    std::string interaction;
+    int eigenpair = -1;     // the selection id of the eigenvalue whose eigenfunction this panel shows; -1: none
+    bool colorKey = true;   // false: the colour scale is drawn once for several panels, elsewhere
     std::optional<CoordinateAxes> alternateCoordinates;
     std::vector<ReferencePoint> references;
     std::string valueScale = "auto";
@@ -192,12 +224,24 @@ struct Figure {
     // Optional initial 3-D camera for "three_d" figures; reset returns here.
     std::optional<double> cameraAzimuthDegrees;
     std::optional<double> cameraElevationDegrees;
+    std::optional<double> cameraZoom;
     // "three_d" figures that are not state-space trajectories (e.g. stem plots):
     // scale each axis to the box independently and omit the trajectory IC marker.
     bool boxAxes3D = false;
     // Share the x/y scale in a 3-D box with a separately scaled height axis.
     bool equalHorizontalAxes3D = false;
     std::optional<double> heightFloor3D;
+    bool plain3D = false;   // without the camera controls, their hints and the direction cross: a plot that is not turned by hand
+    // Fixed world bounds across frames: xmin, ymin, zmin, xmax, ymax, zmax.
+    std::optional<std::array<double, 6>> fixedBounds3D;
+    struct TrajectoryTorus {
+        double majorRadius{}, minorRadius{};
+        std::optional<double> sectionPhase;
+        std::vector<std::array<double, 3>> intersections;
+        std::optional<double> sweepParameter;
+        std::string sweepAxis;
+    };
+    std::optional<TrajectoryTorus> trajectoryTorus;
     // Index abscissas (singular-value index, mode number): ticks and grid at integers.
     bool integerXTicks = false;
     // Optional right ordinate for a curve plotted as offset + scale * value.
@@ -206,11 +250,21 @@ struct Figure {
     struct RightAxis {
         std::string label; double scale = 1, offset = 0;
         std::optional<std::pair<double, double>> leftBand, rightBand;
+        std::string color;   // of its title, ticks and labels: its curve's; empty: the plot's text colour
     };
     std::optional<RightAxis> rightAxis;
+    std::string yColor;      // the same for the left ordinate
+    // What a figure looked like before its two curves got an ordinate each (CurveSeparation.hpp).
+    struct SharedOrdinate { std::string label, legend, valueScale; bool inset = true; };
+    std::optional<SharedOrdinate> sharedOrdinate;
+    // One of several subplots that share a card, a title and a legend: the regions of `whole` (CurveSeparation.hpp).
+    struct Subplots { std::string title; std::shared_ptr<const Figure> whole; };
+    std::optional<Subplots> subplots;
     // Initial abscissa range (e.g. a spectrum's dominant band); the ordinate is fitted inside it.
     // Resetting the axes returns to the full data range.
     std::optional<std::pair<double, double>> focusX;
+    std::optional<std::pair<double, double>> focusY;   // with focusX: the initial ordinate range, instead of a fitted one
+    std::string caption;   // a line under the abscissa's label (e.g. the contour levels drawn)
     // Shaded abscissa intervals behind the curves, each with an optional label.
     struct Span { double start = 0, stop = 0; std::string label, color; };
     std::vector<Span> spans;
@@ -221,8 +275,14 @@ struct Figure {
     std::string identity;
     // Fixed cell of a "grid" layout (-1: the next free cell), kept when other panels are closed.
     int gridRow = -1, gridColumn = -1;
+    // Display settings (PlotSettings.hpp): what is drawn, the name they are filed under, and the values before they were changed.
+    bool showGrid = true, showNotes = true, showPointLabels = true;
+    std::string settingsName;
+    std::map<std::string, std::string> settingsBefore;
     // A table of (name, value) rows; such a figure has no axes or traces.
     std::vector<std::pair<std::string, std::string>> table;
+    // Paragraphs of explanation with $...$ formulas; such a figure has no axes or traces.
+    std::vector<std::string> prose;
     // Sweep bifurcation figures (SweepPayload.hpp): the colour modes offered as radio buttons, each with
     // its category colours and legend (legend[i] = index of a category shown in the legend), the mode
     // shown first, and the Psi-clock marks (flips and merges) with their accumulation point for the
@@ -245,12 +305,18 @@ struct Figure {
         double x0{}, x1{}, fraction{}, eta{-1};
         bool alive{}, failed{};
     };
+    struct SweepEta {
+        double seconds{};
+        std::size_t active{}, estimated{};
+    };
+    SweepEta sweepPageEta, sweepSystemEta;
     struct SweepRun {
         std::string label, status;
         double fraction{}, eta{-1}, x0{}, x1{};
         std::size_t chunks{}, workers{};
         std::string sweepId;
         std::vector<std::pair<double, double>> published;
+        int priority{};
     };
     std::vector<SweepJob> sweepJobs;
     std::vector<SweepRun> sweepRuns;
@@ -261,6 +327,17 @@ struct Figure {
     std::vector<double> sweepClock;
     std::optional<double> sweepAccumulation;
     bool sweepStripes = false, sweepLogAxis = false;
+    // The located cascade behind the clock: flips ascend to the accumulation point and merges descend to it (both from level 1),
+    // level 0 is the symmetric start (symmetry breaking and the crisis of the twins), and a fork is the opening between the two
+    // branches nearest the fold where the orbit is superstable. Drawn when `sweepConstants` is on.
+    struct SweepCascade {
+        struct Fork { double parameter{}, from{}, to{}; };
+        std::vector<double> flips, merges;
+        std::optional<double> accumulation, zeroFlip, zeroMerge;
+        std::vector<Fork> forks;
+    };
+    std::optional<SweepCascade> sweepCascade;
+    bool sweepConstants = false;
     std::string sweepRefinementSource;
     std::optional<double> sweepRefinementSlice;
     double sweepWrapPeriod{};
@@ -269,6 +346,7 @@ struct Figure {
         struct Series {
             std::vector<double> x, y, spectralRadius;
             std::size_t period{};
+            bool reflectedCritical = false;  // K-curves from the second critical point of the odd sine map
         };
         std::vector<Series> series;
     };
@@ -308,7 +386,21 @@ struct Payload {
     std::vector<Figure> figures;
     std::string layout;
     std::string complexDisplay;
-    std::vector<std::size_t> selectedModes;
+    std::vector<std::size_t> selectedModes;   // the selected eigenvalues, by selection id
+    // What a spectrum plot's radio buttons offer: the measure of the eigenfunctions drawn (an unavailable one says what is
+    // missing) and the plane of the eigenvalues, lambda or mu = e^{lambda dt} (a plane that cannot be drawn is disabled).
+    struct MeasureChoice { std::string id, label; bool available = false; std::string reason; };
+    struct EigenpairView {
+        std::string measure = "value";
+        std::vector<MeasureChoice> measures;
+        bool discrete = false, hasContinuous = true, hasDiscrete = false;
+        double deltaT = 0;
+        bool hasPseudospectrum = false, pseudospectrum = false;   // whether one is known, and drawn
+        std::string pseudospectrumNote;   // how it is known, or why there is none
+        std::size_t latticeOrder = 0;   // the largest sum of the powers drawn (0: the spectrum has no lattice)
+    };
+    std::optional<EigenpairView> eigenpairView;
+    std::vector<SpectralChoice> spectralChoices;   // by selection id; empty: the ids are modes of `source`
     // Figures on one page (0: the view's own pages, else four) and the columns they are set in (0: as fits); --per-page,
     // --grid rows x columns. Either replaces a view's own pages.
     int perPage = 0;
@@ -321,6 +413,9 @@ struct Payload {
         bool autoplay = true;
     };
     std::optional<Animation> animation;
+    // A time slider along the bottom of the canvas (PlotCanvasTimeSlider.cpp): the time it sets is a dot on every curve coloured
+    // by time and a vertical line through every plot against time.
+    bool timeSlider = false;
     std::optional<FourierView> fourier;  // set by the windowed Fourier views
     // Plot text size: the payload's own default, and the one asked for (--font-scale).
     double defaultFontScale = defaultPlotFontScale;
@@ -330,6 +425,7 @@ struct Payload {
     double exportTextScale() const { return plotFontScale() / defaultFontScale; }
 
     static Payload load(const std::wstring& path);
+    static Payload from(const dynsyslab::core::json::Value& document);   // a dynsyslab.viewer.payload/v1 value
 };
 
 std::optional<DetailInset> automaticDetailInset(

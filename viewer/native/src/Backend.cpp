@@ -1,8 +1,13 @@
+#include "SpectrumView.hpp"
 #include "dynsyslab_viewer/Backend.hpp"
+#include "dynsyslab_viewer/ArchiveView.hpp"
 #include "dynsyslab_viewer/ArchiveFocus.hpp"
 #include "dynsyslab_viewer/NativePayload.hpp"
+#include "ArchiveSystem.hpp"
 #include "HierarchyPayload.hpp"
 #include "DocumentPayload.hpp"
+#include "dynsyslab_viewer/DocumentView.hpp"
+#include "LiveSolvePayload.hpp"
 #include "CatalogPresentation.hpp"
 #include "RecordedArchives.hpp"
 #include "dynsyslab_viewer/KromWorkspace.hpp"
@@ -21,17 +26,12 @@ Catalog Backend::loadCatalog() const {
     const auto presented = [&](Catalog catalog) {
         applyArchiveFocus(catalog, config_.archiveFocus, config_.projectRoot);
         applyCatalogPresentation(catalog);
-        // Parameter sweeps are read through their status files (sweeps/<id>/status.json), which the
-        // archive index skips; each appears under "Sweeps" while it runs and after.
-        std::error_code error;
-        const auto sweeps = config_.archiveRoot / L"sweeps";
-        if (config_.archiveFocus.empty() && std::filesystem::is_directory(sweeps, error))
-            for (const auto& entry : std::filesystem::directory_iterator(sweeps, error))
-                if (std::filesystem::is_regular_file(entry.path() / L"status.json", error))
-                    (void)addDocument(catalog, entry.path() / L"status.json");
+        if (config_.archiveFocus.empty()) appendTeachingGallery(catalog, config_.archiveRoot);
+        if (config_.archiveFocus.empty())
+            for (const auto& diagram : bifurcationDiagrams(config_.archiveRoot)) (void)addDocument(catalog, diagram.second);
         return catalog;
     };
-    auto indexed = Catalog::indexed(config_.projectRoot, config_.archiveRoot);
+    auto indexed = Catalog::indexed(config_.projectRoot, config_.archiveRoot, localArchivesOnly());
     if (!indexed.items.empty()) return presented(std::move(indexed));
     if (!config_.catalog.empty() && std::filesystem::is_regular_file(config_.catalog)) {
         Catalog catalog;
@@ -41,6 +41,9 @@ Catalog Backend::loadCatalog() const {
         catch (const std::exception&) { catalog = Catalog::scan(config_.projectRoot, config_.archiveRoot); }
         return presented(std::move(catalog));
     }
+    // A valid index can contain only operational sweep records. That is a complete
+    // empty Data tree, so avoid walking all the chunk files a second time.
+    if (!indexed.projectRoot.empty()) return presented(std::move(indexed));
     auto catalog = Catalog::scan(config_.projectRoot, config_.archiveRoot);
     return presented(std::move(catalog));
 }
@@ -49,6 +52,15 @@ Catalog Backend::refreshCatalog() const {
     (void)dynsyslab::core::reconcileArchiveIndex(config_.archiveRoot);
     return loadCatalog();
 }
+
+namespace {
+// How the Viewer opens a spectrum: its eigenpairs, eigenfunctions in the default complex display.
+KromWorkspaceOptions eigenpairOptions() {
+    KromWorkspaceOptions options;
+    options.eigenpairs = true;
+    return options;
+}
+}  // namespace
 
 std::filesystem::path Backend::resolveSource(const CatalogItem& item) const {
     std::filesystem::path source = wide(item.source);
@@ -70,16 +82,19 @@ Payload Backend::loadPayload(const CatalogItem& item, const std::string& view, c
         return finish(buildNativePayload(source, view, archive, metadata, fourier));
     }
     if (item.kind == "krom" && (view == "koopman_spectrum" || view == "krom_dashboard"))
-        return buildKromWorkspace(source);
+        return buildKromWorkspace(source, eigenpairOptions());
+    if (view == "spectrum" && source.extension() == L".npz") return buildSpectrumPayload(source, eigenpairOptions());
     if (item.kind == "batch" || item.kind == "system_run" || item.kind == "cluster")
         return finish(buildHierarchyPayload(item, view, config_.projectRoot, config_.archiveRoot));
     if (source.extension() == L".json") {
+        if (isLiveSolve(item)) return finish(buildLiveSolvePayload(json::load(source.wstring()), view, item.source, liveSolveNode(item)));
         if (isDocumentPayloadFile(source)) return finish(buildDocumentPayload(source, view));
         if (item.kind == "forcing_campaign")
             return finish(buildHierarchyPayload(item, view, config_.projectRoot, config_.archiveRoot));
         return finish(Payload::load(source.wstring()));
     }
-    if (source.extension() == L".npz") return finish(buildNativePayload(source, view, fourier));
+    if (source.extension() == L".npz")
+        return finish(buildNativePayload(view == "data_overview" ? stateTrajectory(source, config_.projectRoot, config_.archiveRoot) : source, view, fourier));
     throw std::runtime_error("This file type does not provide a native plot payload");
 }
 

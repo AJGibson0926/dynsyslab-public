@@ -1,6 +1,8 @@
 #include "dynsyslab_viewer/PlotCanvas.hpp"
+#include "PlotColorbar.hpp"
+#include "PlotSubplots.hpp"
 #include "dynsyslab_viewer/PanelWorkspace.hpp"
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include <algorithm>
 #include <cmath>
 namespace dsl {
@@ -22,21 +24,48 @@ void PlotCanvas::setValueScaling(const std::string& requested) {
     hoverProbe_.reset(); hitRegions_.clear(); InvalidateRect(window_,nullptr,FALSE);
 }
 bool PlotCanvas::verticallyScrollable() const {
-    return payload_ && (isKrom() || payload_->view == "observable_workspace");
+    return payload_ && (splitWorkspace() || payload_->view == "observable_workspace");
+}
+int PlotCanvas::spectrumPaneWidth(int width) const {
+    if (!splitWorkspace()) return 0;
+    const bool eigenfunctions = std::any_of(payload_->figures.begin(),payload_->figures.end(),[](const auto& f) { return !spectrumPanel(f); });
+    if (!eigenfunctions) return width;
+    // Wide enough for the legend's two columns, and never more than the eigenfunctions' half.
+    return static_cast<int>(std::max(width * .36f, std::min(width * .46f, 580.f * scientificTextScale(fonts_->body))));
 }
 void PlotCanvas::updateScrollLayout() {
     GetClientRect(window_, &scrollViewport_);
-    if (isKrom()) scrollViewport_.right = static_cast<LONG>(scrollViewport_.right * .66);
+    scrollViewport_.left = spectrumPaneWidth(scrollViewport_.right);
     if (!verticallyScrollable()) { scrollBar_.configure(0,scrollViewport_.bottom); scrollMaximum_ = 0; return; }
-    const int width = scrollViewport_.right - OrnamentalScrollBar::preferredWidth(window_);
+    const int width = scrollViewport_.right - scrollViewport_.left - OrnamentalScrollBar::preferredWidth(window_);
     const auto scale = scientificTextScale(fonts_->body);
     layoutColumns_ = width >= 900 * scale ? 2 : 1;
     std::vector<PanelSpan> spans;
-    for (const auto& figure : payload_->figures)
-        if (figure.kind != "krom_spectrum") spans.push_back({figure.gridSpan,figure.rowSpan});
+    std::vector<std::pair<std::size_t, const Figure*>> shown;
+    for (const auto& figure : payload_->figures) if (!spectrumPanel(figure) || !splitWorkspace()) shown.emplace_back(shown.size(), &figure);
+    for (const auto& cell : panelCells(shown)) spans.push_back({shown[cell.front()].second->gridSpan,shown[cell.front()].second->rowSpan});
     const auto placements = packPanelGrid(spans,layoutColumns_);
     layoutRows_ = packedPanelRows(placements);
-    scrollRowHeight_ = std::max(340.f * scale, static_cast<float>(scrollViewport_.bottom-16) / std::max(1,std::min(2,layoutRows_)) - 4);
+    scrollRowHeight_ = std::max(std::min(340.f * scale, static_cast<float>(scrollViewport_.bottom-16)), static_cast<float>(scrollViewport_.bottom-16) / std::max(1,std::min(2,layoutRows_)) - 4);
+    // Fields of eigenfunctions, one per selected eigenvalue: the grid that leaves the most area to the fields themselves,
+    // after axes, titles and colour bars and without long thin shapes. Too many to stay readable: two across, and scrolling.
+    if (const int count = static_cast<int>(spans.size()); splitWorkspace() && count && std::all_of(payload_->figures.begin(),payload_->figures.end(),
+            [](const auto& f) { return spectrumPanel(f) || f.kind == "krom_heatmap" || f.kind == "eigenfunction_missing"; })) {
+        const float W = static_cast<float>(width-16), H = static_cast<float>(scrollViewport_.bottom-16);
+        float bars = 0;
+        for (const auto& f : payload_->figures) if (!spectrumPanel(f)) bars = std::max(bars, plotColorbarReserve(f));
+        const float sides = (100 + bars) * scale, ends = 95 * scale, readable = 110 * scale;
+        float best = 0;
+        for (int c = 1; c <= count; ++c) {
+            const float w = W/c - sides, h = H/((count+c-1)/c) - ends;
+            if (w < readable || h < readable) continue;
+            const float area = std::min(w, 2*h) * std::min(h, 1.5f*w);
+            if (area > best) { best = area; layoutColumns_ = c; }
+        }
+        if (best == 0) layoutColumns_ = std::min(count, W/2 - sides >= readable ? 2 : 1);
+        layoutRows_ = packedPanelRows(packPanelGrid(spans,layoutColumns_));
+        scrollRowHeight_ = best > 0 ? (H+8)/layoutRows_ - 8 : std::min(H, std::max(readable + ends, 0.7f*W/layoutColumns_));
+    }
     const int content = static_cast<int>(16 + layoutRows_ * (scrollRowHeight_+8) - 8);
     scrollMaximum_ = std::max(0,content-static_cast<int>(scrollViewport_.bottom));
     scrollBar_.configure(content,scrollViewport_.bottom);

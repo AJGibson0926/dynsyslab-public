@@ -63,6 +63,8 @@ json::Value evaluateCertifyFlipsQuery(const json::Value& request) {
     }
     osc.a = config.parameters.at("gravity_m_s2") / L;
     osc.kappa = 1 / inertia;
+    // The bias torque (a Josephson junction's bias current; SystemsMechanical.cpp) enters the restoring force as -bias / I.
+    if (const auto b = config.parameters.find("bias_torque_n_m"); b != config.parameters.end()) osc.bias = b->second / inertia;
     osc.omega = omega;
     osc.phase = config.driver.phaseRadians;
     osc.stepsPerPeriod = std::size_t(request.at("validated_steps_per_period").number(64));
@@ -157,6 +159,7 @@ json::Value evaluateCertifyFlipsQuery(const json::Value& request) {
                                {"levels", rows}, {"ratio_enclosures", ratios}, {"windows", windows},
                                {"assumption", "library sin, cos and exp accurate to 4 ulps (numerics/Interval.hpp)"}};
     if (!damping.isNull()) result.emplace("damping_interval", interval(osc.beta));
+    if (osc.bias != 0) result.emplace("bias", osc.bias);
     return result;
 }
 

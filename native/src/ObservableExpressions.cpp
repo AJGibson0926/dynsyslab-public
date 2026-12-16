@@ -16,15 +16,15 @@ Observable Observable::fromExpressions(ObservableDescriptor descriptor,
         for(std::size_t axis=0;axis<dimension;++axis)partials.push_back(expression.derivative(axis));
     }
     Observable result(std::move(descriptor),dimension,expressions.size(),
-        [expressions](const double* x) {
-            Values values; values.reserve(expressions.size());
-            for(const auto& expression:expressions)values.emplace_back(expression.evaluate(x));
-            return values;
-        },[partials](const double* x) {
-            Values values; values.reserve(partials.size());
-            for(const auto& expression:partials)values.emplace_back(expression.evaluate(x));
-            return values;
+        [count=expressions.size(),function=AnalyticExpression::compiled(expressions)](const double* x) {
+            std::vector<double> values(count); function(x,values.data());
+            return Values(values.begin(),values.end());
+        },[count=partials.size(),function=AnalyticExpression::compiled(partials)](const double* x) {
+            std::vector<double> values(count); function(x,values.data());
+            return Values(values.begin(),values.end());
         });
+    auto both=expressions; both.insert(both.end(),partials.begin(),partials.end());
+    result.valuesAndJacobian_=AnalyticExpression::compiled(both);
     // The formulas as a FunctionExpansion: one expression term per output, identity coefficients.
     std::vector<DictionaryTerm> terms;
     for(auto& expression:expressions) {

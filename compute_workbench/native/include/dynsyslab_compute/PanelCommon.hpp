@@ -18,7 +18,7 @@ HWND makeInlineValue(HWND parent, int id, const wchar_t* text, HFONT font);
 // borderless and uses the same scientific-number notation as the parameter book.
 HWND makeScientificInlineValue(HWND parent, int id, const wchar_t* text, HFONT font);
 // Compact TeX-like label supporting Greek commands and braced subscripts.
-HWND makeMathLabel(HWND parent, const wchar_t* latex, HFONT body, HFONT caption);
+HWND makeMathLabel(HWND parent, const wchar_t* latex, HFONT body);
 HWND makeCombo(HWND parent, int id, HFONT font);
 HWND makeButton(HWND parent, int id, const wchar_t* text, HFONT font);
 HWND makeCheck(HWND parent, int id, const wchar_t* text, HFONT font, bool checked = false);

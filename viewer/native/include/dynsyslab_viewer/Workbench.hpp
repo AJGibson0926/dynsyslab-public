@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dynsyslab_viewer/ArchiveView.hpp"
 #include "dynsyslab_viewer/Backend.hpp"
 #include "dynsyslab_viewer/KromWorkspace.hpp"
 #include "dynsyslab_viewer/HorizontalPaneLayout.hpp"
@@ -7,6 +8,7 @@
 #include "dynsyslab_viewer/NavigationPane.hpp"
 #include "dynsyslab_viewer/PlotCanvas.hpp"
 #include "dynsyslab_viewer/PlotDragToolbar.hpp"
+#include "dynsyslab_viewer/StatusStrip.hpp"
 #include "dynsyslab_viewer/PanelCatalog.hpp"
 #include "dynsyslab_viewer/Theme.hpp"
 #include "dynsyslab_viewer/VerticalSplitter.hpp"
@@ -14,6 +16,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <future>
 #include <map>
@@ -30,7 +33,7 @@ struct WorkbenchArguments {
     // redrawn when its status file's update counter changes, checked every sweepPollSeconds.
     std::string sweep;
     double sweepPollSeconds = 2.5;
-    // --sweep-mode MODE[+clock][+log]: the colour mode (sweep, address, bands, resonance, attractor) and
+    // --sweep-mode MODE[+clock][+log][+constants]: the colour mode (sweep, address, bands, resonance, attractor, ergodic) and
     // toggles the first sweep plot opens with.
     std::string sweepMode;
     std::filesystem::path preferences;   // the Viewer's preferences folder (RuntimePaths)
@@ -42,6 +45,7 @@ struct WorkbenchArguments {
 };
 
 struct SweepSheetCatalog;
+struct SweepSchedulerSnapshot;
 
 class Workbench {
 public:
@@ -49,7 +53,24 @@ public:
     static bool registerClass(HINSTANCE instance);
     int run(HINSTANCE instance, int showCommand);
 
+    // The Viewer as a pane of another window, which owns the message loop and calls redirectWheel on each message.
+    // `postprocess` receives the archive whose "Post-process" button was pressed.
+    HWND createPane(HWND parent, int controlId, std::function<void(const std::filesystem::path&)> postprocess);
+    HWND pane() const { return window_; }
+    // The pane's own actions (Post-process, Compare, Axes, Save…) stand in the owner's row of tabs, in this rectangle of the
+    // owner; an empty one hides them.
+    void placeActions(const RECT& where);
+    // Shows an archive, a sweep or a figure document; waits for a running catalogue load.
+    void show(const std::filesystem::path& source);
+    // The plot under the cursor takes the wheel, whichever control has the focus.
+    void redirectWheel(MSG& event) const;
+    [[nodiscard]] bool loading() const { return taskActive_; }
+
 private:
+    std::function<void(const std::filesystem::path&)> postprocess_;
+    std::filesystem::path wantedSource_;      // shown when the running task ends
+    bool embedded_ = false;
+    void setWindowTitle(const std::wstring& title) { if (!embedded_) SetWindowTextW(window_, title.c_str()); }
     struct AsyncResult {
         std::optional<double> initialSweepCounter;
         std::shared_ptr<const SweepSheetCatalog> sheets;
@@ -64,6 +85,7 @@ private:
         bool observables = false;
         bool phaseContext = false;
         bool liveSweepRefresh = false;
+        bool sheetTurn = false;
         std::vector<CatalogItem> sources;
     };
 
@@ -76,6 +98,10 @@ private:
     InspectorPane inspector_;
     PlotCanvas plots_;
     PlotDragToolbar plotDragToolbar_;
+    StatusStrip status_;
+    StorageStrip storage_;         // below the tree
+    unsigned archiveView_ = 0;     // archiveViewGeneration() of the catalogue shown
+    void reloadCatalog();
     VerticalSplitter leftSplitter_;
     HWND window_ = nullptr;
     HWND search_ = nullptr;
@@ -88,6 +114,7 @@ private:
     HWND next_ = nullptr;
     HWND viewSelect_ = nullptr;
     HWND workerSelect_ = nullptr, addWorker_ = nullptr, workerDefaults_ = nullptr;
+    HWND sweepEta_ = nullptr;
     std::vector<std::string> sweepWorkers_;
     std::string boardWorker_ = "all";
     ULONGLONG nextWorkerRefresh_{};
@@ -97,8 +124,11 @@ private:
     HWND previousSheetAxis_ = nullptr, nextSheetAxis_ = nullptr, sheetAxisLabel_ = nullptr;
     std::shared_ptr<const SweepSheetCatalog> sweepSheets_;
     std::string sweepSheetAxis_;
-    std::filesystem::path sweepSheetSource_;
-    std::vector<std::wstring> pageChoices_;
+    std::filesystem::path sweepSheetSource_, wantedSheetSource_, loadingSheetSource_;
+    std::vector<std::wstring> pageChoices_, viewChoices_;
+    int pageChoice_ = -1, viewChoice_ = -1;
+    void requestSheetPage();
+    void updateWorkerSelector();
     [[nodiscard]] CatalogItem activeItem() const;
     [[nodiscard]] bool showSweepSheetControls();
     void changeSheetAxis(int step);
@@ -133,7 +163,17 @@ private:
     std::shared_ptr<SweepLoadProgress> sweepLoadingPayload_;
     bool retrySweepRefresh_ = false;
     std::future<AsyncResult> task_;
-    std::future<json::Value> sweepSubmitTask_;
+    std::future<json::Value> sweepSubmitTask_, sweepCurveTask_;
+    std::deque<json::Value> pendingSweepSubmissions_;
+    std::string curveSearchSource_;
+    struct CurveSearchProgress {
+        std::string message;
+        std::size_t completed{}, planned{};
+    };
+    struct CurveSearchMailbox { std::shared_ptr<CurveSearchProgress> latest; };
+    std::shared_ptr<CurveSearchMailbox> curveSearchMailbox_;
+    void findSweepCurves();
+    void pollSweepCurves();
     bool taskActive_ = false;
     std::future<std::uint64_t> archiveGenerationTask_;
     std::uint64_t archiveGeneration_ = 0;  // archive index generation last shown (watchArchive)
@@ -143,9 +183,15 @@ private:
         std::optional<double> counter;
         std::optional<Figure> activity;
         std::shared_ptr<const SweepSheetCatalog> sheets;
+        std::shared_ptr<const SweepSchedulerSnapshot> scheduler;
     };
     std::future<SweepWatchResult> sweepCounterTask_;
+    std::shared_ptr<const SweepSchedulerSnapshot> sweepScheduler_;
+    std::map<std::string, std::size_t> observedSweepRetries_;
+    void observeSweepScheduler(std::shared_ptr<const SweepSchedulerSnapshot> snapshot);
     bool updatingCatalog_ = false;
+    const ULONGLONG startupTick_ = GetTickCount64();
+    ULONGLONG firstSweepOverviewMs_ = 0, firstExactSweepOverviewMs_ = 0, sweepPayloadReadyMs_ = 0;
     unsigned checkedRefreshes_ = 0;
     unsigned checkedWorkspaceStage_ = 0;
     unsigned checkedKromStage_ = 0;
@@ -154,7 +200,7 @@ private:
     int selected_ = -1;
     // The file tree's column (with the inspector below it): its width when shown, and whether it is
     // shelved behind the splitter's pull-tab. Both are kept in <preferences>/viewer-layout.json.
-    int navigationWidth_ = 240;
+    int navigationWidth_ = 0;   // 0: not chosen yet
     bool treeCollapsed_ = false;
     bool splitterDragging_ = false;
     void loadLayoutPreferences();
@@ -167,22 +213,50 @@ private:
 
     bool createChildren();
     void layout();
+    void layoutActions();
+    HWND actions_ = nullptr;   // holds the action buttons: the window itself, or a strip in the owner's row of tabs
     void paint(HDC target);
     void drawButton(const DRAWITEMSTRUCT& item);
     void copyPlots();
     void savePlots();
+    void saveSystemGraphics();
+    std::future<std::wstring> systemGraphicsExport_;
     void selectSweepRange();
     void selectSweepPoint();
     void pollPointTrajectory();
-    static LRESULT CALLBACK pointTrajectoryProcedure(HWND, UINT, WPARAM, LPARAM);
-    HWND pointTrajectoryWindow_{};
+    bool ensurePointTrajectoryPane();
+    void closePointTrajectoryPane();
+    void setPointTrajectorySaveVisible(bool visible);
+    void savePointTrajectory();
+    void showTrajectoryFrame(const std::shared_ptr<Payload>&);
+    void startPointMovieEncoding();
+    HWND pointTrajectoryClose_{}, pointTrajectorySave_{};
+    bool pointTrajectorySaveVisible_{};
     std::unique_ptr<PlotCanvas> pointTrajectoryPlot_;
     std::future<Payload> pointTrajectoryTask_;
-    std::optional<SweepPointSelection> pendingPointSelection_;
+    std::optional<SweepPointSelection> pendingPointSelection_, pointMovieRange_, displayedPointSelection_;
+    std::vector<std::shared_ptr<Payload>> pointMovieFrames_;
+    std::future<std::vector<unsigned char>> pointGifTask_;
+    std::vector<unsigned char> pointGif_;
+    std::size_t pointMovieFrame_{}, pointGeneration_{}, pointTaskGeneration_{}, pointGifGeneration_{};
+    ULONGLONG nextPointFrame_{};
+    bool pointTaskMovie_{};
     void pollSweepSubmission();
+    void startSweepSubmission();
     void startComparison();
     void openPostprocessor();
     void startAddPanel();
+    // Extract KROM and Build controller (KromActions.cpp), on the eigenvalues selected in the plot.
+    struct KromArchive { std::filesystem::path archive; Catalog catalog; };
+    std::future<KromArchive> kromTask_;
+    HWND extractKrom_ = nullptr, buildController_ = nullptr;
+    void updateKromActions();
+    void placeKromActions(int right, int y, int height);
+    static LRESULT CALLBACK actionStrip(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
+    void extractKrom();
+    void buildController();
+    void openArchive(const std::filesystem::path& archive);
+    void pollKromActions();
     void requestPhaseContext();
     void updateExportButtons();
     void updateWorkspaceTabs();
@@ -191,13 +265,17 @@ private:
     void updatePageSelector();
     void selectItem(int index, bool loadDefault = true);
     void updateViewSelector();
-    void requestView(const std::string& view);
+    void requestView(std::string view);
     void showResolventSettings();
     void requestUpdate(std::function<Payload()> build);  // the shown view again, with other settings
     void refreshCatalog();
     // Automatic refresh: when the archive index generation changes (new results were indexed),
     // reload the catalog in the background and reopen the selected archive.
     void watchArchive();
+    void watchLiveSolve();
+    std::string liveSolveWatchKey_;
+    std::filesystem::file_time_type liveSolveModified_{};
+    ULONGLONG liveSolvePollAt_{};
     // Live sweeps: reread the shown sweep's status counter; redraw (keeping page and zoom) when it rose.
     void watchSweep();
     void setTreeSort(CatalogTreeSort sort);

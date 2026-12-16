@@ -96,7 +96,7 @@ int main() {
                 "echo-history native provenance is incomplete");
         const auto model = core::loadKoopmanModel(kroms.front());
         require(model.requiresExternalCoordinates()
-            && model.coordinateDimension() == 2 && model.liftedDimension() == 1,
+            && model.coordinateDimension() == 2 && model.liftedDimension() == 2 && model.splitDimension() == 2,
                 "history KROM did not load through the canonical model contract");
         bool rejected = false;
         const double state[]{0.0,0.0};

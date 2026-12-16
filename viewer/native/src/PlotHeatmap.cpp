@@ -1,5 +1,6 @@
 #include "PlotHeatmap.hpp"
-#include "MathTextDrawing.hpp"
+#include "PlotHeatmapBands.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "DomainColor.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include <algorithm>
@@ -8,7 +9,7 @@
 namespace dsl {
 namespace {
 std::pair<double,double> colorRange(const Trace& trace, const ValueScale& scale = {}) {
-    if (trace.encoding == "domain-color") return {-3.141592653589793,3.141592653589793};
+    if (trace.encoding == "domain-color" || trace.encoding == "phase") return {-3.141592653589793,3.141592653589793};
     if (trace.colorLimits && trace.colorLimits->second > trace.colorLimits->first) return *trace.colorLimits;
     double low = std::numeric_limits<double>::infinity(), high = -low;
     for (const auto value : trace.z) if (std::isfinite(value)) {
@@ -30,7 +31,7 @@ void drawScalarHeatmap(Gdiplus::Graphics& graphics, const Trace& trace, const Pl
         bitmap.SetPixel(column,rows-1-row,trace.encoding == "domain-color"
             ? domainColor(trace.z[row*columns+column],static_cast<std::size_t>(row*columns+column) < trace.magnitudes.size() ? trace.magnitudes[row*columns+column] : 1.)
             : !std::isfinite(trace.z[row*columns+column]) ? theme::color(theme::plotBackground)
-            : theme::heatColor((scale.forward(trace.z[row*columns+column])-lower)/(upper-lower)));
+            : heatmapColor(trace,(scale.forward(trace.z[row*columns+column])-lower)/(upper-lower)));
     const auto state = graphics.Save();
     const Gdiplus::RectF area(static_cast<float>(t.left),static_cast<float>(t.top),
         static_cast<float>(t.width),static_cast<float>(t.height));
@@ -67,7 +68,7 @@ void drawHeatmapCells(Gdiplus::Graphics& graphics, const Trace& trace, const Plo
             const float x0 = px(xs[column]), x1 = px(xs[column+1]);
             const double value = trace.z[static_cast<std::size_t>(row)*columns+column];
             if (x0 == x1 || !std::isfinite(value)) continue;
-            Gdiplus::SolidBrush brush(theme::heatColor((value-low)/(high-low)));
+            Gdiplus::SolidBrush brush(heatmapColor(trace,(value-low)/(high-low)));
             graphics.FillRectangle(&brush,std::min(x0,x1),std::min(y0,y1),std::abs(x1-x0)+0.8f,std::abs(y1-y0)+0.8f);
         }
     }

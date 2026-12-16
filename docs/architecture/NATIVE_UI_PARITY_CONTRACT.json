@@ -12,7 +12,7 @@
         {
           "path": "compute_workbench/native/src/SolverPanel.cpp",
           "tokens": [
-            "Dynamical system",
+            "Preset",
             "makeScientificParameterGrid",
             "setParameterOverride"
           ]
@@ -32,9 +32,9 @@
         {
           "path": "compute_workbench/native/src/SolverExecutionPane.cpp",
           "tokens": [
-            "Solver and execution",
-            "Maximum step",
-            "Maximum steps",
+            "Method",
+            "Largest step",
+            "Most steps",
             "Backend"
           ]
         },
@@ -145,14 +145,14 @@
         {
           "path": "compute_workbench/native/src/SolverPanel.cpp",
           "tokens": [
-            "KROM (KLQR/KMPC)"
+            "K-ROM"
           ]
         },
         {
-          "path": "compute_workbench/native/src/SolverPanel.cpp",
+          "path": "compute_workbench/native/src/TargetEditor.cpp",
           "tokens": [
-            "observable fixed point",
-            "observable from state waveform"
+            "observables of the states",
+            "lifted coordinates"
           ]
         }
       ],
@@ -170,7 +170,7 @@
         {
           "path": "compute_workbench/native/src/SolverPanel.cpp",
           "tokens": [
-            "Controller evaluation",
+            "continuous RHS",
             "continuous"
           ]
         }
@@ -213,7 +213,7 @@
         }
       ],
       "test_evidence": [
-        "compute_workbench/native/tests/solver_execution_contract_tests.cpp",
+        "compute_workbench/native/tests/job_campaign_tests.cpp",
         "workflow/native/tests/workflow_c_api_tests.cpp"
       ]
     },
@@ -309,7 +309,7 @@
         {
           "path": "compute_workbench/native/src/Workbench.cpp",
           "tokens": [
-            "Open Viewer"
+            "showInViewer"
           ]
         }
       ],
@@ -679,7 +679,7 @@
           "path": "viewer/native/src/Workbench.cpp",
           "tokens": [
             "kViewSelectId",
-            "CB_ADDSTRING",
+            "availableViews_",
             "requestView"
           ]
         }
@@ -779,7 +779,7 @@
           "tokens": [
             "buildKromWorkspace",
             "KROM eigenvalues",
-            "domain-coloring"
+            "encodeEigenfunction"
           ]
         },
         {

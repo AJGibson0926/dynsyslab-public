@@ -3,7 +3,9 @@
 #include "dynsyslab_viewer/PlotCanvas.hpp"
 #include "dynsyslab_viewer/PlotDragToolbar.hpp"
 #include "dynsyslab_viewer/NativePayload.hpp"
+#include "../src/EigenfunctionFields.hpp"
 #include "../src/PlotSvg.hpp"
+#include "../src/SpectrumView.hpp"
 #include <dynsyslab/core/Reconstruction.hpp>
 #include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
@@ -16,8 +18,8 @@ using namespace dynsyslab::core;
 namespace {
 void require(bool ok, const char* message) { if (!ok) throw std::runtime_error(message); }
 void checkNear(double a, double b, const char* message) { require(std::abs(a-b) < 1e-10,message); }
-void click(HWND w, int x, int y, bool control = false) {
-    SendMessageW(w,WM_LBUTTONDOWN,control ? MK_CONTROL : 0,MAKELPARAM(x,y));
+void click(HWND w, int x, int y, WPARAM keys = 0) {
+    SendMessageW(w,WM_LBUTTONDOWN,keys,MAKELPARAM(x,y));
     SendMessageW(w,WM_LBUTTONUP,0,MAKELPARAM(x,y));
 }
 void interaction(dsl::Payload payload) {
@@ -29,26 +31,45 @@ void interaction(dsl::Payload payload) {
         dsl::theme::Fonts fonts; dsl::PlotCanvas canvas; dsl::PlotDragToolbar toolbar;
         require(dsl::PlotCanvas::registerClass(instance) && canvas.create(parent,fonts) && toolbar.create(parent,canvas,fonts),"hidden controls");
         auto p = std::make_shared<dsl::Payload>(std::move(payload));
+        p->figures[0].focusX.reset();
         // Separate synthetic marker coordinates make mouse-selection geometry unambiguous.
         p->figures[0].traces[1].x = {0}; p->figures[0].traces[1].y = {0};
         p->figures[0].traces[2].x = {.5}; p->figures[0].traces[2].y = {.5};
         canvas.setPayload(p); MoveWindow(canvas.handle(),0,80,1400,820,FALSE);
         MoveWindow(toolbar.handle(),0,0,1400,80,FALSE); toolbar.updateCoordinates();
         SendMessageW(canvas.handle(),WM_PAINT,0,0);
-        // Search the right spectrum with clicks; no screen/input automation is involved.
+        // Search the spectrum on the left with clicks; no screen/input automation is involved.
         canvas.selectAllKromModes(false);
         POINT first{},second{}; bool found0=false,found1=false;
-        for (int y=150;y<650 && !(found0 && found1);y+=7) for(int x=1030;x<1360;x+=7) {
+        for (int y=150;y<650 && !(found0 && found1);y+=4) for(int x=20;x<1380;x+=4) {
             click(canvas.handle(),x,y);
             if (p->selectedModes == std::vector<std::size_t>{0} && !found0) { first={x,y};found0=true; }
             if (p->selectedModes == std::vector<std::size_t>{1} && !found1) { second={x,y};found1=true; }
             canvas.selectAllKromModes(false);
         }
-        require(found0 && found1,"right-hand eigenvalues must be selectable");
-        click(canvas.handle(),first.x,first.y); click(canvas.handle(),second.x,second.y,true);
-        require(p->selectedModes.size()==2,"Ctrl-click must add a mode");
-        click(canvas.handle(),first.x,first.y,true);
+        require(found0 && found1,"the eigenvalues must be selectable");
+        click(canvas.handle(),first.x,first.y); click(canvas.handle(),second.x,second.y,MK_SHIFT);
+        require(p->selectedModes.size()==2,"Shift-click must add a mode");
+        click(canvas.handle(),second.x,second.y,MK_SHIFT);
+        require(p->selectedModes.size()==2,"Shift-click keeps a selected mode");
+        // Alt arrives as WM_SYSKEYDOWN, not in the message: hold it in this thread's key state.
+        BYTE keys[256]{}; GetKeyboardState(keys); keys[VK_MENU]=0x80; SetKeyboardState(keys);
+        click(canvas.handle(),second.x,second.y);
+        keys[VK_MENU]=0; SetKeyboardState(keys);
+        require(p->selectedModes == std::vector<std::size_t>{0},"Alt-click must take a mode out");
+        click(canvas.handle(),second.x,second.y,MK_CONTROL);
+        click(canvas.handle(),first.x,first.y,MK_CONTROL);
         require(p->selectedModes == std::vector<std::size_t>{1},"Ctrl-click must remove a mode");
+        // The same two points as a conjugate pair come and go together.
+        p->figures[0].traces[1].x = {.5}; p->figures[0].traces[1].y = {-.5};
+        canvas.selectAllKromModes(false);
+        canvas.selectKromModes({0});
+        require(p->selectedModes.size()==2,"a nonreal eigenvalue brings its conjugate");
+        SendMessageW(canvas.handle(),WM_PAINT,0,0);
+        click(canvas.handle(),second.x,second.y,MK_CONTROL);
+        require(p->selectedModes.empty(),"and takes it out again");
+        p->figures[0].traces[1].x = {0}; p->figures[0].traces[1].y = {0};
+        canvas.selectKromModes({1});
         const auto real = GetDlgItem(toolbar.handle(),5), mag = GetDlgItem(toolbar.handle(),6), domain=GetDlgItem(toolbar.handle(),7);
         for (const auto h : {real,mag,domain}) require((GetWindowLongPtrW(h,GWL_STYLE)&BS_TYPEMASK)==BS_AUTORADIOBUTTON,"round complex radios");
         SendMessageW(domain,BM_CLICK,0,0);
@@ -68,10 +89,10 @@ void interaction(dsl::Payload payload) {
         click(canvas.handle(),first.x,first.y);
         require(p->selectedModes == std::vector<std::size_t>{0},"spectrum persists while scrolling");
         const auto count = p->figures.size();
-        // Border gesture rearranges only left panels and retains all other pages and spectrum.
-        SendMessageW(canvas.handle(),WM_LBUTTONDOWN,0,MAKELPARAM(10,100));
-        SendMessageW(canvas.handle(),WM_MOUSEMOVE,0,MAKELPARAM(600,150));
-        SendMessageW(canvas.handle(),WM_LBUTTONUP,0,MAKELPARAM(600,150));
+        // Border gesture rearranges only the eigenfunction panels and retains all other pages and spectrum.
+        SendMessageW(canvas.handle(),WM_LBUTTONDOWN,0,MAKELPARAM(600,100));
+        SendMessageW(canvas.handle(),WM_MOUSEMOVE,0,MAKELPARAM(1200,150));
+        SendMessageW(canvas.handle(),WM_LBUTTONUP,0,MAKELPARAM(1200,150));
         require(p->figures.size()==count && p->figures[0].kind=="krom_spectrum" && canvas.pageCount()==1,"rearranging preserves KROM spectrum and scroll contents");
         require(!IsWindowVisible(parent),"test surface became visible");
         DestroyWindow(parent);
@@ -94,7 +115,7 @@ int main(int argc,char** argv) {
         const auto source=root/"scattered.npz";
         saveKoopmanModel(source,model,R"({"label":"Scattered fixture","delta_t":0.1})",
             {{"training_time",NpyArray::fromDoubles({4},{0,.1,0,.1})}});
-        dsl::KromWorkspaceOptions options;options.allModes=true;
+        dsl::KromWorkspaceOptions options;options.allModes=true;options.complexDisplay="real-imaginary";
         const auto real=dsl::buildKromWorkspace(source,options);
         require(real.figures.size()==9 && real.selectedModes.size()==2,"selected component and map count");
         require(real.figures[2].traces.size()==2 && real.figures[2].traces[1].x.front()==0,"trajectory boundary retained");
@@ -106,15 +127,55 @@ int main(int argc,char** argv) {
         const auto polar=dsl::buildKromWorkspace(source,options);
         checkNear(polar.figures[2].traces[0].y[0],std::sqrt(2.),"magnitude component");
         checkNear(polar.figures[4].traces[0].y[0],std::arg(data.trainingValues[0]),"phase component");
+        {   // the spectrum workspace draws the same components: magnitude and phase are not the real and imaginary parts again
+            auto shown=options; shown.eigenpairs=true; shown.selection={0}; shown.allModes=false;
+            const auto panels=[&](const char* display) {
+                shown.complexDisplay=display;
+                std::vector<std::vector<double>> z;
+                for(const auto& f:dsl::buildSpectrumPayload(source,shown).figures) if(f.eigenpair==0) z.push_back(f.traces.front().z);
+                return z;
+            };
+            const auto parts=panels("real-imaginary"), polarParts=panels("magnitude-phase");
+            require(parts.size()==2 && polarParts.size()==2,"two components per eigenfunction");
+            const std::complex<double> value(parts[0][700],parts[1][700]);
+            checkNear(polarParts[0][700],std::abs(value),"magnitude in the spectrum workspace");
+            checkNear(polarParts[1][700],std::arg(value),"phase in the spectrum workspace");
+        }
+        {   // each mode is evaluated once, whatever is drawn of it
+            const auto plane=DomainGrid::box(FunctionDomain::physicalState(2),{-1,-1},{1,1},9);
+            const auto fields=dsl::eigenfunctionFields(source,model,plane);
+            const std::vector<EigenfunctionFactors> members{{{0,1}},{{0,2},{1,1}}};
+            (void)fields->values(members);
+            const auto first=fields->evaluations();
+            require(first==2,"two modes, two evaluations");
+            (void)fields->values(members);
+            require(fields->evaluations()==first,"values are kept");
+            fields->prepare(members,true);
+            const auto withGradients=fields->evaluations();
+            for(const char* id:{"gradient","coupling"}) if(fields->measures()) (void)fields->measure(id,members);
+            require(fields->evaluations()==withGradients,"every measure uses the kept gradients");
+            require(dsl::eigenfunctionFields(source,model,plane)==fields,"the same file and grid share their fields");
+        }
         options.complexDisplay="domain-coloring";
         const auto domain=dsl::buildKromWorkspace(source,options);
-        require(domain.figures.size()==7 && domain.figures[1].traces[0].encoding=="domain-color","one domain field and two histories per mode");
-        require(domain.figures[1].rowSpan==2 && domain.figures[2].traces[0].encoding.empty()
-            && domain.figures[3].traces[0].encoding.empty(),"domain field spans magnitude and phase histories");
-        checkNear(domain.figures[2].traces[0].y[0],std::sqrt(2.),"domain dashboard magnitude history");
-        checkNear(domain.figures[3].traces[0].y[0],std::arg(data.trainingValues[0]),"domain dashboard phase history");
-        require(domain.figures[4].traces[0].x==grid.x && domain.figures[4].traces[0].y==grid.y,"representation preserves phase domain");
+        require(domain.figures.size()==3 && domain.figures[1].traces[0].encoding=="domain-color","one eigenfunction per mode");
+        require(domain.figures[0].eigenpair==-1 && domain.figures[1].eigenpair==int(domain.selectedModes.at(0)) && domain.figures[2].eigenpair==int(domain.selectedModes.at(1)),"each panel names its eigenvalue");
+        require(domain.eigenpairView && domain.eigenpairView->measures.size()==7 && domain.eigenpairView->measure=="value","the buttons of the eigenfunction plots");
+        require(domain.figures[1].title.find("\\lambda")!=std::string::npos || domain.figures[1].title.find("\\mu")!=std::string::npos,"the panel names its eigenvalue");
+        require(domain.figures[2].traces[0].x==grid.x && domain.figures[2].traces[0].y==grid.y,"representation preserves phase domain");
         for(const auto& f:domain.figures) if(f.kind=="krom_heatmap") require(f.references.empty(),"no heatmap markers");
+        {   // the buttons' choices: a measure of the gradient in place of psi, and the plane of the eigenvalues
+            auto chosen=options; chosen.measure="gradient";
+            const auto steep=dsl::buildKromWorkspace(source,chosen);
+            require(steep.eigenpairView->measure=="gradient" && steep.figures.size()==3 && steep.figures[1].traces[0].encoding=="scalar","|grad psi| per mode");
+            const bool step=steep.eigenpairView->hasDiscrete;
+            for (const bool discrete : {false,true}) {
+                if (discrete && !step) continue;
+                chosen.timeDomain=discrete ? "discrete" : "continuous"; chosen.deltaT=discrete ? 0.25 : 0;
+                const auto plane=dsl::buildKromWorkspace(source,chosen);
+                require(plane.eigenpairView->discrete==discrete && (plane.figures[0].xLabel.find("\\mu")!=std::string::npos)==discrete,"the chosen plane");
+            }
+        }
         options.allModes=false; options.modes=std::vector<std::size_t>{};
         require(dsl::buildKromWorkspace(source,options).figures.size()==1,"none retains spectrum");
         options.modes=std::vector<std::size_t>{2};

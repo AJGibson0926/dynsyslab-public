@@ -9,6 +9,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <thread>
 
 namespace dynsyslab::core {
 namespace {
@@ -131,6 +132,54 @@ static std::vector<double> integratePeriod(const ODESystem& system, const Sinuso
 std::vector<double> stroboscopicMap(const ODESystem& system, const SinusoidalDriver& driver,
     const StroboscopicSettings& settings, const std::vector<double>& state, std::vector<double>* monodromy) {
     return integratePeriod(system, driver, settings, state, monodromy, 1, nullptr);
+}
+
+StroboscopicImages stroboscopicPowers(const std::vector<const ODESystem*>& workers, const SinusoidalDriver& driver,
+    const StroboscopicSettings& s, const std::vector<std::vector<double>>& points, std::size_t periods, bool monodromy) {
+    if (workers.empty() || !workers.front()) throw std::invalid_argument("stroboscopic powers: no system");
+    if (periods == 0) throw std::invalid_argument("stroboscopic powers: periods must be positive");
+    const std::size_t n = workers.front()->descriptor().stateDimension, count = points.size();
+    for (const auto& p : points) if (p.size() != n) throw std::invalid_argument("stroboscopic powers: point dimension");
+    for (const auto a : s.angles) if (a >= n) throw std::invalid_argument("stroboscopic powers: angle component");
+    StroboscopicImages out;
+    out.images.assign(count, {});
+    if (monodromy) out.monodromies.assign(count, {});
+    const std::size_t threads = std::min(workers.size(), std::max<std::size_t>(count, 1));
+    std::vector<std::string> errors(threads);
+    auto run = [&](std::size_t id) {
+        try {
+            for (std::size_t i = id; i < count; i += threads) {
+                std::vector<double> y = points[i], m, step, next(n * n);
+                if (monodromy) { m.assign(n * n, 0.0); for (std::size_t r = 0; r < n; ++r) m[r * n + r] = 1; }
+                for (std::size_t k = 0; k < periods; ++k) {
+                    y = stroboscopicMap(*workers[id], driver, s, y, monodromy ? &step : nullptr);
+                    for (const auto a : s.angles) y[a] = wrapAngle(y[a]);
+                    if (!monodromy) continue;
+                    for (std::size_t r = 0; r < n; ++r)
+                        for (std::size_t c = 0; c < n; ++c) {
+                            double v = 0;
+                            for (std::size_t l = 0; l < n; ++l) v += step[r * n + l] * m[l * n + c];
+                            next[r * n + c] = v;
+                        }
+                    m.swap(next);
+                }
+                for (const auto a : s.angles) y[a] = points[i][a] + wrapAngle(y[a] - points[i][a]);
+                out.images[i] = std::move(y);
+                if (monodromy) out.monodromies[i] = std::move(m);
+            }
+        } catch (const std::exception& e) {
+            errors[id] = e.what();
+        }
+    };
+    if (threads == 1) {
+        run(0);
+    } else {
+        std::vector<std::thread> pool;
+        for (std::size_t id = 0; id < threads; ++id) pool.emplace_back(run, id);
+        for (auto& th : pool) th.join();
+    }
+    for (const auto& e : errors) if (!e.empty()) throw std::runtime_error(e);
+    return out;
 }
 
 std::vector<double> sampleStroboscopicPeriod(const ODESystem& system, const SinusoidalDriver& driver,

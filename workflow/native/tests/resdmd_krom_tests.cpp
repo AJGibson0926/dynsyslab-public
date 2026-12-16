@@ -297,11 +297,12 @@ int main() {
                   && std::abs(atoms[0].mass + atoms[1].mass - y->totalMass) < 1e-10,
                   "the measure's atoms, from the observable's Koopman modes, name the krom's eigenpairs by mode id");
             const auto one = c::loadKoopmanModel(postprocess(again, R"([{"name":"krom_extract","settings":{"selected_modes":[1]}}])", root).archives.front());
+            check(one.spectrum().size() == 2, "a nonreal pair brings its conjugate");
             const auto kept1 = one.spectrum().modeId(0);
             const auto oneAtoms = one.spectrum().atoms("y");
-            check(kept1 == extracted.spectrum().modeId(1) && oneAtoms.size() == 1 && oneAtoms[0].mode == kept1
+            check(kept1 == extracted.spectrum().modeId(1) && oneAtoms.size() == 2
                   && one.spectrum().measure("y", "y"),
-                  "selecting one pair keeps its id and its atom; the measure stays whole");
+                  "selecting one member keeps its id and its atom; the measure stays whole");
             bool refused = false;  // ResDMD's compression is not unitary
             try { (void)postprocess(free, R"([{"name":"rigged_measure","settings":{"krom":")" + resdmd.generic_u8string() + "\"" + measures, root); }
             catch (const std::exception& error) { refused = std::string(error.what()).find("unitary") != std::string::npos; }

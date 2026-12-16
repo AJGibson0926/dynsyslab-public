@@ -11,10 +11,17 @@
 // krom_readout   {"readouts":[{"name":N,"kind":"lifted_split"}]}: adds a named linear readout.
 //   lifted_split is the real split of the lifted state, [Re psi_1, Im psi_1, Re psi_2, ...], each mode with its
 //   conjugate partner psi_p = ratio conj(psi) (KoopmanModel::splitModes); an unpaired complex mode is refused.
+//   {"name":N,"kind":"fit","observable":catalog name (default N),"states":...,"intercept":"rest"|true|false,"ridge":1e-10}
+//   fits the system's observable as h(x) ~= h0 + C psi(x) by least squares over states the plant visits
+//   (KromReadoutStates.hpp): an echo readout for a K-ROM of exact eigenfunctions, so that KLQE can measure it.
+//   "rest" (the default when every eigenfunction vanishes at the rest state x*) fixes h0 = h(x*), so a settled
+//   estimate decodes to the rest state exactly; true fits h0 freely, false sets it to zero.
 #include "PostprocessInternal.hpp"
+#include "KromReadoutStates.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/Reconstruction.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/Text.hpp>
 
@@ -217,10 +224,31 @@ std::filesystem::path runKromReadout(const std::vector<std::filesystem::path>& s
     auto model = c::loadKoopmanModel(sources.front());  // the same eigenfunctions; only readouts are added
     const auto& eigenvalues = model.spectrum().values();
     const auto m = eigenvalues.size();
+    json::Value::Array fits;
     for (const auto& readout : requested) {
         const auto name = readout.at("name").string();
         if (name.empty() || name.find('\n') != std::string::npos) throw std::invalid_argument("krom_readout needs a single-line name");
         if (model.hasReconstruction(name)) throw std::invalid_argument("krom_readout: readout already exists: " + name);
+        if (readout.at("kind").string() == "fit") {  // h(x) ~= h0 + C psi(x) over states the plant visits
+            const auto states = readoutStates(readout.at("states"), model);
+            const auto observable = c::createSystem(model.systemConfiguration())->observableCatalog().at(readout.at("observable").string(name));
+            const auto rest = c::createSystem(model.systemConfiguration())->controlledInitialState();
+            const auto& choice = readout.at("intercept");
+            bool through = std::holds_alternative<std::string>(choice.storage()) && choice.string() == "rest";
+            if (choice.isNull()) {   // through the rest state when the eigenfunctions vanish there
+                double largest = 0.0;
+                for (const auto& value : model.evaluate(rest.data())) largest = std::max(largest, std::abs(value));
+                through = largest < 1e-9;
+            }
+            const double ridge = readout.at("ridge").number(1e-10);
+            auto fitted = through ? c::fitObservableReconstructionThrough(model, states.values, states.samples, observable, rest, ridge)
+                : c::fitObservableReconstruction(model, states.values, states.samples, observable, ridge, choice.boolean(true));
+            fits.emplace_back(json::Value::Object{{"name", json::Value(name)}, {"states", states.evidence},
+                {"intercept", json::Value(through ? "rest" : choice.boolean(true) ? "fitted" : "none")},
+                {"relative_residual", json::Value(fitted.relativeResidual)}, {"residual_rms", json::Value(fitted.residualRms)}});
+            model.setReconstruction(name, std::move(fitted));
+            continue;
+        }
         if (readout.at("kind").string() != "lifted_split")
             throw std::invalid_argument("krom_readout: unknown readout kind: " + readout.at("kind").string());
         const double relative = readout.at("pair_relative_tolerance").number(1e-5);
@@ -252,7 +280,8 @@ std::filesystem::path runKromReadout(const std::vector<std::filesystem::path>& s
         model.setReconstruction(name, std::move(lifted));
     }
     return publish(model, sources.front(), root, "krom_readout", "__readout__",
-                   json::Value(json::Value::Object{{"operation", json::Value("krom_readout")}, {"readouts", settings.at("readouts")}}), label);
+                   json::Value(json::Value::Object{{"operation", json::Value("krom_readout")}, {"readouts", settings.at("readouts")},
+                       {"fits", json::Value(std::move(fits))}}), label);
 }
 
 }  // namespace dynsyslab::workflow::postprocess_detail

@@ -22,7 +22,8 @@
 // with "orders": [k, ...] is one region per smoothness order k: "<k>" in its id and texts becomes k, and k is defined for
 // its bounds (e.g. C^k eigenvalues Re lambda < k lambda_slow; docs/architecture/EIGENFUNCTION_OBJECTS.md).
 // Expressions name the system's state, its parameters, its
-// dimensionless groups and the driver (driver_amplitude, driver_frequency_hz, driver_phase_radians).
+// dimensionless groups and the driver (driver_amplitude, driver_frequency_hz, driver_phase_radians). "parameter_defaults"
+// gives the value of a parameter the system records only when it is set (so adding it changed no existing fingerprint).
 #include "DynamicalKnowledgeInternal.hpp"
 
 #include <dynsyslab/core/AnalyticExpression.hpp>
@@ -36,8 +37,26 @@ namespace dynsyslab::core::detail {
 
 const std::map<std::string, std::string>& systemCatalogTexts();  // generated: SystemCatalogData.cpp
 
+// A file's "parameter_defaults" ({name: value}) name parameters that the system records only when they are set, such as the
+// pendulum's bias_torque_n_m: absent, an expression reads the default. Read once for every catalogue file.
+const std::map<std::string, double>& parameterDefaults(const std::string& identifier) {
+    static const auto all = [] {
+        std::map<std::string, std::map<std::string, double>> out;
+        for (const auto& [id, text] : systemCatalogTexts()) {
+            const auto catalog = json::parse(text);
+            if (catalog.at("parameter_defaults").isNull()) continue;
+            for (const auto& [name, value] : catalog.at("parameter_defaults").object()) out[id][name] = value.number();
+        }
+        return out;
+    }();
+    static const std::map<std::string, double> none;
+    const auto found = all.find(identifier);
+    return found == all.end() ? none : found->second;
+}
+
 std::map<std::string, double> catalogConstants(const SystemConfiguration& c) {
     auto out = c.parameters;
+    for (const auto& [name, value] : parameterDefaults(c.identifier)) out.emplace(name, value);
     for (const auto& [name, value] : c.dimensionlessGroups) out.emplace(name, value);
     out["driver_amplitude"] = c.driver.amplitude;
     out["driver_frequency_hz"] = c.driver.frequencyHz;
@@ -207,3 +226,18 @@ std::vector<SpectralSetEntry> catalogSpectralSets(const SystemDescriptor& d, con
 }
 
 }  // namespace dynsyslab::core::detail
+
+namespace dynsyslab::core {
+
+std::vector<double> catalogEigenfunctionDomain(const std::string& identifier) {
+    const auto& texts = detail::systemCatalogTexts();
+    const auto found = texts.find(identifier);
+    if (found == texts.end()) return {};
+    std::vector<double> box;
+    try {
+        for (const auto& v : json::parse(found->second).at("eigenfunction_domain").array()) box.push_back(v.number());
+    } catch (const std::exception&) { return {}; }
+    return box.size() == 4 && box[1] > box[0] && box[3] > box[2] ? box : std::vector<double>{};
+}
+
+}  // namespace dynsyslab::core

@@ -20,10 +20,20 @@ The panels share the metadata inspector but intentionally use different left
 navigation modes. Post-processor shares Viewer's archive tree. Solver owns a
 lightweight proposed-job model and tree whose nodes are Batch, System, Cluster,
 and Trajectory. Successful jobs refresh the same catalog file Viewer consumes,
-and the global **Open Viewer** action launches Viewer on the shared archive tree
-without binding it to the currently selected solve or archive node.
-Viewer also opens this workbench directly on the Post-processor tab with its
-selected source, so the two applications form one bidirectional workflow.
+and the **Viewer** tab shows that tree. The Viewer is embedded: it is the same
+`viewer/native` workbench, created as a child pane of this window, and its
+Post-process action selects the Post-processor tab with its source.
+
+Tiers of tabs alternate in direction with their nesting, everywhere: Solver, Viewer, Post-processor and Assistant along the
+top; the open systems and **System+** down the left of the middle column; System, Koopman spectrum and Control along the
+top of a system; Controller, Target and K-ROM down the left again. `drawFolderTab` draws a tab taller than it is wide as a
+side tab (`kSideTabWidth`). The two side columns run to the bottom of the window, and the activity (status, progress,
+**Plan / validate**, **Run & archive**, **Cancel active**, drawn by `ActionIcons` with their names as tooltips) belongs to
+the bottom of the middle column. The review pane starts folded away and opens by itself for a plan or an error.
+
+Every archive tree lists local data only until **Local data only** below it is cleared. `ArchiveView.hpp` holds that
+setting, the list of remote storage and **Add remote storage…** for both the Viewer and the Post-processor; see
+[ARCHIVE_MANAGEMENT.md](../ARCHIVE_MANAGEMENT.md). A page change holds redrawing (`RedrawHold.hpp`) and draws once.
 
 The workbench and Viewer consume the same native visual-language layer. Shared
 UI support owns fonts, colors, DPI conversion, header and toolbar metrics,
@@ -63,7 +73,7 @@ The System panel presents physical/model parameters, dimensionless groups, and
 derived physical scales as divided families inside one vertically scrollable
 parameter book. It never creates per-family horizontal scrolling. Compact
 mathematical rows retain four significant figures by default, expand through
-the **long** option, and make only the resolved physical/model values editable
+the **long** option in its corner, and make only the resolved physical/model values editable
 in place. Every parameter is measured as an independent mathematical display;
 its value follows the equals sign directly, and intrinsic-width displays flow
 across each family without table columns or reserved alignment slots.
@@ -96,16 +106,18 @@ replace the rasterizer behind custom surfaces if profiling justifies it, but a
 graphics API change alone would not fix flicker caused by sequential child
 window composition.
 
-An uncontrolled System page has a small **+ add control** action above its
-scientific content and no empty controller section. Adding control creates
-peer **System** and **Control** folder tabs and opens Control. A rounded leading
+The editor's folder tabs are `EditorPage` in order: **System**, **Koopman spectrum** (when the catalogue has
+eigenfunctions of the system), **Control**, which reads **Control+** until a controller is added, and **Estimator**
+(`EstimatorPage.hpp`), which reads **Estimator+** until an estimator is added. A rounded leading
 shoulder, diagonally cut trailing edge, omitted active-tab baseline, and shared
 body frame make the selected tab visually continuous with the upper editor. System owns
 the dynamical-system definition, parameters, and KROM training-domain setup.
 Control exclusively owns the controller family, controller-specific
 configuration, target (when the family has one), and KROM/control-map/Q/R
-policy. Choosing `none` removes the Control page and returns to the single
-uncontrolled System page. The tabs change only the editor projection; the same
+policy. Its own tabs are **Controller**, **Target** (laws that follow one, with a plot of the target over the run) and, for
+a Koopman law, **K-ROM**: the choice of K-ROM, its eigenvalues and properties, and the Viewer's spectrum workspace of it.
+Every law starts from `controlDefaults` (`ControlDefaults.hpp`), which the Viewer's controller window also uses; choosing a
+K-ROM takes the settings that suit it, and opening a saved job changes nothing. Choosing `none` removes the controller and returns to the System page. The tabs change only the editor projection; the same
 versioned System draft remains the sole serialization source.
 
 Numerical execution is a separate persistent region below the node-specific
@@ -324,6 +336,51 @@ components. For example:
   ]
 }
 ```
+
+### Plots come from the Viewer
+
+The Solver and the Post-processor contain no plotting code. Every plot in them is a Viewer component created in their
+window, so a change to the Viewer changes it everywhere:
+
+| Plot | Viewer component |
+|---|---|
+| initial-condition boards (System page, Cluster page) | `PointBoard` |
+| planned input, target (Control page) | `PlotCanvas`, given a figure |
+| spectrum and eigenfunctions of the chosen K-ROM (Control page) | `SpectrumPanel` |
+| Koopman spectrum | `SpectrumPanel`: `PlotCanvas`, its toolbar and the payloads of `SpectrumView.cpp` |
+
+The spectrum's archive is an ordinary pipeline result: `SystemSpectrum.cpp` runs the method `eigenfunction_expansion` with
+`"library": true` for the edited system into a temporary folder that is deleted on exit. Equations, symbols, axis labels
+and numbers are drawn by the Viewer's TeX renderer (`MathTextDrawing.hpp`), and values that turn into a text box when
+clicked are its `InlineValue`.
+
+`SpectrumPanel` takes optional actions. With them it shows **Extract K-ROM**, **Use in control** and **Use in
+estimation**: it saves the catalogue spectrum in the archive once per system and parameters, runs `krom_extract` on the
+selected eigenvalues through the workflow service, and hands the result to `SolverPanel::addKrom` or, for estimation,
+after fitting the estimator's readouts (`kromEstimatorReadoutJob`, `krom_readout` kind `fit`), to
+`SolverPanel::useInEstimation`. `EstimatorPage` composes the job's `estimator` block and the controller's `feedback`; its
+design facts come from `workflow::bindKlqe` and its plots from a run of the job through `Backend` and the Viewer's
+`estimator` view (`EstimatorWork.cpp`). `KoopmanSettingsPane` edits the Koopman law's
+settings on the Control page and merges them into the job.
+
+Settings are set as text, `InlineSettings.hpp`: "label = value" items as wide as their values, flowing over the strip, over
+ordinary hidden controls that hold the values. A click turns a value into a text box, opens its list or switches it. The
+solver settings, the controller, the target and the Koopman law's options use it; **Plan / validate** and **Run & archive**
+stand side by side at the right of the solver settings. Dropdowns elsewhere are drawn the same way (`drawInlineChoice`).
+
+The system library is data, read while the program runs: `resources/system-library/` holds a description per system
+(`<system>.md`), `references.txt` and `library.json` (schema `dynsyslab.system-library/v1`: the sections, each a family and
+class with its titles, and the systems' order within their class). `SystemLibraryStore.hpp` finds the folder (the pointer
+file `resources/system-library.json` beside the program, `{"schema": "dynsyslab.system-library-source/v1", "directory":
+...}`, else `resources/system-library` of the install, else of the nearest checkout) and reads a file again whenever it
+changes on disk, so an edited description or section list shows the next time it is opened, with nothing rebuilt.
+`SystemLibraryArticle.hpp` states the description format. Formulas are TeX, in the line between `$` or displayed between
+lines of `$$`. A citation `[@key]` refers to a line of `references.txt` (`key|text|address`), and the list at the end of a
+description is made from the citations. To describe a new system, add its file, references and `library.json` entry;
+`dynsyslab_system_library_article_tests` finds missing references and formulas that cannot be drawn.
+
+Editing a group of initial conditions is `PointGroup` (translation, rotation and scaling about the centroid) in the
+Viewer library; the Solver only decides which points the selected tree node owns.
 
 ODE initial conditions have a separate state-aware native editor. It resolves
 the selected preset and explicit parameter overrides, chooses the ordinary or

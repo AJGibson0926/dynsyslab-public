@@ -38,6 +38,11 @@ struct SolveSettings {
     CheckpointSettings checkpoints;
 };
 
+// The integrator of an ODE solve: job.solver.method, or for "automatic" (also when it is left out) BDF for a KLQR law
+// evaluated in the right-hand side (`continuousFeedback`, known once the controller is built) and RK45 otherwise. Every
+// client leaves the choice to this function.
+[[nodiscard]] std::string solverMethod(const json::Value& job, bool continuousFeedback = false);
+
 // Reads job.time, job.solver, job.interpolation and job.history. Time values are in the
 // integration coordinates (the system's model clock, or seconds when
 // time.coordinate_system is "dimensional").

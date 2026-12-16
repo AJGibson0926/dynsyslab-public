@@ -83,16 +83,37 @@ int main() {
         check(plain > 5e-3 && ahead < 1e-3 && both < 1e-3 && untwisted < 0.1, "tracking errors " + std::to_string(plain) + " " + std::to_string(ahead)
               + " " + std::to_string(both) + " " + std::to_string(untwisted));
         // The same tracking runs, predicted.
-        const auto foretold = [&](const std::string& extra) {
+        const auto foretold = [&](const std::string& extra, const std::string& onset = {}) {
             const auto out = stage(first, "tracking_prediction", "{\"controller\":{\"kind\":\"klqr\",\"settings\":{\"krom\":\"" + krom.generic_u8string()
-                + R"(","Q":100,"R":1,"control_representation":"exact")" + extra + R"(},"target":{"kind":"waveform","offset":[1,0],"amplitudes":[0.2],"angular_frequencies":[0.7],"phases_rad":[0]}},
-                "initial_state":[1.0,0.14],"time":{"start":0,"stop":10,"step":0.02},"settle":4,"tolerance":5})", root);
+                + R"(","Q":100,"R":1,"control_representation":"exact")" + extra + R"(},"target":{"kind":"waveform","offset":[1,0],"amplitudes":[0.2],"angular_frequencies":[0.7],"phases_rad":[0])" + onset + R"(}},
+                "initial_state":[1.0,0.14],"time":{"start":0,"stop":10,"step":0.02},"settle":4,"tolerance":5)" + std::string(onset.empty() ? ",\"certificate_period\":8.975979010256552" : "") + "}", root);   // the period it finds by itself, given
             return json::parse(core::readNpz(out).metadataJson()).at("predictions").array().at(0);
         };
         const auto back = foretold(""), fed = foretold(",\"feedforward\":true");
         check(std::abs(back.at("first_order_error").number() / back.at("run_error").number() - 1) < 0.1 && back.at("growth_exponent").number() < -0.5
               && back.at("bound").number() >= 0.999 * back.at("run_error").number() && fed.at("run_error").number() < 0.2 * back.at("run_error").number()
               && fed.at("verdict").string() == "certified", "tracking prediction: " + json::dump(back) + json::dump(fed));
+        // Statement 14: with the twist removed and the feedforward on this reachable target, the loop linearised along the target
+        // gives the proof, with its Floquet multipliers; without feedforward the same loop is no longer inside its tube.
+        {
+            const auto proved = foretold(",\"feedforward\":true,\"twist\":true,\"loop_rate\":5");
+            const auto& proof = proved.at("certificate");
+            check(proof.at("applies").boolean(false) && proof.at("certified").boolean(false) && proof.at("nu_start").number() < proof.at("nu_start_allowed").number()
+                  && proved.at("run_error").number() <= proof.at("error_bound").number() && proof.at("floquet_multipliers").array().size() == 2
+                  && std::hypot(proof.at("floquet_multipliers").array().at(0).array().at(0).number(), proof.at("floquet_multipliers").array().at(0).array().at(1).number()) < 1
+                  && proved.at("verdict").string() == "certified", "the twist-removed law's certificate: " + json::dump(proved));
+            // The gain for the moving target decays faster than the one solved at each state, and has the same kind of proof.
+            const auto moving = foretold(",\"feedforward\":true,\"twist\":true,\"loop_rate\":5,\"moving_target\":true");
+            const auto& other = moving.at("certificate");
+            check(other.at("applies").boolean(false) && other.at("certified").boolean(false) && moving.at("growth_exponent").number() < proved.at("growth_exponent").number()
+                  && moving.at("run_error").number() < 5, "the gain for the moving target: " + json::dump(moving));
+            std::string refusal;
+            try { (void)foretold(",\"moving_target\":true,\"balanced_truncation\":{\"order\":1}"); } catch (const std::exception& error) { refusal = error.what(); }
+            check(refusal.find("moving_target cannot be combined") != std::string::npos, "not with balanced_truncation: " + refusal);
+            // A target that starts gently is not periodic, so it has no multipliers.
+            const auto gentle = foretold(",\"feedforward\":true,\"twist\":true,\"loop_rate\":5", R"(,"ramp":{"duration":3,"from":"centre"})").at("certificate");
+            check(gentle.at("applies").boolean(false) && gentle.at("floquet_multipliers").isNull(), "no period during a smooth onset: " + json::dump(gentle));
+        }
         // The classical loop of the same controller at the equilibrium (a target of vanishing amplitude): the plant's open-loop poles are
         // the eigenvalue of the linearization, the loop is stable, and the feedback damps it further. With the continuous clock there is no hold delay (a sampled law adds half a sample).
         {
@@ -110,6 +131,114 @@ int main() {
             check(loop.at("open_loop_poles").array().size() == 2 && open < 1e-4, "the plant's poles at the equilibrium are the eigenvalue pair: " + json::dump(loop.at("open_loop_poles")));
             check(loop.at("closed_loop_stable").boolean(false) && closed < -0.1 && loop.at("input_delay").number() == 0,
                   "the principal-eigenfunction loop is stable and more damped: " + json::dump(loop.at("closed_loop_poles")));
+        }
+        // KPID: PID on the lifted error along the input. It tracks the same target, its loop is read along the target on a time
+        // grid (with the integrator and filter states as poles), and the K-ROM itself is a source: no run is needed first.
+        {
+            const std::string target = R"("target":{"kind":"waveform","offset":[1,0],"amplitudes":[0.2],"angular_frequencies":[0.7],"phases_rad":[0]})";
+            const std::string sampled = R"("solver":{"method":"RK45","rtol":1e-9,"atol":1e-11,"control_evaluation":"sampled","control_sample_time":0.002})";
+            const auto block = [&](const std::string& kind, const std::string& terms) {
+                return "\"controller\":{\"kind\":\"" + kind + "\",\"settings\":{\"krom\":\"" + krom.generic_u8string()
+                    + "\",\"control_representation\":\"exact\"," + terms + "}," + target + "}";
+            };
+            const auto run = core::readNpz(workflow::executeJob(json::parse(R"({"schema":"dynsyslab.compute-job/v1","kind":"solve",
+                "system":{"name":"duffing","parameters":{"alpha":1,"beta":1,"delta":0.2}},"time":{"start":0,"stop":10,"output_step":0.01},
+                "initial_conditions":{"mode":"explicit","count":1,"clusters":1,"values":[[1.0,0.14]]},)"
+                + block("kpid", R"("Kp":10,"Ki":5,"Kd":0.05,"derivative_filter_time":0.01,"feedforward":true)") + "," + sampled + R"(,"archive":{"enabled":true}})"), root).archives.front());
+            const auto& x = run.at("values").doubles();
+            const auto& r = run.at("control_target_values").doubles();
+            double late = 0;
+            for (std::size_t k = x.size() / 2; k < x.size(); k += 2) late = std::max(late, std::abs(x[k] - r[k]));
+            check(late < 2e-3, "KPID tracks the target, error " + std::to_string(late));
+            const auto loops = [&](const std::string& controller) {
+                return json::parse(core::readNpz(stage(krom, "controller_loops", "{" + controller + "," + sampled
+                    + R"(,"initial_state":[1.0,0.14],"times":{"start":0,"stop":8,"count":5},"frequency_points":200})", root)).metadataJson()).at("loop_robustness");
+            };
+            const auto slowest = [](const json::Value& loop) {
+                double value = -1e9;
+                for (const auto& p : loop.at("closed_loop_poles").array()) value = std::max(value, p.array().at(0).number());
+                return value;
+            };
+            const auto pid = loops(block("kpid", R"("Kp":10,"Ki":5,"Kd":0.05,"derivative_filter_time":0.01)"));
+            // The integral of the position error needs the state read back from psi: a fitted readout.
+            const auto readable = stage(first, "observable_reconstruction", "{\"krom\":\"" + krom.generic_u8string() + R"(","observable":"state","ridge":0,"intercept":true})", root);
+            const auto integral = loops("\"controller\":{\"kind\":\"klqr\",\"settings\":{\"krom\":\"" + readable.generic_u8string() + R"(","control_representation":"exact",)" + R"("Q":100,"R":1,"integral_action":{"reconstruction":"state","components":[0],"penalty":50}},)" + target + "}");
+            const auto state = loops(block("klqr", R"("Q":100,"R":1)"));
+            for (int k = 0; k < 5; ++k) {
+                const auto& a = pid.at("t" + std::to_string(k));
+                const double t = a.at("time").number(), xd = 1 + 0.2 * std::sin(0.7 * t), wave = 1 + 0.2 * std::cos(0.7 * t);
+                const double position = a.at("state").array().at(0).number();
+                check(std::abs(t - 2 * k) < 1e-12 && std::min(std::abs(position - xd), std::abs(position - wave)) < 1e-9, "each loop records its time and target state");
+                // sigma = B^+ D psi (dx, dv) = dv + k dx with k = Re<psi_v, psi_x> / |psi_v|^2, so for the Duffing equation every pole solves
+                // s^2 + 0.2 s + 3 x^2 - 1 + C(s) (s + k) = 0, C the PID transfer function times the
+                // half-sample delay e^{-s T / 2} of the hold. At high gain one tends to -k: where k < 0
+                // the frozen loop is unstable however large the gains.
+                const double at[]{position, a.at("state").array().at(1).number()}, h = 1e-5;
+                const auto slope = [&](int axis) {
+                    double up[]{at[0], at[1]}, down[]{at[0], at[1]};
+                    up[axis] += h; down[axis] -= h;
+                    return (model.evaluate(up).at(0) - model.evaluate(down).at(0)) / (2 * h);
+                };
+                const auto px = slope(0), pv = slope(1);
+                const double k0 = (std::conj(pv) * px).real() / std::norm(pv);
+                double worst = 0;
+                for (const auto& p : a.at("closed_loop_poles").array()) {
+                    const Complex s(p.array().at(0).number(), p.array().at(1).number());
+                    const Complex own = s * s + 0.2 * s + 3 * at[0] * at[0] - 1.0, fed = (10.0 + 5.0 / s + 0.05 * s / (0.01 * s + 1.0)) * (s + k0) * std::exp(-0.001 * s);
+                    worst = std::max(worst, std::abs(own + fed) / (std::abs(own) + std::abs(fed)));
+                }
+                check(worst < 1e-3 && a.at("closed_loop_stable").boolean(false) == (slowest(a) < 0) && a.at("closed_loop_poles").array().size() == 4,
+                      "KPID poles at " + std::to_string(t) + ", k = " + std::to_string(k0) + ", equation off by " + std::to_string(worst) + ": " + json::dump(a.at("closed_loop_poles")));
+                const auto& b = integral.at("t" + std::to_string(k));
+                check(b.at("closed_loop_stable").boolean(false) && b.at("closed_loop_poles").array().size() == 3, "KLQR with integral action: " + json::dump(b.at("closed_loop_poles")));
+                check(state.at("t" + std::to_string(k)).at("closed_loop_poles").array().size() == 2, "a sampled law lists its poles");
+            }
+            bool refused = false;
+            try { (void)loops(block("kpid", R"("Kp":10,"Q":100)")); } catch (const std::exception&) { refused = true; }
+            check(refused, "KPID reads no Q or R");
+        }
+        // Half of a conjugate pair brings the other half.
+        {
+            const auto both = core::loadKoopmanModel(krom).spectrum();
+            const auto child = core::loadKoopmanModel(stage(krom, "krom_extract", R"({"selected_modes":[1]})", root)).spectrum();
+            check(both.size() == 2 && child.size() == 2 && child.conjugate(0) == std::size_t(1)
+                  && std::abs(child.values()[0] - both.values()[1]) < 1e-12, "one selected member, both extracted");
+        }
+        // A controller that names one of a pair runs on the pair, and a lone K-ROM from an older archive still reads the state.
+        {
+            const auto whole = tracked(",\"feedforward\":true"), half = tracked(",\"feedforward\":true,\"selected_modes\":[1]");
+            check(std::abs(whole - half) < 1e-12 * std::abs(whole) + 1e-15, "selected_modes brings the conjugate: " + std::to_string(whole) + " " + std::to_string(half));
+            const auto lone = root / "lone.npz";
+            core::saveKoopmanModel(lone, core::loadKoopmanModel(krom).extract({1}));
+            check(core::loadKoopmanModel(lone).liftedDimension() == 1, "the old layout, one of a pair");
+            const auto read = [&](const std::filesystem::path& from, const std::string& more) {
+                const auto out = core::loadKoopmanModel(stage(first, "observable_reconstruction", "{\"krom\":\"" + from.generic_u8string()
+                    + "\",\"observable\":\"state\",\"ridge\":0,\"intercept\":true" + more + "}", root));
+                return std::pair{out.reconstruct("state", near), out.reconstruction("state").relativeResidual};
+            };
+            for (const std::string more : {"", R"(,"quality":{"allow_quality_failure":true})"}) {
+                const auto a = read(krom, more), b = read(lone, more);
+                for (int j = 0; j < 2; ++j)
+                    check(std::abs(a.first[j].real() - b.first[j].real()) < 1e-9, "one of a pair reads the same state as the pair: "
+                          + std::to_string(a.first[j].real()) + " " + std::to_string(b.first[j].real()));
+                check(std::abs(a.second - b.second) < 1e-8, "and reports the same error");
+            }
+            const auto fitted = core::loadKoopmanModel(stage(first, "sindy", R"({"eigenvalues":[[-0.1,1.4106735979665885]],"polynomial_degree":3})", root));
+            check(fitted.liftedDimension() == 2 && fitted.spectrum().conjugate(0) == std::size_t(1), "SINDy stores the pair of one given eigenvalue");
+        }
+        // Lattice members as a K-ROM: the squares of both pairs, from one of them.
+        {
+            bool polynomial = true;
+            std::filesystem::path squares;
+            try { squares = stage(krom, "krom_extract", R"({"lattice_members":[[2,0]]})", root); }
+            catch (const std::invalid_argument& error) { polynomial = std::string(error.what()).find("polynomial") == std::string::npos; if (polynomial) throw; }
+            if (polynomial) {
+                const auto parent = core::loadKoopmanModel(krom), child = core::loadKoopmanModel(squares);
+                const double point[]{1.1, 0.05};
+                check(child.spectrum().size() == 2, "the conjugate member comes along");
+                check(std::abs(child.evaluate(point).at(0) - std::pow(parent.evaluate(point).at(0), 2)) < 1e-9
+                      && std::abs(child.spectrum().continuousRates().at(0) - 2.0 * parent.spectrum().continuousRates().at(0)) < 1e-12, "psi^2 at twice the rate");
+            } else std::cout << "products skipped: this K-ROM is not polynomial\n";
         }
         // The Floquet analysis at the equilibrium (a target of vanishing amplitude, any period): the loop is time-invariant, so the multipliers are
         // exp(pole T) of the sampled loop, and the leading exponent is the least damped closed-loop pole of the continuous loop to within the clock's O(T).

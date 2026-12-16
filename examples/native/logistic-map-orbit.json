@@ -1,0 +1,13 @@
+{
+  "schema": "dynsyslab.analytic-query/v1",
+  "operation": "interval_map_orbit",
+  "map": {
+    "name": "logistic_map",
+    "parameters": {
+      "r": 3.9
+    }
+  },
+  "start": 0.2,
+  "count": 4000,
+  "cobweb_steps": 40
+}

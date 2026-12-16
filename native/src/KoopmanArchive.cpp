@@ -119,7 +119,9 @@ KoopmanModel loadKoopmanModel(const std::filesystem::path& path, const SystemCon
         model.setInterpolationMethod(std::move(method), neighbors);
     }
     if (!binding.representation.empty()) model.useRepresentation(binding.representation);
-    return selectedModes.empty() ? std::move(model) : model.extract(selectedModes);
+    if (selectedModes.empty()) return std::move(model);
+    for (const auto mode : selectedModes) if (mode >= model.liftedDimension()) throw std::out_of_range("KROM extraction indices are invalid");
+    return model.extract(model.spectrum().withConjugates(selectedModes));  // half of a pair has half of every readout
 }
 
 KoopmanModel loadKoopmanModel(const std::filesystem::path& path, const std::vector<std::size_t>& selectedModes) {

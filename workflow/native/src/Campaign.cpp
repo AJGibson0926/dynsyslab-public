@@ -92,6 +92,7 @@ dynsyslab::core::ExecutionContext pointExecution(
     dynsyslab::core::ExecutionContext child;
     child.limits = parent.limits;
     child.cancellation = [&parent] { return parent.cancelled(); };
+    child.trajectoryHeartbeat = parent.trajectoryHeartbeat;
     child.progress = [&parent, progressPath, point, count](
                          dynsyslab::core::ExecutionProgress event) {
         const double local = std::clamp(event.fraction, 0.0, 1.0);

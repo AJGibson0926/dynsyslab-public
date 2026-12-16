@@ -1,15 +1,18 @@
 #include <dynsyslab/core/Integrator.hpp>
 
 #include "IntegratorBackend.hpp"
+#include "IntegratorThreads.hpp"
 #include <dynsyslab/core/ControllerCallLog.hpp>
 #include <dynsyslab/core/Execution.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <thread>
 
 // One driver for every native ODE method: the output clock (uniform or arbitrary), the
 // zero-order-hold control clock, validity and magnitude guards, the per-trajectory step
@@ -288,59 +291,64 @@ NativeSolution integrateControlled(
     if (controller) result.controlValues.resize(trajectoryCount * result.sampleCount * m);
     result.completedSamples.assign(trajectoryCount, result.sampleCount);
     result.terminationReasons.assign(trajectoryCount, {});
-    auto stepper = makeStepper(options, n);
     const bool sampled = controller && controller.evaluation == ControlEvaluationMode::sampled;
-    auto lastProgress = std::chrono::steady_clock::now();
-    double lastFraction = -1.0;
-    double lastCheckpoint = options.initialTime;
-    const auto store = [&](std::size_t trajectory, std::size_t sample,
-                           const std::vector<double>& state, const std::vector<double>& held) {
-        std::copy(state.begin(), state.end(),
-                  result.values.begin() + (trajectory * result.sampleCount + sample) * n);
-        if (!controller) return;
-        double* stored = result.controlValues.data() + (trajectory * result.sampleCount + sample) * m;
-        if (sampled) std::copy(held.begin(), held.end(), stored);
-        else {
-            controller.evaluate(trajectory, result.time[sample], state.data(), stored);
-            ++result.statistics.controllerCalls;
-            if (options.controllerCallLog)
-                options.controllerCallLog->record(trajectory, result.time[sample], state.data(), stored,
-                    ControllerCallLog::outputSample, ControllerCallLog::accepted);
-        }
-    };
-    const auto logTick = [&](std::size_t trajectory, double time, const std::vector<double>& state,
-                             const std::vector<double>& held) {
-        if (options.controllerCallLog)
-            options.controllerCallLog->record(trajectory, time, state.data(), held.data(),
-                ControllerCallLog::sampleTick, ControllerCallLog::accepted);
-    };
     const bool fixedStep = options.method == IntegrationMethod::euler
         || options.method == IntegrationMethod::rk4;
-    for (std::size_t trajectory = 0; trajectory < trajectoryCount; ++trajectory) {
-        if (result.paused) {
-            result.completedSamples[trajectory] = 0;
-            result.terminationReasons[trajectory] = "paused";
-            continue;
-        }
-        if (execution) execution->checkpoint();
-        system.resetRuntimeState();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto clear = [&](std::size_t trajectory, std::size_t from) {
+        std::fill(result.values.begin() + (trajectory * result.sampleCount + from) * n,
+                  result.values.begin() + (trajectory + 1) * result.sampleCount * n, nan);
+        if (controller)
+            std::fill(result.controlValues.begin() + (trajectory * result.sampleCount + from) * m,
+                      result.controlValues.begin() + (trajectory + 1) * result.sampleCount * m, nan);
+    };
+    const auto publish = [&](std::size_t trajectory, std::size_t completed) {
+        if (!execution || !execution->trajectoryHeartbeat || !completed) return;
+        const auto& descriptor = system.descriptor();
+        execution->trajectoryHeartbeat({descriptor.identifier, descriptor.stateNames,
+            trajectory, trajectoryCount, completed, n, completed == result.sampleCount,
+            result.time.data(),
+            result.values.data() + trajectory * result.sampleCount * n});
+    };
+    // One trajectory on `plant`. `stored(k, state)` is called when samples 0..k-1 are in place; false pauses.
+    const auto run = [&](std::size_t trajectory, ODESystem& plant, detail::Stepper& stepper, IntegrationStatistics& statistics,
+                         const ExecutionContext* checks, const auto& stored) {
+        plant.resetRuntimeState();
         std::vector<double> state(initialStates.begin() + trajectory * n,
                                   initialStates.begin() + (trajectory + 1) * n);
         std::vector<double> held(m);
-        detail::RhsContext context{system, controller, held, trajectory, result.statistics,
-                                   execution, options, 0, std::vector<double>(m)};
+        detail::RhsContext context{plant, controller, held, trajectory, statistics,
+                                   checks, options, 0, std::vector<double>(m)};
+        const auto store = [&](std::size_t sample) {
+            std::copy(state.begin(), state.end(),
+                      result.values.begin() + (trajectory * result.sampleCount + sample) * n);
+            if (!controller) return;
+            double* out = result.controlValues.data() + (trajectory * result.sampleCount + sample) * m;
+            if (sampled) std::copy(held.begin(), held.end(), out);
+            else {
+                controller.evaluate(trajectory, result.time[sample], state.data(), out);
+                ++statistics.controllerCalls;
+                if (options.controllerCallLog)
+                    options.controllerCallLog->record(trajectory, result.time[sample], state.data(), out,
+                        ControllerCallLog::outputSample, ControllerCallLog::accepted);
+            }
+        };
+        const auto tickInput = [&](double time) {
+            controller.evaluate(trajectory, time, state.data(), held.data());
+            ++statistics.controllerCalls;
+            if (options.controllerCallLog)
+                options.controllerCallLog->record(trajectory, time, state.data(), held.data(),
+                    ControllerCallLog::sampleTick, ControllerCallLog::accepted);
+        };
         std::size_t completed = 0;
-        if (system.invalid(options.initialTime, state.data()))
+        if (plant.invalid(options.initialTime, state.data()))
             throw std::invalid_argument("native initial state is outside the validity domain");
         try {
-            if (sampled) {
-                controller.evaluate(trajectory, options.initialTime, state.data(), held.data());
-                ++result.statistics.controllerCalls;
-                logTick(trajectory, options.initialTime, state, held);
-            }
-            store(trajectory, 0, state, held);
+            if (sampled) tickInput(options.initialTime);
+            store(0);
             completed = 1;
-            stepper->restart(context, options.initialTime, state);
+            stored(completed, state);
+            stepper.restart(context, options.initialTime, state);
             std::size_t tick = 1;
             double nextTick = sampled ? tickTime(options.initialTime, controller.sampleTime, tick)
                                       : (std::numeric_limits<double>::infinity)();
@@ -349,88 +357,111 @@ NativeSolution integrateControlled(
                 const double target = result.time[sample];
                 while (!reached(current, target)) {
                     const double end = std::min(target, nextTick);
-                    stepper->advance(context, current, end, state);
+                    stepper.advance(context, current, end, state);
                     current = end;
                     if (sampled && reached(current, nextTick)) {
-                        controller.evaluate(trajectory, nextTick, state.data(), held.data());
-                        ++result.statistics.controllerCalls;
-                        logTick(trajectory, nextTick, state, held);
+                        tickInput(nextTick);
                         if (tick == (std::numeric_limits<std::size_t>::max)())
                             throw std::runtime_error("sampled controller tick count overflowed");
                         nextTick = tickTime(options.initialTime, controller.sampleTime, ++tick);
-                        stepper->restart(context, current, state);
+                        stepper.restart(context, current, state);
                     }
                 }
-                store(trajectory, sample, state, held);
+                store(sample);
                 completed = sample + 1;
-                const double fraction = (trajectory * result.sampleCount + sample + 1.0)
-                    / (trajectoryCount * result.sampleCount);
-                const auto now = std::chrono::steady_clock::now();
-                const bool emit = fraction >= 1.0 || fraction - lastFraction >= 0.01
-                    || now - lastProgress >= std::chrono::milliseconds(250);
-                if (progress && emit)
-                    progress({fraction, trajectory, trajectoryCount,
-                              result.statistics.acceptedSteps, result.statistics.rejectedSteps});
-                if (execution && emit)
-                    execution->report({"integrate", "Integrating trajectory", fraction,
-                        trajectory * result.sampleCount + sample + 1,
-                        trajectoryCount * result.sampleCount});
-                if (emit) { lastProgress = now; lastFraction = fraction; }
-                if (options.checkpoint && sample + 1 < result.sampleCount
-                    && target - lastCheckpoint + 1.0e-12 * std::max(1.0, std::abs(target))
-                        >= options.checkpointInterval) {
-                    lastCheckpoint = target;
-                    const double* controls = controller ? result.controlValues.data()
-                        + trajectory * result.sampleCount * m : nullptr;
-                    if (!options.checkpoint({trajectory, sample, target, state.data(), n,
-                            result.time.data(), result.values.data() + trajectory * result.sampleCount * n,
-                            controls, m})) {
-                        result.paused = true;
-                        break;
-                    }
+                if (!stored(completed, state)) {
+                    result.completedSamples[trajectory] = completed;
+                    result.terminationReasons[trajectory] = "paused";
+                    break;
                 }
-            }
-            if (result.paused) {
-                result.completedSamples[trajectory] = completed;
-                result.terminationReasons[trajectory] = "paused";
             }
         } catch (const ExecutionCancelled&) { throw; }
         catch (const std::exception& failure) {
             if (options.controllerCallLog) options.controllerCallLog->resolvePending(ControllerCallLog::unknown);
-            if (!options.truncateOnFailure && !options.keepPartialHistoryOnFailure) throw;
             result.completedSamples[trajectory] = completed;
             result.terminationReasons[trajectory] = failure.what();
-            if (!options.truncateOnFailure) {
-                // Abort, keeping what was computed: this trajectory up to the failure.
-                const double nan = std::numeric_limits<double>::quiet_NaN();
-                std::fill(result.values.begin() + (trajectory * result.sampleCount + completed) * n,
-                          result.values.end(), nan);
-                if (controller)
-                    std::fill(result.controlValues.begin()
-                              + (trajectory * result.sampleCount + completed) * m,
-                              result.controlValues.end(), nan);
-                for (std::size_t later = trajectory + 1; later < trajectoryCount; ++later) {
-                    result.completedSamples[later] = 0;
-                    result.terminationReasons[later] = "not started: an earlier trajectory failed";
-                }
-                const std::string reason = failure.what();
-                throw IntegrationFailure(reason, std::move(result));
-            }
+            clear(trajectory, completed);
+            if (!options.truncateOnFailure) throw;
         }
         // Calls after the last step decision: a fixed-step method accepts every step.
         if (options.controllerCallLog)
             options.controllerCallLog->resolvePending(fixedStep ? ControllerCallLog::accepted
                                                                 : ControllerCallLog::unknown);
-        const std::size_t keep = result.completedSamples[trajectory];
-        if (keep < result.sampleCount) {
-            const double nan = std::numeric_limits<double>::quiet_NaN();
-            std::fill(result.values.begin() + (trajectory * result.sampleCount + keep) * n,
-                      result.values.begin() + (trajectory + 1) * result.sampleCount * n, nan);
-            if (controller)
-                std::fill(result.controlValues.begin() + (trajectory * result.sampleCount + keep) * m,
-                          result.controlValues.begin() + (trajectory + 1) * result.sampleCount * m, nan);
+        clear(trajectory, result.completedSamples[trajectory]);
+    };
+    // The whole solve ends at the first failed trajectory, keeping what was computed up to there.
+    const auto abandon = [&](std::size_t trajectory, const std::exception_ptr& failure) {
+        if (options.keepPartialHistoryOnFailure && !result.terminationReasons[trajectory].empty()) {
+            for (std::size_t later = trajectory + 1; later < trajectoryCount; ++later) {
+                clear(later, 0);
+                result.completedSamples[later] = 0;
+                result.terminationReasons[later] = "not started: an earlier trajectory failed";
+            }
+            const std::string reason = result.terminationReasons[trajectory];
+            throw IntegrationFailure(reason, std::move(result));
         }
-        lastCheckpoint = options.initialTime;
+        std::rethrow_exception(failure);
+    };
+    const std::size_t total = trajectoryCount * result.sampleCount;
+    auto lastProgress = std::chrono::steady_clock::now();
+    double lastFraction = -1.0;
+    // Progress at `done` samples of the whole solve, at most every 250 ms or percent.
+    const auto report = [&](std::size_t trajectory, std::size_t done, const IntegrationStatistics& statistics) {
+        const double fraction = double(done) / double(total);
+        const auto now = std::chrono::steady_clock::now();
+        if (fraction < 1.0 && fraction - lastFraction < 0.01 && now - lastProgress < std::chrono::milliseconds(250)) return false;
+        if (progress) progress({fraction, trajectory, trajectoryCount, statistics.acceptedSteps, statistics.rejectedSteps});
+        if (execution) execution->report({"integrate", "Integrating trajectory", fraction, done, total});
+        lastProgress = now; lastFraction = fraction;
+        return true;
+    };
+    const std::size_t workers = !options.systemCopy || options.checkpoint || options.controllerCallLog
+            || (controller && !controller.independentTrajectories) ? 1
+        : workerThreads(std::min(trajectoryCount, options.threads ? options.threads
+            : std::max<std::size_t>(1, std::thread::hardware_concurrency() / 2)));
+    if (workers > 1) {
+        const auto failed = detail::integrateOnThreads(workers, trajectoryCount, result.sampleCount, execution, [&] {
+            const std::shared_ptr<ODESystem> plant = options.systemCopy();
+            const std::shared_ptr<detail::Stepper> stepper = makeStepper(options, n);
+            return [&run, plant, stepper](std::size_t trajectory, IntegrationStatistics& statistics,
+                                          const ExecutionContext& checks, std::atomic<std::size_t>& completed) {
+                run(trajectory, *plant, *stepper, statistics, &checks,
+                    [&completed](std::size_t count, const std::vector<double>&) {
+                        completed.store(count, std::memory_order_release);
+                        return true;
+                    });
+            };
+        }, report, publish, result.statistics);
+        if (failed.error) abandon(failed.trajectory, failed.error);
+        return result;
+    }
+    auto stepper = makeStepper(options, n);
+    for (std::size_t trajectory = 0; trajectory < trajectoryCount; ++trajectory) {
+        if (result.paused) {
+            result.completedSamples[trajectory] = 0;
+            result.terminationReasons[trajectory] = "paused";
+            clear(trajectory, 0);
+            continue;
+        }
+        if (execution) execution->checkpoint();
+        double lastCheckpoint = options.initialTime;
+        try {
+            run(trajectory, system, *stepper, result.statistics, execution, [&](std::size_t completed, const std::vector<double>& state) {
+                if (completed == 1) { publish(trajectory, completed); return true; }
+                const bool emitted = report(trajectory, trajectory * result.sampleCount + completed, result.statistics);
+                if (emitted || completed == result.sampleCount) publish(trajectory, completed);
+                const double time = result.time[completed - 1];
+                if (!options.checkpoint || completed == result.sampleCount
+                    || time - lastCheckpoint + 1.0e-12 * std::max(1.0, std::abs(time)) < options.checkpointInterval) return true;
+                lastCheckpoint = time;
+                const double* controls = controller ? result.controlValues.data() + trajectory * result.sampleCount * m : nullptr;
+                if (options.checkpoint({trajectory, completed - 1, time, state.data(), n, result.time.data(),
+                        result.values.data() + trajectory * result.sampleCount * n, controls, m})) return true;
+                result.paused = true;
+                return false;
+            });
+        } catch (const ExecutionCancelled&) { throw; }
+        catch (const std::exception&) { abandon(trajectory, std::current_exception()); }
     }
     return result;
 }

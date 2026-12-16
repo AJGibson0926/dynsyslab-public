@@ -11,6 +11,7 @@
 #include <dynsyslab/workflow/Queue.hpp>
 #include <dynsyslab/workflow/Solve.hpp>
 #include <dynsyslab/workflow/Sweep.hpp>
+#include <dynsyslab/workflow/SweepCurveSearch.hpp>
 
 #include "../src/SweepDesign.hpp"
 
@@ -133,14 +134,44 @@ void continuation(const fs::path& root) {
             && rerun->dependencies[0].job == repaired.at("resubmitted").array()[0].at("job_id").string(),
             "the repaired chain keeps its order");
     require(drain(queue) == 2, "two repaired chunks run");
+    {
+        bool sawCandidates = false;
+        dynsyslab::core::ExecutionContext execution;
+        execution.cancellation = [&] { return sawCandidates; };
+        execution.progress = [&](const auto& update) {
+            if (update.stage == "searching") {
+                require(update.completed == 0 && update.planned > 0,
+                    "first measured curve-search progress knows its candidate count");
+                sawCandidates = true;
+            }
+        };
+        bool cancelled = false;
+        try {
+            (void)dynsyslab::workflow::findSweepCurves(root, json::Value::Object{{"source", id}}, execution);
+        } catch (const dynsyslab::core::ExecutionCancelled&) {
+            cancelled = true;
+        }
+        require(sawCandidates && cancelled, "curve-search progress can be observed before integration finishes");
+    }
     const json::Value point = json::Value::Object{{"source", id}, {"parameter", 1.07}, {"ordinate", 0.0}};
     const auto trajectory = dynsyslab::workflow::sweepTrajectory(root, point);
     require(!trajectory.at("reused").boolean() && trajectory.at("torus").array().size() >= 1000
             && fs::is_regular_file(fs::u8path(trajectory.at("archive").string())),
             "point inspection computes and archives a continuous driven trajectory");
+    const auto& crossings = trajectory.at("section_points").array();
+    require(!trajectory.at("section_phase").isNull() && !crossings.empty(), "point inspection includes recorded drive-phase intersections");
+    const double phase = trajectory.at("section_phase").number();
+    for (const auto& crossing : crossings) {
+        const auto& q = crossing.array();
+        require(q.size() == 3 && std::abs(q[0].number()*std::sin(phase) - q[1].number()*std::cos(phase)) < 1e-10
+            && q[0].number()*std::cos(phase) + q[1].number()*std::sin(phase) > 0, "intersections lie on the sampled half-plane");
+    }
     const auto recovered = dynsyslab::workflow::sweepTrajectory(root, point);
     require(recovered.at("reused").boolean() && recovered.at("archive").string() == trajectory.at("archive").string(),
             "a matching second point inspection reuses the archived trajectory");
+    require(dynsyslab::core::json::dump(recovered.at("section_points"))
+            == dynsyslab::core::json::dump(trajectory.at("section_points")),
+            "reopening an archived trajectory reproduces the same section");
     status = dynsyslab::workflow::sweepStatus(root, id);
     require(status.at("state").string() == "completed" && status.at("update_counter").number() > counter
             && status.at("points").at("done").number() == 4.0 && status.at("results").array().size() == 2,

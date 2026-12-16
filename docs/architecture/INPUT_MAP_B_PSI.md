@@ -33,6 +33,24 @@ them. The archive's `metadata_json.input_map` records the representation,
 fit, forced sources and regression diagnostics: pairs, relative residual
 (overall and by mode), and input RMS.
 
+### Which runs a K-ROM can use
+
+`workflow/InputMapDatasets.hpp` (CLI: `dynsyslab-cli input-map-datasets <krom.npz> [--archive-root PATH]`) lists the controlled runs
+of an archive that can give a K-ROM its map, and why the others cannot. The Solver's Control page, tab **Input map**, shows this
+list and runs `input_map` on the ticked ones.
+
+- The run's resolved physics must equal the K-ROM's (`core/ScientificCompatibility.hpp`): system, equations version, every
+  parameter, time and input scales. $B_\psi=\nabla\psi\cdot g$ and the $\Lambda$ it is regressed against belong to one plant, so a run
+  at another viscosity would put the difference of the plants into $B_\psi$.
+- It needs one recorded scalar input and no other drive, states in the system's preferred coordinates, an input held over
+  whole time steps, and for a causal-history K-ROM the time step of its measurement map.
+- The run must stay where the eigenfunctions have comparable sizes. Far from rest they can grow without a practical bound: the
+  bubble's pass $10^{60}$ near twice the rest radius, and least squares would then see a few samples only. The regressions on
+  states refuse a run with a sample $10^{12}$ times the typical one. Use `state_window` (the tab's **Use states within**, for example
+  `0.5, 1.8; -8, 8`) or a gentler input.
+- Only the archive index and metadata are read. Archives behind links to other storage are counted, not opened.
+- `input_map` itself refuses a run of another plant. This now holds for causal-history K-ROMs that name their system too.
+
 ### `held_input` regression
 
 `psi_k` comes from the state (state/observable KROMs), the measured coordinates,

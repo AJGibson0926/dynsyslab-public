@@ -24,7 +24,8 @@ bool VerticalSplitter::registerClass(HINSTANCE instance) {
     return RegisterClassExW(&type) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
 }
 
-bool VerticalSplitter::create(HWND parent, int controlId) {
+bool VerticalSplitter::create(HWND parent, int controlId, Pane pane) {
+    pane_ = pane;
     const HINSTANCE instance = reinterpret_cast<HINSTANCE>(
         GetWindowLongPtrW(parent, GWLP_HINSTANCE));
     if (!registerClass(instance)) return false;
@@ -69,6 +70,11 @@ RECT pullTab(HWND window) {
 }
 }  // namespace
 
+const wchar_t* VerticalSplitter::cursorAt(POINT client) const {
+    const RECT tab = pullTab(window_);
+    return PtInRect(&tab, client) ? IDC_HAND : IDC_SIZEWE;
+}
+
 void VerticalSplitter::endDrag() {
     if (!dragging_) return;
     dragging_ = false;
@@ -81,11 +87,38 @@ void VerticalSplitter::endDrag() {
     InvalidateRect(window_, nullptr, FALSE);
 }
 
+void VerticalSplitter::paint(HDC target) const {
+    RECT area{};
+    GetClientRect(window_, &area);
+    const auto fill = [&](const RECT& where, COLORREF color) {
+        const auto brush = CreateSolidBrush(color);
+        FillRect(target, &where, brush);
+        DeleteObject(brush);
+    };
+    const int center = (area.left + area.right) / 2;
+    fill(area, theme::background);
+    fill({center - 1, area.top, center + 1, area.bottom}, hovered_ || dragging_ ? theme::accent : theme::border);
+    // The pull-tab: a filled handle with a chevron toward where the pane goes on a click.
+    const RECT tab = pullTab(window_);
+    fill(tab, overTab_ || dragging_ ? theme::accent : theme::muted);
+    const auto px = [&](int size) { return MulDiv(size, static_cast<int>(GetDpiForWindow(window_)), 96); };
+    const auto pen = CreatePen(PS_SOLID, std::max(1, px(3) / 2), RGB(255, 255, 255));
+    const auto old = SelectObject(target, pen);
+    const int cy = (tab.top + tab.bottom) / 2, d = (collapsed_ == (pane_ == Pane::left) ? 1 : -1) * px(3) / 2;
+    const POINT chevron[]{{center - d, cy - px(5)}, {center + d, cy}, {center - d, cy + px(5)}};
+    Polyline(target, chevron, 3);
+    SelectObject(target, old);
+    DeleteObject(pen);
+}
+
 // The parent relayouts on every report, so moves are coalesced to about 30 per second; the capture
 // holds the drag when the cursor leaves the thin splitter.
 LRESULT VerticalSplitter::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
     if (messageValue == WM_SETCURSOR) {
-        SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
+        POINT at{};
+        GetCursorPos(&at);
+        ScreenToClient(window_, &at);
+        SetCursor(LoadCursorW(nullptr, dragging_ && moved_ ? IDC_SIZEWE : cursorAt(at)));
         return TRUE;
     }
     if (messageValue == WM_LBUTTONDOWN) {
@@ -106,9 +139,13 @@ LRESULT VerticalSplitter::message(UINT messageValue, WPARAM wparam, LPARAM lpara
             TrackMouseEvent(&tracking);
             InvalidateRect(window_, nullptr, FALSE);
         }
+        const RECT tab = pullTab(window_);
+        const POINT at{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        if (const bool over = PtInRect(&tab, at) != FALSE; over != overTab_) { overTab_ = over; InvalidateRect(window_, nullptr, FALSE); }
         if (dragging_ && !moved_) {   // a drag starts after 3 px; less is a click (the pull-tab)
             POINT now{}; GetCursorPos(&now);
             moved_ = std::abs(now.x - down_.x) > 3 || std::abs(now.y - down_.y) > 3;
+            if (moved_) SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
         }
         if (dragging_ && moved_) {
             if (GetTickCount64() - lastReport_ >= 33) reportPosition();
@@ -122,7 +159,7 @@ LRESULT VerticalSplitter::message(UINT messageValue, WPARAM wparam, LPARAM lpara
         return 0;
     }
     if (messageValue == WM_MOUSELEAVE) {
-        hovered_ = false;
+        hovered_ = overTab_ = false;
         InvalidateRect(window_, nullptr, FALSE);
         return 0;
     }
@@ -135,34 +172,13 @@ LRESULT VerticalSplitter::message(UINT messageValue, WPARAM wparam, LPARAM lpara
         endDrag();
         return 0;
     }
+    if (messageValue == WM_PRINTCLIENT) {   // a picture of the window
+        paint(reinterpret_cast<HDC>(wparam));
+        return 0;
+    }
     if (messageValue == WM_PAINT) {
         PAINTSTRUCT state{};
-        HDC target = BeginPaint(window_, &state);
-        RECT area{};
-        GetClientRect(window_, &area);
-        HBRUSH background = CreateSolidBrush(theme::background);
-        FillRect(target, &area, background);
-        DeleteObject(background);
-        const int center = (area.left + area.right) / 2;
-        RECT grip{center - 1, area.top, center + 1, area.bottom};
-        HBRUSH line = CreateSolidBrush(
-            hovered_ || dragging_ ? theme::accent : theme::border);
-        FillRect(target, &grip, line);
-        DeleteObject(line);
-        // The pull-tab: a filled handle with a chevron toward where the tree goes on a click.
-        const RECT tab = pullTab(window_);
-        HBRUSH handle = CreateSolidBrush(hovered_ || dragging_ ? theme::accent : theme::border);
-        FillRect(target, &tab, handle);
-        DeleteObject(handle);
-        HPEN pen = CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
-        const auto old = SelectObject(target, pen);
-        const int cx = (tab.left + tab.right) / 2, cy = (tab.top + tab.bottom) / 2, d = collapsed_ ? 1 : -1;
-        for (int k = 0; k < 2; ++k) {
-            MoveToEx(target, cx - d * 2, cy - 4 + k, nullptr); LineTo(target, cx + d * 2, cy + k);
-            MoveToEx(target, cx + d * 2, cy + k, nullptr); LineTo(target, cx - d * 2, cy + 4 + k);
-        }
-        SelectObject(target, old);
-        DeleteObject(pen);
+        paint(BeginPaint(window_, &state));
         EndPaint(window_, &state);
         return 0;
     }

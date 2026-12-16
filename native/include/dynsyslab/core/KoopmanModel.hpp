@@ -240,6 +240,11 @@ public:
     // an explicit history-state provider and cannot use this instantaneous map.
     [[nodiscard]] std::vector<std::complex<double>> stateJacobian(const double* state) const;
     [[nodiscard]] std::vector<double> stateJacobianSplit(const double* state) const;
+    // psi and its state Jacobian (mode x state) in one pass, and the exact input map from that Jacobian.
+    void evaluateWithJacobian(const double* state, std::vector<std::complex<double>>& values,
+                              std::vector<std::complex<double>>& jacobian) const;
+    [[nodiscard]] std::vector<std::complex<double>> controlMapFromStateJacobian(
+        const double* state, const std::vector<std::complex<double>>& jacobian) const;
     [[nodiscard]] const Observable& coordinateObservable() const;
     [[nodiscard]] bool requiresExternalCoordinates() const noexcept;
     [[nodiscard]] std::vector<std::complex<double>> evaluateCoordinates(const double* coordinates) const;

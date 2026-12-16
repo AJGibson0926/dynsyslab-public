@@ -74,12 +74,11 @@ prints this.
 
 ## Claims
 
-Every rule a claim checks reads the covering index `jobs_scheduling` (status, priority, array id and
+Claims read job data through the covering index `jobs_scheduling` (status, priority, array id and
 index, array cap, spec key, threads, memory, not-before time, dependencies, id). Dependency statuses
-come from `jobs_state` (id, status, pause flag), and aftercorr from `jobs_array_state`. No claim reads a
-table row except the chosen job's. A row holding a large manifest spans many overflow pages that
-SQLite must walk to reach later columns, so before this change a claim read most of the database
-while holding the write lock.
+come from `jobs_state` (id, status, pause flag), and aftercorr from `jobs_array_state`. Sweep claims
+also look up registered chunk ranges and exact orbit keys through the campaign and point indexes.
+Only the chosen job's manifest is loaded.
 
 A queued job is claimable when:
 
@@ -88,6 +87,12 @@ A queued job is claimable when:
    pass;
 2. its retry backoff has passed (`not_before`);
 3. its array is under `max_concurrent`, its spec key is not running, and it fits the pool (admission).
+
+An exact unpublished orbit belongs to at most one running chunk. If two eligible queued sweeps share
+an unpublished orbit, the sweep with fewer planned parameter points gets that work. The larger sweep
+can claim a different ready chunk and reuse the shared result after publication. Equal-size sweeps
+use the normal order below. An ineligible worker target or a waiting dependency does not reserve
+shared work. The scheduling decision preserves each campaign's planned points and orbit memberships.
 
 Among claimable jobs the scheduler takes the first claimable job of each job array (a campaign; jobs
 outside arrays form one group), then chooses among those, deterministically, by:

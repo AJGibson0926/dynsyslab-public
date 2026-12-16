@@ -230,12 +230,22 @@ reproducible from that one file.
   `[position, velocity]` (default `[[0,1]]` when the state has two or more
   components), the velocity stays the exact derivative of the ramped position.
   `from` should have zero velocity. `"ramp"` absent, `null`, `false` or
-  `{"enabled":false}` uses the target as given, with no ramp.
+  `{"enabled":false}` uses the target as given, with no ramp. `"start"` delays it, `"shape"` is `smooth`
+  (the quintic), `cosine` or `linear` (`core/OnsetRamp.hpp`), and `"from":"centre"` starts a waveform at
+  its middle, so that its amplitude grows from nothing.
+- **Placing a target**: `"placement":{"matrix":[n x n, row-major],"offset":[n]}` moves, turns or sizes any
+  state target as a whole, `x_ref = M w(t) + offset`, before its ramp. The Solver writes it when the target is
+  moved with the mouse. A turned position-velocity curve is in general not a motion of its position, so
+  the controller can then follow it only approximately; the Target tab says so.
 - **Control cap toggle**: every feedback controller (KLQR, LQR, SDRE, PID,
   KLQE→KLQR, and prescribed inputs) accepts `"control_limit"`. A number `L`
   clips the command to `[-L, L]`, and `[low, high]` clips asymmetrically.
   Absent, `null` or `false` leaves it uncapped. MPC and KMPC treat
   `control_limit` as an optimizer constraint instead.
+- **Cap that opens gradually**: `"control_limit_ramp":{"duration":T,"start":0,"shape":"smooth","from":0}`
+  opens the cap of a single-input controller from `from` times `control_limit` to all of it, counted from the
+  start of `active_time_window`. It cuts the command after the law, so the law's integral action and an
+  optimizer's constraint know only the full cap; start such a loop with no integral action.
 - **Experiment toggles**: `rpe-viscous-klqr-multisine/base-r.json` exposes both toggles as
   parameters: `--param target_ramp=null` (no ramp) or `--param 'target_ramp={"duration":10,"from":[1,0]}'`,
   and `--param control_limit=null` (uncapped, the default) or `--param control_limit=1.5`.

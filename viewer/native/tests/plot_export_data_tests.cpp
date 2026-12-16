@@ -97,8 +97,11 @@ void kromExports() {
     const auto svg = dsl::payloadSvg(payload, 0, 1200, 600);
     const auto html = dsl::payloadHtml(payload, "k");
     require(has(svg, "KROM eigenvalues") && has(html, "KROM eigenvalues"), "the eigenvalue panel is on the page");
-    require(dsl::legendTraces(payload.figures[0]) == std::vector<std::size_t>{2} && has(html, "\"named\":[2]"),
-            "its legend names the selected modes");
+    auto spectrumFigure = payload.figures[0];
+    require(dsl::legendTraces(spectrumFigure).empty(), "the window names modes beside their points");
+    require(dsl::legendTraces(spectrumFigure, false) == std::vector<std::size_t>{2} && has(html, "\"named\":[2]"), "an exported page names the selected modes in its legend");
+    spectrumFigure.traces[3].role = "parent";
+    require(dsl::legendTraces(spectrumFigure) == std::vector<std::size_t>{3}, "a parent's eigenvalues can be named");
     require(has(svg, "class=\"colorbar\""), "with the pseudospectrum's colour bar");
 }
 

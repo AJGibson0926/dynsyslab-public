@@ -17,6 +17,7 @@ namespace json = dynsyslab::core::json;
 //   "twist": true | {"real": expression, "imag": expression}
 //                                feedback on psi without its twist c(x): the K-ROM's own (principal_eigenfunctions) or
 //                                c of the mode of positive frequency, in the state names (KoopmanTwist)
+//   "moving_target": true       the gain is solved along the moving target, with the Riccati equation's time derivative (setMovingTarget)
 //   "loop_rate": w | [low, high] scales R at each state so that sqrt(tr R^-1 B' Q B) is w, or stays in [low, high]
 //
 // The controlled output is y = y0 + C z: rows `components` of the named KROM
@@ -24,8 +25,11 @@ namespace json = dynsyslab::core::json;
 // for full-state feedback, the KLQE estimate z_hat for estimated feedback). It is compared
 // with components `target_components` (default: `components`) of the dynamical-state target.
 bool klqrIsStateful(const json::Value& settings);
+// kind "kpid": {"Kp": w, "Ki": .., "Kd": .., "derivative_filter_time": .., "integrator_limit": ..} on the lifted error along
+// the input (KoopmanPIDLaw; Kp is the loop rate). `feedforward` and `twist` apply as for klqr; Q and R are not read.
+void applyPIDLaw(core::KoopmanLQRController& controller, const json::Value& settings);
 void applyKlqrAugmentations(core::KoopmanLQRController& controller, const core::KoopmanModel& model,
-                            const json::Value& settings);
+                            const json::Value& settings, const json::Value& target = {});
 json::Value klqrAugmentationEvidence(const json::Value& settings);
 
 }  // namespace dynsyslab::workflow

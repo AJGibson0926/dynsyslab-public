@@ -49,9 +49,9 @@ const Defaults* find(std::string system) {
 
 void orderViewsForSystem(const std::string& system, std::vector<std::string>& views) {
     const auto* defaults = find(system);
-    if (!defaults) return;
-    std::vector<std::string> ordered;
-    for (const auto& view : defaults->views)
+    std::vector<std::string> ordered, wanted{"data_overview"};   // every trajectory opens on its states
+    if (defaults) wanted.insert(wanted.end(), defaults->views.begin(), defaults->views.end());
+    for (const auto& view : wanted)
         if (std::find(views.begin(), views.end(), view) != views.end()) ordered.push_back(view);
     for (const auto& view : views)
         if (std::find(ordered.begin(), ordered.end(), view) == ordered.end()) ordered.push_back(view);

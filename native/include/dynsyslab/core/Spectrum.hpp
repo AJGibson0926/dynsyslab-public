@@ -92,6 +92,11 @@ class Spectrum {
     Eigenvalue eigenvalue(std::size_t mode) const;
     Eigenvalue operator[](std::size_t mode) const { return eigenvalue(mode); }
     std::vector<Eigenvalue> eigenvalues() const;
+    // The stored conjugate partner of a nonreal eigenvalue, if there is one.
+    std::optional<std::size_t> conjugate(std::size_t mode) const { return mode < conjugates_.size() ? conjugates_[mode] : std::nullopt; }
+    // The positions `modes` without repeats, each nonreal one followed by its conjugate partner: a real observable or
+    // input needs both (Mezic 2005, Nonlinear Dyn. 41:309-325).
+    std::vector<std::size_t> withConjugates(const std::vector<std::size_t>& modes) const;
 
     // Atomic part. Pair `mode`: its eigenvalue, eigenfunction (every representation, each domain bound
     // through `catalog` when it has one), residual and the observables' Koopman modes on it.

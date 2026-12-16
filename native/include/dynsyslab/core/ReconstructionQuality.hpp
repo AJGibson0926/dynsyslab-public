@@ -39,6 +39,6 @@ struct ReconstructionQuality {
     const ReconstructionQualityPolicy& policy,
     const std::vector<std::complex<double>>& validationPsi = {},
     const std::vector<std::complex<double>>& validationY = {}, std::size_t validationSamples = 0,
-    bool intercept = false);
+    bool intercept = false, const std::vector<std::size_t>& unpaired = {});  // modesWithoutConjugate (Reconstruction.hpp)
 
 }  // namespace dynsyslab::core

@@ -8,9 +8,11 @@
 #include "PulseControlPostprocess.hpp"
 
 #include <dynsyslab/core/KoopmanArchive.hpp>
-#include <dynsyslab/core/OnePairCertificate.hpp>
+#include <dynsyslab/core/LinearizedCertificate.hpp>
+#include <dynsyslab/core/LQR.hpp>
 #include <dynsyslab/core/TrackingPrediction.hpp>
 #include <dynsyslab/workflow/ControlFactory.hpp>
+#include <dynsyslab/workflow/ControlTargets.hpp>
 
 #include <algorithm>
 #include <optional>
@@ -64,6 +66,51 @@ struct Score {
     }
 };
 
+bool twisted(const J& law) {
+    const auto& twist = law.at("twist");
+    return !twist.isNull() && !(std::holds_alternative<bool>(twist.storage()) && !twist.boolean(false));
+}
+
+// A waveform with commensurate parts repeats; only one frequency is recognised here, `certificate_period` states any other.
+double targetPeriod(const J& settings, const J& target) {
+    if (!settings.at("certificate_period").isNull()) return settings.at("certificate_period").number(0);
+    const auto frequencies = list(target.at("angular_frequencies"));
+    return target.at("kind").string() == "waveform" && frequencies.size() == 1 && frequencies.front() > 0 && !rampRequested(target.at("ramp"))
+        ? 2 * 3.14159265358979323846 / frequencies.front() : 0;
+}
+
+// Statement 14, for a law whose nominal loop moves along the target: psi without its twist, or a loop rate that depends on the
+// state. z and its input map are the ones the law itself acts on.
+c::LinearizedCertificate linearizedCertificate(const c::ODESystem& plant, const c::KoopmanModel& model, const J& law,
+                                               c::LinearizedCertificateInput input, J::Object& report) {
+    const std::size_t m = model.inputDimension();
+    std::vector<double> R(m * m);
+    for (std::size_t a = 0; a < m; ++a) R[a * m + a] = 1;
+    const auto reader = std::make_shared<c::KoopmanLQRController>(std::make_shared<const c::KoopmanModel>(model),
+        std::vector<double>{1, 0, 0, 1}, std::move(R), c::StateTargetFunction{});
+    if (twisted(law)) applyKlqrAugmentations(*reader, model, J(J::Object{{"twist", law.at("twist")}}));
+    input.psi = [reader](const double* x) { return reader->feedbackPair(x).first; };
+    input.inputMap = [reader](const double* x) { return reader->feedbackPair(x).second; };
+    auto cert = c::certifyLinearized(plant, input);
+    report["method"] = "linearised along the target (statement 14)";
+    report["loop_gain"] = number(cert.gain);
+    report["loop_peak"] = number(cert.peak);
+    report["nonlinearity_maximum"] = number(cert.delta);
+    report["nonlinearity_limit"] = number(1 / cert.gain);
+    report["forcing_maximum"] = number(cert.etaMax);
+    report["nu_start"] = number(cert.nuStart);
+    report["nu_start_allowed"] = number(cert.nuAllowed);
+    report["nu_ultimate"] = number(cert.certified ? cert.nuBound : INFINITY);
+    report["decay_rate"] = number(cert.decayRate);
+    if (cert.hasMultipliers) {
+        J::Array both;
+        for (const auto& mu : cert.multipliers) both.push_back(J::Array{mu.real(), mu.imag()});
+        report["floquet_multipliers"] = J(std::move(both));
+        report["target_period"] = input.period;
+    }
+    return cert;
+}
+
 }  // namespace
 
 std::filesystem::path runTrackingPrediction(const std::vector<std::filesystem::path>& sources, const J& settings,
@@ -71,7 +118,7 @@ std::filesystem::path runTrackingPrediction(const std::vector<std::filesystem::p
     if (sources.empty()) throw std::invalid_argument("tracking_prediction needs a source");
     const auto& base = settings.at("controller");
     const auto kind = base.at("kind").string();
-    if (kind.empty() || kind == "pid" || (kind == "klqr" && klqrIsStateful(base.at("settings"))) || !base.at("settings").at("estimator").isNull())
+    if (kind.empty() || kind == "pid" || kind == "kpid" || (kind == "klqr" && klqrIsStateful(base.at("settings"))) || !base.at("settings").at("estimator").isNull())
         throw std::invalid_argument("tracking_prediction needs a controller whose input depends on the state and the time only");
     std::vector<std::string> kroms;
     for (const auto& k : settings.at("kroms").array()) kroms.push_back(k.string());
@@ -145,22 +192,23 @@ std::filesystem::path runTrackingPrediction(const std::vector<std::filesystem::p
                 const double stride = settings.at("history_loop_stride").number(std::max(here.step, (here.stop - here.start) / 2000));
                 loop = detail::frozenHistoryLoop(*plant, law, equivalent, here.start, here.stop, stride);
             } else p = c::predictTracking(*plant, setup.policy, setup.target, here);
-            // Statement 13: the one-pair certificate, for KLQR on an exact eigenfunction with the exact map at a fixed loop rate.
+            // KLQR on an exact eigenfunction with the exact map: statement 13 at a fixed loop rate, statement 14 with the twist
+            // removed or a loop rate that depends on the state.
             const auto& law = base.at("settings");
             double theoremBound = INFINITY;
             if (settings.at("certificate").boolean(true) && kind == "klqr" && !loop) {
                 J::Object certificate;
                 const bool exact = law.at("control_representation").string("exact") == "exact";
-                const bool twisted = !law.at("twist").isNull() && !(std::holds_alternative<bool>(law.at("twist").storage()) && !law.at("twist").boolean(false));
                 const double rate = law.at("loop_rate").number(0);
                 std::size_t mode = model.liftedDimension();
                 const auto rates = model.spectrum().continuousRates();
                 for (std::size_t j = 0; j < rates.size() && mode == model.liftedDimension(); ++j) if (std::abs(rates[j].imag()) > 0) mode = j;
-                if (!exact || twisted || !(rate > 0) || n != 2 || mode == model.liftedDimension()) {
+                const bool fixedLoop = exact && !twisted(law) && rate > 0 && !law.at("moving_target").boolean(false);
+                if (!exact || n != 2 || mode == model.liftedDimension() || (!fixedLoop && (model.splitDimension() != 2 || p.sampleTime > 0))) {
                     certificate["applies"] = false;
-                    certificate["reason"] = std::string("needs klqr on a complex eigenpair with the exact map, a fixed loop_rate, no twist, two states");
+                    certificate["reason"] = std::string("needs klqr on one complex eigenpair with the exact map, a continuous clock and two states");
                 } else {
-                    c::OnePairCertificateInput input;
+                    c::LinearizedCertificateInput input;
                     auto shared = std::make_shared<c::KoopmanModel>(model);
                     input.psi = [shared, mode](const double* x) { return shared->evaluate(x).at(mode); };
                     input.inputMap = [shared, mode](const double* x) { return shared->exactControlMap(x).at(mode); };
@@ -172,42 +220,56 @@ std::filesystem::path runTrackingPrediction(const std::vector<std::filesystem::p
                     input.scale = here.scale.empty() ? std::vector<double>(n, 1.0) : here.scale;
                     input.lower = list(settings.at("certificate_domain").at("lower"));
                     input.upper = list(settings.at("certificate_domain").at("upper"));
-                    const auto cert = c::certifyOnePair(*plant, input);
                     certificate["applies"] = true;
-                    certificate["certified"] = cert.certified;
-                    if (!cert.reason.empty()) certificate["reason"] = cert.reason;
-                    certificate["gamma"] = number(cert.gamma);
-                    certificate["small_gain_limit"] = number(1 / cert.gain);
-                    certificate["varying_gain_limit"] = number(1 / cert.varyingGain);
-                    certificate["spread_maximum"] = number(cert.spread);
-                    certificate["turning_maximum"] = number(cert.delta);
-                    certificate["forcing_maximum"] = number(cert.etaMax);
-                    certificate["nu_start"] = number(cert.nuStart);
-                    certificate["nu_ultimate"] = number(cert.nuUltimate);
-                    certificate["decay_rate"] = number(cert.decayRate);
-                    if (!p.path.empty()) {   // how large nu actually got on the run: the certificate's tightness
-                        double reached = 0;
-                        for (std::size_t k = 0; k < p.time.size(); ++k) {
-                            const double* x = &p.path[k * n];
-                            if (!std::isfinite(x[0])) break;
-                            const auto xd = setup.target(p.time[k]);
-                            reached = std::max(reached, std::abs((input.psi(x) - input.psi(xd.data())) / input.inputMap(xd.data())));
+                    bool certified = false;
+                    std::string reason;
+                    std::vector<double> times, halfWidth;
+                    const auto key = "prediction_" + std::to_string(i) + "_certificate_";
+                    const auto keep = [&](const char* name, const std::vector<double>& values) {
+                        if (!values.empty()) archive.arrays[key + name] = c::NpyArray::fromDoubles({values.size()}, values);
+                    };
+                    if (!fixedLoop) {
+                        input.period = targetPeriod(settings, base.at("target"));
+                        auto cert = linearizedCertificate(*plant, model, law, input, certificate);
+                        certified = cert.certified; reason = cert.reason;
+                        keep("time", cert.time); keep("nonlinearity", cert.nonlinearity); keep("forcing", cert.forcing);
+                        times = std::move(cert.time); halfWidth = std::move(cert.halfWidth);
+                    } else {
+                        const auto cert = c::certifyOnePair(*plant, input);
+                        certified = cert.certified; reason = cert.reason; times = cert.time; halfWidth = cert.halfWidth;
+                        keep("time", cert.time); keep("turning", cert.turning); keep("forcing", cert.forcing);
+                        certificate["method"] = "one fixed design loop (statement 13)";
+                        certificate["gamma"] = number(cert.gamma);
+                        certificate["small_gain_limit"] = number(1 / cert.gain);
+                        certificate["varying_gain_limit"] = number(1 / cert.varyingGain);
+                        certificate["spread_maximum"] = number(cert.spread);
+                        certificate["turning_maximum"] = number(cert.delta);
+                        certificate["forcing_maximum"] = number(cert.etaMax);
+                        certificate["nu_start"] = number(cert.nuStart);
+                        certificate["nu_ultimate"] = number(cert.nuUltimate);
+                        certificate["decay_rate"] = number(cert.decayRate);
+                        if (!p.path.empty()) {   // how large nu actually got on the run: the certificate's tightness
+                            double reached = 0;
+                            for (std::size_t k = 0; k < p.time.size(); ++k) {
+                                const double* x = &p.path[k * n];
+                                if (!std::isfinite(x[0])) break;
+                                const auto xd = setup.target(p.time[k]);
+                                reached = std::max(reached, std::abs((input.psi(x) - input.psi(xd.data())) / input.inputMap(xd.data())));
+                            }
+                            certificate["nu_run_maximum"] = number(reached);
                         }
-                        certificate["nu_run_maximum"] = number(reached);
                     }
+                    certificate["certified"] = certified;
+                    if (!reason.empty()) certificate["reason"] = reason;
                     certificate["domain"] = input.lower.empty() && input.upper.empty() ? "unbounded: give certificate_domain {lower, upper}" : "certificate_domain";
-                    if (cert.certified) {
+                    if (certified) {
                         const auto unit = Score(p, n, output, here.start + here.settle).unit;
                         double width = 0;
-                        for (std::size_t k = 0; k < cert.time.size(); ++k)
-                            if (cert.time[k] >= here.start + here.settle) width = std::max(width, cert.halfWidth[k * n + output]);
+                        for (std::size_t k = 0; k < times.size(); ++k)
+                            if (times[k] >= here.start + here.settle) width = std::max(width, halfWidth[k * n + output]);
                         certificate["error_bound"] = number(width / unit);
                         theoremBound = width / unit;
                     }
-                    const auto key = "prediction_" + std::to_string(i) + "_certificate_";
-                    archive.arrays[key + "time"] = c::NpyArray::fromDoubles({cert.time.size()}, cert.time);
-                    archive.arrays[key + "turning"] = c::NpyArray::fromDoubles({cert.turning.size()}, cert.turning);
-                    archive.arrays[key + "forcing"] = c::NpyArray::fromDoubles({cert.forcing.size()}, cert.forcing);
                 }
                 row["certificate"] = J(std::move(certificate));
             }

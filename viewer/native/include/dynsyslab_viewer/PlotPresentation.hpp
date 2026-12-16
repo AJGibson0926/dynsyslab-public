@@ -37,7 +37,8 @@ private:
 // first and last). Coordinates that do not match the cell count span the cells evenly.
 std::vector<double> heatmapEdges(const std::vector<double>& coordinates, std::size_t cells);
 // The traces a legend names, in order (an eigenvalue plot names its selected modes).
-std::vector<std::size_t> legendTraces(const Figure& figure);
+// `pointLabels`: the renderer writes annotations, so a K-ROM's selected modes are named at their points, not in the legend.
+std::vector<std::size_t> legendTraces(const Figure& figure, bool pointLabels = true);
 
 bool canDisplayCoordinates(const Figure&,const std::string& coordinates);
 void changeDisplayCoordinates(Figure&,const std::string& coordinates);

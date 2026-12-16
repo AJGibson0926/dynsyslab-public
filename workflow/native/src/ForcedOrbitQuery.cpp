@@ -16,6 +16,7 @@
 // saddle (Grebogi, Ott, Romeiras & Yorke 1987, Phys. Rev. A 36:5365), and the continuation and certificate when asked.
 // Numerical evidence except the certificate, whose rigour is that of numerics/Interval.hpp.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "PeriodicCurveQuery.hpp"
 
 #include <dynsyslab/core/CertifiedSaddle.hpp>
 #include <dynsyslab/core/ForcedOrbitShooting.hpp>
@@ -95,6 +96,7 @@ json::Value certificate(const json::Value& spec, const c::SystemConfiguration& c
     osc.beta = config.parameters.at("damping_n_m_s") / inertia;
     osc.a = config.parameters.at("gravity_m_s2") / L;
     osc.kappa = 1 / inertia;
+    if (const auto b = config.parameters.find("bias_torque_n_m"); b != config.parameters.end()) osc.bias = b->second / inertia;
     osc.omega = spec.at("omega").number(1.0);
     if (std::abs(osc.omega / (2 * 3.141592653589793) - drive.frequencyHz) > 1e-12 * osc.omega)
         throw std::invalid_argument("forced_orbit: validated omega must equal 2 pi times the driver frequency");
@@ -212,7 +214,7 @@ json::Value evaluateForcedOrbitQuery(const json::Value& request) {
                                {"note", "multiple shooting; numerical except the certificate"}};
 }
 
-static json::Value periodicCurvesRange(const json::Value& request) {
+json::Value evaluatePeriodicCurvesRange(const json::Value& request, const core::ExecutionContext* execution) {
     const auto& spec = request.at("system");
     c::SystemConfiguration config;
     config.identifier = spec.at("name").string(spec.at("identifier").string());
@@ -272,6 +274,7 @@ static json::Value periodicCurvesRange(const json::Value& request) {
         starts.push_back(std::move(point));
     }
     drive.amplitude = seedAt * scale;
+    if (execution) execution->report({"periodic", "Solving a period-" + std::to_string(period) + " orbit seed"});
     const auto initial = c::findForcedOrbits(*system, drive, settings, starts, period);
     json::Value::Array curves;
     for (std::size_t seed = 0; seed < initial.size(); ++seed) {
@@ -291,6 +294,7 @@ static json::Value periodicCurvesRange(const json::Value& request) {
         };
         store(static_cast<std::size_t>(anchor), initial[seed]);
         std::size_t traced = 1;
+        std::size_t attempted = 0;
         for (const int direction : {-1, 1}) {
             auto orbit = initial[seed];
             auto previous = seedAt * scale;
@@ -299,6 +303,10 @@ static json::Value periodicCurvesRange(const json::Value& request) {
                 const auto target = x[i] * scale;
                 const auto step = std::abs(target - previous);
                 if (!(step > 0.0)) break;
+                if (execution) execution->report({"periodic", "Tracing period-" + std::to_string(period)
+                    + " branch · amplitude step " + std::to_string(attempted + 1) + "/" + std::to_string(x.size() - 1),
+                    double(attempted) / double(x.size() - 1), attempted, x.size() - 1});
+                ++attempted;
                 try {
                     auto next = c::continueForcedOrbit(*system, drive, settings, orbit, previous, target, step);
                     if (!next.complete || c::minimalPeriod(next.orbit, settings) != period) break;
@@ -326,7 +334,7 @@ static json::Value periodicCurvesRange(const json::Value& request) {
 }
 
 json::Value evaluatePeriodicCurvesQuery(const json::Value& request) {
-    if (request.at("branches").isNull()) return periodicCurvesRange(request);
+    if (request.at("branches").isNull()) return evaluatePeriodicCurvesRange(request);
     const auto& branches = request.at("branches").array();
     if (branches.empty() || branches.size() > 24) throw std::invalid_argument("Specify 1 to 24 periodic branch searches");
     auto shared = request.object();
@@ -337,7 +345,7 @@ json::Value evaluatePeriodicCurvesQuery(const json::Value& request) {
         auto input = shared;
         for (const char* field : {"first", "last", "points", "seed_at", "period", "seeds"})
             if (!branch.at(field).isNull()) input[field] = branch.at(field);
-        auto fitted = periodicCurvesRange(std::move(input));
+        auto fitted = evaluatePeriodicCurvesRange(std::move(input));
         if (result.isNull()) result = fitted;
         const auto name = branch.at("label").string();
         for (auto& curve : fitted.at("curves").array()) {

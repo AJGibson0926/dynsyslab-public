@@ -6,7 +6,9 @@
 #include <dynsyslab/core/SweepPointIndex.hpp>
 #include <cmath>
 #include "../src/SweepPlot.hpp"
+#include "../src/SweepBoard.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -15,6 +17,33 @@ namespace {
 
 void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+void checkSweepLegendDrag() {
+    dsl::Figure figure{"sweep_bifurcation"};
+    figure.sweepModes.resize(2);
+    figure.sweepModes.front().name = "Sweep";
+    figure.sweepModes.back().name = "Address";
+    auto& provenance = figure.sweepModes.front();
+    for (std::size_t index = 0; index < 30; ++index) {
+        provenance.legend.push_back(index);
+        provenance.labels.push_back("Sweep with a distinctive full label " + std::to_string(index + 1));
+        provenance.colors.push_back("#357AA0");
+    }
+    dsl::SweepPlot plot;
+    plot.load(figure, "legend");
+    Gdiplus::Bitmap image(800, 600, PixelFormat32bppARGB);
+    Gdiplus::Graphics graphics(&image);
+    plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    POINT inside{400, 0};
+    while (inside.y < 110 && plot.pointer(inside) != dsl::gesture::Pointer::width) ++inside.y;
+    require(inside.y < 110, "overflow provenance legend offers a horizontal drag");
+    const auto view = plot.view();
+    require(plot.pointerDown(inside, false) && plot.dragging(), "legend drag captures the pointer");
+    const POINT moved{inside.x - 170, inside.y};
+    require(plot.pointerMove(moved) && plot.pointerUp(moved) && !plot.dragging(),
+        "dragging changes the legend offset and releases the pointer");
+    require(view.x0 == plot.view().x0 && view.x1 == plot.view().x1, "legend drag does not pan the plot");
 }
 
 void checkSweepVolume() {
@@ -62,6 +91,24 @@ void checkSweepVolume() {
             + std::to_string(damping.sheets.size()) + " sheets, " + std::to_string(damping.sampleCount)
             + " archived samples, " + std::to_string(damping.unreadableChunks) + " unreadable files");
     const auto frequency = dsl::readSweepVolume(source, 1);
+    require(damping.axes.front().path == "system.parameters.damping_n_m_s"
+        && frequency.axes.at(frequency.selected).path == "system.driver.frequency_hz",
+        "pendulum starts on damping and can explicitly switch to drive frequency");
+    const dsl::SweepVolumeSource frequencyHorizontal{root, "cross", "system.driver.frequency_hz",
+        1.0, {}, source.wrapPeriod, 0};
+    const auto amplitude = dsl::readSweepVolume(frequencyHorizontal, 1);
+    require(amplitude.axes.size() == 2
+        && amplitude.axes.at(amplitude.selected).path == "system.driver.amplitude"
+        && amplitude.anchorDepth && amplitude.samples.size() == 2
+        && amplitude.sheets.size() == 2 && amplitude.sheets.back().perpendicular,
+        "a frequency sweep allows drive amplitude as depth and includes the crossing amplitude sheet");
+    index.recordSettings("generic", "duffing", R"({"system":{"name":"duffing",
+        "parameters":{"stiffness":1.2},"driver":{"frequency_hz":0.16}},
+        "axes":[["system.driver.amplitude",1.0]],"section":{"sampling":"stroboscopic"}})");
+    const auto generic = dsl::readSweepVolume({root, "generic", "system.driver.amplitude"}, 0);
+    require(generic.axes.size() == 2 && generic.axes.front().path == "system.parameters.stiffness"
+        && generic.axes.back().path == "system.driver.frequency_hz",
+        "other systems prefer a physical parameter without removing the driver from the cycle");
     const auto extraDamping = dsl::readSweepVolume(source, 0, {}, true);
     const auto extraFrequency = dsl::readSweepVolume(source, 1, {}, true);
     require(extraDamping.samples.size() == 1 && extraDamping.anchorDepth == 0.75
@@ -75,16 +122,19 @@ void checkSweepVolume() {
             && point.z == -0.125, "cross-sweep coordinates use the original horizontal units and angular frequency");
     const auto section = dsl::readSweepVolume(source, dsl::kSweepSection);
     require(section.samples.size() == 1 && section.sheets.size() == 1
-        && section.selected == dsl::kSweepSection && damping.damping == 0.75,
+        && section.selected == dsl::kSweepSection && damping.anchorDepth == 0.75,
         "the cylindrical section holds damping and frequency fixed");
     const auto low = dsl::sweepCylinderPoint(1.2, -section.wrapPeriod / 2, section.wrapPeriod, 1.0);
     const auto high = dsl::sweepCylinderPoint(1.2, section.wrapPeriod / 2, section.wrapPeriod, 1.0);
     require(low.x == high.x && low.y == high.y && std::abs(low.z - high.z) < 1e-12,
         "wrapped endpoints meet at the same cylinder seam");
-    require(dsl::sweepCylinderRadius(0, 0.8) > 0 && dsl::sweepCylinderRadius(0.75, 0.8) < 1.0
-        && dsl::sweepCylinderRadius(0.8, 0.8) == 1.0, "nested cylinder radii increase with damping");
+    require(dsl::sweepCylinderRadius(0, 0, 0.8) > 0 && dsl::sweepCylinderRadius(0.75, 0, 0.8) < 1.0
+        && dsl::sweepCylinderRadius(0.8, 0, 0.8) == 1.0, "nested cylinder radii increase with damping");
     dsl::Figure figure{"sweep_bifurcation"};
-    figure.sweepVolumeSource = std::make_shared<dsl::SweepVolumeSource>(source);
+    auto volumeSource = std::make_shared<dsl::SweepVolumeSource>(source);
+    volumeSource->initialAxes = {{damping.axes.at(0), 0.75, {{0.75, {}}, {0.8, {}}}},
+        {damping.axes.at(1), 0.15915494309189535, {}}};
+    figure.sweepVolumeSource = std::move(volumeSource);
     figure.sweepWrapPeriod = section.wrapPeriod;
     figure.sweepAccumulation = 1.2;
     figure.sweepClock = {1.0, 1.1, 1.2};
@@ -94,6 +144,23 @@ void checkSweepVolume() {
     Gdiplus::Bitmap preview(800, 600, PixelFormat32bppARGB);
     Gdiplus::Graphics graphics(&preview);
     plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    {
+        auto makeRun = [](std::string id, int priority) {
+            dsl::Figure::SweepRun run;
+            run.label = run.sweepId = std::move(id); run.priority = priority;
+            return run;
+        };
+        const std::vector<dsl::Figure::SweepRun> runs{makeRun("Low", -10), makeRun("High", 10), makeRun("Normal", 0)};
+        std::vector<dsl::Figure::SweepJob> jobs(11);
+        for (auto& job : jobs) job.sweepId = "High";
+        const auto compact = dsl::sweepboard::boardSize(graphics, runs, jobs, true, 1, true);
+        const auto exportSize = dsl::sweepboard::boardSize(graphics, runs, jobs, true, 1);
+        require(compact.height < exportSize.height, "individual chunk scroll keeps the board compact");
+        const auto hit = dsl::sweepboard::boardCardAt(graphics, runs, jobs, {10, 22}, 1, true);
+        require(hit && hit->index == 1 && hit->hiddenRows == 9 && hit->onTitle, "highest tier comes first and its chunk list scrolls");
+        require(dsl::sweepboard::boardPriorityAt(graphics, runs, jobs, compact.width-1, 1, 0)
+            == dsl::sweepboard::PriorityLevel::low, "rightmost drop area has low priority");
+    }
     const auto buttons = plot.toolbarTooltips();
     const std::wstring prefixes[]{L"Reset view", L"Back", L"Box zoom", L"Log distance",
         L"Psi-clock", L"Domain", L"2D / 3D"};
@@ -108,7 +175,7 @@ void checkSweepVolume() {
         require(plot.togglePointSelection(), "point selection can locate the plot bounds");
         plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
         for (LONG y = 0; y < 600; ++y)
-            if (plot.cursor({400, y}) == IDC_CROSS) return y;
+            if (plot.pointer({400, y}) == dsl::gesture::Pointer::box) return y;
         throw std::runtime_error("sweep plot is missing below the coverage tracks");
     };
     const auto emptyTop = plotTop();
@@ -122,7 +189,7 @@ void checkSweepVolume() {
     addTrack("left", 0.15, 0.40);
     addTrack("right", 0.40, 0.80);
     const auto sharedTop = plotTop();
-    require(sharedTop == emptyTop + 23, "sweep tracks share one row with a visible gap for their leaders");
+    require(sharedTop == emptyTop, "the live plot stays in place when job tracks appear");
     addTrack("overlap", 0.35, 0.75);
     require(plotTop() == sharedTop, "overlapping ranges share one row when their labels fit");
     figure.sweepRuns.clear();
@@ -135,11 +202,84 @@ void checkSweepVolume() {
     require(plotTop() == sharedTop, "the six overlapping jobs in a full diagram fit one row");
     for (int repeat = 0; repeat < 6; ++repeat)
         addTrack("additional lengthy parameter sweep across the right cluster", 0.55, 0.80);
-    require(plotTop() > sharedTop, "additional rows are reserved when the visible labels exceed the width");
+    require(plotTop() == sharedTop, "additional job tracks fit above the fixed plot bounds");
     require(plotTop(dsl::SweepView{0.22, 0.38, -1, 1}) == sharedTop,
-        "offscreen sweeps do not reserve track rows when zoomed into one cluster");
+        "zooming does not reposition the live plot bounds");
     plot.toggleCircleDomain();
     require(plot.spatialSweepShown() && plot.circleDomain() && !plot.volumeShown(), "circular sections keep the 2D mode");
+    const auto tool = [&](const std::wstring& prefix) -> std::optional<RECT> {
+        for (const auto& [rect, name] : plot.toolbarTooltips())
+            if (name.find(prefix) != std::wstring::npos) return rect;
+        return {};
+    };
+    const auto clickTool = [&](const std::wstring& prefix) {
+        const auto rect = tool(prefix);
+        if (!rect) throw std::runtime_error("Missing sweep toolbar action " + std::string(prefix.begin(), prefix.end()));
+        require(plot.pointerDown({(rect->left+rect->right)/2, (rect->top+rect->bottom)/2}, false),
+            "the sweep toolbar action is clickable");
+    };
+    plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    clickTool(L"2D / 3D");
+    require(plot.circleDomain() && plot.circleAvailable() && plot.volumeShown(),
+        "turning on depth keeps the circular domain while additional sheets load");
+    plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    require(tool(L"Damping").has_value(), "damping is labeled before any 3D index load finishes");
+    clickTool(L"Damping");
+    plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    require(plot.circleDomain() && tool(L"Driving angular frequency"),
+        "switching to frequency keeps the circular domain");
+    clickTool(L"Align along Z");
+    clickTool(L"Restore the default");
+    require(dsl::sweepCylinderRadius(-1, -1, 1) < dsl::sweepCylinderRadius(0, -1, 1)
+        && dsl::sweepCylinderRadius(0, -1, 1) < dsl::sweepCylinderRadius(1, -1, 1),
+        "distinct signed values remain distinct radii");
+
+    figure.sweepVolumeSource.reset();
+    figure.sweepRuns.resize(1);
+    auto curves = std::make_shared<dsl::Figure::SweepCurves>();
+    curves->series.push_back({{0.2, 0.8}, {0.25, 0.5}, {}, 2});
+    figure.sweepCurves = curves;
+    figure.showSweepCurves = true;
+    dsl::SweepPlot flat;
+    flat.load(figure, "periodic layout");
+    flat.toggleRuns();
+    flat.load(figure, "another sheet");
+    require(flat.runsOpen(), "the user's expanded job board stays open across sheet loads");
+    require(flat.setCurveSearchBusy(true), "the active sheet gets a busy clock");
+    flat.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    const auto clock = flat.curveSearchClockBounds();
+    require(clock && clock->right - clock->left <= 20 && clock->bottom - clock->top <= 20,
+        "clock animation stays within the Find curves icon");
+    flat.pointerDown({(clock->left + clock->right) / 2, (clock->top + clock->bottom) / 2}, false);
+    require(!flat.takeCurveSearchRequest(), "a busy button cannot submit another search");
+    require(flat.setCurveSearchBusy(false) && !flat.curveSearchClockBounds(),
+        "completion clears the clock");
+    require(flat.togglePointSelection(), "point selection can locate the flat plot bounds");
+    const auto verticalBounds = [&](float width) {
+        flat.paint(graphics, nullptr, 0, {0, 0, width, 600}, true);
+        LONG top = 600, bottom = 0;
+        for (LONG y = 0; y < 600; ++y) {
+            if (flat.pointer({LONG(width / 2), y}) != dsl::gesture::Pointer::box) continue;
+            top = std::min(top, y);
+            bottom = y;
+        }
+        require(top < bottom, "the flat plot is visible");
+        return std::pair{top, bottom};
+    };
+    for (float width : {800.f, 390.f}) {
+        const auto visible = verticalBounds(width);
+        const auto toolbar = flat.toolbarTooltips();
+        const auto button = std::find_if(toolbar.begin(), toolbar.end(), [](const auto& item) {
+            return item.second.rfind(L"P-curves", 0) == 0;
+        });
+        require(button != toolbar.end(), "the P-curve toggle is available");
+        const auto rect = button->first;
+        const POINT position{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2};
+        require(flat.pointerDown(position, false), "the P-curve toggle is clickable");
+        require(verticalBounds(width) == visible, "hiding P-curves preserves both plot edges");
+        require(flat.pointerDown(position, false), "P-curves can be shown again");
+        require(verticalBounds(width) == visible, "showing P-curves preserves both plot edges");
+    }
 }
 
 void move(HWND window, POINT point) {
@@ -158,22 +298,21 @@ void checkCursorSequence(HWND window, POINT point, LPCWSTR cursor);
 void checkSweepCaptureDuringPan(dsl::PlotCanvas& canvas) {
     const auto visitedOnUi = std::make_shared<std::atomic<bool>>(false);
     const auto ui = GetCurrentThreadId();
-    auto samples = std::make_shared<dsl::SweepLodData::Part::Samples>();
-    samples->bounds = {1, 2, -1, 1};
-    samples->count = 10000000;
-    samples->visit = [visitedOnUi, ui](const dsl::SweepProjection&, const dsl::SweepPointSink& emit,
-                                      const std::function<bool()>&) {
-        if (GetCurrentThreadId() == ui) visitedOnUi->store(true);
-        emit({1.5, 0}, 10000000);
-        return true;
+    // Three orbits whose chunk reports when the UI thread reads it.
+    const auto sweepData = [&](const char* identity) {
+        auto data = std::make_shared<dsl::SweepLodData>();
+        data->add({dsl::SweepSamples::open({identity, {{1.0, 0, 4, 0, 0}, {1.5, 4, 4, 1, 0}, {2.0, 8, 4, 2, 0}}, 6.283185307179586,
+            [visitedOnUi, ui] {
+                if (GetCurrentThreadId() == ui) visitedOnUi->store(true);
+                return std::vector<double>(12, 0.25);
+            }, false}), {}});
+        return data;
     };
-    auto data = std::make_shared<dsl::SweepLodData>();
-    data->add({{}, {}, 1, samples});
     auto payload = std::make_shared<dsl::Payload>();
     payload->source = "sweep capture regression";
     payload->view = "sweep_composite";
     dsl::Figure figure{"sweep_bifurcation"};
-    figure.sweepData = data;
+    figure.sweepData = sweepData("capture-regression");
     figure.sweepRefinementSource = "registered-test-sweep";
     figure.sweepRefinementSlice = 0.75;
     figure.sweepWrapPeriod = 6.283185307179586;
@@ -202,8 +341,19 @@ void checkSweepCaptureDuringPan(dsl::PlotCanvas& canvas) {
     const auto exportTarget = graphics.GetHDC();
     canvas.renderForExport(exportTarget);
     graphics.ReleaseHDC(exportTarget);
-    require(visitedOnUi->load(), "explicit sweep export must still render the indexed samples");
     SendMessageW(window, WM_KEYDOWN, 'S', 0);
+    SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(520, 260));
+    SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(523, 260));
+    require(!canvas.takeSweepSelection() &&
+        canvas.shownSweepPlot()->statusContext().find(L"too narrow") != std::wstring::npos,
+        "a narrow sweep drag reports why it could not open the submission form");
+    SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(520, 260));
+    move(window, {310, 260});
+    SendMessageW(window, WM_RBUTTONDOWN, MK_RBUTTON | MK_LBUTTON, MAKELPARAM(310, 260));
+    SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(310, 260));
+    require(!canvas.takeSweepSelection() && !canvas.shownSweepPlot()->dragging() &&
+        canvas.shownSweepPlot()->statusContext().find(L"canceled") != std::wstring::npos,
+        "right mouse down cancels a captured sweep drag and its later left release");
     SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(520, 260));
     move(window, {310, 260});
     SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(310, 260));
@@ -213,13 +363,29 @@ void checkSweepCaptureDuringPan(dsl::PlotCanvas& canvas) {
     require(!canvas.takeSweepSelection(), "one gesture submits at most one range");
     require(canvas.shownSweepPlot()->togglePointSelection(), "a wrapped flat sweep accepts point selection");
     SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(420, 260));
+    require(!canvas.takePointSelection(), "mouse down waits to distinguish a click from a drag");
+    SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(420, 260));
     const auto point = canvas.takePointSelection();
     require(point && point->source == "registered-test-sweep" && point->slice == 0.75
         && std::isfinite(point->parameter) && std::isfinite(point->ordinate),
         "a point click carries the selected parameter, ordinate and slice to the trajectory window");
     require(!canvas.takePointSelection(), "one point click opens one trajectory");
-    canvas.shownSweepPlot()->clearPointMarker();
-    require(canvas.shownSweepPlot()->togglePointSelection(), "point tool can be switched off");
+    SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(420, 260));
+    move(window, {550, 275});
+    require(!canvas.takePointSelection(), "dragging only draws a selection and does not start a solve");
+    SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(575, 275));
+    const auto movie = canvas.takePointSelection();
+    require(movie && movie->rangeStart && *movie->rangeStart < movie->parameter
+        && movie->ordinate == point->ordinate, "completed drag keeps its endpoints and initial ordinate");
+    auto* shown = canvas.shownSweepPlot();
+    require(!shown->restorePointSelection(*movie), "unchanged selection needs no repaint");
+    shown->clearPointMarker();
+    auto otherSheet = *movie;
+    otherSheet.slice = 0.6;
+    require(!shown->restorePointSelection(otherSheet), "a trajectory marker never crosses sheets");
+    require(shown->restorePointSelection(*movie), "a live refresh can restore the displayed movie range");
+    shown->clearPointMarker();
+    require(shown->togglePointSelection(), "point tool can be switched off");
     SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(4, 6));
     SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(4, 6));
     require(canvas.shownSweepPlot() != nullptr, "clicking the sweep margin preserves the live controls");
@@ -227,11 +393,11 @@ void checkSweepCaptureDuringPan(dsl::PlotCanvas& canvas) {
     savedSweep.composed = true;
     canvas.restoreState(std::move(savedSweep));
     require(canvas.shownSweepPlot() != nullptr, "a composed workspace with one sweep restores its live controls");
-    visitedOnUi->store(false);
     auto composed = std::make_shared<dsl::Payload>(*payload);
     composed->source = "composed sweep capture regression";
     composed->view = "workspace";
     composed->figures.push_back(payload->figures.front());
+    composed->figures.back().sweepData = sweepData("composed-regression");
     canvas.setPayload(composed);
     SendMessageW(window, WM_PAINT, 0, 0);
     require(!visitedOnUi->load(), "a sweep card in a composed workspace must render off the UI thread");
@@ -312,67 +478,64 @@ void checkSweepBoardDrag(dsl::PlotCanvas& canvas, dsl::PlotDragToolbar& toolbar)
 }
 
 
-void checkDragModes(dsl::PlotCanvas& canvas, dsl::PlotDragToolbar& toolbar,
-                    const dsl::Figure& figure) {
+// Dragging inside a plot moves its curves; dragging its border or title moves the panel.
+void checkPanelDrags(dsl::PlotCanvas& canvas, const dsl::Figure& figure) {
     const auto window = canvas.handle();
-    const auto arrange = FindWindowExW(toolbar.handle(), nullptr, L"BUTTON", L"Move plots");
-    const auto pan = FindWindowExW(toolbar.handle(), nullptr, L"BUTTON", L"Pan curves");
-    require(arrange && pan, "plot drag toolbar buttons are missing");
-    SendMessageW(arrange, BM_CLICK, 0, 0);
-    require(SendMessageW(arrange, BM_GETCHECK, 0, 0) == BST_CHECKED
-        && SendMessageW(pan, BM_GETCHECK, 0, 0) == BST_UNCHECKED,
-        "Move plots must be the only selected tool");
-
     auto payload = std::make_shared<dsl::Payload>();
     payload->figures = {figure, figure};
     payload->figures[0].title = "First";
     payload->figures[1].title = "Second";
     canvas.setPayload(payload);
-    canvas.setAxisLimits(0, dsl::AxisLimits{-3.0, 1.0, -1.0, 1.0});
-    canvas.setAxisLimits(1, dsl::AxisLimits{-2.0, 2.0, -2.0, 2.0});
+    canvas.setAxisLimits(0, dsl::AxisLimits{-2.0, 2.0, -2.0, 2.0});
+    canvas.setAxisLimits(1, dsl::AxisLimits{-3.0, 1.0, -1.0, 1.0});
     SendMessageW(window, WM_PAINT, 0, 0);
-    drag(window, {200, 150}, {600, 150});
-    require(payload->figures[0].title == "Second" && payload->figures[1].title == "First",
-            "Move plots did not rearrange panels from the background");
-    auto axes = canvas.currentAxisPanels();
-    require(axes[0].manual && axes[1].manual && axes[0].manual->xMin == -2.0
-        && axes[1].manual->xMin == -3.0, "rearranging lost the panels' axis limits");
-
-    SendMessageW(pan, BM_CLICK, 0, 0);
-    require(canvas.backgroundDragMode() == dsl::PlotBackgroundDragMode::pan_curves
-        && SendMessageW(pan, BM_GETCHECK, 0, 0) == BST_CHECKED
-        && SendMessageW(arrange, BM_GETCHECK, 0, 0) == BST_UNCHECKED,
-        "Pan curves did not exclusively activate its mode");
-    SendMessageW(pan, BM_CLICK, 0, 0);
-    require(SendMessageW(pan, BM_GETCHECK, 0, 0) == BST_CHECKED,
-        "clicking the active tool must keep one mode selected");
     drag(window, {200, 150}, {600, 160});
-    axes = canvas.currentAxisPanels();
-    require(payload->figures[0].title == "Second" && axes[0].manual->xMin < -2.0
-        && axes[1].manual->xMin == -3.0, "Pan curves moved a panel or the wrong axes");
+    auto axes = canvas.currentAxisPanels();
+    require(payload->figures[0].title == "First" && axes[0].manual->xMin < -2.0
+        && axes[1].manual->xMin == -3.0, "a background drag moved a panel or the wrong axes");
     const auto pannedMinimum = axes[0].manual->xMin;
-
-    // Borders retain their panel-reorder gesture even while Pan curves is active.
     drag(window, {10, 150}, {600, 150});
     axes = canvas.currentAxisPanels();
-    require(payload->figures[0].title == "First" && axes[0].manual->xMin == -3.0
+    require(payload->figures[0].title == "Second" && axes[0].manual->xMin == -3.0
         && axes[1].manual->xMin == pannedMinimum,
         "border drag did not preserve panel order and panned limits");
     require(payload->figures[0].traces[0].x == figure.traces[0].x
         && payload->figures[1].traces[0].y == figure.traces[0].y,
         "display gestures mutated scientific samples");
-
-    SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(200, 150));
-    SendMessageW(arrange, BM_CLICK, 0, 0);
-    require(GetCapture() != window, "switching tools left a plot drag captured");
-    require(canvas.backgroundDragMode() == dsl::PlotBackgroundDragMode::rearrange_panels,
-        "toolbar did not restore Move plots");
     checkCursorSequence(window, {380, 20}, IDC_ARROW);
     SendMessageW(window, WM_LBUTTONDOWN, 0, MAKELPARAM(380, 20));
     SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(380, 20));
-    require(payload->figures.size() == 1 && payload->figures[0].title == "Second"
+    require(payload->figures.size() == 1 && payload->figures[0].title == "First"
         && canvas.currentAxisPanels()[0].manual->xMin == pannedMinimum,
         "close button did not remove just its panel and preserve remaining limits");
+}
+
+// The mouse marks the eigenvalue it would select, and nothing once it leaves.
+void checkEigenvalueHover(dsl::PlotCanvas& canvas) {
+    auto payload = std::make_shared<dsl::Payload>();
+    payload->layout = "eigenpairs";
+    dsl::Figure spectrum;
+    spectrum.kind = "spectrum";
+    dsl::Trace points;
+    points.marker = true; points.lineStyle = "none";
+    points.x = {-1, 1}; points.y = {0, 0};
+    points.selectionIds = {0, 1}; points.selectedPoints = {false, false};
+    spectrum.traces.push_back(points);
+    payload->figures.push_back(spectrum);
+    canvas.setPayload(payload);
+    canvas.setAxisLimits(0, dsl::AxisLimits{-2, 2, -2, 2});
+    const auto window = canvas.handle();
+    SendMessageW(window, WM_PAINT, 0, 0);
+    std::vector<int> found;
+    for (int y = 40; y < 560; y += 6) for (int x = 40; x < 760; x += 6) {
+        move(window, {x, y});
+        const int id = canvas.hoveredEigenvalue();
+        if (id >= 0 && std::find(found.begin(), found.end(), id) == found.end()) found.push_back(id);
+    }
+    std::sort(found.begin(), found.end());
+    require(found == std::vector<int>({0, 1}), "the mouse did not mark both eigenvalues");
+    SendMessageW(window, WM_MOUSELEAVE, 0, 0);
+    require(canvas.hoveredEigenvalue() < 0, "a mark was left behind");
 }
 
 void renderToolbar(HWND toolbar, const std::filesystem::path& path, int width) {
@@ -441,8 +604,6 @@ int wmain(int argc, wchar_t** argv) {
                 "canvas creation failed");
         dsl::PlotDragToolbar toolbar;
         require(toolbar.create(parent, canvas, fonts), "plot drag toolbar creation failed");
-        require(canvas.backgroundDragMode() == dsl::PlotBackgroundDragMode::rearrange_panels,
-            "plot backgrounds must default to rearranging panels");
         const auto window = canvas.handle();
         MoveWindow(window, 0, 0, 800, 600, FALSE);
         auto payload = std::make_shared<dsl::Payload>();
@@ -477,7 +638,6 @@ int wmain(int argc, wchar_t** argv) {
         checkCursorSequence(window, {400, 150}, IDC_SIZEALL);
 
         // Captured drags receive mouse moves without WM_SETCURSOR.
-        toolbar.setMode(dsl::PlotBackgroundDragMode::pan_curves);
         checkCursorSequence(window, {780, 20}, IDC_ARROW);
         SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(400, 150));
         move(window, {405, 155});
@@ -495,22 +655,21 @@ int wmain(int argc, wchar_t** argv) {
         require(GetCursor() == LoadCursorW(nullptr, IDC_ARROW),
                 "non-client cursor handling was swallowed");
 
-        checkDragModes(canvas, toolbar, figure);
+        checkPanelDrags(canvas, figure);
+        checkEigenvalueHover(canvas);
+        canvas.setPayload(payload);
         if (argc > 1) {
             const std::filesystem::path directory(argv[1]);
             std::filesystem::create_directories(directory);
             for (int width : {420, 760}) {
-                toolbar.setMode(dsl::PlotBackgroundDragMode::rearrange_panels);
-                renderToolbar(toolbar.handle(), directory /
-                    ("move-plots-" + std::to_string(width) + ".png"), width);
-                toolbar.setMode(dsl::PlotBackgroundDragMode::pan_curves);
-                renderToolbar(toolbar.handle(), directory /
-                    ("pan-curves-" + std::to_string(width) + ".png"), width);
+                toolbar.updateCoordinates();
+                renderToolbar(toolbar.handle(), directory / ("toolbar-" + std::to_string(width) + ".png"), width);
             }
         }
 
         checkSweepCaptureDuringPan(canvas);
         checkSweepBoardDrag(canvas, toolbar);
+        checkSweepLegendDrag();
         checkSweepVolume();
         DestroyWindow(parent); parent = nullptr;
         SetCursor(previousCursor);

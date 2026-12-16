@@ -27,6 +27,9 @@ selected-mode eigenfunction workspace. Viewer asks the native KROM service to
 evaluate each representation; it does not reimplement polynomial evaluation
 or scattered interpolation in the windowing layer.
 
+Eigenvalues in the workspace and in the `spectrum` view are selected by clicking (Shift adds, Alt removes);
+"Extract KROM" and "Build controller" act on the selection: [CONTROLLER_WINDOW.md](CONTROLLER_WINDOW.md).
+
 Viewer uses one draggable vertical divider between a wide context column and
 the plotting canvas. The selected-object Inspector, archive tree, and
 search/refresh row are stacked in that order in the left column; the Inspector
@@ -199,14 +202,10 @@ The application has four stable regions:
    Within each plot, the pointer snaps to the nearest rendered curve and shows a
    transient sample marker. Clicking pins that marker with its interpolated
    `(x, y)` coordinates; dragging the pinned marker moves it along the same
-   curve. The plot toolbar has two mutually exclusive drag tools: **Move plots**
-   (the default) rearranges panels when dragging a plot background; **Pan curves**
-   pans both displayed axes. The selected tool stays active when changing views
-   and pages. Plot backgrounds keep a steady move cursor, while `×` uses the
-   pointer cursor in either mode. Card borders and headers always rearrange
-   panels, and the resize corner always resizes them. Axis limits and pinned
-   probes follow their panel when rearranging or removing other panels; switching
-   tools does not reset them. Probe overlays are
+   curve. Dragging a plot's
+   background pans both displayed axes; dragging its title or border moves the panel,
+   and the corner resizes it. Axis limits and pinned
+   probes follow their panel when rearranging or removing other panels. Probe overlays are
    session-only and excluded from clipboard/disk exports. Legends are transparent
    and render TeX-style Greek commands, dotted variables, subscripts, and
    superscripts rather than exposing markup as plain text.
@@ -226,13 +225,13 @@ IC marker, and live azimuth/elevation/zoom state. Existing `three_d` payloads
 upgrade automatically; `z_label` is optional for legacy payloads and defaults
 to `z`.
 
-The plot-local icon gizmos provide rotation, movement, zoom, projection, and
-home/reset actions with 40 logical-pixel targets and hover names. Direct input
-uses the following equivalent controls:
+The mouse and the keyboard move the camera ([PLOT_GESTURES.md](PLOT_GESTURES.md)); the plot has no buttons for it:
 
-- left drag rotates; Shift constrains the drag to its dominant rotation axis;
-- Ctrl+left drag or middle drag moves the camera frame;
+- left drag or middle drag moves the camera frame;
+- Ctrl+left drag rotates; Shift constrains the drag to its dominant rotation axis;
+- the azimuth, elevation and zoom read-out sits in the bottom-left margin, beside the axis triad;
 - Alt+left drag or right drag zooms, and the wheel zooms around the pointer;
+  Ctrl, Alt or both with the wheel scale the x, y or z axis alone;
 - arrow keys rotate, Ctrl+arrow keys move, and Alt+arrow keys zoom;
 - `+`/`-` zoom, `P` toggles perspective/orthographic projection, and `Home` or
   `0` restores the deterministic camera.
@@ -274,7 +273,7 @@ The native workbench uses the same `PlotRequest` routes as Viewer:
 | Free/training trajectory | overview, separate state time series, phase space, Fourier spectra, combined time/frequency |
 | Controlled trajectory/attempt | all trajectory views, dashed-red target overlay, separately plotted control history |
 | ODE trajectory observables | scrolling scalar/vector/complex output time series, each followed by a full-panel phase map for two-state systems; exact state-identity deduplication |
-| KROM | fixed discrete spectrum on the right; selected eigenfunction time panels then phase-space maps on the left; real/imaginary, magnitude/phase, or domain coloring |
+| KROM | the spectrum on the left, continuous or discrete; one eigenfunction panel per selected eigenvalue on the right, as its angle with modulus contours (default), domain coloring, real/imaginary, magnitude/phase, or a measure of its gradient ([CONTROLLER_WINDOW.md](CONTROLLER_WINDOW.md)) |
 | KROM or Koopman spectrum with a reconstruction map | **Mode weights**: 3-D stems of each observable's weight on every mode, over the eigenvalue plane; for an extracted K-ROM, the parent's modes in blue and the kept modes in red |
 | Control-map evaluation | native relative-error heat maps, paged when many fits are present |
 | Controlled/regression dataset | state histories, phase coverage, control excitation |
@@ -300,18 +299,16 @@ Duffing energy, and future registered observables stay consistent with H-DMD,
 SINDy, and control coordinate changes.
 
 Selecting a KROM in the data tree opens its split workspace, including legacy
-catalog entries that advertise only a spectrum. The right-hand spectrum keeps
-a dashed unit circle behind the eigenvalues and stays fixed while the left panels scroll.
-Click selects one retained mode; Ctrl+click adds/removes modes. The wheel zooms
+catalog entries that advertise only a spectrum. The spectrum on the left keeps
+a dashed unit circle (or the imaginary axis) behind the eigenvalues and stays fixed while the panels on the right scroll.
+Click selects one eigenvalue, Shift+click adds, Alt+click removes, Ctrl+click toggles. The wheel zooms
 clustered eigenvalues and double-click resets the spectrum. All and None
-operate on the retained spectrum. The left side uses the existing draggable
-panel layout. All selected training time histories precede their heat maps.
+operate on the retained spectrum. The right side uses the existing draggable
+panel layout. Training time histories precede the maps, except in Domain coloring, which has maps only.
 Round radio buttons choose Real / Imaginary, Magnitude / Phase, or Domain
 coloring. The first two choices produce two components per eigenfunction.
-Domain coloring produces one magnitude-versus-time curve colored by argument,
-and one complex phase-space map. Hue encodes argument cyclically; brightness
-is sqrt(magnitude / maximum) on the map. Time curves retain full hue brightness
-and encode magnitude by their height. Scalar maps use jet. Heat maps have no IC or equilibrium markers.
+Domain coloring produces one complex phase-space map. Hue encodes argument cyclically; brightness
+is sqrt(magnitude / its 95th percentile) on the map. Scalar maps use jet. Heat maps have no IC or equilibrium markers.
 
 The public C++ entry point is buildKromWorkspace(path, KromWorkspaceOptions).
 ViewerSession::workspace accepts those same options. Background CLI examples:
@@ -651,8 +648,10 @@ clear extensions for the next design review.
 
 ## Plot presentation and coordinate controls
 
-The workspace toolbar places **Dimensionless** and **Dimensional** radio buttons
-beside **Move plots** and **Pan curves**. The coordinate selection transforms
+A right-click on any plot opens its menu and its display settings: [PLOT_SETTINGS.md](PLOT_SETTINGS.md).
+
+The workspace toolbar shows **Dimensionless** and **Dimensional** radio buttons
+when the plots on the page can be drawn both ways. The coordinate selection transforms
 Viewer-owned samples, targets, initial-state/equilibrium references, manual axis
 limits, spectral frequencies/amplitudes, and phase time colors together. It does
 not modify archives. A mode is enabled only when every panel supplies its current
@@ -812,7 +811,7 @@ Repeat `--curve` in drawing order. Each curve can take a hex `--color` and a `--
 ## Main and Observables workspace tabs
 
 The plot workspace begins with **Main** and **+ observables**, using the same
-folder-tab drawing component as the Solver/Post-processor. Clicking **+ observables**
+folder-tab drawing component as the Solver/Post-processor, down the left of the plots. Clicking **+ observables**
 opens **Observables**. Main retains the current canonical plots and custom panel
 composition. Switching tabs preserves each workspace's payload, page or scroll position, manual axes,
 and pinned probes; the coordinate and drag controls continue to operate on the
@@ -869,6 +868,11 @@ Plot panels and insets use white backgrounds with dark mathematical labels, tick
 grid lines and legends. The surrounding workbench stays dark. Ordinary curve colors
 are adjusted for contrast; the exact jet palette and complex domain coloring are retained.
 Drawing lives in PlotFigureDrawing; canvas layout and scrolling are separate modules.
+
+A job that was just solved stands under **Live Solves** with the systems, clusters and trajectories the Solver's tree has
+(batches when there are several). Selecting one draws every trajectory below it, one over the other and coloured by cluster: the
+phase plane, the states against time, and the amplitudes against angular frequency. The Solver keeps a bounded preview of each
+trajectory beside `progress.json`; **Observables** reads the archives.
 
 KROMs have one **KROM** workspace tab. All selected eigenfunction time series, then
 all phase-space maps, are arranged in a vertically scrolling grid on the left. The

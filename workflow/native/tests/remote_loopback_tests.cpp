@@ -209,6 +209,40 @@ int main() {
         // Continuation crossed the chunk boundary on the remote side: chunk 2 continued from chunk 1's archive.
         require(fs::exists(scratch / "cache") && !fs::is_empty(scratch / "cache"), "continuation input fetched and cached");
         coordinator.stop();
+
+        auto reusable = options;
+        reusable.archiveRoot = folder / "covered";
+        auto first = oscillator();
+        first.at("campaign").at("axes").array()[0].at("values") = json::Value::Array{1.0};
+        first.at("queue").at("priority") = 1.0;
+        const auto firstId = submitSweep(reusable.archiveRoot, first).at("sweep_id").string();
+        auto second = oscillator();
+        second.at("campaign").at("axes").array()[0].at("values") = (json::Value::Array{1.0, 2.0});
+        const auto secondId = submitSweep(reusable.archiveRoot, second).at("sweep_id").string();
+        RemoteCoordinator coveredCoordinator(reusable);
+        worker.coordinator = "127.0.0.1:" + std::to_string(coveredCoordinator.port());
+        worker.scratch = folder / "covered-worker";
+        worker.maxJobs = 1;
+        worker.workers = 1;
+        require(runRemoteWorker(worker).at("counters").at("completed").number() == 1.0,
+            "one worker publishes the shared orbit");
+        require(refreshSweepStatus(reusable.archiveRoot, firstId, true).at("state").string() == "completed",
+            "the first sweep computed the shared orbit");
+
+        const Client coveredClient{{"127.0.0.1", coveredCoordinator.port()}, readRemoteToken(reusable.tokenFile)};
+        const auto claim = json::Value::Object{{"host", kHost}, {"slot", 0.0}, {"build_digest", build.digest}};
+        const auto reuse = coveredClient.post("/v1/lease", claim);
+        require(reuse.at("job").isNull() && reuse.at("reason").string() == "reused archived orbits",
+            "coordinator publishes a fully covered chunk without sending a lease to a worker");
+        const auto coveredStatus = refreshSweepStatus(reusable.archiveRoot, secondId, true);
+        require(coveredStatus.at("points").at("done").number() == 1.0
+            && coveredStatus.at("orbits").at("reused").number() == 1.0,
+            "the original result appears in the second sweep");
+        require(coveredCoordinator.status().at("counters").at("reused_published").number() == 1.0,
+            "the coordinator counts the zero-compute publication");
+        require(!coveredClient.post("/v1/lease", claim).at("job").isNull(),
+            "the distinct remaining point still receives a compute lease");
+        coveredCoordinator.stop();
         fs::remove_all(folder, ignored);
         std::cout << "remote loopback tests passed\n";
         return 0;

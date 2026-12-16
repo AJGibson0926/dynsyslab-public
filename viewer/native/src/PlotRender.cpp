@@ -61,8 +61,8 @@ json::Value renderPlotPng(const Payload& input, const std::filesystem::path& out
     const bool showToolbar = options.toolbar.value_or(input.layout != "grid");
     GraphicsRuntime runtime;
     theme::Fonts fonts(payload->plotFontScale());
-    InvisibleSurface surface;
     PlotCanvas canvas; PlotDragToolbar toolbar;
+    InvisibleSurface surface;   // last: its children are destroyed while the canvas they call still exists
     if (!surface.window || !PlotCanvas::registerClass(GetModuleHandleW(nullptr))
         || !canvas.create(surface.window,fonts)
         || (showToolbar && !toolbar.create(surface.window,canvas,fonts)))
@@ -70,7 +70,8 @@ json::Value renderPlotPng(const Payload& input, const std::filesystem::path& out
     canvas.setPayload(payload);
     if (options.page < 0 || options.page >= canvas.pageCount()) throw std::runtime_error("Page index is out of range");
     canvas.setPage(options.page);
-    const int top = showToolbar ? toolbar.rowCount()*40 : 0;
+    if (showToolbar) toolbar.updateCoordinates();
+    const int top = showToolbar ? toolbar.rowCount(options.width)*40 : 0;
     MoveWindow(surface.window,0,0,options.width,options.height,FALSE);
     MoveWindow(canvas.handle(),0,top,options.width,options.height-top,FALSE);
     if (showToolbar) {

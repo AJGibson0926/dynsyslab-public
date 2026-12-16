@@ -126,6 +126,7 @@ PDEIntegrationResult integratePDE(
     double current = options.initialTime;
     std::size_t output = 1;
     int reportedPercent = 0;
+    static const std::vector<std::string> noStateNames;
     while (current < options.finalTime) {
         const double target = std::min(
             options.finalTime, options.initialTime + output * options.outputStep);
@@ -160,6 +161,10 @@ PDEIntegrationResult integratePDE(
         const int percent = static_cast<int>(100.0 * fraction);
         if (execution && (percent > reportedPercent || target == options.finalTime)) {
             reportedPercent = percent;
+            if (execution->trajectoryHeartbeat)
+                execution->trajectoryHeartbeat({"pde-field", noStateNames, 0, 1,
+                    result.time.size(), values, target == options.finalTime,
+                    result.time.data(), result.values.data()});
             execution->report({"pde", "Integrating PDE field", fraction,
                 output, outputs - 1});
         }

@@ -1,10 +1,13 @@
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
+#include <dynsyslab/core/ArchiveLinks.hpp>
+#include <dynsyslab/core/StorageLocations.hpp>
 
 #include <sqlite3.h>
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -16,7 +19,7 @@ void require(bool value, const char* message) {
 }
 }
 
-int main() {
+int main() try {
     const auto root = std::filesystem::temp_directory_path() /
         "dynsyslab-archive-index-tests";
     std::error_code ignored; std::filesystem::remove_all(root, ignored);
@@ -91,7 +94,47 @@ int main() {
     holder.join();
     require(waited == 1, "indexing waits for another connection's long write instead of failing");
 
+    // A folder that has moved elsewhere and left a link: its entries stay through a refresh, also while the other place
+    // is away, and a reader can leave them out.
+    {
+        const auto away = std::filesystem::temp_directory_path() / "dynsyslab-archive-links-tests";
+        const auto linked = root / "jg" / "group";
+        std::filesystem::remove_all(away, ignored);
+        dynsyslab::core::writeNpzAtomic(linked / "run.npz", record);
+        require(dynsyslab::core::reconcileArchiveIndex(root).discovered == 2, "a second archive");
+        std::filesystem::create_directories(away);
+        std::filesystem::rename(linked, away / "group");
+#ifdef _WIN32
+        const auto made = std::system(("cmd /c mklink /J \"" + std::filesystem::path(linked).make_preferred().string() + "\" \""
+            + std::filesystem::path(away / "group").make_preferred().string() + "\" >nul").c_str());
+        require(made == 0, "a junction for the test");
+#else
+        std::filesystem::create_directory_symlink(away / "group", linked);
+#endif
+        const auto links = dynsyslab::core::ArchiveLinks::of(root);
+        require(links.items().size() == 1 && links.items()[0].relativePath == "jg/group", "the linked folder is found");
+        require(links.containsRelative("jg/group/run.npz") && !links.containsRelative("jg/group2/run.npz")
+            && links.contains(linked / "run.npz") && links.contains(away / "group" / "run.npz") && !links.contains(source),
+            "what lies behind a link");
+        const auto kept = [&] { return dynsyslab::core::loadArchiveIndex(root).size(); };
+        require(dynsyslab::core::reconcileArchiveIndex(root).removed == 0 && kept() == 2, "a refresh keeps linked entries");
+        std::filesystem::rename(away / "group", away / "off");
+        require(dynsyslab::core::reconcileArchiveIndex(root).removed == 0 && kept() == 2, "also while the place is away");
+        const auto local = dynsyslab::core::loadArchiveIndex(root, &links);
+        require(local.size() == 1 && local[0].relativePath == "solutions/rpe/trajectory.npz", "local entries only");
+        require(dynsyslab::core::remoteStorage(root).size() == 1, "a place known from its link");
+        dynsyslab::core::registerStorageLocation(root, {"second", away});
+        const auto places = dynsyslab::core::remoteStorage(root);
+        require(places.size() == 1 && places[0].name == "second" && places[0].linkedFolders == 1, "a registered place takes its links");
+        std::filesystem::remove(linked);
+        require(dynsyslab::core::reconcileArchiveIndex(root).removed == 1 && kept() == 1, "without the link the entries go");
+        std::filesystem::remove_all(away, ignored);
+    }
+
     std::filesystem::remove_all(root, ignored);
     std::cout << "archive index tests passed\n";
     return 0;
+} catch (const std::exception& error) {
+    std::cerr << error.what() << '\n';
+    return 1;
 }

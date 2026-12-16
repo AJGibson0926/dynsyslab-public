@@ -1,4 +1,6 @@
 #include "dynsyslab_viewer/MathText.hpp"
+#include "dynsyslab_viewer/PlotGrid.hpp"
+#include "dynsyslab_viewer/StateDomain.hpp"
 #include "dynsyslab_viewer/PlotInteractionModel.hpp"
 
 #include <cmath>
@@ -76,6 +78,44 @@ int main() {
         require(spans[2].text == L"*"
             && spans[2].role == dsl::MathTextRole::superscript,
             "legend superscript parsing failed");
+
+        // Snapping to the grid: a 400-pixel plot of [-1, 3] at text scale 1 has lines every 1 across (5 of them) and every 0.5 up.
+        {
+            const dsl::PlotTransform board{0.0, 0.0, 400.0, 400.0, -1.0, 3.0, -1.0, 3.0};
+            const auto across = dsl::plotGridValues(-1, 3, 400, 1, false), up = dsl::plotGridValues(-1, 3, 400, 1, true);
+            require(across.size() == 5 && near(across.front(), -1) && near(across[1], 0), "grid across");
+            require(up.size() == 9 && near(up[1], -0.5), "grid up");
+            const auto crossing = dsl::snapToGrid(board, 1.02, 0.47, 1, 9);   // 2 and 3 pixels away: the crossing (1, 0.5)
+            require(crossing.onX && crossing.onY && near(crossing.x, 1) && near(crossing.y, 0.5), "snaps to a crossing");
+            const auto line = dsl::snapToGrid(board, 1.02, 0.25, 1, 9);        // 25 pixels from a line up: only x catches
+            require(line.onX && !line.onY && near(line.x, 1) && near(line.y, 0.25), "snaps to one line");
+            const auto free = dsl::snapToGrid(board, 1.3, 0.25, 1, 9);
+            require(!free.onX && !free.onY && near(free.x, 1.3), "out of reach stays");
+        }
+
+        // The physical part of state axes: radii stay above zero, angles wrap.
+        {
+            const double pi = 3.14159265358979323846;
+            require(dsl::axisKind("r") == dsl::AxisKind::positive && dsl::axisKind("R_0") == dsl::AxisKind::positive
+                && dsl::axisKind("\\theta") == dsl::AxisKind::angle && dsl::axisKind("\\theta_1") == dsl::AxisKind::angle
+                && dsl::axisKind("\\frac{d\\theta}{dt}") == dsl::AxisKind::plain && dsl::axisKind("dr/dtau") == dsl::AxisKind::plain
+                && dsl::axisKind("x") == dsl::AxisKind::plain, "axis kinds");
+            double low = -1, high = 3;
+            dsl::keepPhysical(dsl::AxisKind::positive, low, high, 0.2, false);
+            require(near(low, 0) && near(high, 4), "a radius view stops at zero");
+            low = -1; high = 3;
+            dsl::keepPhysical(dsl::AxisKind::positive, low, high, -0.4, false);
+            require(near(low, -1), "unless the solution went below it");
+            low = -10; high = 10;
+            dsl::keepPhysical(dsl::AxisKind::angle, low, high, 0, true);
+            require(near(low, -pi) && near(high, pi), "an initial angle's view is one turn at most");
+            low = 2; high = 4;
+            dsl::keepPhysical(dsl::AxisKind::angle, low, high, 0, true);
+            require(near(high, pi) && near(low, pi - 2), "and slides back inside it");
+            const auto cuts = dsl::branchCuts(-4, 10);
+            require(cuts.size() == 3 && near(cuts[0], -pi) && near(cuts[1], pi) && near(cuts[2], 3 * pi), "branch cuts");
+            require(near(dsl::wrapAngle(3 * pi / 2), -pi / 2) && near(dsl::wrapAngle(pi), pi) && near(dsl::wrapAngle(-pi), pi), "wrapped angles");
+        }
 
         std::cout << "dynsyslab_plot_interaction_tests: PASS\n";
         return 0;

@@ -24,6 +24,9 @@ double plotPixelY(const PlotTransform& transform, double value);
 double plotDataY(const PlotTransform& transform, double pixel);
 [[nodiscard]] std::optional<AxisLimits> zoomPlotLimits(const PlotTransform& transform,
     double pixelX, double pixelY, double rangeFactor);
+// The same with a factor per axis; 1 leaves an axis as it is.
+[[nodiscard]] std::optional<AxisLimits> zoomPlotLimits(const PlotTransform& transform,
+    double pixelX, double pixelY, double xFactor, double yFactor);
 
 struct CurveProbe {
     std::size_t traceIndex{};

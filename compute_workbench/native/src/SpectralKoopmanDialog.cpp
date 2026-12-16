@@ -87,7 +87,7 @@ std::optional<std::string> showSpectralKoopmanDialog(HWND owner,const std::strin
     const int width=scalePixels(owner,650),height=scalePixels(owner,610);
     auto window=CreateWindowExW(WS_EX_DLGMODALFRAME,windowClass,L"Spectral Koopman methods",WS_CAPTION|WS_SYSMENU|WS_POPUP,
         area.left+(area.right-area.left-width)/2,area.top+(area.bottom-area.top-height)/2,width,height,owner,nullptr,cls.hInstance,&state);
-    if(!window)return std::nullopt;theme::configureTitleBar(window);EnableWindow(owner,FALSE);ShowWindow(window,SW_SHOW);SetFocus(state.method);
+    if(!window)return std::nullopt;theme::configureTitleBar(window);dsl::theme::beginModal(window, owner);ShowWindow(window,SW_SHOW);SetFocus(state.method);
     MSG event{};while(IsWindow(window)&&GetMessageW(&event,nullptr,0,0)>0)if(!IsDialogMessageW(window,&event)){TranslateMessage(&event);DispatchMessageW(&event);}
     EnableWindow(owner,TRUE);SetForegroundWindow(owner);return state.output;
 }

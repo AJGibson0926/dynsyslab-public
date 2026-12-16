@@ -12,6 +12,11 @@ namespace {
 constexpr double pi = 3.1415926535897932384626433832795;
 double p(const SystemConfiguration &c, const char *key) { return c.parameters.at(key); }
 bool free(const SystemConfiguration &c) { return c.driver.amplitude == 0; }
+// The pendulum's bias torque (SystemsMechanical.cpp) is recorded only when set; its closed forms need it zero.
+bool unbiased(const SystemConfiguration &c) {
+    const auto found = c.parameters.find("bias_torque_n_m");
+    return found == c.parameters.end() || found->second == 0;
+}
 AnalyticTrajectory no(const char *reason) { return {{}, reason}; }
 AnalyticSolutionDescriptor descriptor(const char *id, const char *label, const char *formula,
                                       const char *conditions, const char *reference) {
@@ -182,8 +187,8 @@ std::vector<AnalyticSolutionFamily> oscillatorAnalyticSolutions(const SystemConf
                                      "unwrapped angle preserved",
                                      "https://dlmf.nist.gov/22.19#i"),
                           [c](const auto &x, double t0) {
-                              if (p(c, "damping_n_m_s") != 0 || !free(c))
-                                  return no("Zero damping and forcing required");
+                              if (p(c, "damping_n_m_s") != 0 || !free(c) || !unbiased(c))
+                                  return no("Zero damping, forcing and bias torque required");
                               return pendulumTrajectory(p(c, "gravity_m_s2") / p(c, "length_m"), x,
                                                         t0);
                           }});
@@ -191,8 +196,8 @@ std::vector<AnalyticSolutionFamily> oscillatorAnalyticSolutions(const SystemConf
             {descriptor("pendulum-free-rotor", "Analytic free rotor", R"(\theta''+\gamma\theta'=0)",
                         "gravity=0; no forcing", "https://dlmf.nist.gov/1.13"),
              [c](const auto &x, double t0) {
-                 if (p(c, "gravity_m_s2") != 0 || !free(c))
-                     return no("Zero gravity and forcing required");
+                 if (p(c, "gravity_m_s2") != 0 || !free(c) || !unbiased(c))
+                     return no("Zero gravity, forcing and bias torque required");
                  return AnalyticTrajectory{
                      linearOscillator(p(c, "damping_n_m_s") /
                                           (p(c, "mass_kg") * std::pow(p(c, "length_m"), 2)),

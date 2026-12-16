@@ -1,6 +1,8 @@
 #include "ArchiveSystem.hpp"
 #include "DisplayCoordinates.hpp"
+#include "HierarchyCatalog.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
+#include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchivedDriver.hpp>
 #include <algorithm>
 #include <cctype>
@@ -41,6 +43,21 @@ dynsyslab::core::SystemConfiguration archiveSystemConfiguration(const json::Valu
     if (result.identifier.empty())
         throw std::invalid_argument("Viewer requires system metadata");
     return result;
+}
+
+std::filesystem::path stateTrajectory(const std::filesystem::path& source, const std::filesystem::path& projectRoot,
+                                      const std::filesystem::path& archiveRoot) {
+    auto current = source;
+    try {
+        for (int step = 0; step < 16; ++step) {
+            const auto metadata = json::parse(dynsyslab::core::readNpzIndex(current).metadataJson);
+            if (!hasTransformedValues(metadata)) return current;
+            const auto states = metadata.at("state_source_archive").string(), parent = metadata.at("source_archive").string();
+            if (states.empty() && parent.empty()) return source;
+            current = resolveHierarchySource(projectRoot, archiveRoot, current, states.empty() ? parent : states);
+        }
+    } catch (const std::exception&) {}   // the source was deleted, or is on a computer that does not answer
+    return source;
 }
 
 void appendVerifiedEquilibria(Figure &figure, const json::Value &metadata) {

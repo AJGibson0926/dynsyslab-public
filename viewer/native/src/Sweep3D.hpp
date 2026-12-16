@@ -12,15 +12,6 @@
 
 namespace dsl {
 
-struct SweepVolumeSource {
-    std::filesystem::path root;
-    std::string settings, horizontal;
-    double horizontalScale{1.0};
-    std::optional<double> slice;
-    double wrapPeriod{};
-    std::optional<std::size_t> valueComponent;
-};
-
 struct SweepVolumeAxis {
     std::string path, label;
     double displayScale{1.0};
@@ -30,6 +21,7 @@ struct SweepSheetCatalog {
     struct Choice {
         double value;
         std::filesystem::path source;
+        std::vector<std::filesystem::path> cacheAlternatives;
     };
     struct Axis {
         SweepVolumeAxis parameter;
@@ -40,12 +32,30 @@ struct SweepSheetCatalog {
     std::set<std::string> currentSweepIds;
 };
 
+struct SweepVolumeSource {
+    std::filesystem::path root;
+    std::string settings, horizontal;
+    double horizontalScale{1.0};
+    std::optional<double> slice;
+    double wrapPeriod{};
+    std::optional<std::size_t> valueComponent;
+    std::vector<SweepSheetCatalog::Axis> initialAxes;
+    std::filesystem::path statusPath;
+};
+
 SweepSheetCatalog readSweepSheetCatalog(const std::filesystem::path& root, const json::Value& status);
+std::vector<SweepSheetCatalog::Axis> readSweepAxisHints(const std::filesystem::path& root,
+    const json::Value& status);
 
 inline constexpr std::size_t kSweepSection = std::numeric_limits<std::size_t>::max();
 
 struct SweepVolume {
-    struct Sample { Plot3DPoint point; std::size_t group{}; std::uint32_t rgba{}; };
+    struct Sample {
+        Plot3DPoint point;
+        std::size_t group{};
+        std::uint32_t rgba{};
+        float previewStepX{}, previewStepY{};
+    };
     struct Sheet { double coordinate{}; bool perpendicular{}; };
     struct JobSlice {
         double coordinate{}, scale{1};
@@ -54,8 +64,8 @@ struct SweepVolume {
     };
     std::vector<SweepVolumeAxis> axes;
     std::size_t selected{};
-    double wrapPeriod{};
-    std::optional<double> damping, anchorDepth;
+    double wrapPeriod{}, previewStepX{}, previewStepY{};
+    std::optional<double> anchorDepth;
     std::vector<Sample> samples;
     std::vector<Sheet> sheets;
     std::map<std::string, JobSlice> jobSlices;
@@ -70,8 +80,12 @@ inline Plot3DPoint sweepCylinderPoint(double axial, double value, double period,
     return {axial, radius * std::cos(angle), radius * std::sin(angle)};
 }
 
-inline double sweepCylinderRadius(double damping, double maximum) {
-    return maximum > 0.0 ? 0.24 + 0.76 * std::clamp(damping / maximum, 0.0, 1.0) : 1.0;
+// Use the visible parameter range as a radial axis, with a nonzero inner
+// radius so even a zero (or negative) parameter still has an angular ordinate.
+inline double sweepCylinderRadius(double value, double minimum, double maximum) {
+    return maximum > minimum
+        ? 0.48 + 0.52 * std::clamp((value - minimum) / (maximum - minimum), 0.0, 1.0)
+        : 1.0;
 }
 
 SweepVolume readSweepVolume(const SweepVolumeSource&, std::size_t depth,

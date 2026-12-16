@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <thread>
@@ -25,7 +26,7 @@
 
 namespace dsl::compute {
 
-constexpr UINT kAgentLine = WM_APP + 20, kUpdated = WM_APP + 21;
+constexpr UINT kAgentLine = WM_APP + 20, kUpdated = WM_APP + 21, kMayClose = WM_APP + 22;
 constexpr int kTranscriptId = 7001, kInputId = 7002, kSendId = 7003, kKeyId = 7005, kWorkspaceId = 7006, kSaveId = 7007,
               kConnectId = 7008, kCapId = 7011, kCreditsId = 7012, kMicId = 7016, kSpeakId = 7017, kMonthId = 7019,
               kAttachId = 7022, kModelId = 7023, kModeId = 7024, kRingId = 7025, kMoreId = 7026;
@@ -41,10 +42,13 @@ void readTranscript(const std::filesystem::path& file);
 class AssistantWindow {
 public:
     HWND window = nullptr;
-    void open(HINSTANCE instance);
+    void open(HWND parent, int controlId, bool startsAgent, std::function<void(const std::filesystem::path&)> openArchive);
     LRESULT message(UINT message, WPARAM wparam, LPARAM lparam);
 
 private:
+    std::function<void(const std::filesystem::path&)> openArchive_;
+    bool startsAgent_ = true;
+    bool stopped_ = false;   // the agent ended by itself; the next visit to the tab starts it again
     AssistantAgent agent_;
     AssistantTranscript transcript_;
     HFONT body_ = nullptr, small_ = nullptr, icons_ = nullptr;
@@ -83,12 +87,12 @@ private:
     static LRESULT CALLBACK hoverHook(HWND button, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR id, DWORD_PTR self);
     void stopAnswer() { if (busy_) agent_.send("{\"type\":\"interrupt\"}"); }
     void newChat();
-    void openViewer(const std::wstring& path);
     static LRESULT CALLBACK inputHook(HWND edit, UINT message, WPARAM wparam, LPARAM lparam);
     // AssistantBar.cpp
     void createBar();
     int inputHeight(int width);
     void layoutBar(int width, int top, int height);
+    void paintInput();
     void drawButton(const DRAWITEMSTRUCT& item);
     std::wstring tipFor(HWND control) const;
     void modelMenu();

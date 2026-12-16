@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/KromWorkspace.hpp"
 #include "../src/ModeWeightPayload.hpp"
 #include "dynsyslab_viewer/NativePayload.hpp"
 #include "dynsyslab_viewer/ComparisonPayload.hpp"
@@ -265,6 +266,7 @@ void modeWeightView() {
 void kromDashboardView() {
     const auto path = std::filesystem::temp_directory_path() /
         "dynsyslab-native-krom-dashboard-test.npz";
+    std::filesystem::remove(path);   // left by a run that failed
     auto domain = dynsyslab::core::FunctionDomain::fromCatalog({"position", "total_energy"}, 2);
     domain.physicalStateDimension = 2;
     auto fit = dynsyslab::core::polynomialEigenfunctions(2, {0, 0, 1, 0, 0, 1},
@@ -288,8 +290,13 @@ void kromDashboardView() {
     dynsyslab::core::saveKoopmanModel(path, model,
         R"({"label":"two-mode Duffing KROM","delta_t":0.1})", std::move(extra));
 
-    const auto payload = dsl::buildNativePayload(path, "krom_dashboard");
-    require(payload.layout == "krom" && payload.figures.size() == 5, "default selected KROM workspace");
+    const auto shown = dsl::buildNativePayload(path, "krom_dashboard");
+    require(shown.layout == "krom" && shown.complexDisplay == "phase-contours" && shown.figures.size() == 2
+        && shown.figures[1].traces[0].encoding == "phase", "default selected KROM workspace: the spectrum and one angle panel");
+    dsl::KromWorkspaceOptions parts;
+    parts.complexDisplay = "real-imaginary";
+    const auto payload = dsl::buildKromWorkspace(path, parts);
+    require(payload.layout == "krom" && payload.figures.size() == 5, "real and imaginary parts");
     require(payload.figures[0].dashboardPage == -2 && payload.figures[0].traces.size() == 3,
         "persistent retained spectrum");
     require(payload.figures[0].traces[0].lineStyle == "dash", "dashed unit circle");
@@ -395,11 +402,28 @@ void controllerClockAndEstimatorView() {
     require(estimator.figures.size() == 2 && estimator.figures[0].traces.size() == 2
         && estimator.figures[0].traces[1].role == "estimate" && estimator.figures[1].title == "Innovation",
         "estimator measurement and innovation panels");
+    std::error_code ignored;
+    {   // with the true state and the design's variance: estimate over truth, and the error inside +-2 sigma, per state
+        auto accurate = estimatorArchive();
+        using dynsyslab::core::NpyArray;
+        std::vector<double> truth;
+        for (int i = 0; i <= 100; ++i) { truth.push_back(1.0 + 0.002 * i); truth.push_back(0.01); }
+        accurate.arrays["estimator_true_state"] = NpyArray::fromDoubles({101, 2}, truth);
+        accurate.arrays["state_estimate_variance"] = NpyArray::fromDoubles({2}, {1e-4, 4e-4});
+        const auto other = std::filesystem::temp_directory_path() / "dynsyslab-estimator-accuracy-test.npz";
+        dynsyslab::core::writeNpzAtomic(other, accurate);
+        const auto full = dsl::buildNativePayload(other, "estimator");
+        require(full.figures.size() == 6 && full.figures[0].traces[0].role == "truth" && full.figures[1].title == "Estimation error"
+            && full.figures[1].traces.front().fillArea && std::abs(full.figures[1].traces.front().y[2] - 0.02) < 1e-12
+            && std::abs(full.figures[1].traces.back().y.back() + 0.1) < 1e-12 && full.figures[5].title == "Innovation",
+            "estimator panels: estimate over truth, error in its 2-sigma band, measurement, innovation");
+        std::filesystem::remove(other, ignored);
+    }
     const auto spectrum = dsl::buildNativePayload(path, "control_fourier");
     // 101 samples at 0.1: last one-sided bin 50 / 10.1 = 4.95, far above the output grid's 0.5.
     require(std::abs(spectrum.figures.front().traces.front().x.back() - 50.0 / 10.1) < 1e-9,
         "control spectrum reaches the controller-clock Nyquist frequency");
-    std::error_code ignored; std::filesystem::remove(path, ignored);
+    std::filesystem::remove(path, ignored);
 }
 
 void coloredComparisonView() {

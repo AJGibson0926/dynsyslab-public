@@ -25,7 +25,7 @@ def solve_template() -> dict[str, Any]:
         "controller": {"kind": "none", "settings": {},
                        "target": {"kind": "constant", "state": [0.0, 0.0]}},
         "campaign": {"enabled": False, "mode": "cartesian", "axes": []},
-        "solver": {"method": "RK45", "rtol": 1e-8, "atol": 1e-10,
+        "solver": {"method": "automatic", "rtol": 1e-8, "atol": 1e-10,
                    "max_step": None, "step_size": None,
                    "control_sample_time": None,
                    "control_evaluation": "automatic",
@@ -94,8 +94,11 @@ def validate_job(source: str | Path | dict[str, Any]) -> dict[str, Any]:
         clusters = _positive_integer(initial.get("clusters", 1), "initial_conditions.clusters")
         if clusters > count:
             raise ValueError("initial_conditions.clusters cannot exceed trajectory count.")
-        if initial.get("mode", "default") not in {"default", "explicit", "uniform", "normal"}:
-            raise ValueError("Initial-condition mode must be default, explicit, uniform, or normal.")
+        sizes = initial.get("cluster_sizes") or []
+        if sizes and (len(sizes) != clusters or sum(sizes) != count or min(sizes) < 1):
+            raise ValueError("initial_conditions.cluster_sizes needs one positive size per cluster, adding up to the count.")
+        if initial.get("mode", "default") not in {"default", "explicit", "uniform", "normal", "curve"}:
+            raise ValueError("Initial-condition mode must be default, explicit, uniform, normal, or curve.")
         controller = (job.get("controller") or {}).get("kind", "none")
         if controller not in {"none", "waveform", "random_pulse", "klqr", "kmpc"}:
             raise ValueError("Unknown controller kind.")

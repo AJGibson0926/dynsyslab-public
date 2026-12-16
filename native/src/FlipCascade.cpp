@@ -1,8 +1,9 @@
 // Period-doubling cascades of a driven system (ForcedPeriodicOrbits.hpp): follow an attracting period-p orbit in the driver
-// amplitude, in either direction, locate each flip (a multiplier through -1) by the Illinois method, and switch to the doubled
-// orbit. Successive flip amplitudes give Feigenbaum's ratios (Feigenbaum 1978, J. Stat. Phys. 19:25); a window's cascade starts
-// at the window's period (Metropolis, Stein & Stein 1973; its ratios tend to the same delta). Levels found are kept when a
-// deeper one fails. Orbits are solved by single shooting on P^p or by multiple shooting (ForcedOrbitShooting.hpp; Lust 2001).
+// amplitude, or in a system parameter (DrivenFamily), in either direction, locate each flip (a multiplier through -1) by the
+// Illinois method, and switch to the doubled orbit. Successive flip parameters give Feigenbaum's ratios (Feigenbaum 1978,
+// J. Stat. Phys. 19:25); a window's cascade starts at the window's period (Metropolis, Stein & Stein 1973; its ratios tend
+// to the same delta). Levels found are kept when a deeper one fails. Orbits are solved by single shooting on P^p or by
+// multiple shooting (ForcedOrbitShooting.hpp; Lust 2001).
 #include <dynsyslab/core/ForcedOrbitShooting.hpp>
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
 
@@ -66,10 +67,16 @@ double flipValue(const ForcedOrbit& o, std::vector<double>* vector) {
 
 FlipCascadeResult flipCascadeReport(const ODESystem& system, const SinusoidalDriver& base, const StroboscopicSettings& s,
                                     const std::vector<double>& start, const FlipCascadeOptions& o) {
+    const std::shared_ptr<const ODESystem> shared(&system, [](const ODESystem*) {});   // borrowed, not owned
+    return flipCascadeReport([&](double a) { SinusoidalDriver d = base; d.amplitude = a; return std::make_pair(shared, d); },
+                             s, start, o);
+}
+
+FlipCascadeResult flipCascadeReport(const DrivenFamily& family, const StroboscopicSettings& s, const std::vector<double>& start,
+                                    const FlipCascadeOptions& o) {
     if (o.amplitudeEnd == o.amplitudeStart || !(o.initialStep > 0) || o.startPeriod == 0)
         throw std::invalid_argument("flip cascade: needs amplitudeStart != amplitudeEnd, a positive initialStep and startPeriod >= 1");
     const double dir = o.amplitudeEnd > o.amplitudeStart ? 1.0 : -1.0;
-    auto at = [&](double a) { SinusoidalDriver d = base; d.amplitude = a; return d; };
     FlipCascadeResult result;
     std::size_t period = o.startPeriod;
     double a = o.amplitudeStart;
@@ -80,13 +87,15 @@ FlipCascadeResult flipCascadeReport(const ODESystem& system, const SinusoidalDri
         return result;
     };
     auto solve = [&](double amp, const std::vector<std::vector<double>>& guess) {
-        if (o.multipleShooting) return forcedOrbitShooting(system, at(amp), s, guess, period, o.orbitTolerance, o.maxNewtonIterations);
-        return forcedPeriodicOrbit(system, at(amp), s, guess.front(), period, o.orbitTolerance, o.maxNewtonIterations);
+        const auto [system, driver] = family(amp);
+        if (o.multipleShooting) return forcedOrbitShooting(*system, driver, s, guess, period, o.orbitTolerance, o.maxNewtonIterations);
+        return forcedPeriodicOrbit(*system, driver, s, guess.front(), period, o.orbitTolerance, o.maxNewtonIterations);
     };
     std::vector<double> x = start;
     ForcedOrbit orbit;
     try {
-        for (std::size_t k = 0; k < o.settlePeriods; ++k) x = stroboscopicMap(system, at(a), s, x);
+        const auto [system, driver] = family(a);
+        for (std::size_t k = 0; k < o.settlePeriods; ++k) x = stroboscopicMap(*system, driver, s, x);
         orbit = solve(a, {x});
     } catch (const std::exception& e) {
         return stop(std::string("start orbit not found: ") + e.what(), a);

@@ -13,7 +13,7 @@ constexpr const char* solveTemplate = R"({
                          "values": [], "ranges": []},
   "controller": {"kind": "none", "settings": {}, "target": {"kind": "constant", "state": [0.0, 0.0]}},
   "campaign": {"enabled": false, "mode": "cartesian", "axes": []},
-  "solver": {"method": "RK45", "rtol": 1e-8, "atol": 1e-10},
+  "solver": {"method": "automatic", "rtol": 1e-8, "atol": 1e-10},
   "execution": {"max_threads": 0, "max_memory_mib": 0},
   "queue": {"retry_limit": 0, "depends_on": [], "hold": false, "reuse": "none"},
   "archive": {"enabled": true}

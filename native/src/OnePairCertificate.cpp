@@ -1,6 +1,8 @@
 // The one-pair tracking certificate (core/OnePairCertificate.hpp; TRACKING_PREDICTION.md, statement 13).
 #include <dynsyslab/core/OnePairCertificate.hpp>
 
+#include "TargetTube.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -111,64 +113,18 @@ struct Probe {
 
 // The known turning of the target's input direction, c(t) = b_d'/b_d, belongs in the nominal loop: nu' = (A0 - c(t)) nu
 // (c acting as complex multiplication) is linear and time-varying, and its transition matrix Phi(t, s) is integrated along
-// the target (RK4). Returns G = sup_t int_start^t |Phi(t, s)| ds and K = sup_t |Phi(t, start)| for the small-gain bound.
+// the target (RK4, TargetTube.hpp). Returns G = sup_t int_start^t |Phi(t, s)| ds and K = sup_t |Phi(t, start)| for the small-gain bound.
 std::pair<double, double> varyingGains(const Design& d, const std::function<cplx(double)>& bT, double start, double stop, double w) {
     const double span = stop - start;
     std::size_t N = std::size_t(std::ceil(span / std::min(0.02 / std::max(w, 1.0), span / 1000)));
     N = std::clamp<std::size_t>(N, 1000, 6000);
     const double hf = span / double(N), h = 1e-5;
     const auto turn = [&](double t) { const cplx b = bT(t); return (bT(t + h) - bT(t - h)) / (2 * h) / b; };
-    const auto rhs = [&](double t, const double* P, double* out) {   // (A0 - M(t)) P, 2 x 2 row-major
+    const auto g = tube::gains(tube::transitions([&](double t) {   // A0 - M(t)
         const cplx c = turn(t);
-        const double M[4] = {d.A[0] - c.real(), d.A[1] + c.imag(), d.A[2] - c.imag(), d.A[3] - c.real()};
-        for (int i = 0; i < 2; ++i) for (int j = 0; j < 2; ++j) out[i * 2 + j] = M[i * 2] * P[j] + M[i * 2 + 1] * P[2 + j];
-    };
-    std::vector<double> Phi((N + 1) * 4), inverse((N + 1) * 4);
-    double P[4] = {1, 0, 0, 1};
-    const auto store = [&](std::size_t k) {
-        std::copy(P, P + 4, &Phi[k * 4]);
-        const double det = P[0] * P[3] - P[1] * P[2];
-        inverse[k * 4] = P[3] / det; inverse[k * 4 + 1] = -P[1] / det; inverse[k * 4 + 2] = -P[2] / det; inverse[k * 4 + 3] = P[0] / det;
-    };
-    store(0);
-    for (std::size_t k = 0; k < N; ++k) {
-        const double t = start + hf * double(k);
-        double k1[4], k2[4], k3[4], k4[4], tmp[4];
-        rhs(t, P, k1);
-        for (int i = 0; i < 4; ++i) tmp[i] = P[i] + 0.5 * hf * k1[i];
-        rhs(t + 0.5 * hf, tmp, k2);
-        for (int i = 0; i < 4; ++i) tmp[i] = P[i] + 0.5 * hf * k2[i];
-        rhs(t + 0.5 * hf, tmp, k3);
-        for (int i = 0; i < 4; ++i) tmp[i] = P[i] + hf * k3[i];
-        rhs(t + hf, tmp, k4);
-        for (int i = 0; i < 4; ++i) P[i] += hf / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
-        store(k + 1);
-    }
-    const auto norm = [](const double* M) {
-        const double a = M[0] * M[0] + M[2] * M[2], b = M[0] * M[1] + M[2] * M[3], c = M[1] * M[1] + M[3] * M[3];
-        return std::sqrt((a + c) / 2 + std::sqrt((a - c) * (a - c) / 4 + b * b));
-    };
-    double G = 0, K = 1;
-    for (std::size_t k = 0; k <= N; ++k) {   // Phi(t_k, t_j) = Phi_k Phi_j^-1
-        const double* A = &Phi[k * 4];
-        K = std::max(K, norm(A));
-        double integral = 0, previous = 0;
-        for (std::size_t j = 0; j <= k; ++j) {
-            const double* B = &inverse[j * 4];
-            const double M[4] = {A[0] * B[0] + A[1] * B[2], A[0] * B[1] + A[1] * B[3], A[2] * B[0] + A[3] * B[2], A[2] * B[1] + A[3] * B[3]};
-            const double now = norm(M);
-            if (j) integral += 0.5 * hf * (previous + now);
-            previous = now;
-        }
-        G = std::max(G, integral);
-    }
-    return {G, K};
-}
-
-bool inside(const OnePairCertificateInput& in, const std::vector<double>& x) {
-    for (std::size_t j = 0; j < x.size(); ++j)
-        if ((j < in.lower.size() && x[j] < in.lower[j]) || (j < in.upper.size() && x[j] > in.upper[j]) || !std::isfinite(x[j])) return false;
-    return true;
+        return tube::Matrix2{d.A[0] - c.real(), d.A[1] + c.imag(), d.A[2] - c.imag(), d.A[3] - c.real()};
+    }, start, stop, N), hf);
+    return {g.integral, g.peak};
 }
 
 }  // namespace
@@ -197,18 +153,8 @@ OnePairCertificate certifyOnePair(const ODESystem& plant, const OnePairCertifica
     const auto reach = [&](const std::vector<double>& xd, cplx psiD, cplx bD, double angle, double radius, double guess) {
         const double dir[2] = {std::cos(angle) * in.scale[0], std::sin(angle) * in.scale[1]};
         const auto at = [&](double s) { return std::vector<double>{xd[0] + s * dir[0], xd[1] + s * dir[1]}; };
-        const auto size = [&](double s) { const auto x = at(s); return inside(in, x) ? std::abs(probe.nu(x, psiD, bD)) : INFINITY; };
-        double hi = guess > 0 ? guess : 1e-4, lo;
-        if (size(hi) < radius) {
-            lo = hi;
-            // Double until the radius or the domain edge (size infinite) is passed; the bisection finds which comes first.
-            for (int k = 0;; ++k) { hi *= 2; if (size(hi) >= radius) break; lo = hi; if (k == 60) return -1.0; }
-        } else {
-            if (!std::isfinite(size(hi))) { lo = 0; } else lo = hi / 2;
-            for (int k = 0; lo > 0 && size(lo) >= radius; ++k) { hi = lo; lo /= 2; if (k == 60) return -1.0; }
-        }
-        for (int k = 0; k < 30; ++k) { const double mid = 0.5 * (lo + hi); (size(mid) < radius ? lo : hi) = mid; }
-        return std::isfinite(size(hi)) ? hi : -1.0;
+        const auto size = [&](double s) { const auto x = at(s); return tube::inside(in.lower, in.upper, x) ? std::abs(probe.nu(x, psiD, bD)) : INFINITY; };
+        return tube::reach(size, radius, guess);
     };
     const auto [varyingG, varyingK] = varyingGains(d, bTarget, in.start, in.stop, in.loopRate);
     out.varyingGain = varyingG;

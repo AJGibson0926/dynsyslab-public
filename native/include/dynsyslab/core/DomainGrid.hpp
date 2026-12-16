@@ -74,8 +74,12 @@ struct GridField {
 
 using PointFunction = std::function<std::vector<std::complex<double>>(const double*)>;
 
+// Calls visit(index, point) for every grid point, on `workers` threads; `visit` must be safe to call concurrently when
+// workers > 1 and writes only what belongs to its index. The first exception is passed on.
+void forEachPoint(const DomainGrid& grid, const std::function<void(std::size_t, const double*)>& visit, unsigned workers = 1);
+
 // `f` at every grid point; points where it throws or is not finite are `undefined` (NaN values).
-[[nodiscard]] GridField evaluateOnGrid(const PointFunction& f, std::size_t outputs, DomainGrid grid);
+[[nodiscard]] GridField evaluateOnGrid(const PointFunction& f, std::size_t outputs, DomainGrid grid, unsigned workers = 1);
 // An observable of the grid's coordinates (the grid lives in its state space).
 [[nodiscard]] GridField evaluateOnGrid(const Observable& observable, DomainGrid grid);
 // A representation on its own domain q (the grid lives in q).

@@ -90,4 +90,10 @@ private:
     StateTargetFunction target_;
 };
 
+// The same law frozen for loop analysis: u = input - C(s) dx with C(s) = Kp + Ki / s + Kd s / (tau s + 1), tau the
+// derivative filter (Astrom & Murray, Feedback Systems, 2nd ed., 2021, sec. 11.1), each state's integrator and filter a state of C.
+[[nodiscard]] FrozenKoopmanFeedback frozenPid(const std::vector<double>& proportional, const std::vector<double>& integral,
+    const std::vector<double>& derivative, std::size_t stateDimension, std::size_t inputDimension, double filterTime,
+    const std::vector<double>& error);
+
 }  // namespace dynsyslab::core

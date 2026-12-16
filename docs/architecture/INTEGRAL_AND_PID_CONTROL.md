@@ -28,6 +28,13 @@ instance per trajectory. The factory enforces both.
 | `control_limit` | the actuator cap; with it, PID output limits and anti-windup follow the cap |
 | `conditional_integration` | anti-windup on/off when a cap is set (default true) |
 
+`kpid` controller kind (PID on a K-ROM): the lifted error read along the input, σ = B_ψ(x)⁺ (z_ref − z), one number per
+input, drives u = Kp σ + Ki ∫σ + Kd σ̇ (plus `feedforward` when asked). Along the K-ROM σ̇ = −u + …, so Kp is the rate at
+which the error decays, per model time unit. It takes `krom`, `control_representation`, `Kp`, `Ki`, `Kd`,
+`derivative_filter_time`, `integrator_limit`, `feedforward`, `twist` and `control_limit`, refuses `Q`, `R`, `loop_rate`,
+`integral_action` and `pid_correction`, and runs on a sampled clock. PID terms: Åström & Hägglund, *Advanced PID Control*,
+2006, ch. 3.
+
 KLQR adapters (`controller.settings`, both full-state and KLQE-estimated feedback):
 
 ```json
@@ -56,8 +63,9 @@ unmodelled input offset on a scalar KROM.
 
 | Key | Meaning |
 |---|---|
-| `feedforward: true` | adds u_d = argmin over u of the size of B_psi(x_d) u - (grad psi . x_d' - Lambda psi(x_d)), the input that keeps the K-ROM on a moving state target (x_d' by central difference). LQR alone needs a tracking error to produce any input on such a target. Exact when the K-ROM is exact and the target is reachable; otherwise its error is the K-ROM's own. |
+| `feedforward: true` | adds u_d = argmin over u of the size of B_psi(x_d) u - (grad psi . x_d' - Lambda psi(x_d)), the input that keeps the K-ROM on a moving state target (x_d' by central difference). LQR alone needs a tracking error to produce any input on such a target. Exact when the K-ROM is exact and the target is reachable; otherwise its error is the K-ROM's own. It is inverse dynamics in the lifted coordinates, so with a fitted input map (`control_regression`) it uses data only. The target may then also be given in the K-ROM's measured or history coordinates (`space: "observable"`); the exact map, a function of the state, is refused there, and so is an `input_memory` map. |
 | `twist: true` or `{"real": ..., "imag": ...}` | for one conjugate pair with the exact map: feedback on z = psi/c instead of psi, c(x) the twist (how the phase and size of psi wind with amplitude; [EIGENFUNCTION_OBJECTS.md](EIGENFUNCTION_OBJECTS.md#principal-eigenfunctions)). Exactly z' = (lambda - (grad c . f)/c) z + (grad z . g) u, so the gain is solved with that state-dependent rate (a state-dependent Riccati equation: Cloutier 1997, Proc. ACC, 932-936; Cimen 2012, Annu. Rev. Control 36:32-47) and the error is z - z(target). It uses the system's equations f and g. `true` reads c from a `principal_eigenfunctions` K-ROM; expressions give c of the mode of positive frequency in the state names. |
+| `moving_target: true` | `klqr` only: the gain is solved along the moving target, the Riccati equation's time derivative included, so that the linearised loop has no speed limit ([MOVING_TARGET_GAIN.md](MOVING_TARGET_GAIN.md)). |
 | `loop_rate: w` or `[low, high]` | R is scaled at each state so that the loop rate sqrt(tr R^-1 B'Q B) is w, or stays in [low, high] (R^-1 grows where \|B\| is small). R then sets only the inputs' relative cost. `[0, 0.5 / T]` keeps a clock T out of trouble ([TRACKING_PREDICTION.md](TRACKING_PREDICTION.md)). B = 0 with a positive low end is refused at that state. Where \|B\| is small the feedback input is large: it divides by \|B\|. |
 
 With a strong twist a small state error is a large phase error of psi, and the radius feedback of plain KLQR on psi

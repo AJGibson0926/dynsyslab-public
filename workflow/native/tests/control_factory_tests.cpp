@@ -162,6 +162,45 @@ void testTargetRampToggle() {
         R"({"kind":"constant","state":[1,0],"ramp":{"duration":0,"from":[1,0]}})"), 2); }
     catch (const std::invalid_argument&) { rejected = true; }
     require(rejected, "zero-length ramp accepted");
+    // A later start, another shape, and "centre": the amplitude grows from the middle of the motion.
+    const auto grown = dynsyslab::workflow::resolveControlTarget(dynsyslab::core::json::parse(
+        R"({"kind":"waveform","offset":[1.5,0],"amplitudes":[0.4],"angular_frequencies":[1.9],
+            "phases_rad":[0],"ramp":{"duration":4,"start":1,"shape":"cosine","from":"centre"}})"), 2);
+    close(grown(0.5)[0], 1.5, 1.0e-14, "nothing moves before the ramp starts");
+    close(grown(3.0)[0], 1.5 + 0.5 * 0.4 * std::sin(1.9 * 3.0), 1.0e-14, "half the amplitude halfway");
+    // "placement" moves and turns the whole motion; the ramp from its centre starts at the centre it has then.
+    const auto turned = dynsyslab::workflow::resolveControlTarget(dynsyslab::core::json::parse(
+        R"({"kind":"waveform","offset":[1.5,0],"amplitudes":[0.4],"angular_frequencies":[1.9],
+            "placement":{"matrix":[0,1,-1,0],"offset":[2,3]}})"), 2);
+    close(turned(0.6)[0], 2 + 0.4 * 1.9 * std::cos(1.9 * 0.6), 1.0e-14, "a quarter turn puts the velocity on the first axis");
+    close(turned(0.6)[1], 3 - 1.5 - 0.4 * std::sin(1.9 * 0.6), 1.0e-14, "and the position on the second");
+    const auto movedRamp = dynsyslab::workflow::resolveControlTarget(dynsyslab::core::json::parse(
+        R"({"kind":"waveform","offset":[1.5,0],"amplitudes":[0.4],"angular_frequencies":[1.9],
+            "placement":{"offset":[0.5,0]},"ramp":{"duration":4,"from":"centre"}})"), 2);
+    close(movedRamp(0)[0], 2.0, 1.0e-14, "the centre moves with the motion");
+    close(grown(3.7)[1], (grown(3.7 + h)[0] - grown(3.7 - h)[0]) / (2 * h), 1.0e-7, "cosine ramp velocity");
+}
+
+// Every law with one controller for each trajectory says so; an open-loop input is one signal for them all; the cap can open
+// gradually.
+void testIndependentControlAndCapRamp() {
+    const auto system = rpe();
+    const auto lqr = controller(R"({"kind":"lqr","settings":{"A":[0,1,-1,-1],"B":[0,1],"Q":100,"R":0.01,"control_limit":0.5,
+        "control_limit_ramp":{"duration":2,"shape":"linear","from":0.2}},"target":{"kind":"constant","state":[0,0]}})", *system);
+    const double state[]{5.0, -5.0};
+    require(lqr.policy.independentTrajectories && !lqr.sharedInput, "LQR computes one signal for each trajectory");
+    close(std::abs(lqr.policy.value(0, 0.0, state)), 0.1, 1.0e-14, "the cap starts at its fraction");
+    close(std::abs(lqr.policy.value(0, 1.0, state)), 0.3, 1.0e-14, "the cap is half open halfway");
+    close(std::abs(lqr.policy.value(0, 3.0, state)), 0.5, 1.0e-14, "the cap is open after the ramp");
+    const auto wave = controller(R"({"kind":"waveform","settings":{"frequencies":[1],"model_amplitudes":[2]}})", *system);
+    require(wave.policy.independentTrajectories && wave.sharedInput, "a waveform is one signal for every trajectory");
+    const auto pulse = controller(R"({"kind":"random_pulse","settings":{"model_amplitude":1,"seed":3}})", *system);
+    require(pulse.policy.independentTrajectories && !pulse.sharedInput, "random pulses differ between trajectories");
+    bool rejected = false;
+    try { (void)controller(R"({"kind":"lqr","settings":{"A":[0,1,-1,-1],"B":[0,1],"Q":1,"R":1,"control_limit_ramp":{"duration":2}},
+        "target":{"kind":"constant","state":[0,0]}})", *system); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "a cap ramp needs a cap");
 }
 
 void testControlCapToggle() {
@@ -196,6 +235,7 @@ void testControlCapToggle() {
 int main() {
     try {
         testPhysicalWaveformScaling();
+        testIndependentControlAndCapRamp();
         testMultitoneAndModelCoordinates();
         testRandomPulseScaling();
         testWaveformTarget();

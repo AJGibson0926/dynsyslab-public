@@ -163,6 +163,8 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
         throw std::invalid_argument("control_representation history_exact needs a causal-history KROM and klqr");
     if((historyExact||kind=="kmpc")&&(settings.at("feedforward").boolean(false)||!settings.at("twist").isNull()))
         throw std::invalid_argument("feedforward and twist apply to klqr with state feedback");
+    if(settings.at("moving_target").boolean(false)&&(kind!="klqr"||history||!settings.at("online_measurement").isNull()||!settings.at("sensor_feedthrough").isNull()))
+        throw std::invalid_argument("moving_target applies to klqr with state feedback");
     if (kind == "klqr" && historyExact) {
         auto controller = std::make_shared<dynsyslab::core::KoopmanLQRController>(
             model, Q, R, target, "external", referenceSpace);
@@ -186,11 +188,16 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
             historyMeasurement(),std::move(plant),trajectoryCount,settings.at("warmup_input").number(0));
         result.modelBindingEvidence.object()["control_map_provenance"]=
             "history_exact: grad_xi psi * newest-sample weight * L_g(measurement), from simulator state";
-    } else if (kind == "klqr") {
+    } else if (kind == "klqr" || kind == "kpid") {
         auto controller = std::make_shared<dynsyslab::core::KoopmanLQRController>(
             model, Q, R, target, representation, referenceSpace);
         if(reduction)controller->setBalancedReduction(*reduction);
-        applyKlqrAugmentations(*controller, *model, settings);
+        if(kind=="kpid")applyPIDLaw(*controller,settings);
+        applyKlqrAugmentations(*controller, *model, settings, targetSpec);
+        if(controller->stateful()&&!history&&inputs==1)
+            result.frozenFeedback=[controller](double time,const std::vector<double>& x,double filter) {
+                return controller->frozenFeedback(time,x,filter);
+            };
         if(certificate)controller->setCertifiedFeedback(certificate->feedback);
         if(std::holds_alternative<json::Value::Object>(klqrAugmentationEvidence(settings).storage())
             &&!std::get<json::Value::Object>(klqrAugmentationEvidence(settings).storage()).empty())
@@ -210,17 +217,23 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
                 static_cast<std::size_t>(online.at("warmup_samples").number(3)),settings.at("warmup_input").number(0));
             result.modelBindingEvidence.object()["online_measurement"]=online;
         } else if(history&&!inputMemory.empty()) {
-            if(controller->stateful())throw std::invalid_argument("an input-memory map needs a stateless KLQR");
+            if(controller->stateful()||controller->feedforward())throw std::invalid_argument("an input-memory map needs a stateless KLQR without feedforward");
             const auto measured=system.observableCatalog().at(settings.at("measurement_observable").string(history->measurement()));
             result.policy.value=detail::historyMemoryControlLaw(controller,model,*history,measured,inputMemory,
                 trajectoryCount,settings.at("warmup_input").number(0));
             memoryLaw=true;
             result.modelBindingEvidence.object()["input_memory_lags"]=double(inputMemory.size()/model->liftedDimension());
         } else if(history)result.policy.value=detail::coordinateControllerBank(*controller,trajectoryCount);
-        else if(controller->stateful()) {
-            // Integral/PID states: one controller copy per trajectory, sampled clock (below).
+        else if(settings.at("sensor_feedthrough").isNull()&&!reduction) {
+            // One controller per trajectory: each keeps its own gain, target values and integral/PID states.
             auto bank=std::make_shared<std::vector<dynsyslab::core::KoopmanLQRController>>(
                 trajectoryCount,*controller);
+            assign([bank](std::size_t trajectory,double time,const double* state) {
+                return (*bank)[trajectory].value(time,state);
+            });
+            result.policy.independentTrajectories=true;
+        } else if(controller->stateful()) {
+            auto bank=std::make_shared<std::vector<dynsyslab::core::KoopmanLQRController>>(trajectoryCount,*controller);
             assign([bank](std::size_t trajectory,double time,const double* state) {
                 return bank->at(trajectory).value(time,state);
             });
@@ -256,9 +269,13 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
             clock.sampleTime,
             representation, std::move(limits), referenceSpace);
         if(history)result.policy.value=detail::coordinateControllerBank(*controller,trajectoryCount);
-        else assign([controller](std::size_t, double time, const double* state) {
-            return controller->value(time, state);
-        });
+        else {
+            auto bank=std::make_shared<std::vector<dynsyslab::core::KoopmanMPCController>>(trajectoryCount,*controller);
+            assign([bank](std::size_t trajectory, double time, const double* state) {
+                return bank->at(trajectory).value(time, state);
+            });
+            result.policy.independentTrajectories=true;
+        }
         result.policy.evaluation = clock.mode;
         result.policy.sampleTime = clock.sampleTime;
         result.evaluation = clock.label; result.sampleTime = clock.sampleTime;

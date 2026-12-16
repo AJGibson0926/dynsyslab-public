@@ -3,6 +3,7 @@
 #include "PlotExportData.hpp"
 
 #include "DomainColor.hpp"
+#include "PlotHeatmapBands.hpp"
 #include "SweepLod.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "dynsyslab_viewer/PlotScale.hpp"
@@ -98,18 +99,10 @@ Payload exportSelection(const Payload& payload, const PlotExportOptions& options
         if (period > 0 && projection.view.y1 - projection.view.y0 <= period
             && (projection.view.y0 < -period / 2 || projection.view.y1 > period / 2))
             projection.valuePeriod = period;
-        std::vector<bool> occupied(std::size_t(projection.width) * projection.height);
         std::map<std::uint16_t, Trace> traces;
         const auto mode = std::min<std::size_t>(4, figure.sweepMode);
-        SweepLodStats statistics;
-        for (const auto& part : figure.sweepData->parts) part.visit(projection, [&](const SweepPoint& point, std::uint64_t) {
-            const auto& v = projection.view;
-            const int x = std::clamp(int((point.x - v.x0) / (v.x1 - v.x0) * projection.width), 0, projection.width - 1);
-            const int y = std::clamp(int((point.y - v.y0) / (v.y1 - v.y0) * projection.height), 0, projection.height - 1);
-            const auto cell = std::size_t(y) * projection.width + x;
-            if (occupied[cell]) return;
-            occupied[cell] = true;
-            const auto category = point.orbit < part.styles.size() ? part.styles[point.orbit].at(mode, point.sample) : std::uint16_t{0};
+        for (const auto& point : sweepDisplayPoints(*figure.sweepData, projection, mode)) {
+            const auto category = point.category;
             auto& trace = traces[category]; trace.x.push_back(point.x); trace.y.push_back(point.y);
             trace.marker = true; trace.lineStyle = "none"; trace.opacity = 0.7;
             if (mode < figure.sweepModes.size()) {
@@ -117,7 +110,7 @@ Payload exportSelection(const Payload& payload, const PlotExportOptions& options
                 if (category < colors.colors.size()) trace.color = colors.colors[category];
                 if (category < colors.labels.size()) trace.label = colors.labels[category];
             }
-        }, {}, statistics);
+        }
         figure.traces.clear();
         for (auto& entry : traces) figure.traces.push_back(std::move(entry.second));
         figure.notes.push_back("Display level of detail from " + std::to_string(figure.sweepData->count) + " original samples");
@@ -183,10 +176,12 @@ ExportLimits exportLimits(const Figure& figure, const PlotExportOptions& options
 std::optional<ExportHeatmap> exportHeatmap(const Figure& figure, const Trace& trace) {
     if (!matrixTrace(trace)) return std::nullopt;
     const auto rows = static_cast<std::size_t>(trace.zShape[0]), columns = static_cast<std::size_t>(trace.zShape[1]);
+    const auto phase = [&](double value) { const auto c = heatmapColor(trace, (value + kPi) / (2 * kPi)); return hex(c.GetR(), c.GetG(), c.GetB()); };
     ExportHeatmap out{heatmapEdges(trace.x, columns), heatmapEdges(trace.y, rows), {}};
     const auto color = colorScale(figure, trace);
     out.colors.reserve(rows * columns);
     for (std::size_t k = 0; k < rows * columns; ++k) {
+        if (trace.encoding == "phase") { out.colors.push_back(std::isfinite(trace.z[k]) ? phase(trace.z[k]) : std::string{}); continue; }
         if (domainEncoded(trace)) {
             out.colors.push_back(domainHex(trace.z[k], k < trace.magnitudes.size() ? trace.magnitudes[k] : 1.0));
             continue;
@@ -203,8 +198,11 @@ std::optional<ExportColorbar> exportColorbar(const Figure& figure) {
     constexpr int slices = 32;
     ExportColorbar bar;
     bar.label = figure.colorLabel;
-    if (domainEncoded(*found)) {
-        for (int k = 0; k < slices; ++k) bar.colors.push_back(domainHex(-kPi + 2 * kPi * (k + 0.5) / slices, 1.0));
+    if (domainEncoded(*found) || found->encoding == "phase") {
+        for (int k = 0; k < slices; ++k) {
+            const auto c = heatmapColor(*found, (k + 0.5) / slices);
+            bar.colors.push_back(domainEncoded(*found) ? domainHex(-kPi + 2 * kPi * (k + 0.5) / slices, 1.0) : hex(c.GetR(), c.GetG(), c.GetB()));
+        }
         bar.ticks = {{0.0, "-pi"}, {0.5, "0"}, {1.0, "pi"}};
         return bar;
     }

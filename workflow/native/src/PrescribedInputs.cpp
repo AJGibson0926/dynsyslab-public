@@ -115,6 +115,7 @@ PrescribedControl tabulated(const json::Value& settings, const core::CoordinateS
     if (mode != "linear" && mode != "previous")
         throw std::invalid_argument("tabulated input interpolation must be linear or previous");
     PrescribedControl result;
+    result.shared = table.size() == 1;
     result.law = [times = std::move(times), table = std::move(table), held = mode == "previous"]
         (std::size_t trajectory, double time, const double*) {
         const auto& row = rowFor(table, trajectory);
@@ -177,6 +178,7 @@ PrescribedControl commandTape(const json::Value& settings, const core::Coordinat
     PrescribedControl result;
     const auto shared = std::make_shared<const std::vector<std::vector<double>>>(std::move(tape));
     result.law = heldTape(shared, start, interval);
+    result.shared = shared->size() == 1;
     result.trajectoryMetadata = [digest, scale, interval, shared](std::size_t trajectory) {
         const auto& row = rowFor(*shared, trajectory);
         double peak = 0.0;

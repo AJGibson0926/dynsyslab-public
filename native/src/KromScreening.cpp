@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <numeric>
 #include <set>
 #include <stdexcept>
 
@@ -87,30 +86,34 @@ std::vector<KromCandidateScore> rankKromControlCandidates(
         throw std::invalid_argument("invalid KROM screening limits");
     const std::size_t modes=parent.liftedDimension();if(!modes)
         throw std::invalid_argument("KROM screening requires modes");
-    std::vector<KromCandidateScore> singles;singles.reserve(modes);
-    for(std::size_t mode=0;mode<modes;++mode)singles.push_back(
-        score(parent,{mode},initial,target));
+    // A candidate is what extraction makes of it: whole conjugate pairs. One of a pair stands for both and counts once.
+    std::vector<std::size_t> units;
+    for(std::size_t mode=0;mode<modes;++mode){const auto partner=parent.spectrum().conjugate(mode);
+        if(!partner||*partner>mode||parent.spectrum().conjugate(*partner)!=mode)units.push_back(mode);}
+    const auto whole=[&](const std::vector<std::size_t>& chosen){auto all=parent.spectrum().withConjugates(chosen);
+        std::sort(all.begin(),all.end());return all;};
+    std::vector<KromCandidateScore> singles;singles.reserve(units.size());
+    for(const auto mode:units)singles.push_back(score(parent,whole({mode}),initial,target));
     std::sort(singles.begin(),singles.end(),[](const auto& left,const auto& right){
         return left.selectionScore>right.selectionScore;});
-    std::vector<std::size_t> seeds;for(std::size_t i=0;i<std::min({modes,
+    std::vector<std::size_t> seeds;for(std::size_t i=0;i<std::min({units.size(),
         options.seedModeCount,options.maximumVirtualCandidates});++i)
         seeds.push_back(singles[i].modeIndices.front());
     std::sort(seeds.begin(),seeds.end());std::set<std::vector<std::size_t>> selections;
-    for(std::size_t mode=0;mode<modes&&selections.size()<options.maximumVirtualCandidates;++mode)
-        selections.insert({mode});
+    for(const auto mode:units)if(selections.size()<options.maximumVirtualCandidates)selections.insert({mode});
     std::vector<std::size_t> active;
     for(std::size_t size=2;size<=std::min(options.maximumModeCount,seeds.size());++size)
         combinations(seeds,size,0,active,selections,options.maximumVirtualCandidates);
-    std::vector<std::size_t> frequencyOrder(modes);std::iota(frequencyOrder.begin(),frequencyOrder.end(),0);
+    auto frequencyOrder=units;
     std::sort(frequencyOrder.begin(),frequencyOrder.end(),[&](std::size_t left,std::size_t right){
         return std::abs(parent.continuousEigenvalues()[left].imag())
             <std::abs(parent.continuousEigenvalues()[right].imag());});
-    for(std::size_t size=2;size<=std::min(options.maximumModeCount,modes);++size)
-        for(std::size_t begin=0;begin+size<=modes&&selections.size()<options.maximumVirtualCandidates;++begin){
+    for(std::size_t size=2;size<=std::min(options.maximumModeCount,units.size());++size)
+        for(std::size_t begin=0;begin+size<=units.size()&&selections.size()<options.maximumVirtualCandidates;++begin){
             std::vector<std::size_t> value(frequencyOrder.begin()+begin,frequencyOrder.begin()+begin+size);
             std::sort(value.begin(),value.end());selections.insert(std::move(value));}
     std::vector<KromCandidateScore> result;result.reserve(selections.size());
-    for(const auto& selection:selections)result.push_back(score(parent,selection,initial,target));
+    for(const auto& selection:selections)result.push_back(score(parent,whole(selection),initial,target));
     std::sort(result.begin(),result.end(),[](const auto& left,const auto& right){
         if(left.selectionScore!=right.selectionScore)return left.selectionScore>right.selectionScore;
         if(left.modeIndices.size()!=right.modeIndices.size())return left.modeIndices.size()<right.modeIndices.size();

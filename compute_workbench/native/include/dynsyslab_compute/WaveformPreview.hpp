@@ -1,14 +1,13 @@
 #pragma once
 
-#include "dynsyslab_viewer/Theme.hpp"
+#include "dynsyslab_viewer/PlotCanvas.hpp"
 
-#include <windows.h>
 #include <string>
 
 namespace dsl::compute {
 
-HWND makeWaveformPreview(HWND parent, const dsl::theme::Fonts& fonts);
-void setWaveformPreview(HWND preview, const std::string& settings,
-                        double startTime, double stopTime);
+// Plot the planned input on a Viewer canvas: the solver's own samples of the waveform (workflow::sampleWaveform), or why
+// the settings give none.
+void setWaveformPreview(dsl::PlotCanvas& preview, const std::string& settings, double startTime, double stopTime);
 
 }  // namespace dsl::compute

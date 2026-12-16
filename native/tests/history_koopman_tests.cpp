@@ -94,7 +94,8 @@ int main() {
             edmd, candidates.front());
         require(canonical.functions.coordinates().dimension == 2
             && canonical.functions.dictionary().size() == 3
-            && canonical.spectrum.size() == 1,
+            && canonical.spectrum.size() == 2 && canonical.spectrum.conjugate(0) == std::size_t(1)
+            && canonical.functions.coefficients()[4] == std::conj(canonical.functions.coefficients()[1]),
                 "selected native eigenfunction did not use the canonical contract");
         std::cout << "native causal-history and pooled Koopman tests passed\n";
         return 0;

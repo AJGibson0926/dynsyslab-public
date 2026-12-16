@@ -77,6 +77,7 @@ void Observable::use(Alternative alternative) {
     stateDimension_ = alternative.stateDimension;
     evaluator_ = std::move(alternative.evaluator);
     analyticJacobian_ = std::move(alternative.jacobian);
+    valuesAndJacobian_ = {};
     stateComponents_ = std::move(alternative.stateComponents);
     representation_ = std::move(alternative.representation);
 }

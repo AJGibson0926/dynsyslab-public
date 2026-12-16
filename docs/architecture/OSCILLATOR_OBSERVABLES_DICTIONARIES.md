@@ -8,10 +8,10 @@ eigenfunctions as linear combinations of its features.
 
 ## System catalog
 
-Write the state as $(q,v)$. Duffing and Van der Pol already use normalized state
+Write the state as $\left(q,v\right)$. Duffing and Van der Pol already use normalized state
 coordinates. For the dimensional pendulum the native state is
 $(\theta,\omega=d\theta/dt)$; the reference formulas below use
-$q=\theta$, $v=\sqrt{\ell/g}\,\omega=d\theta/d\tau$ with
+$q=\theta$, $v=\sqrt{\ell/g}\thinspace\omega=d\theta/d\tau$ with
 $\tau=t\sqrt{g/\ell}$. This scaling is recorded in each real component's analytic
 expression. The new pendulum entries require positive length and gravity.
 
@@ -22,12 +22,12 @@ expression. The new pendulum entries require positive length and gravity.
 | Pendulum | New `phase_sech` | $\exp(iq)\operatorname{sech}v$ |
 | Pendulum | New `phase5_sech` | $\exp(5iq)\operatorname{sech}v$ |
 | Pendulum | New `phase_gaussian_velocity` | $\exp(iq)v\exp(-v^2/2)$ |
-| Duffing | Existing `position`, `velocity`, `state` | $q,v,(q,v)$ |
+| Duffing | Existing `position`, `velocity`, `state` | $q,v,(q,v){}$ |
 | Duffing | Existing `force`, `force_dimensionless` | $\alpha q-\beta q^3-\delta v$, without applied drive |
 | Duffing | Existing energy observables | `kinetic_energy`, `potential_energy`, `total_energy` |
 | Duffing | Existing `random_observation`; new canonical `phase_sech` | Both $\exp(iq)\operatorname{sech}v$; deterministic, despite the old name |
 | Duffing | New `gaussian_sum` | $\exp(-(q+v)^2)$ |
-| Van der Pol | Existing `position`, `velocity`, `state` | $q,v,(q,v)$; use any generic dictionary below on these coordinates |
+| Van der Pol | Existing `position`, `velocity`, `state` | $q,v,(q,v){}$; use any generic dictionary below on these coordinates |
 
 Every new complex name has three additional catalog forms: `_components`
 returns `[Re, Im]`, `_real` returns Re, and `_imag` returns Im. They have analytic
@@ -55,7 +55,7 @@ are therefore reusable options, not artificial Van der Pol-only catalog names.
 ## Dictionary families
 
 For all families, $s_j=(x_j-c_j)/a_j$. `center` and `scale` explicitly specify
-$c,a$; otherwise both default to identity. `normalize:true` learns mean/std from
+$c,a{}$; otherwise both default to identity. `normalize:true` learns mean/std from
 training X only and cannot be combined with explicit center/scale. Frozen KROMs
 store the resulting arrays, indices, centers, bandwidth and kernel parameters;
 held-out evaluation does not refit them.
@@ -71,7 +71,7 @@ held-out evaluation does not refit them.
 | `gaussian` | $A\exp(-r^2/(2b^2))$ | Existing; `bandwidth`, `amplitude` |
 | `laplacian` | $A\exp(-r/b)$ | `bandwidth`, `amplitude` |
 | `lorentzian` | $A/(1+(r/b)^2)$ | `bandwidth`, `amplitude` |
-| `matern` | $A\,2^{1-\nu}z^\nu K_\nu(z)/\Gamma(\nu)$, $z=r/b$ | `bandwidth`, `smoothness` $\nu\in[0.5,8]$, `amplitude`; value $A$ at $r=0$ |
+| `matern` | $A\thinspace2^{1-\nu}z^\nu K_\nu(z)/\Gamma(\nu)$, $z=r/b$ | `bandwidth`, `smoothness` $\nu\in[0.5,8]$, `amplitude`; value $A$ at $r=0$ |
 | `partition` | Indicator of the nearest center's Voronoi cell | Existing; first center wins distance ties |
 
 Here $r$ is Euclidean distance to a center in the normalized coordinates;

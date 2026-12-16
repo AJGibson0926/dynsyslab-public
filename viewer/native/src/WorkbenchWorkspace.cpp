@@ -7,11 +7,15 @@ void Workbench::resetWorkspace() {
     updateWorkspaceTabs();
 }
 void Workbench::updateWorkspaceTabs() {
-    const bool krom = selected_ >= 0 && catalog_.items[static_cast<std::size_t>(selected_)].kind == "krom";
-    SetWindowTextW(mainTab_,krom ? L"KROM" : L"Main");
-    ShowWindow(observablesTab_,krom ? SW_HIDE : SW_SHOWNA);
+    const auto* item = selected_ >= 0 ? &catalog_.items[static_cast<std::size_t>(selected_)] : nullptr;
+    const bool krom = item && item->kind == "krom";
+    const bool sweep = item && item->kind == "sweep";   // a bifurcation diagram has a tab of its own, not Main
+    SetWindowTextW(mainTab_, krom ? L"KROM" : sweep ? L"Bifurcations" : L"Main");
     const bool available = !mainSources_.empty() && std::all_of(mainSources_.begin(), mainSources_.end(),
         [](const auto& item) { return supportsObservableWorkspace(item); });
+    const bool showObservables = !krom && !sweep;   // there for every trajectory selection, enabled when it has some
+    if (((GetWindowLongPtrW(observablesTab_, GWL_STYLE) & WS_VISIBLE) != 0) != showObservables)
+        ShowWindow(observablesTab_, showObservables ? SW_SHOWNA : SW_HIDE);
     SetWindowTextW(observablesTab_, observablesOpened_ ? L"Observables" : L"+ observables");
     EnableWindow(mainTab_, !taskActive_);
     EnableWindow(observablesTab_, !taskActive_ && available);

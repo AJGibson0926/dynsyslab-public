@@ -209,6 +209,66 @@ StateSpaceModel referenceLoop(const StateSpaceModel& plant, const FeedbackContro
     return makeStateSpace(std::move(A), std::move(B), std::move(C), std::move(D), N, 2, p + 1);
 }
 
+namespace {
+// Closed-loop poles of a strictly proper loop with a delay: Newton's method on det M(s) = 0, M = sI - A + B C e^{-sT}, whose
+// step is -1 / trace(M^-1 M') (Jacobi's formula), following each delay-free pole while T grows from 0 in small steps. A real
+// pole may meet another real one and leave the axis, which real iterates cannot follow: each stage starts just off the axis.
+std::vector<Cx> delayedPoles(const StateSpaceModel& loop, std::vector<Cx> poles, double delay) {
+    const std::size_t n = loop.states;
+    std::vector<Cx> found;
+    const auto listed = [&](Cx s) {
+        return std::any_of(found.begin(), found.end(), [&](Cx other) { return std::abs(other - s) < 1e-7 * std::max(1.0, std::abs(s)); });
+    };
+    for (auto pole : poles) {
+        constexpr int stages = 32;
+        bool converged = false;
+        for (int stage = 1; stage <= stages; ++stage) {
+            const double T = delay * stage / stages;
+            Cx s = pole;
+            if (s.imag() == 0) s += Cx(0, 1e-3 * std::max(1.0, std::abs(s)));
+            converged = false;
+            for (int step = 0; step < 60; ++step) {
+                const Cx phase = std::exp(-s * T);
+                // [M | M'] reduced by Gauss-Jordan elimination; the trace of the right block is the sum wanted.
+                std::vector<Cx> M(2 * n * n);
+                for (std::size_t i = 0; i < n; ++i)
+                    for (std::size_t j = 0; j < n; ++j) {
+                        const double bc = loop.B[i] * loop.C[j], unit = i == j;
+                        M[i * 2 * n + j] = s * unit - loop.A[i * n + j] + bc * phase;
+                        M[i * 2 * n + n + j] = unit - T * bc * phase;
+                    }
+                bool root = false;
+                for (std::size_t k = 0; k < n && !root; ++k) {
+                    std::size_t pivot = k;
+                    for (std::size_t i = k + 1; i < n; ++i) if (std::abs(M[i * 2 * n + k]) > std::abs(M[pivot * 2 * n + k])) pivot = i;
+                    if (std::abs(M[pivot * 2 * n + k]) < 1e-300) { root = true; break; }
+                    for (std::size_t j = 0; j < 2 * n; ++j) std::swap(M[k * 2 * n + j], M[pivot * 2 * n + j]);
+                    const Cx scale = 1.0 / M[k * 2 * n + k];
+                    for (std::size_t j = k; j < 2 * n; ++j) M[k * 2 * n + j] *= scale;
+                    for (std::size_t i = 0; i < n; ++i) if (i != k) {
+                        const Cx factor = M[i * 2 * n + k];
+                        for (std::size_t j = k; j < 2 * n; ++j) M[i * 2 * n + j] -= factor * M[k * 2 * n + j];
+                    }
+                }
+                if (root) { converged = true; break; }
+                Cx trace = 0;
+                for (std::size_t i = 0; i < n; ++i) trace += M[i * 2 * n + n + i];
+                const Cx move = 1.0 / trace;
+                if (!std::isfinite(move.real()) || !std::isfinite(move.imag())) break;
+                s -= move;
+                if (std::abs(move) < 1e-11 * std::max(1.0, std::abs(s))) { converged = true; break; }
+            }
+            if (!converged) break;
+            pole = std::abs(s.imag()) < 1e-8 * std::max(1.0, std::abs(s)) ? Cx(s.real(), 0) : s;
+        }
+        if (!converged) continue;  // not listed rather than listed wrongly
+        if (!listed(pole)) found.push_back(pole);
+        if (pole.imag() != 0 && !listed(std::conj(pole))) found.push_back(std::conj(pole));
+    }
+    return found;
+}
+}  // namespace
+
 FeedbackAnalysis analyzeFeedback(const StateSpaceModel& plant, const FeedbackController& c, std::size_t points) {
     check(plant, c);
     const std::size_t p = plant.outputs;
@@ -257,7 +317,7 @@ FeedbackAnalysis analyzeFeedback(const StateSpaceModel& plant, const FeedbackCon
         }
     }
 
-    if (out.rational) {
+    if (c.taps.empty()) {
         auto compensator = c.rational;
         if (!compensator.states) {
             compensator.D.resize(p, 0.0);
@@ -270,6 +330,9 @@ FeedbackAnalysis analyzeFeedback(const StateSpaceModel& plant, const FeedbackCon
         const auto tf = transferFunction(out.loopModel, 0, 0);
         out.openLoopPoles = tf.poles;
         out.openLoopZeros = tf.zeros;
+        if (!out.rational) out.closedLoopPoles = delayedPoles(out.loopModel, systemPoles(closed(out.loopModel, 1.0)), c.inputDelay);
+    } else out.openLoopPoles = poles;
+    if (out.rational) {
         out.closedLoopPoles = systemPoles(closed(out.loopModel, 1.0));
         bool marginal = false;  // a pole on the imaginary axis: not unstable, not asymptotically stable
         for (const auto& s : out.closedLoopPoles) {
@@ -286,6 +349,21 @@ FeedbackAnalysis analyzeFeedback(const StateSpaceModel& plant, const FeedbackCon
             throw std::invalid_argument("delayed loop whose integrator is cancelled: remove the common pole and zero");
         Cx last = integrators ? 1.0 + out.loop.response.front() : 1.0 + Cx(evaluate(plant, c, 0.0).loop.real(), 0.0);
         double change = -double(integrators) * kPi / 2.0;
+        if (integrators) {
+            // The quarter circles end where L is its integrators alone, (along +-1/(j w)^m); the lowest frequency of the
+            // curve need not be low enough for that, so go on down until 1 + L has that direction.
+            std::vector<Cx> below;
+            double at = w.front();
+            const auto off = [&](Cx z) { return integrators % 2 ? std::abs(z.real()) / std::abs(z) : std::abs(z.imag()) / std::abs(z); };
+            for (int k = 0; k < 60 && off(below.empty() ? last : below.back()) > 0.02; ++k) below.push_back(1.0 + evaluate(plant, c, at /= 2).loop);
+            if (!below.empty()) {
+                const Cx first = last;
+                last = below.back();
+                for (auto z = below.rbegin(); z != below.rend(); ++z) { change += turn(last, *z); last = *z; }
+                change += turn(last, first);
+                last = first;
+            }
+        }
         for (const auto& l : out.loop.response) { change += turn(last, 1.0 + l); last = 1.0 + l; }
         change += turn(last, Cx(1.0, 0.0));
         const double z = double(out.openLoopUnstablePoles) - change / kPi;

@@ -134,6 +134,16 @@ void editing(const fs::path& root) {
         check(std::abs(rows[2 * j] - psi[j].real()) < 1e-12 && std::abs(rows[2 * j + 1] - psi[j].imag()) < 1e-12, "lifted_split rows");
     c::saveKoopmanModel(single, scaled.extract({0}));
     refuses([&] { (void)run("krom_readout", readouts, {single}, root); }, "Re and Im of a complex mode without its partner");
+
+    // kind "fit": a system observable fitted to the eigenfunctions over given states. Re and Im of this pair span x, so
+    // the state comes back exactly; the estimator's "Use in estimation" fits the echo and the state the same way.
+    const J fit = J::Object{{"readouts", J::Array{J::Object{{"name", "state"}, {"kind", "fit"},
+        {"states", J::Array{J::Array{0.1, 0.2}, J::Array{0.3, -0.4}, J::Array{-0.5, 0.2}, J::Array{0.7, 0.1}, J::Array{-0.2, -0.6}}}}}}};
+    const auto fitted = c::loadKoopmanModel(run("krom_readout", fit, {pair}, root));
+    const auto decoded = fitted.reconstruct("state", x);
+    check(decoded.size() == 2 && std::abs(decoded[0] - x[0]) < 1e-6 && std::abs(decoded[1] - x[1]) < 1e-6, "a fitted state readout decodes x");
+    refuses([&] { (void)run("krom_readout", J(J::Object{{"readouts", J::Array{J::Object{{"name", "nothing"}, {"kind", "fit"}, {"states", J::Array{}}}}}}), {pair}, root); },
+        "a fit without states");
 }
 
 void readouts(const fs::path& root, const fs::path& forced) {

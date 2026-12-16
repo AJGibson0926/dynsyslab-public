@@ -1,9 +1,11 @@
+#include "ProductExpansionKernel.hpp"
 #include <dynsyslab/core/FunctionExpansion.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <stdexcept>
 
 namespace dynsyslab::core {
@@ -13,6 +15,18 @@ struct FunctionExpansion::Data {
     std::vector<std::complex<double>> coefficients;
     FunctionDomain coordinates;
     std::vector<std::string> outputNames;
+
+    Data(std::shared_ptr<const ExpansionDictionary> d, std::vector<std::complex<double>> c, FunctionDomain q, std::vector<std::string> names)
+        : dictionary(std::move(d)), coefficients(std::move(c)), coordinates(std::move(q)), outputNames(std::move(names)) {}
+    // Built on the first evaluation; null for a dictionary it does not cover.
+    const detail::ProductExpansionKernel* kernel() const {
+        std::call_once(once_, [&] { kernel_ = detail::ProductExpansionKernel::build(*dictionary, coefficients); });
+        return kernel_.get();
+    }
+
+private:
+    mutable std::once_flag once_;
+    mutable std::shared_ptr<const detail::ProductExpansionKernel> kernel_;
 };
 
 FunctionExpansion::FunctionExpansion(std::shared_ptr<const ExpansionDictionary> dictionary,
@@ -27,7 +41,7 @@ FunctionExpansion::FunctionExpansion(std::shared_ptr<const ExpansionDictionary> 
         throw std::invalid_argument("Expansion coefficients must be finite");
     if (!names.empty() && names.size() != c.size() / features)
         throw std::invalid_argument("Expansion output names must match the outputs");
-    data_ = std::make_shared<const Data>(Data{std::move(dictionary), std::move(c), std::move(q), std::move(names)});
+    data_ = std::make_shared<const Data>(std::move(dictionary), std::move(c), std::move(q), std::move(names));
 }
 
 FunctionExpansion::FunctionExpansion(PolynomialDictionary monomials, std::vector<std::complex<double>> c, FunctionDomain q)
@@ -57,20 +71,25 @@ std::complex<double> FunctionExpansion::evaluate(std::size_t output, const doubl
 }
 
 std::vector<std::complex<double>> FunctionExpansion::evaluate(const double* q) const {
-    std::vector<std::complex<double>> values;
-    values.reserve(outputCount());
-    if (monomial()) {  // the established polynomial arithmetic, output by output
-        for (std::size_t r = 0; r < outputCount(); ++r) values.push_back(evaluate(r, q));
+    if (!q) throw std::invalid_argument("Invalid expansion evaluation request");
+    if (const auto* kernel = data_->kernel()) {
+        std::vector<std::complex<double>> values(outputCount());
+        kernel->evaluate(q, values.data(), nullptr);
         return values;
     }
-    const auto phi = data_->dictionary->evaluate(q);  // one dictionary evaluation shared by every output
-    const std::size_t n = phi.size();
-    for (std::size_t r = 0; r < outputCount(); ++r) {
-        std::complex<double> sum{};
-        for (std::size_t k = 0; k < n; ++k) sum += coefficients()[r * n + k] * phi[k];
-        values.push_back(sum);
+    return data_->dictionary->combineAll(coefficients().data(), outputCount(), q);
+}
+
+void FunctionExpansion::evaluate(const double* q, std::vector<std::complex<double>>& values, std::vector<std::complex<double>>& jacobian) const {
+    if (!q) throw std::invalid_argument("Invalid expansion evaluation request");
+    if (const auto* kernel = data_->kernel()) {
+        values.resize(outputCount());
+        jacobian.resize(outputCount() * coordinateDimension());
+        kernel->evaluate(q, values.data(), jacobian.data());
+        return;
     }
-    return values;
+    values = data_->dictionary->combineAll(coefficients().data(), outputCount(), q);
+    jacobian = data_->dictionary->combineGradients(coefficients().data(), outputCount(), q);
 }
 
 std::vector<std::complex<double>> FunctionExpansion::gradient(std::size_t output, const double* q) const {
@@ -79,12 +98,8 @@ std::vector<std::complex<double>> FunctionExpansion::gradient(std::size_t output
 }
 
 std::vector<std::complex<double>> FunctionExpansion::jacobian(const double* q) const {
-    std::vector<std::complex<double>> out;
-    out.reserve(outputCount() * coordinateDimension());
-    for (std::size_t r = 0; r < outputCount(); ++r) {
-        const auto g = gradient(r, q);
-        out.insert(out.end(), g.begin(), g.end());
-    }
+    std::vector<std::complex<double>> values, out;
+    evaluate(q, values, out);
     return out;
 }
 

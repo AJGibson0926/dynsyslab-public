@@ -163,7 +163,8 @@ std::vector<PackedSweepMetadata> readPackedSweepMetadata(const fs::path& status)
     if (!location) return result;
     const auto root = status.parent_path().parent_path().parent_path();
     auto rows = query(database(location->file),
-        "SELECT h.path,h.sweep_id,h.points,h.axes,h.dimension,h.component,h.wrap,h.orbits,h.rows,lower(hex(c.sha256))"
+        "SELECT h.path,h.sweep_id,h.points,h.axes,h.dimension,h.component,h.wrap,h.orbits,h.rows,"
+        " lower(hex(c.sha256)),c.byte_count,c.mtime_ns"
         " FROM chunk_headers h JOIN chunks c ON c.path=h.path WHERE h.path>=? ORDER BY h.path", "sweeps/");
     while (next(rows.get())) {
         auto* row = rows.get();
@@ -189,7 +190,8 @@ std::vector<PackedSweepMetadata> readPackedSweepMetadata(const fs::path& status)
         read(record.orbitPoints, orbits);
         read(record.orbitStarts, orbits);
         read(record.sampleCounts, orbits);
-        result.push_back({(root / fs::u8path(text(row, 0))).lexically_normal(), std::move(record), text(row, 9)});
+        result.push_back({(root / fs::u8path(text(row, 0))).lexically_normal(), std::move(record), text(row, 9),
+            static_cast<std::uint64_t>(sqlite3_column_int64(row, 10)), sqlite3_column_int64(row, 11)});
     }
     return result;
 }

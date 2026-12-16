@@ -72,6 +72,10 @@ public:
     [[nodiscard]] bool exactGradient() const noexcept;
     [[nodiscard]] std::complex<double> combine(const std::complex<double>* c, const double* q) const;
     [[nodiscard]] std::vector<std::complex<double>> combineGradient(const std::complex<double>* c, const double* q) const;
+    // The same for several rows of coefficients (outputs x size()), with every term evaluated once: values (outputs) and
+    // gradients (outputs x dimension()).
+    [[nodiscard]] std::vector<std::complex<double>> combineAll(const std::complex<double>* c, std::size_t outputs, const double* q) const;
+    [[nodiscard]] std::vector<std::complex<double>> combineGradients(const std::complex<double>* c, std::size_t outputs, const double* q) const;
 
     [[nodiscard]] json::Value describe() const;
     [[nodiscard]] static ExpansionDictionary fromJson(const json::Value& value);

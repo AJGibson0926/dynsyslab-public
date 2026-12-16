@@ -34,13 +34,14 @@ void Workbench::installBackgroundPaintCheck() {
 }
 
 void Workbench::finishBackgroundCheck(int status,const std::wstring& error) {
+    if (status == 0 && catalogPending_) return;
     if (status == 0 && arguments_.backgroundKromCheck && !advanceKromCheck()) return;
     if (status == 0 && arguments_.backgroundWorkspaceCheck && checkedWorkspaceStage_ < 2) {
         if (checkedWorkspaceStage_ == 0) {
             RECT toolbar{}, plot{}, tab{}, views{};
             GetWindowRect(plotDragToolbar_.handle(),&toolbar);GetWindowRect(plots_.handle(),&plot);
             GetWindowRect(mainTab_,&tab);GetWindowRect(viewSelect_,&views);
-            if (toolbar.bottom > plot.top || tab.bottom > views.top) {
+            if (plot.bottom > toolbar.top || tab.right > views.left || tab.right > plot.left) {   // the tabs stand left of the plots
                 finishBackgroundCheck(1,L"Workspace tabs or toolbar overlap plot content"); return;
             }
             if (!plots_.hasPayload() || mainSources_.empty() ||
@@ -115,6 +116,11 @@ void Workbench::finishBackgroundCheck(int status,const std::wstring& error) {
         {"observable_figures",static_cast<double>(checkedObservableFigures_)},
         {"krom_stages_checked",static_cast<double>(checkedKromStage_)},
         {"visible",IsWindowVisible(window_)!=FALSE},{"has_plot",plots_.hasPayload()}};
+    if (!arguments_.sweep.empty()) {
+        result["first_sweep_overview_ms"] = firstSweepOverviewMs_ ? json::Value(static_cast<double>(firstSweepOverviewMs_)) : json::Value{};
+        result["first_exact_sweep_overview_ms"] = firstExactSweepOverviewMs_ ? json::Value(static_cast<double>(firstExactSweepOverviewMs_)) : json::Value{};
+        result["sweep_payload_ready_ms"] = sweepPayloadReadyMs_ ? json::Value(static_cast<double>(sweepPayloadReadyMs_)) : json::Value{};
+    }
     std::filesystem::create_directories(arguments_.backend.cache);
     RECT sortBounds{}, treeBounds{};
     GetWindowRect(sortDate_, &sortBounds);
@@ -137,6 +143,15 @@ void Workbench::finishBackgroundCheck(int status,const std::wstring& error) {
         SendMessageW(sortTooltip_, TTM_GETTOOLCOUNT, 0, 0));
     result["tree_sort_date_selected"] = treeSort_ == CatalogTreeSort::date;
     result["tree_sort_above_tree"] = sortBounds.bottom <= treeBounds.top;
+    RECT statusBounds{}, clientBounds{}, tabBounds{};
+    GetWindowRect(mainTab_, &tabBounds);
+    MapWindowPoints(HWND_DESKTOP, window_, reinterpret_cast<POINT*>(&tabBounds), 2);
+    GetWindowRect(status_.handle(), &statusBounds);
+    MapWindowPoints(HWND_DESKTOP, window_, reinterpret_cast<POINT*>(&statusBounds), 2);
+    GetClientRect(window_, &clientBounds);
+    result["status_strip_bottom_aligned"] = status_.handle() && statusBounds.left == tabBounds.left
+        && statusBounds.right == clientBounds.right && statusBounds.bottom == clientBounds.bottom
+        && statusBounds.bottom - statusBounds.top == theme::scalePixels(window_, 24);
     std::ofstream output(arguments_.backend.cache / L"workbench-check.json",std::ios::binary);
     output << json::dump(result);
     PostQuitMessage(status);

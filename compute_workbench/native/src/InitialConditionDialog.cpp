@@ -1,6 +1,11 @@
 #include "InitialConditionDialog.hpp"
 
 #include "dynsyslab_compute/PanelCommon.hpp"
+#include "dynsyslab_compute/ScientificParameterFormatting.hpp"
+#include "dynsyslab_viewer/MathText.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
+
+#include "dynsyslab_compute/PanelCommon.hpp"
 #include "dynsyslab_viewer/Json.hpp"
 
 #include <dynsyslab/core/Text.hpp>
@@ -34,8 +39,8 @@ void loadFields(DialogState& state){const auto axis=selected(state.list);if(axis
     if(!explicitMode)SetWindowTextW(state.second,number(state.values[base+1]).c_str());}
 void refresh(DialogState& state,std::size_t selectedAxis=0){SendMessageW(state.list,LB_RESETCONTENT,0,0);const bool explicitMode=state.mode=="explicit";
     for(std::size_t axis=0;axis<state.dimension;++axis){const auto base=explicitMode?(trajectory(state)*state.dimension+axis):(axis*2);
-        std::wstring row=dynsyslab::core::wide(state.labels[axis])+L"  ";
-        row+=explicitMode?L"= "+number(state.values[base]):L"∈ ["+number(state.values[base])+L", "+number(state.values[base+1])+L"]";
+        const auto value=[&](std::size_t index){return scientificParameterTex(state.values[index],true);};
+        const auto row=dynsyslab::core::wide(dsl::axisSymbol(state.labels[axis]))+(explicitMode?L" = "+value(base):L" \\in ["+value(base)+L",\\,"+value(base+1)+L"]");
         SendMessageW(state.list,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(row.c_str()));}
     if(state.dimension){SendMessageW(state.list,LB_SETCURSEL,std::min(selectedAxis,state.dimension-1),0);loadFields(state);}}
 void setValue(DialogState& state){const auto axis=selected(state.list);double first=0,second=0;if(axis>=state.dimension||!readNumber(state.first,first)||
@@ -57,7 +62,7 @@ void initialize(DialogState& state,const std::vector<double>& defaults){const au
 void createChildren(DialogState& state){control(state.window,L"STATIC",state.mode=="explicit"?L"Explicit initial states":L"Random initial-state bounds",SS_LEFT,0,18,13,420,24,state.fonts->heading);
     control(state.window,L"STATIC",L"Trajectory",SS_LEFT,0,18,46,100,18,state.fonts->caption);state.trajectory=control(state.window,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL,kTrajectoryId,18,65,145,180,state.fonts->body);
     for(std::size_t index=0;index<state.count;++index){const auto label=L"Trajectory "+std::to_wstring(index+1);SendMessageW(state.trajectory,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));}SendMessageW(state.trajectory,CB_SETCURSEL,0,0);EnableWindow(state.trajectory,state.mode=="explicit"&&state.count>1);
-    control(state.window,L"STATIC",L"State components",SS_LEFT,0,18,105,420,18,state.fonts->caption);state.list=control(state.window,L"LISTBOX",L"",LBS_NOTIFY|WS_VSCROLL,kStateId,18,124,420,175,state.fonts->mono);
+    control(state.window,L"STATIC",L"State components",SS_LEFT,0,18,105,420,18,state.fonts->caption);state.list=control(state.window,L"LISTBOX",L"",LBS_NOTIFY|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|WS_VSCROLL,kStateId,18,124,420,175,state.fonts->mono);
     state.firstLabel=control(state.window,L"STATIC",state.mode=="explicit"?L"Value":L"Lower bound",SS_LEFT,0,18,314,126,18,state.fonts->caption);
     state.first=control(state.window,L"EDIT",L"",ES_AUTOHSCROLL,0,18,333,150,25,state.fonts->mono);
     state.secondLabel=control(state.window,L"STATIC",L"Upper bound",SS_LEFT,0,180,314,126,18,state.fonts->caption);
@@ -66,7 +71,20 @@ void createChildren(DialogState& state){control(state.window,L"STATIC",state.mod
     control(state.window,L"STATIC",state.mode=="normal"?L"Normal draws use the interval midpoint and one-sixth width, clipped to these bounds.":L"The deterministic native solver creates draws only when the job runs.",SS_LEFT,0,18,376,420,38,state.fonts->caption);
     control(state.window,L"BUTTON",L"Apply",BS_DEFPUSHBUTTON,kDoneId,226,426,100,30,state.fonts->body);control(state.window,L"BUTTON",L"Cancel",BS_PUSHBUTTON,kCancelId,338,426,100,30,state.fonts->body);refresh(state);}
 
+// A state component, as mathematics.
+void drawState(const DRAWITEMSTRUCT& item,HFONT font){
+    if(item.itemID==static_cast<UINT>(-1))return;
+    const bool chosen=item.itemState&ODS_SELECTED;
+    HBRUSH brush=CreateSolidBrush(chosen?dsl::theme::accent:dsl::theme::panel);FillRect(item.hDC,&item.rcItem,brush);DeleteObject(brush);
+    std::wstring row(static_cast<std::size_t>(SendMessageW(item.hwndItem,LB_GETTEXTLEN,item.itemID,0)),L'\0');
+    SendMessageW(item.hwndItem,LB_GETTEXT,item.itemID,reinterpret_cast<LPARAM>(row.data()));
+    RECT area=item.rcItem;area.left+=scalePixels(item.hwndItem,8);
+    dsl::drawMathText(item.hDC,row,area,font,chosen?RGB(255,255,255):dsl::theme::text);
+}
+
 LRESULT CALLBACK procedure(HWND window,UINT message,WPARAM wparam,LPARAM lparam){auto* state=reinterpret_cast<DialogState*>(GetWindowLongPtrW(window,GWLP_USERDATA));if(message==WM_NCCREATE){state=static_cast<DialogState*>(reinterpret_cast<CREATESTRUCTW*>(lparam)->lpCreateParams);state->window=window;SetWindowLongPtrW(window,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(state));}if(!state)return DefWindowProcW(window,message,wparam,lparam);
+    if(message==WM_MEASUREITEM){reinterpret_cast<MEASUREITEMSTRUCT*>(lparam)->itemHeight=scalePixels(window,24);return TRUE;}
+    if(message==WM_DRAWITEM){drawState(*reinterpret_cast<const DRAWITEMSTRUCT*>(lparam),state->fonts->body);return TRUE;}
     if(message==WM_CREATE){createChildren(*state);return 0;}if(message==WM_COMMAND){const int id=LOWORD(wparam);if(id==kStateId&&HIWORD(wparam)==LBN_SELCHANGE){loadFields(*state);return 0;}if(id==kTrajectoryId&&HIWORD(wparam)==CBN_SELCHANGE){refresh(*state);return 0;}if(id==kSetId){setValue(*state);return 0;}if(id==kDoneId||id==IDOK){state->output=encoded(*state);DestroyWindow(window);return 0;}if(id==kCancelId||id==IDCANCEL){DestroyWindow(window);return 0;}}
     if(message==WM_CLOSE){DestroyWindow(window);return 0;}if(message==WM_CTLCOLORSTATIC||message==WM_CTLCOLOREDIT||message==WM_CTLCOLORLISTBOX){static HBRUSH brush=CreateSolidBrush(dsl::theme::panel);HDC dc=reinterpret_cast<HDC>(wparam);SetBkColor(dc,dsl::theme::panel);SetTextColor(dc,dsl::theme::text);return reinterpret_cast<LRESULT>(brush);}return DefWindowProcW(window,message,wparam,lparam);}
 bool registerClass(){WNDCLASSEXW type{sizeof(type)};type.lpfnWndProc=procedure;type.hInstance=GetModuleHandleW(nullptr);type.hCursor=LoadCursorW(nullptr,IDC_ARROW);type.hbrBackground=CreateSolidBrush(dsl::theme::panel);type.lpszClassName=kClassName;return RegisterClassExW(&type)||GetLastError()==ERROR_CLASS_ALREADY_EXISTS;}
@@ -78,6 +96,6 @@ std::optional<std::string> showInitialConditionDialog(HWND owner,const std::stri
     DialogState state;state.mode=mode;state.count=std::max<std::size_t>(1,count);state.dimension=labels.size();state.labels=labels;state.current=current;state.fonts=&fonts;
     try{initialize(state,defaults);}catch(const std::exception& error){MessageBoxW(owner,dynsyslab::core::wide(error.what()).c_str(),L"Invalid initial-condition data",MB_OK|MB_ICONERROR);return std::nullopt;}
     RECT area{};GetWindowRect(owner,&area);const int width=480,height=520;state.window=CreateWindowExW(WS_EX_DLGMODALFRAME,kClassName,L"Initial-condition builder",WS_CAPTION|WS_SYSMENU|WS_POPUP,area.left+(area.right-area.left-width)/2,area.top+(area.bottom-area.top-height)/2,width,height,owner,nullptr,GetModuleHandleW(nullptr),&state);
-    if(!state.window)return std::nullopt;dsl::theme::configureTitleBar(state.window);EnableWindow(owner,FALSE);ShowWindow(state.window,SW_SHOW);UpdateWindow(state.window);MSG event{};while(IsWindow(state.window)&&GetMessageW(&event,nullptr,0,0)>0){if(!IsDialogMessageW(state.window,&event)){TranslateMessage(&event);DispatchMessageW(&event);}}EnableWindow(owner,TRUE);SetForegroundWindow(owner);return state.output;}
+    if(!state.window)return std::nullopt;dsl::theme::configureTitleBar(state.window);dsl::theme::beginModal(state.window, owner);ShowWindow(state.window,SW_SHOW);UpdateWindow(state.window);MSG event{};while(IsWindow(state.window)&&GetMessageW(&event,nullptr,0,0)>0){if(!IsDialogMessageW(state.window,&event)){TranslateMessage(&event);DispatchMessageW(&event);}}EnableWindow(owner,TRUE);SetForegroundWindow(owner);return state.output;}
 
 }  // namespace dsl::compute

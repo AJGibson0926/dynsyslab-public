@@ -62,11 +62,13 @@ std::vector<double> heatmapEdges(const std::vector<double>& c, std::size_t cells
     return edges;
 }
 
-std::vector<std::size_t> legendTraces(const Figure& figure) {
+bool spectrumPanel(const Figure& figure) { return figure.kind == "krom_spectrum" || figure.kind == "spectrum"; }
+
+std::vector<std::size_t> legendTraces(const Figure& figure, bool pointLabels) {
     std::vector<std::size_t> result;
     for (std::size_t i = 0; i < figure.traces.size(); ++i) {
         const auto& trace = figure.traces[i];
-        if (!trace.label.empty() && !trace.heatmap && (figure.kind != "krom_spectrum" || trace.selected)) result.push_back(i);
+        if (!trace.label.empty() && !trace.heatmap && (figure.kind != "krom_spectrum" || trace.role == "parent" || (trace.selected && !pointLabels))) result.push_back(i);
     }
     return result;
 }

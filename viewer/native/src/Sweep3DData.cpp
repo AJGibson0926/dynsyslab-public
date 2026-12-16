@@ -2,7 +2,7 @@
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchiveSelection.hpp>
-#include <dynsyslab/core/CampaignRegistry.hpp>
+#include "SweepCatalogRead.hpp"
 #include <dynsyslab/core/SweepPointIndex.hpp>
 
 #include <algorithm>
@@ -70,7 +70,7 @@ std::vector<SweepVolumeAxis> depthAxes(const Settings& anchor, const std::string
     const bool pendulum = anchor.system.at("name").string() == "nonlinear_pendulum";
     std::map<std::string, SweepVolumeAxis> choices;
     const auto add = [&](const std::string& path) {
-        if (path == horizontal) return;
+        if (path == horizontal || (!anchor.fixed.count(path) && !sweeps(anchor, path))) return;
         if (path == "system.parameters.damping_n_m_s" && pendulum)
         {
             const auto mass = coordinate(anchor, {}, "system.parameters.mass_kg");
@@ -94,12 +94,34 @@ std::vector<SweepVolumeAxis> depthAxes(const Settings& anchor, const std::string
         for (const auto& [path, scale] : anchor.swept) add(path);
     }
     std::vector<SweepVolumeAxis> axes;
-    if (const auto damping = choices.find("system.parameters.damping_n_m_s"); damping != choices.end()) {
+    if (const auto damping = choices.find("system.parameters.damping_n_m_s"); pendulum && damping != choices.end()) {
         axes.push_back(damping->second);
         choices.erase(damping);
     }
-    for (const auto& item : choices) axes.push_back(item.second);
+    // Index zero is the first axis opened in the Viewer. A physical system
+    // parameter takes priority over driver metadata for every system.
+    for (const auto& [path, axis] : choices)
+        if (path.rfind("system.parameters.", 0) == 0) axes.push_back(axis);
+    for (const auto& [path, axis] : choices)
+        if (path.rfind("system.driver.", 0) == 0) axes.push_back(axis);
     return axes;
+}
+
+std::vector<core::SweepSettingsGroup> indexedSettings(sqlite3* connection) {
+    auto statement = sweepCatalogQuery(connection,
+        "SELECT settings_key,system,description_json FROM sweep_settings");
+    std::vector<core::SweepSettingsGroup> groups;
+    while (statement && sqlite3_step(statement.get()) == SQLITE_ROW)
+        groups.push_back({catalogText(statement.get(), 0), catalogText(statement.get(), 1),
+            catalogText(statement.get(), 2), 0});
+    return groups;
+}
+
+std::string indexedPlan(sqlite3* connection, const std::string& id) {
+    auto statement = sweepCatalogQuery(connection, "SELECT plan_json FROM campaign_plans WHERE id=?");
+    if (!statement) return {};
+    sqlite3_bind_text(statement.get(), 1, id.c_str(), -1, SQLITE_TRANSIENT);
+    return sqlite3_step(statement.get()) == SQLITE_ROW ? catalogText(statement.get(), 0) : std::string{};
 }
 
 struct Orbit {
@@ -109,6 +131,26 @@ struct Orbit {
 
 }  // namespace
 
+std::vector<SweepSheetCatalog::Axis> readSweepAxisHints(const fs::path& root, const json::Value& status) {
+    const auto& sweep = status.at("sweep");
+    const auto& swept = sweep.at("axes").array();
+    const auto key = sweep.at("settings_key").string();
+    if (root.empty() || swept.size() != 1 || key.empty()) return {};
+    const auto connection = openSweepCatalog(root);
+    if (!connection) return {};
+    auto query = sweepCatalogQuery(connection.get(), "SELECT description_json FROM sweep_settings WHERE settings_key=?");
+    if (!query) return {};
+    sqlite3_bind_text(query.get(), 1, key.c_str(), -1, SQLITE_TRANSIENT);
+    if (sqlite3_step(query.get()) != SQLITE_ROW) return {};
+    const auto settings = decode(catalogText(query.get(), 0));
+    std::vector<SweepSheetCatalog::Axis> result;
+    for (auto& axis : depthAxes(settings, swept.front().at("path").string())) {
+        const double value = coordinate(settings, {}, axis.path);
+        if (std::isfinite(value)) result.push_back({std::move(axis), value, {}});
+    }
+    return result;
+}
+
 SweepSheetCatalog readSweepSheetCatalog(const fs::path& root, const json::Value& status) {
     SweepSheetCatalog catalog;
     const auto& sweep = status.at("sweep");
@@ -117,10 +159,10 @@ SweepSheetCatalog readSweepSheetCatalog(const fs::path& root, const json::Value&
     if (axes.size() != 1 || root.empty() || !fs::is_regular_file(database)) return catalog;
     const auto horizontal = axes.front().at("path").string();
     const auto currentId = status.at("sweep_id").string();
-    core::CampaignRegistry registry(database);
-    core::SweepPointIndex index(database);
+    const auto connection = openSweepCatalog(root);
+    if (!connection) return catalog;
     std::map<std::string, Settings> published;
-    for (const auto& group : index.settingsGroups())
+    for (const auto& group : indexedSettings(connection.get()))
         published.emplace(group.settingsKey, decode(group.descriptionJson));
     const auto settingsFor = [&](const json::Value& candidate) -> std::optional<Settings> {
         const auto& info = candidate.at("sweep");
@@ -135,9 +177,9 @@ SweepSheetCatalog readSweepSheetCatalog(const fs::path& root, const json::Value&
         // The registry has the fixed parameters even before a sweep publishes.
         // Section geometry is needed for Poincaré sweeps, so those use published descriptors.
         if (info.at("sampling").string() != "stroboscopic") return {};
-        const auto plan = registry.plan(candidate.at("sweep_id").string());
-        if (!plan) return {};
-        auto pending = decode(plan->planJson);
+        const auto plan = indexedPlan(connection.get(), candidate.at("sweep_id").string());
+        if (plan.empty()) return {};
+        auto pending = decode(plan);
         pending.fixed.erase(horizontal);
         pending.swept = {{horizontal, dimensions.front().at("scale").number(1)}};
         return pending;
@@ -194,10 +236,13 @@ SweepSheetCatalog readSweepSheetCatalog(const fs::path& root, const json::Value&
             return a.choice.source < b.choice.source;
         });
         auto& unique = catalog.axes[i].choices;
-        for (auto& candidate : ranked)
-            if (std::none_of(unique.begin(), unique.end(), [&](const auto& entry) {
+        for (auto& candidate : ranked) {
+            const auto duplicate = std::find_if(unique.begin(), unique.end(), [&](const auto& entry) {
                 return sameNumber(entry.value, candidate.choice.value);
-            })) unique.push_back(std::move(candidate.choice));
+            });
+            if (duplicate == unique.end()) unique.push_back(std::move(candidate.choice));
+            else duplicate->cacheAlternatives.push_back(std::move(candidate.choice.source));
+        }
         std::sort(unique.begin(), unique.end(), [](const auto& a, const auto& b) { return a.value < b.value; });
     }
     return catalog;
@@ -205,8 +250,8 @@ SweepSheetCatalog readSweepSheetCatalog(const fs::path& root, const json::Value&
 
 SweepVolume readSweepVolume(const SweepVolumeSource& source, std::size_t depth,
                             const std::function<bool()>& cancelled, bool omitAnchor) {
-    core::SweepPointIndex index(source.root / "job_manager" / "state.sqlite");
-    const auto groups = index.settingsGroups();
+    const auto connection = openSweepCatalog(source.root);
+    const auto groups = indexedSettings(connection.get());
     const auto chosen = std::find_if(groups.begin(), groups.end(), [&](const auto& group) {
         return group.settingsKey == source.settings;
     });
@@ -224,16 +269,11 @@ SweepVolume readSweepVolume(const SweepVolumeSource& source, std::size_t depth,
         const double value = coordinate(anchor, {}, axis->path) * axis->displayScale;
         if (std::isfinite(value)) volume.anchorDepth = value;
     }
-    if (axis && axis->path == "system.parameters.damping_n_m_s") {
-        const auto beta = coordinate(anchor, {}, axis->path) * axis->displayScale;
-        if (std::isfinite(beta) && beta >= 0) volume.damping = beta;
-    }
 
     auto fixed = anchor.fixed;
     fixed.erase(source.horizontal);
     if (axis) fixed.erase(axis->path);
     if (axis) {
-        std::optional<core::CampaignRegistry> registry;
         const auto activeSection = json::parse(anchor.section);
         const double component = source.valueComponent.value_or(
             static_cast<std::size_t>(activeSection.at("value_component").number()));
@@ -261,10 +301,9 @@ SweepVolume readSweepVolume(const SweepVolumeSource& source, std::size_t depth,
                     settings = decode(group->descriptionJson);
                     if (settings.section != anchor.section) continue;
                 } else {
-                    if (!registry) registry.emplace(source.root / "job_manager" / "state.sqlite");
-                    const auto plan = registry->plan(id);
-                    if (!plan) continue;
-                    settings = decode(plan->planJson);
+                    const auto plan = indexedPlan(connection.get(), id);
+                    if (plan.empty()) continue;
+                    settings = decode(plan);
                     settings.swept.emplace_back(path, axes.front().at("scale").number(1));
                     settings.fixed.erase(path);
                 }
@@ -292,10 +331,11 @@ SweepVolume readSweepVolume(const SweepVolumeSource& source, std::size_t depth,
             } catch (const std::exception&) {}
         }
     }
+    core::SweepPointIndex index(source.root / "job_manager" / "state.sqlite");
     std::map<std::string, std::vector<Orbit>> files;
     std::map<std::string, std::size_t> series;
     std::set<std::pair<bool, double>> sheets;
-    std::size_t orbits = 0;
+    std::vector<std::size_t> groupSizes;
     for (const auto& group : groups) {
         if (cancelled && cancelled()) return {};
         if (group.system != chosen->system) continue;
@@ -330,24 +370,33 @@ SweepVolume readSweepVolume(const SweepVolumeSource& source, std::size_t depth,
             const std::string file = row.branchKey == "solution_archive" ? row.chunkPath + "|run" : row.chunkPath;
             files[file].push_back({row.orbitRow, row.sampleCount, id, x, z});
             volume.sampleCount += row.sampleCount;
-            ++orbits;
+            if (id == groupSizes.size()) groupSizes.push_back(0);
+            ++groupSizes[id];
         }
     }
     for (const auto& [perpendicular, coordinate] : sheets)
         volume.sheets.push_back({coordinate, perpendicular});
     constexpr std::size_t budget = 180000;
-    const auto stride = std::max<std::size_t>(1, (orbits + 29999) / 30000);
-    const auto samplesPerOrbit = std::clamp((budget * 4 / 5) / std::max<std::size_t>(1, orbits / stride), std::size_t(1), std::size_t(256));
+    // Allocate to each sweep before opening its files. A dense sweep (or an
+    // earlier filename) must not consume the budget of another sheet.
+    const auto groupBudget = budget / std::max<std::size_t>(1, groupSizes.size());
+    std::vector<std::size_t> strides, caps, used(groupSizes.size());
+    for (const auto size : groupSizes) {
+        const auto stride = std::max<std::size_t>(1, (size + std::max<std::size_t>(1, groupBudget / 5) - 1)
+            / std::max<std::size_t>(1, groupBudget / 5));
+        strides.push_back(stride);
+        caps.push_back(std::clamp(groupBudget / ((size + stride - 1) / stride), std::size_t(1), std::size_t(256)));
+    }
     const auto section = json::parse(anchor.section);
     const double wrap = source.wrapPeriod > 0 ? source.wrapPeriod : section.at("wrap_period").number();
     volume.wrapPeriod = wrap;
     const auto component = source.valueComponent.value_or(static_cast<std::size_t>(section.at("value_component").number()));
-    std::map<std::size_t, std::size_t> seen;
+    std::vector<std::size_t> seen(groupSizes.size());
     for (const auto& [file, rows] : files) {
         if (cancelled && cancelled()) return {};
         std::vector<const Orbit*> sampled;
         for (const auto& row : rows)
-            if (seen[row.group]++ % stride == 0) sampled.push_back(&row);
+            if (seen[row.group]++ % strides[row.group] == 0) sampled.push_back(&row);
         if (sampled.empty() || volume.samples.size() >= budget) continue;
         try {
             const bool run = file.size() >= 4 && file.compare(file.size() - 4, 4, "|run") == 0;
@@ -369,7 +418,8 @@ SweepVolume readSweepVolume(const SweepVolumeSource& source, std::size_t depth,
                     : std::min(row.count, offsets[row.row + 1] - offsets[row.row]);
                 const auto first = run ? values.size() / width - length : offsets[row.row];
                 if (first + length > values.size() / width) continue;
-                const auto count = std::min({length, samplesPerOrbit, budget - volume.samples.size()});
+                const auto count = std::min({length, caps[row.group], groupBudget - used[row.group]});
+                used[row.group] += count;
                 for (std::size_t i = 0; i < count; ++i) {
                     auto value = values[(first + i * length / count) * width + (run ? component : 0)];
                     if (run && wrap > 0) value = std::remainder(value, wrap);

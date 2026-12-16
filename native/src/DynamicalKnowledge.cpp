@@ -89,23 +89,38 @@ DynamicalKnowledge builtInFacts(const SystemDescriptor &d, const SystemConfigura
                                                          .25 * b * std::pow(x[0], 4);
                                               }});
     } else if (d.identifier == "nonlinear_pendulum") {
+        // The bias torque b (SystemsMechanical.cpp) tilts the potential: equilibria sin(theta) = s, s = b / (m g l), the
+        // centre at asin(s) and the saddle at pi - asin(s) (mod 2 pi); none when |s| > 1 (the running state of a
+        // current-biased Josephson junction; Stewart 1968, McCumber 1968).
+        const auto biasEntry = c.parameters.find("bias_torque_n_m");
+        const double bias = biasEntry == c.parameters.end() ? 0.0 : biasEntry->second;
         fact("Pendulum equilibria and separatrices",
              "Stationary angles repeat by integer multiples of pi. Conservative separatrices lie "
-             "at the energy of the upright saddle; angles retain their native winding.",
-             R"(\theta=n\pi,\ \omega=0,\quad H=\tfrac12\omega^2+(g/l)(1-\cos\theta))",
+             "at the energy of the upright saddle; angles retain their native winding. A bias "
+             "torque b moves them to sin(theta) = b/(m g l) and tilts the energy by -b theta.",
+             R"(\sin\theta=\frac{b}{mgl},\ \omega=0,\quad H=\tfrac12\omega^2+(g/l)(1-\cos\theta)-\frac{b}{ml^2}\theta)",
              "No forcing; energy conservation additionally requires zero damping", teschl);
         const double g = p(c, "gravity_m_s2") / p(c, "length_m");
+        const double tilt = bias / (p(c, "mass_kg") * p(c, "length_m") * p(c, "length_m"));
         if (free && p(c, "damping_n_m_s") == 0)
             result.invariantGuides.push_back({id, "Pendulum saddle energy", [=](const auto &x) {
                                                   return .5 * x[1] * x[1] +
-                                                         g * (1 - std::cos(x[0]));
+                                                         g * (1 - std::cos(x[0])) - tilt * x[0];
                                               }});
-        result.equilibriumGuides = [id, free](const auto &lo, const auto &hi) {
+        const double s = g != 0 ? tilt / g : (tilt == 0 ? 0.0 : 2.0);
+        result.equilibriumGuides = [id, free, s](const auto &lo, const auto &hi) {
             std::vector<EquilibriumGuide> seeds;
-            if (free && lo.size() == 2 && hi.size() == 2 && lo[1] <= 0 && hi[1] >= 0)
+            if (!free || std::abs(s) > 1 || lo.size() != 2 || hi.size() != 2 || lo[1] > 0 || hi[1] < 0) return seeds;
+            if (s == 0) {
                 for (double k = std::ceil(lo[0] / pi);
                      k <= std::floor(hi[0] / pi) && seeds.size() < 4096; ++k)
                     seeds.push_back({id, {k * pi, 0}});
+                return seeds;
+            }
+            for (const double root : {std::asin(s), pi - std::asin(s)})
+                for (double k = std::ceil((lo[0] - root) / (2 * pi));
+                     k <= std::floor((hi[0] - root) / (2 * pi)) && seeds.size() < 4096; ++k)
+                    seeds.push_back({id, {root + 2 * pi * k, 0}});
             return seeds;
         };
     } else if (d.identifier == "harmonic_oscillator") {

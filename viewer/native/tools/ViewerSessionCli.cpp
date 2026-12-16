@@ -4,6 +4,7 @@
 #include "../src/DocumentPayload.hpp"
 #include <algorithm>
 #include <iterator>
+#include "ViewerPlotSettingsCli.hpp"
 #include "dynsyslab_viewer/ViewerSession.hpp"
 #include "dynsyslab_viewer/TimeSeriesOverlay.hpp"
 #include "dynsyslab_viewer/RuntimePaths.hpp"
@@ -50,7 +51,7 @@ Options parse(int argc,wchar_t** argv) {
     const std::set<std::wstring> keys{L"--project",L"--archives",L"--cache",L"--catalog",L"--focus",
         L"--id",L"--source",L"--view",L"--coordinates",L"--search",L"--parent",L"--output",
         L"--mode",L"--options",L"--width",L"--height",L"--page",L"--figure",L"--workspace",L"--modes",L"--complex-display",L"--time-domain",L"--delta-t",L"--lattice-order",L"--pseudospectrum",L"--lattice-functions",L"--domain",L"--reference-spectrum",L"--kept-spectrum",L"--scale",L"--scroll-y",L"--benchmark-scroll",
-        L"--panel",L"--start",L"--stop",L"--title",L"--x-range",L"--y-range",L"--every",L"--legend",L"--legends",L"--legend-columns",L"--per-page",L"--grid",L"--inset",L"--font-scale",
+        L"--panel",L"--start",L"--stop",L"--title",L"--x-range",L"--y-range",L"--every",L"--legend",L"--legends",L"--legend-columns",L"--per-page",L"--grid",L"--inset",L"--font-scale",L"--set",L"--settings",
         L"--window-length",L"--overlap",L"--window",L"--component"};
     Options result;
     const bool series=std::wstring(argv[1])==L"time-series";
@@ -197,6 +198,11 @@ void applyFontScale(dsl::Payload& payload, const Options& args) {
     payload.fontScale=scale;
 }
 
+void applySettings(dsl::Payload& payload, const Options& args) {
+    if (args.values.count(L"--settings")) applyPlotSettingsFile(payload, args.get(L"--settings"));
+    if (args.values.count(L"--set")) applyPlotSettingsText(payload, args.text(L"--set"));
+}
+
 // Writes a page as SVG or every page as HTML; false for another extension.
 bool exportDocument(const dsl::Payload& payload, const std::filesystem::path& output, const dsl::PlotRenderOptions& options,
                     const std::string& title, dsl::json::Value& result) {
@@ -253,7 +259,7 @@ void viewerSessionUsage() {
         << "  tree [--search text] [--parent id]\n"
         << "  phase-space (--id id | --source path) [--mode lookup|compute] [--options options.json]\n"
         << "  Workspace: --workspace main|observables (inspect/render)\n"
-        << "  KROM: --modes 0,1|all|none --complex-display real-imaginary|magnitude-phase|domain-coloring\n"
+        << "  KROM: --modes 0,1|all|none --complex-display phase-contours|real-imaginary|magnitude-phase|domain-coloring\n"
         << "  Spectrum (--view spectrum, any archive with a spectrum): --time-domain continuous|discrete --delta-t dt\n"
         << "      --lattice-order 4 --pseudospectrum on|off --modes 0,1 --lattice-functions 2,0;1,1 (powers of the generators)\n"
         << "      --reference-spectrum other.npz (its regions, lattices and pairs beneath this source's pseudospectrum and eigenvalues)\n"
@@ -321,7 +327,7 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                 throw std::runtime_error("--curve-axis right fits the right axis; drop --right-axis-scale and --right-axis-offset");
             if (request.stackAxes && !fittedRight) throw std::runtime_error("--stack-axes needs a curve with --curve-axis right");
             auto payload=dsl::timeSeriesOverlay(source,request,4ULL*options.width);
-            applyLegendPlacement(payload,args); applyInsetChoice(payload,args); applyFontScale(payload,args);
+            applyLegendPlacement(payload,args); applyInsetChoice(payload,args); applyFontScale(payload,args); applySettings(payload,args);
             if (args.values.count(L"--scale")) dsl::setValueScale(payload,args.text(L"--scale"));
             dsl::json::Value written;
             if (!exportDocument(payload,output,options,request.title,written))
@@ -433,13 +439,13 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                 // A complex field switched in place, as in the window: e.g. |beta| (figure 0) and arg beta (figure 1).
                 if (field && args.values.count(L"--complex-display")) {
                     const auto display = args.text(L"--complex-display");
-                    if (!dsl::validComplexDisplay(display)) throw std::invalid_argument("--complex-display must be real-imaginary, magnitude-phase or domain-coloring");
+                    if (!dsl::validComplexDisplay(display)) throw std::invalid_argument(std::string("--complex-display must be ") + dsl::kComplexDisplays);
                     for (auto& figure : payload.figures) dsl::encodeComplexHeatmap(figure, display);
                 }
                 for (const auto* option : {L"--window-length",L"--overlap",L"--window",L"--component"})
                     if (args.values.count(option) && !payload.fourier)
                         throw std::runtime_error(dsl::narrow(option) + " applies to the windowed Fourier views (spectrogram, control_spectrogram, time_frequency)");
-                applyLegendPlacement(payload,args); applyInsetChoice(payload,args); applyFontScale(payload,args);
+                applyLegendPlacement(payload,args); applyInsetChoice(payload,args); applyFontScale(payload,args); applySettings(payload,args);
                 if (args.values.count(L"--title"))
                     for (auto& figure : payload.figures) if (!figure.title.empty() || payload.figures.size() == 1)
                         // One chosen figure (--figure) takes the title as it is.
@@ -485,9 +491,6 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                     options.benchmarkScrollSteps = args.number(L"--benchmark-scroll",0);
                     options.xRange = args.range(L"--x-range"); options.yRange = args.range(L"--y-range");
                     options.toolbar = false;   // an exported image is the figure, without the interactive chrome
-                    // A spectrum window chosen on both axes fills the plot; the equal-aspect disc is for the default view.
-                    if (options.xRange && options.yRange)
-                        for (auto& figure : payload.figures) if (figure.kind == "spectrum") figure.square = false;
                     if (args.values.count(L"--figure")) {
                         if (args.values.count(L"--page")) throw std::runtime_error("Use --page or --figure, not both");
                         options.figure = static_cast<std::size_t>(args.number(L"--figure",0));
@@ -496,7 +499,8 @@ int viewerSessionCommand(int argc,wchar_t** argv) {
                     if (!exportDocument(payload, output, options, payload.tileName.empty() ? payload.view : payload.tileName, result))
                     result = dsl::renderPlotPng(payload, output.empty() ? std::filesystem::path(output)
                         : dynsyslab::core::prepareOutputFile(output,"--output"), options);
-                } else result = dsl::inspectPlot(payload,args.samples);
+                } else if (command == L"plot-settings") result = plotSettingsList(payload);
+                else result = dsl::inspectPlot(payload,args.samples);
                 result.object()["workspace"] = workspace;
                 result.object()["selected_id"] = document ? std::string("document") : session.selected().id;
                 result.object()["focus_label"] = session.catalog().focusLabel;

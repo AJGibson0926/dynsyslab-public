@@ -1,4 +1,5 @@
 #include <dynsyslab/workflow/Solve.hpp>
+#include <dynsyslab/workflow/CurveCluster.hpp>
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/FileDigest.hpp>
@@ -49,11 +50,6 @@ void clip(const json::Value& source, OdeInitialConditionSet& set) {
             value = std::clamp(value, bounds[0], bounds[1]);
         }
     }
-}
-
-std::size_t assignedCluster(std::size_t trajectory, std::size_t trajectories,
-                            std::size_t clusters) {
-    return std::min(clusters - 1, trajectory * clusters / trajectories);
 }
 
 // {"mode": "file", "path": "table.csv", "sha256": "...", "values_sha256": "...", "layout": "rows" |
@@ -267,6 +263,7 @@ std::vector<double> generate(const json::Value& spec,
     if (mode == "continue_from") return continuation(spec, dimension, count);
     if (mode == "archive_states") return archiveStates(spec, dimension, count);
     if (mode == "file") return fileTable(spec, dimension, count);
+    if (mode == "curve") return curveClusterValues(curveCluster(spec, dimension), count);
     if (mode == "concatenate") {
         std::vector<double> result;
         for (const auto& part : spec.at("parts").array()) {
@@ -376,7 +373,7 @@ std::vector<double> generate(const json::Value& spec,
 
 std::vector<std::string> supportedOdeInitialConditionModes() {
     return {"default", "explicit", "uniform", "normal", "sphere", "ellipsoid",
-            "stratified", "grid", "target_tube", "concatenate", "continue_from", "archive_states", "file"};
+            "stratified", "grid", "target_tube", "concatenate", "continue_from", "archive_states", "file", "curve"};
 }
 
 OdeInitialConditionSet resolveOdeInitialConditions(const json::Value& job) {
@@ -392,9 +389,8 @@ OdeInitialConditionSet resolveOdeInitialConditions(const json::Value& job) {
     result.stateLabels = system->descriptor().stateLabels;
     if (result.stateLabels.size() != result.stateDimension)
         result.stateLabels = system->descriptor().stateNames;
-    const std::size_t clusters = std::clamp<std::size_t>(
-        static_cast<std::size_t>(std::max(1.0, root.at("clusters").number(1.0))),
-        1, result.trajectoryCount);
+    const auto sizes = clusterSizes(root, result.trajectoryCount);
+    const std::size_t clusters = sizes.size();
     const auto& clusterSpecs = root.at("cluster_specs").array();
     if (clusterSpecs.empty()) {
         const double repeat = root.at("repeat").number(1.0);
@@ -418,22 +414,11 @@ OdeInitialConditionSet resolveOdeInitialConditions(const json::Value& job) {
     // A null entry inherits the system-wide generator. This lets one Cluster
     // become specialized without perturbing every other proposed IC.
     result.values = generate(root, *system, controlled, result.trajectoryCount);
-    for (std::size_t cluster = 0; cluster < clusters; ++cluster) {
+    std::size_t first = 0;
+    for (std::size_t cluster = 0; cluster < clusters; first += sizes[cluster++]) {
         if (clusterSpecs[cluster].isNull()) continue;
-        std::size_t members = 0;
-        for (std::size_t trajectory = 0; trajectory < result.trajectoryCount; ++trajectory)
-            if (assignedCluster(trajectory, result.trajectoryCount, clusters) == cluster)
-                ++members;
-        const auto generated = generate(clusterSpecs[cluster], *system, controlled, members);
-        std::size_t source = 0;
-        for (std::size_t trajectory = 0; trajectory < result.trajectoryCount; ++trajectory) {
-            if (assignedCluster(trajectory, result.trajectoryCount, clusters) != cluster) continue;
-            std::copy_n(generated.begin() + static_cast<std::ptrdiff_t>(
-                source * result.stateDimension), result.stateDimension,
-                result.values.begin() + static_cast<std::ptrdiff_t>(
-                    trajectory * result.stateDimension));
-            ++source;
-        }
+        const auto generated = generate(clusterSpecs[cluster], *system, controlled, sizes[cluster]);
+        std::copy(generated.begin(), generated.end(), result.values.begin() + std::ptrdiff_t(first * result.stateDimension));
     }
     return result;
 }

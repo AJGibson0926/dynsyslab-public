@@ -152,6 +152,9 @@ class ArchitectureQualityTests(unittest.TestCase):
             "native/src/DenseSdp.cpp",
             "native/src/BilinearKrom.cpp",
             "native/src/CertifiedDesign.cpp",
+            # Ulam transfer spectrum and ergodic diffusion-map units; their public headers are Eigen-free.
+            "native/src/IntervalTransfer.cpp",
+            "native/src/ErgodicQuotientEmbedding.cpp",
         }
         allowed.update(
             path.relative_to(PROJECT_ROOT).as_posix()

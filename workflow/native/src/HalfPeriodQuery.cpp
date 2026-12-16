@@ -50,6 +50,18 @@ json::Value evaluateHalfPeriodMapQuery(const json::Value& request) {
     settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
     for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
     settings.reflection = vectorOf(request.at("reflection"));
+    // Q needs the field's symmetry S f(x, u) = f(S x, -u), which a constant term such as the pendulum's bias torque breaks:
+    // check it at a few states rather than return a map that does not square to P.
+    if (settings.reflection.size() == n)
+        for (const double u : {0.0, 0.7}) for (int k = 1; k <= 3; ++k) {
+            std::vector<double> x(n), sx(n), f(n), g(n);
+            for (std::size_t i = 0; i < n; ++i) { x[i] = 0.1 * k + 0.13 * double(i + 1); sx[i] = settings.reflection[i] * x[i]; }
+            system->rhsWithInput(0.0, x.data(), u, f.data());
+            system->rhsWithInput(0.0, sx.data(), -u, g.data());
+            for (std::size_t i = 0; i < n; ++i)
+                if (!(std::abs(settings.reflection[i] * f[i] - g[i]) <= 1e-9 * (1 + std::abs(f[i]))))
+                    throw std::invalid_argument("half_period_map: the field is not symmetric under the reflection (S f(x, u) != f(S x, -u))");
+        }
 
     json::Value::Object out{{"schema", "dynsyslab.half-period-map/v1"},
                             {"system", system->descriptor().identifier},

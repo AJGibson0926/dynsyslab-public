@@ -1,4 +1,6 @@
 #include "dynsyslab_viewer/Model.hpp"
+#include <functional>
+#include <cwctype>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/core/System.hpp>
 
@@ -68,6 +70,13 @@ Trace traceFrom(const json::Value& value) {
         result.complexValues.emplace_back(real[i], imaginary[i]);
     result.complexPart = static_cast<int>(value.at("complex_part").number(-1));
     result.complexName = value.at("complex_name").string();
+    result.fillArea = value.at("fill_area").boolean();
+    result.hatched = value.at("hatched").boolean();
+    result.colorMap = value.at("color_map").string();
+    result.colorBands = static_cast<int>(value.at("color_bands").number(0));
+    result.contourValues = numbers(value.at("contour_values"));
+    result.contourLevels = numbers(value.at("contour_levels"));
+    result.contourColor = value.at("contour_color").string();
     return result;
 }
 
@@ -115,6 +124,8 @@ Figure figureFrom(const json::Value& value) {
                                 span.at("label").string(), span.at("color").string()});
     result.ordinateLimits = pairFrom(value.at("ordinate_limits"));
     result.focusX = pairFrom(value.at("focus_x"));
+    result.focusY = pairFrom(value.at("focus_y"));
+    result.caption = value.at("caption").string();
     result.identity = value.at("identity").string();
     result.legendPlacement = value.at("legend").string();
     result.legendColumns = static_cast<int>(value.at("legend_columns").number(0));
@@ -124,13 +135,17 @@ Figure figureFrom(const json::Value& value) {
         result.legends.push_back(std::move(legend));
     }
     result.integerXTicks = value.at("integer_x_ticks").boolean(false);
+    result.notes = strings(value.at("notes"));
+    result.prose = strings(value.at("prose"));
+    result.interaction = value.at("interaction").string();
     if (const auto cell = pairFrom(value.at("grid_cell"))) {
         result.gridRow = static_cast<int>(cell->first);
         result.gridColumn = static_cast<int>(cell->second);
     }
     if (const auto& axis = value.at("right_axis"); !axis.isNull())
         result.rightAxis = Figure::RightAxis{axis.at("label").string(), axis.at("scale").number(1),
-            axis.at("offset").number(), pairFrom(axis.at("left_band")), pairFrom(axis.at("right_band"))};
+            axis.at("offset").number(), pairFrom(axis.at("left_band")), pairFrom(axis.at("right_band")), axis.at("color").string()};
+    result.yColor = value.at("y_color").string();
     for (const auto& row : value.at("table").array())
         if (row.array().size() == 2)
             result.table.emplace_back(row.array()[0].string(), row.array()[1].string());
@@ -408,6 +423,27 @@ Catalog Catalog::load(const std::wstring& path) {
     return Catalog::fromJson(json::dump(json::load(path)));
 }
 
+int catalogItemAt(const Catalog& catalog, const std::filesystem::path& source,
+                  const std::function<std::filesystem::path(const CatalogItem&)>& fileOf) {
+    const auto folded = [](const std::filesystem::path& path) {
+        auto text = path.lexically_normal().generic_wstring();
+        std::transform(text.begin(), text.end(), text.begin(), [](wchar_t c) { return static_cast<wchar_t>(std::towlower(c)); });
+        return text;
+    };
+    std::error_code ignored;
+    const auto wanted = folded(std::filesystem::absolute(source, ignored)), name = folded(source.filename());
+    std::vector<std::size_t> namesakes;
+    for (std::size_t index = 0; index < catalog.items.size(); ++index) {
+        const auto file = fileOf(catalog.items[index]);
+        if (folded(file.filename()) != name) continue;
+        if (folded(file) == wanted) return static_cast<int>(index);
+        namesakes.push_back(index);
+    }
+    for (const auto index : namesakes)
+        if (std::filesystem::equivalent(fileOf(catalog.items[index]), source, ignored)) return static_cast<int>(index);
+    return -1;
+}
+
 int Catalog::indexOf(const std::string& id) const {
     const auto found = std::find_if(items.begin(), items.end(), [&](const CatalogItem& item) {
         return item.id == id;
@@ -415,8 +451,9 @@ int Catalog::indexOf(const std::string& id) const {
     return found == items.end() ? -1 : static_cast<int>(found - items.begin());
 }
 
-Payload Payload::load(const std::wstring& path) {
-    const json::Value root = json::load(path);
+Payload Payload::load(const std::wstring& path) { return from(json::load(path)); }
+
+Payload Payload::from(const json::Value& root) {
     if (root.at("schema").string() != "dynsyslab.viewer.payload/v1")
         throw std::runtime_error("Unsupported Viewer payload schema");
     Payload result;

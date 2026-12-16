@@ -14,7 +14,6 @@
 #include <utility>
 
 namespace dynsyslab::workflow {
-namespace {
 
 json::Value configuredSweepWorkers(const std::filesystem::path& archiveRoot) {
     const auto file = archiveRoot / "job_manager" / "sweep-workers.json";
@@ -24,6 +23,8 @@ json::Value configuredSweepWorkers(const std::filesystem::path& archiveRoot) {
     if (targets.empty()) throw std::invalid_argument("The sweep worker preferences contain no default workers");
     return targets;
 }
+
+namespace {
 
 void configureRefinement(json::Value& job, const std::string& strategy) {
     if (strategy == "grid") return;

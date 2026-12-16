@@ -309,7 +309,7 @@ K-ROM the controller reads its coordinate observable as the raw sensor, one coef
 causal-history K-ROM (not `history_exact` or input memory) each window sample is the raw sensor. In both,
 `u_prev` is the input the law returned at the previous sample, the held input under the sampled clock. This is
 how a hydrophone echo, which carries the drive's own pressure, is simulated: for the RPE,
-`{"coefficients": [-1.0], "scale_observable": "radius"}` adds $-C P_\infty r\,u$ (here $C P_\infty \approx 1$)
+`{"coefficients": [-1.0], "scale_observable": "radius"}` adds $-C P_\infty r\thinspace u$ (here $C P_\infty \approx 1$)
 to `far_field_acoustic_echo`. Evidence records the block. Tests: `koopman_feedback_tests` (state coordinates),
 `pipeline_boundary_tests` (history law).
 

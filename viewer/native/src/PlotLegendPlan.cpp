@@ -1,7 +1,7 @@
 #include "PlotLegendPlan.hpp"
 
 #include "PlotLegend.hpp"
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "dynsyslab_viewer/MathText.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 
@@ -49,7 +49,18 @@ Measured measure(Gdiplus::Graphics& graphics, const Figure& figure, std::size_t 
     return m;
 }
 
-// Rows across `width`, in order: as few as a greedy fill needs, the entries then split among them so the widest row is
+// The widths of `columns` aligned columns, row by row.
+std::vector<float> columnWidths(const std::vector<float>& w, std::size_t columns) {
+    std::vector<float> out(std::min(columns, w.size()), 0.0f);
+    for (std::size_t k = 0; k < w.size(); ++k) out[k % columns] = std::max(out[k % columns], w[k]);
+    return out;
+}
+bool columnsFit(const std::vector<float>& w, std::size_t columns, float width) {
+    const auto c = columnWidths(w, columns);
+    return std::accumulate(c.begin(), c.end(), kEntryGap * float(c.size() - 1)) <= width;
+}
+
+// Rows across `width`, in order (Figure::legendColumns entries each when given and they fit): as few as a greedy fill needs, the entries then split among them so the widest row is
 // as narrow as it can be (a balanced partition), which keeps neighbours such as a conjugate pair together. Row starts.
 std::vector<std::size_t> rowStarts(Gdiplus::Graphics& g, const Figure& f, const std::vector<std::size_t>& entries, bool wrap, float width,
                                    const theme::Fonts& fonts, std::vector<float>* heights = nullptr) {
@@ -63,6 +74,15 @@ std::vector<std::size_t> rowStarts(Gdiplus::Graphics& g, const Figure& f, const 
     }
     const std::size_t n = w.size();
     if (!n) return {};
+    if (const auto columns = std::size_t(std::max(0, f.legendColumns)); columns && columnsFit(w, columns, width)) {
+        std::vector<std::size_t> starts;
+        for (std::size_t k = 0; k < n; k += columns) starts.push_back(k);
+        if (heights) {
+            heights->clear();
+            for (const auto k : starts) heights->push_back(*std::max_element(h.begin() + std::ptrdiff_t(k), h.begin() + std::ptrdiff_t(std::min(n, k + columns))));
+        }
+        return starts;
+    }
     const auto span = [&](std::size_t a, std::size_t b) { float s = 0; for (std::size_t k = a; k < b; ++k) s += w[k] + (k > a ? kEntryGap : 0.0f); return s; };
     // best[r][k]: the narrowest widest row splitting the first k entries into r rows
     std::vector<std::vector<float>> best(rows + 1, std::vector<float>(n + 1, INFINITY));
@@ -139,27 +159,27 @@ std::optional<LegendPlan> planLegends(const Figure& figure, const Gdiplus::RectF
     const bool square = figure.square && figure.kind != "phase";
     const float bandWidth = card.Width - 28.0f;
     // The plot and the blocks for entries above (`top`), below, left and beside (`right`).
-    struct Ask { std::vector<std::size_t> top, bottom, left, right; bool wrap = false; };
+    struct Ask { std::vector<std::size_t> top, bottom, left, right; bool wrap = false; float share = 0.5f; };   // share of the card a legend may take
     const auto layout = [&](const Ask& a) -> std::optional<LegendPlan> {
         LegendPlan plan;
         auto plot = frame;
         const float top = a.top.empty() ? 0 : rowsHeight(g, figure, a.top, a.wrap, bandWidth, fonts) + 8.0f;
         const float bottom = a.bottom.empty() ? 0 : rowsHeight(g, figure, a.bottom, a.wrap, bandWidth, fonts) + 8.0f;
-        if (top + bottom > 0.45f * card.Height) return std::nullopt;
+        if (top + bottom > 0.9f * a.share * card.Height) return std::nullopt;
         plot.Y += top; plot.Height -= top + bottom;
         const float side = plot.Height;
         const float right = a.right.empty() ? 0 : columnsWidth(g, figure, a.right, a.wrap, side, fonts);
         const float left = a.left.empty() ? 0 : columnsWidth(g, figure, a.left, a.wrap, side, fonts);
         if ((!a.right.empty() && right <= 0) || (!a.left.empty() && left <= 0)) return std::nullopt;
         const float rightRoom = right > 0 ? right + kBlockGap + colorbarReserve : 0, leftRoom = left > 0 ? left + kBlockGap : 0;
-        if (rightRoom + leftRoom > 0.5f * card.Width) return std::nullopt;
+        if (rightRoom + leftRoom > a.share * card.Width) return std::nullopt;
         plot.X += leftRoom; plot.Width -= leftRoom + rightRoom;
         if (plot.Width < 40 || plot.Height < 40) return std::nullopt;
         if (square) {   // the square beside its legends; the whole group (axis labels, plot, legend) centred in the card
             const float sideLength = std::min(plot.Width, plot.Height), spare = plot.Width - sideLength;
             float x = plot.X + spare / 2.0f;
             if (a.left.empty()) {
-                const float axes = frame.X - card.X, group = axes + sideLength + rightRoom;
+                const float axes = frame.X - card.X, group = axes + sideLength + (rightRoom > 0 ? rightRoom : colorbarReserve);
                 x = card.X + std::max(0.0f, (card.Width - group) / 2.0f) + axes;
             }
             plot = {x, plot.Y + (plot.Height - sideLength) / 2.0f, sideLength, sideLength};
@@ -192,9 +212,16 @@ std::optional<LegendPlan> planLegends(const Figure& figure, const Gdiplus::RectF
                 to.insert(to.end(), chosen.begin(), chosen.end());
                 a.wrap = a.wrap || spec.wrap;
             }
-        if (auto plan = layout(a)) return plan;
+        auto plan = layout(a);
+        // A spectrum's legend stays below it, with or without the pseudospectrum: one layout, one size of square.
+        const bool chosen = figure.settingsBefore.count("legend") != 0;   // in the plot's settings: shown there whatever it costs
+        if (square && figure.kind == "spectrum" && !chosen && plan && plan->plot.Width < 0.6f * std::min(frame.Width, frame.Height))
+            return std::nullopt;   // a small card belongs to the data
+        if (plan) return plan;
         a.wrap = true;
-        return layout(a);   // nullopt: it does not fit, and the legend goes inside
+        if (plan = layout(a); plan || !chosen) return plan;   // nullopt: it does not fit, and the legend goes inside
+        a.share = 0.8f;
+        return layout(a);
     }
     if (legendSpot(figure) != LegendSpot::automatic) return std::nullopt;
     // Automatic: every split of the entries, widest above, and the one that leaves the largest plot.
@@ -237,6 +264,18 @@ void drawLegendBlock(Gdiplus::Graphics& graphics, const Figure& figure, const Le
             rows[r].emplace_back(block.entries[k], measure(graphics, figure, block.entries[k], block.wrap, fonts));
         }
         float y = block.area.Y;
+        std::vector<float> w;
+        for (const auto& r : rows) for (const auto& [e, m] : r) w.push_back(m.width);
+        if (const auto columns = std::size_t(std::max(0, figure.legendColumns)); columns && !w.empty() && columnsFit(w, columns, block.area.Width)) {
+            const auto c = columnWidths(w, columns);   // aligned columns, the whole centred
+            const float left = block.area.X + (block.area.Width - std::accumulate(c.begin(), c.end(), kEntryGap * float(c.size() - 1))) / 2.0f;
+            for (const auto& r : rows) {
+                float x = left, height = 0;
+                for (std::size_t k = 0; k < r.size(); ++k) { draw(r[k].first, r[k].second, x, y); x += c[k] + kEntryGap; height = std::max(height, r[k].second.height); }
+                y += height;
+            }
+            return;
+        }
         for (const auto& r : rows) {
             float width = 0, height = 0;
             for (const auto& [e, m] : r) { width += (width > 0 ? kEntryGap : 0) + m.width; height = std::max(height, m.height); }

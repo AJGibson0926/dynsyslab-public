@@ -1,6 +1,7 @@
 #include <dynsyslab/core/ArchiveIndex.hpp>
 
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/ArchiveLinks.hpp>
 #include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/core/Json.hpp>
 
@@ -266,7 +267,8 @@ bool archiveFile(const std::filesystem::path& path) {
 }
 
 std::size_t removeStaleSolutions(Database& database,
-                                 const std::filesystem::path& archiveRoot) {
+                                 const std::filesystem::path& archiveRoot,
+                                 const ArchiveLinks& links) {
     if (!database.hasTable("solutions")) return 0;
     std::vector<std::string> stale;
     sqlite3_stmt* query{};
@@ -278,7 +280,7 @@ std::size_t removeStaleSolutions(Database& database,
         const std::string stored(reinterpret_cast<const char*>(text));
         auto path = std::filesystem::u8path(stored);
         if (path.is_relative()) path = archiveRoot / path;
-        if (!std::filesystem::is_regular_file(ioPath(path))) stale.push_back(stored);
+        if (!links.contains(path) && !std::filesystem::is_regular_file(ioPath(path))) stale.push_back(stored);
     }
     sqlite3_finalize(query);
     sqlite3_stmt* remove{};
@@ -339,7 +341,7 @@ std::string summarizeArchiveMetadata(const std::string& metadataJson) {
 }
 
 std::vector<ArchiveIndexEntry> loadArchiveIndex(
-    const std::filesystem::path& archiveRoot) {
+    const std::filesystem::path& archiveRoot, const ArchiveLinks* without) {
     if (!std::filesystem::is_regular_file(archiveIndexPath(archiveRoot))) return {};
     Database database(archiveIndexPath(archiveRoot), false);
     std::vector<ArchiveIndexEntry> result;
@@ -355,6 +357,7 @@ std::vector<ArchiveIndexEntry> loadArchiveIndex(
         };
         ArchiveIndexEntry entry;
         entry.relativePath = text(0);
+        if (without && without->containsRelative(entry.relativePath)) continue;
         entry.path = archiveRoot / std::filesystem::u8path(entry.relativePath);
         entry.modifiedTicks = static_cast<std::uint64_t>(sqlite3_column_int64(statement, 1));
         entry.sizeBytes = static_cast<std::uint64_t>(sqlite3_column_int64(statement, 2));
@@ -410,6 +413,7 @@ ArchiveIndexUpdate reconcileArchiveIndex(
     if (!std::filesystem::is_directory(archiveRoot)) return result;
     Database database(archiveIndexPath(archiveRoot));
     auto known = signatures(database);
+    const auto links = ArchiveLinks::of(archiveRoot);
     std::set<std::string> present;
     // Walk and hash outside the write transaction (see indexArchiveFiles); only the row changes hold the lock.
     std::vector<ArchiveIndexEntry> changed;
@@ -418,6 +422,10 @@ ArchiveIndexUpdate reconcileArchiveIndex(
                  archiveRoot, std::filesystem::directory_options::skip_permission_denied);
              walk != std::filesystem::recursive_directory_iterator(); ++walk) {
             const auto& item = *walk;
+            if (walk.depth() < 2 && !links.empty() && links.contains(item.path())) {
+                walk.disable_recursion_pending();
+                continue;
+            }
             // Parameter sweeps are read through their status files (SweepResults.hpp), not indexed.
             if (walk.depth() == 0 && item.is_directory() && item.path().filename() == L"sweeps") {
                 walk.disable_recursion_pending();
@@ -450,7 +458,7 @@ ArchiveIndexUpdate reconcileArchiveIndex(
         sqlite3_prepare_v2(database.value,
             "DELETE FROM archive_objects WHERE relative_path=?", -1, &remove, nullptr);
         std::size_t removedArchiveObjects = 0;
-        for (const auto& item : known) if (!present.count(item.first)) {
+        for (const auto& item : known) if (!present.count(item.first) && !links.containsRelative(item.first)) {
             sqlite3_reset(remove); sqlite3_clear_bindings(remove);
             sqlite3_bind_text(remove, 1, item.first.c_str(), -1, SQLITE_TRANSIENT);
             if (sqlite3_step(remove) == SQLITE_DONE) {
@@ -458,7 +466,7 @@ ArchiveIndexUpdate reconcileArchiveIndex(
             }
         }
         sqlite3_finalize(remove);
-        result.removed += removeStaleSolutions(database, archiveRoot);
+        result.removed += removeStaleSolutions(database, archiveRoot, links);
         if (result.indexed || removedArchiveObjects)
             invalidateCatalogSnapshots(database);
         database.execute("COMMIT");

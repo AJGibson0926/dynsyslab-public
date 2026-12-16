@@ -79,4 +79,7 @@ struct DynamicalKnowledge {
     std::vector<EigenfunctionEntry> eigenfunctions;
     std::vector<SpectralSetEntry> spectralSets;
 };
+// The state box {x0, x1, y0, y1} in which the catalogue draws this system's eigenfunctions ("eigenfunction_domain" in
+// native/catalog/systems/<id>.json); empty when it names none.
+std::vector<double> catalogEigenfunctionDomain(const std::string& identifier);
 } // namespace dynsyslab::core

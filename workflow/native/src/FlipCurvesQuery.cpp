@@ -72,6 +72,8 @@ Setup setup(const json::Value& request, std::size_t levels) {
     for (const auto& p : spec.at("parameters").object()) s.config.parameters[p.first] = p.second.number();
     const auto& driver = spec.at("driver");
     s.config.driver = {driver.at("amplitude").number(), omega / kTwoPi, driver.at("phase_radians").number(0)};
+    if (const auto b = s.config.parameters.find("bias_torque_n_m"); b != s.config.parameters.end() && b->second != 0)
+        throw std::invalid_argument("flip curves: the validated flip curves have no bias torque term; use certify_flips");
     s.system = c::createSystem(s.config);
     const double L = s.config.parameters.at("length_m"), m = s.config.parameters.at("mass_kg"), inertia = m * L * L;
     s.seedBeta = s.config.parameters.at("damping_n_m_s") / inertia;

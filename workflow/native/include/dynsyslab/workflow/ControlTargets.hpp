@@ -19,6 +19,9 @@ namespace dynsyslab::workflow {
 [[nodiscard]] dynsyslab::core::StateTargetFunction resolveControlTarget(
     const json::Value& specification, std::size_t stateDimension);
 
+// Whether a target's "ramp" block asks for a smooth onset.
+[[nodiscard]] bool rampRequested(const json::Value& ramp);
+
 // A target given in the K-ROM's real lifted coordinates (or in the older layout with both members of a
 // conjugate pair, KoopmanSplit.hpp).
 [[nodiscard]] dynsyslab::core::StateTargetFunction resolveLiftedTarget(

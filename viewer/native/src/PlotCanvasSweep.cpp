@@ -2,6 +2,7 @@
 // drawn by SweepPlot into a DIB section. Large plots transform a cached raster during gestures;
 // a cancellable worker queries the spatial hierarchy. Painting never decodes archive samples.
 #include "dynsyslab_viewer/PlotCanvas.hpp"
+#include "dynsyslab_viewer/PlotDragToolbar.hpp"
 
 #include "SweepPlot.hpp"
 #include <commctrl.h>
@@ -115,31 +116,41 @@ void PlotCanvas::paintSweep(HDC target, bool interactive) {
     region.plot = {0, 0, width, height};
     hitRegions_.push_back(region);
     sweepPlot_->setScale(static_cast<float>(GetDpiForWindow(window_)) / 96.0f);
+    // The window keeps its surface from frame to frame: a new one costs as much as drawing the samples.
+    const bool kept = interactive && frameBits_ && frameSize_.cx == width && frameSize_.cy == height;
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(info.bmiHeader);
     info.bmiHeader.biWidth = width; info.bmiHeader.biHeight = -height;   // top-down rows
     info.bmiHeader.biPlanes = 1; info.bmiHeader.biBitCount = 32; info.bmiHeader.biCompression = BI_RGB;
-    void* bits = nullptr;
+    void* bits = frameBits_;
     HDC memory = CreateCompatibleDC(target);
-    HBITMAP section = CreateDIBSection(memory, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HBITMAP section = kept ? frame_ : CreateDIBSection(memory, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
     if (!memory || !section || !bits) {
-        if (section) DeleteObject(section);
+        if (section && !kept) DeleteObject(section);
         if (memory) DeleteDC(memory);
         return;
     }
     const auto previous = SelectObject(memory, section);
+    GdiFlush();   // the last copy to the window has read the surface before it is written again
+    sweepPlot_->setBare(payload_->figures[figure].interaction == "view");
     {
         Gdiplus::Graphics graphics(memory);
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         graphics.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
         sweepPlot_->paint(graphics, static_cast<std::uint32_t*>(bits), width,
-                          Gdiplus::RectF(0, 0, static_cast<float>(width), static_cast<float>(height)), interactive);
+                          Gdiplus::RectF(0, 0, static_cast<float>(width), static_cast<float>(height)),
+                          interactive && payload_->figures[figure].interaction != "none");   // a still picture is whole at once
     }
     BitBlt(target, 0, 0, width, height, memory, 0, 0, SRCCOPY);
     SelectObject(memory, previous);
-    DeleteObject(section); DeleteDC(memory);
+    DeleteDC(memory);
+    if (!interactive) DeleteObject(section);
+    else if (!kept) {
+        dropFrame();
+        frame_ = section; frameBits_ = static_cast<std::uint32_t*>(bits); frameSize_ = {width, height};
+    }
     if (interactive) syncSweepTooltips(sweepPlot_->toolbarTooltips());
-    if (interactive && sweepPlot_->detailPending()) SetTimer(window_, sweepDetailTimer, 16, nullptr);
+    if (interactive && sweepPlot_->detailPending()) SetTimer(window_, sweepDetailTimer, USER_TIMER_MINIMUM, nullptr);
     else KillTimer(window_, sweepDetailTimer);
 }
 
@@ -175,6 +186,7 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
     auto* currentPlot = shownSweepPlot();
     if (!currentPlot) return false;
     auto& plot = *currentPlot;
+    const bool wasVolume = plot.volumeShown();
     const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     bool redraw = false;
     switch (message) {
@@ -184,7 +196,7 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
         // About the cursor: both axes; Ctrl the parameter only; Alt the value only.
         const auto keys = GET_KEYSTATE_WPARAM(wparam);
         redraw = plot.wheel(local, GET_WHEEL_DELTA_WPARAM(wparam), (keys & MK_CONTROL) != 0,
-                            GetKeyState(VK_MENU) < 0);
+                            (gesture::modifiers() & gesture::kAlt) != 0);
         // The sweep owns these bounds. The generic panel zoom also hits the toolbar
         // and would apply ranges computed from a different coordinate transform.
         break;
@@ -193,10 +205,6 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
         hoverSweepTooltip(0);
         SetFocus(window_);
         redraw = plot.pointerDown(point, (wparam & MK_CONTROL) != 0);
-        if (auto selection = plot.takePointSelection()) {
-            sweepPointSelection_ = std::move(selection);
-            PostMessageW(GetParent(window_), kSweepPointSelectedMessage, 0, 0);
-        }
         if (plot.dragging()) SetCapture(window_);
         break;
     case WM_MOUSEMOVE: {
@@ -207,25 +215,38 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
         });
         hoverSweepTooltip(plot.dragging() || hit == sweepTools_.end() ? 0 : std::distance(sweepTools_.begin(), hit) + 1);
         redraw = plot.pointerMove(point);
-        SetCursor(LoadCursorW(nullptr, plot.cursor(point)));
+        gesture::show(plot.pointer(point));
         break;
     }
-    case WM_LBUTTONUP:
+    case WM_RBUTTONDOWN:
+        if (!plot.cancelSweepDrag()) return false;
+        if (GetCapture() == window_) ReleaseCapture();
+        SendMessageW(GetParent(window_), kSweepRangeSelectedMessage, 1, 0);
+        redraw = true;
+        break;
+    case WM_LBUTTONUP: {
+        const bool wasSweepDrag = plot.sweepDragActive();
         redraw = plot.pointerUp(point);
         if (GetCapture() == window_) ReleaseCapture();
         if (auto selection = plot.takeSweepSelection()) {
             sweepSelection_ = std::move(selection);
             PostMessageW(GetParent(window_), kSweepRangeSelectedMessage, 0, 0);
+        } else if (wasSweepDrag) {
+            SendMessageW(GetParent(window_), kSweepRangeSelectedMessage, 1, 0);
         }
         break;
-    case WM_LBUTTONDBLCLK: redraw = plot.doubleClick(point) || plot.pointerDown(point, false); break;   // a second quick click on a button
+    }
+    case WM_LBUTTONDBLCLK:
+        redraw = plot.doubleClick(point) || plot.pointerDown(point, false);
+        if (plot.dragging()) SetCapture(window_);
+        break;
     case WM_XBUTTONDOWN: if (GET_XBUTTON_WPARAM(wparam) != XBUTTON1) return false; redraw = plot.back(); break;
     case WM_KEYDOWN:
         if (plot.toolbarKey(wparam)) redraw = true;
         else if (wparam == VK_BACK) redraw = plot.back();
         else if (wparam == VK_HOME) redraw = plot.reset();
         else if (wparam == 'S') redraw = plot.toggleSweepSelection();
-        else if (wparam == VK_ESCAPE && plot.cancelSweepSelection()) {
+        else if (wparam == VK_ESCAPE && (plot.cancelPointDrag() || plot.cancelSweepSelection())) {
             if (GetCapture() == window_) ReleaseCapture();
             redraw = true;
         }
@@ -234,12 +255,19 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
     case WM_MOUSELEAVE: hoverSweepTooltip(0); redraw = plot.leave(); break;
     case WM_CAPTURECHANGED:
         if (plot.dragging()) {
-            if (!plot.cancelSweepSelection()) plot.pointerUp(point);
+            if (!plot.cancelLegendDrag() && !plot.cancelPointDrag() && !plot.cancelSweepSelection()) plot.pointerUp(point);
             InvalidateRect(window_, nullptr, FALSE);
         }
         return false;
     default: return false;
     }
+    if (auto selection = plot.takePointSelection()) {
+        if (!sweepPointSelection_) PostMessageW(GetParent(window_), kSweepPointSelectedMessage, 0, 0);
+        sweepPointSelection_ = std::move(selection);
+    }
+    if (wasVolume != plot.volumeShown())
+        PostMessageW(GetParent(window_), kSweepBoardLayoutMessage, 0, 0);
+    if (plot.takeCurveSearchRequest()) PostMessageW(GetParent(window_), kSweepFindCurvesMessage, 0, 0);
     if (redraw) InvalidateRect(window_, nullptr, FALSE); // coalesce input; never synchronously paint each mouse message
     return true;
 }
@@ -252,7 +280,7 @@ void PlotCanvas::setLiveResize(bool on) {
 
 void PlotCanvas::dropFrame() {
     if (frame_) DeleteObject(frame_);
-    frame_ = nullptr;
+    frame_ = nullptr; frameBits_ = nullptr;
     frameSize_ = {};
 }
 
@@ -269,6 +297,7 @@ void PlotCanvas::paintWindow(HDC target) {
         DeleteDC(memory);
         return;
     }
+    if (sweepMode()) { DeleteDC(memory); paint(target, true); return; }   // it has its own surface
     HBITMAP bitmap = CreateCompatibleBitmap(target, width, height);
     if (!bitmap) { DeleteDC(memory); paint(target, true); return; }
     const auto previous = SelectObject(memory, bitmap);

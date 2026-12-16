@@ -7,6 +7,7 @@
 
 #include <dynsyslab/workflow/DelaySolve.hpp>
 #include <dynsyslab/workflow/LatticeSolve.hpp>
+#include <dynsyslab/workflow/MapSolve.hpp>
 #include <dynsyslab/workflow/PDESolve.hpp>
 
 #include <cmath>
@@ -43,7 +44,7 @@ bool isSweepJob(const json::Value& job) {
 SweepSettings sweepSettings(const json::Value& job) {
     if (!isSweepJob(job)) throw std::invalid_argument("not a sweep: campaign.enabled with a campaign.sweep object");
     const auto& sweep = job.at("campaign").at("sweep");
-    if (isDelaySolve(job) || isLatticeSolve(job) || isPDESolve(job) || isExtensionModelSolve(job))
+    if (isDelaySolve(job) || isLatticeSolve(job) || isMapSolve(job) || isPDESolve(job) || isExtensionModelSolve(job))
         throw std::invalid_argument("sweeps integrate native ODE systems");
     if (job.at("controller").at("kind").string("none") != "none")
         throw std::invalid_argument("a sweep drives its system through system.driver; set controller.kind none");

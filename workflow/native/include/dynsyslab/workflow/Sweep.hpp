@@ -33,6 +33,9 @@ json::Value sweepList(const std::filesystem::path& archiveRoot);
 // The sweep id of an id or status-file path (the status file's sweep_id).
 [[nodiscard]] std::string resolveSweepId(const std::filesystem::path& archiveRoot, const std::string& idOrPath);
 
+// The worker hosts that take this archive's sweep chunks (job_manager/sweep-workers.json), or ["local"].
+json::Value configuredSweepWorkers(const std::filesystem::path& archiveRoot);
+
 // The point store (core/SweepPointIndex.hpp, in the job store database): every computed orbit
 // (point x start) by content key. A sweep reuses known orbits and computes only the rest.
 // planSweep: planJob of the spec plus sweep_reuse {orbit_count, reused_orbits, orbits_to_compute,
@@ -60,13 +63,14 @@ json::Value indexSolutionArchives(const std::filesystem::path& archiveRoot, cons
 // Label sidecars (core/SweepOrbitLabels.hpp) for every published chunk of `sweeps` (ids, folders or
 // status files) and every long run indexed under the labels `runs`, skipping archives already labelled.
 // Reads samples and final states only; re-sweeps nothing. Returns dynsyslab.sweep-labels/v1 with the
-// count labelled and the seconds spent. docs/architecture/SWEEP_COLOURING.md.
+// count labelled and the seconds spent. Chunks are labelled on up to `threads` threads, in batches written in
+// point order. A root without an ergodic box gets one spanning every sweep listed. docs/architecture/SWEEP_COLOURING.md.
 json::Value labelSweeps(const std::filesystem::path& archiveRoot, const std::vector<std::string>& sweeps,
-                        const std::vector<std::string>& runs);
+                        const std::vector<std::string>& runs, std::size_t threads = 1);
 
 // Writes the root's Psi-clock (core/SweepOrbitLabels.hpp, sweepClockPath) from a file of flip and merge
 // parameters: {flips: [x...] or [{amplitude: A}...], merges: [x...] or {"2": x, ...}, inf}, or an object of
-// such records chosen by `key`. Values are divided by `scale` (a driver amplitude to the axis coordinate).
+// such records chosen by `key`; the reports of the analytic queries flip_cascade and band_merges fit as they are. Values are divided by `scale` (a driver amplitude to the axis coordinate).
 json::Value writeSweepClock(const std::filesystem::path& archiveRoot, const std::filesystem::path& source,
                             const std::string& key, double scale);
 
@@ -83,6 +87,7 @@ json::Value submitSweep(const std::filesystem::path& archiveRoot, const json::Va
 // Submit a denser registered sweep range in plotted coordinates, retaining
 // the original physics, sampling and continuation direction.
 json::Value submitSweepRefinement(const std::filesystem::path& archiveRoot, const json::Value& request);
+[[nodiscard]] json::Value findSweepCurves(const std::filesystem::path& archiveRoot, const json::Value& request);
 json::Value sweepTrajectory(const std::filesystem::path& archiveRoot, const json::Value& request);
 
 }  // namespace dynsyslab::workflow

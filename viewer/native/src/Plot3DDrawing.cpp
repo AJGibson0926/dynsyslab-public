@@ -1,12 +1,15 @@
 #include "Plot3DDrawing.hpp"
+#include "TrajectoryTorusSection.hpp"
+#include "SweepBoard.hpp"
 
 #include "DomainColor.hpp"
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "dynsyslab_viewer/Theme.hpp"
 #include "PlotFigureDrawing.hpp"
 #include "PlotHeatmapBands.hpp"
 #include "PlotSeries.hpp"
 #include "dynsyslab_viewer/MathText.hpp"
+#include "dynsyslab_viewer/SweepLabels.hpp"
 
 #include <algorithm>
 #include <complex>
@@ -40,105 +43,6 @@ std::pair<double, double> finiteRange(const std::vector<double>& values) {
     }
     return std::isfinite(low) ? std::make_pair(low, high)
                               : std::make_pair(0.0, 1.0);
-}
-
-void drawArrow(Gdiplus::Graphics& graphics, const Plot3DControlBounds& area,
-               Plot3DControl control, COLORREF color) {
-    const float cx = static_cast<float>(area.left + area.width * 0.5);
-    const float cy = static_cast<float>(area.top + area.height * 0.5);
-    float dx = 0.0f, dy = 0.0f;
-    if (control == Plot3DControl::orbit_left || control == Plot3DControl::pan_left) dx = -1.0f;
-    if (control == Plot3DControl::orbit_right || control == Plot3DControl::pan_right) dx = 1.0f;
-    if (control == Plot3DControl::orbit_up || control == Plot3DControl::pan_up) dy = -1.0f;
-    if (control == Plot3DControl::orbit_down || control == Plot3DControl::pan_down) dy = 1.0f;
-    Gdiplus::Pen pen(theme::color(color), 1.8f);
-    pen.SetStartCap(Gdiplus::LineCapRound); pen.SetEndCap(Gdiplus::LineCapRound);
-    const Gdiplus::PointF start(cx - dx * 8.0f, cy - dy * 8.0f);
-    const Gdiplus::PointF end(cx + dx * 8.0f, cy + dy * 8.0f);
-    graphics.DrawLine(&pen, start, end);
-    const float px = -dy, py = dx;
-    graphics.DrawLine(&pen, end, {end.X - dx * 6.0f + px * 4.5f,
-                                  end.Y - dy * 6.0f + py * 4.5f});
-    graphics.DrawLine(&pen, end, {end.X - dx * 6.0f - px * 4.5f,
-                                  end.Y - dy * 6.0f - py * 4.5f});
-    const bool orbit = control == Plot3DControl::orbit_left
-        || control == Plot3DControl::orbit_right
-        || control == Plot3DControl::orbit_up
-        || control == Plot3DControl::orbit_down;
-    if (orbit) graphics.DrawArc(&pen, cx - 12.0f, cy - 12.0f, 24.0f, 24.0f,
-                                dx < 0 || dy < 0 ? 35.0f : 215.0f, 110.0f);
-}
-
-void drawProjectionIcon(Gdiplus::Graphics& graphics,
-                        const Plot3DControlBounds& area, COLORREF color) {
-    Gdiplus::Pen pen(theme::color(color), 1.5f);
-    const float x = static_cast<float>(area.left + 11.0);
-    const float y = static_cast<float>(area.top + 11.0);
-    graphics.DrawRectangle(&pen, x, y + 5.0f, 14.0f, 14.0f);
-    graphics.DrawRectangle(&pen, x + 6.0f, y, 14.0f, 14.0f);
-    graphics.DrawLine(&pen, x, y + 5.0f, x + 6.0f, y);
-    graphics.DrawLine(&pen, x + 14.0f, y + 5.0f, x + 20.0f, y);
-    graphics.DrawLine(&pen, x + 14.0f, y + 19.0f, x + 20.0f, y + 14.0f);
-}
-
-void drawHomeIcon(Gdiplus::Graphics& graphics,
-                  const Plot3DControlBounds& area, COLORREF color) {
-    Gdiplus::Pen pen(theme::color(color), 1.7f);
-    const float cx = static_cast<float>(area.left + area.width * 0.5);
-    const float cy = static_cast<float>(area.top + area.height * 0.5);
-    Gdiplus::PointF roof[3]{{cx - 10, cy - 1}, {cx, cy - 10}, {cx + 10, cy - 1}};
-    graphics.DrawLines(&pen, roof, 3);
-    graphics.DrawRectangle(&pen, cx - 7.0f, cy - 1.0f, 14.0f, 11.0f);
-}
-
-void drawGizmos(Gdiplus::Graphics& graphics, const Plot3DViewport& viewport,
-                const Plot3DCamera& camera, Plot3DControl hovered,
-                const theme::Fonts& fonts) {
-    const auto controls = plot3DControls(viewport);
-    for (const auto& control : controls) {
-        const bool active = control.control == hovered;
-        Gdiplus::SolidBrush fill(theme::color(active ? theme::selection
-                                                     : theme::panelRaised, active ? 250 : 224));
-        Gdiplus::Pen border(theme::color(active ? theme::focus : theme::plotBorder,
-                                         active ? 255 : 210), active ? 1.8f : 1.0f);
-        const Gdiplus::RectF area(static_cast<float>(control.left),
-            static_cast<float>(control.top), static_cast<float>(control.width),
-            static_cast<float>(control.height));
-        graphics.FillRectangle(&fill, area); graphics.DrawRectangle(&border, area);
-        const COLORREF icon = active ? theme::accentStrong : theme::plotMuted;
-        if (control.control >= Plot3DControl::orbit_left
-            && control.control <= Plot3DControl::pan_right)
-            drawArrow(graphics, control, control.control, icon);
-        else if (control.control == Plot3DControl::zoom_in
-                 || control.control == Plot3DControl::zoom_out) {
-            Gdiplus::Pen pen(theme::color(icon), 1.8f);
-            const float cx = area.X + area.Width * 0.5f;
-            const float cy = area.Y + area.Height * 0.5f;
-            graphics.DrawLine(&pen, cx - 8, cy, cx + 8, cy);
-            if (control.control == Plot3DControl::zoom_in)
-                graphics.DrawLine(&pen, cx, cy - 8, cx, cy + 8);
-        } else if (control.control == Plot3DControl::toggle_projection)
-            drawProjectionIcon(graphics, control, icon);
-        else if (control.control == Plot3DControl::reset)
-            drawHomeIcon(graphics, control, icon);
-    }
-    if (hovered != Plot3DControl::none) {
-        const auto found = std::find_if(controls.begin(), controls.end(),
-            [&](const auto& value) { return value.control == hovered; });
-        if (found != controls.end()) {
-            const auto label = wide(plot3DControlName(hovered));
-            const float width = 132.0f, height = 25.0f;
-            const float left = std::clamp(static_cast<float>(found->left + found->width - width),
-                static_cast<float>(viewport.left),
-                static_cast<float>(viewport.left + viewport.width - width));
-            const float top = static_cast<float>(found->top + found->height + 4.0);
-            Gdiplus::SolidBrush fill(theme::color(theme::text, 242));
-            graphics.FillRectangle(&fill, left, top, width, height);
-            drawText(graphics, label, {left + 5, top, width - 10, height},
-                     fonts.caption, RGB(255, 255, 255), Gdiplus::StringAlignmentCenter);
-        }
-    }
-    (void)camera;
 }
 
 void drawTriad(Gdiplus::Graphics& graphics, const Plot3DCamera& camera,
@@ -335,9 +239,157 @@ static void drawAxisTicks(Gdiplus::Graphics& graphics, const Plot3DCamera& camer
     }
 }
 
+void drawPlot3DOrientation(Gdiplus::Graphics& g, const Plot3DViewport& viewport,
+    const Plot3DCamera& camera, float scale, Plot3DControl highlighted) {
+    const auto controls = plot3DOrientationControls(viewport, scale);
+    if (controls.front().control == Plot3DControl::none) return;
+    auto state = camera.state();
+    state.panX = state.panY = 0.0;
+    state.zoom = state.xScale = state.yScale = state.zScale = 1.0;
+    state.projection = Plot3DProjection::orthographic;
+    const Plot3DCamera direction(state);
+    const Plot3DBounds cube{{-1,-1,-1},{1,1,1}};
+    const Plot3DViewport icon{controls.front().left + 11*scale, viewport.top + 4*scale, 60*scale, 60*scale};
+    const auto project = [&](Plot3DPoint value) { return point(direction.project(value, cube, icon)); };
+    const auto origin = project({0,0,0});
+    const std::array<Plot3DPoint, 3> axes{{{1,0,0},{0,1,0},{0,0,1}}};
+    const std::array<Gdiplus::Color, 4> colors{Gdiplus::Color(255,171,57,66), Gdiplus::Color(255,34,115,77),
+        Gdiplus::Color(255,51,100,164), Gdiplus::Color(255,63,80,103)};
+    const std::array<const wchar_t*, 4> labels{L"X", L"Y", L"Z", L"\u2302"};
+    const auto saved = g.Save();
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    Gdiplus::SolidBrush centre(Gdiplus::Color(255,83,94,108));
+    g.FillEllipse(&centre, origin.X-2*scale, origin.Y-2*scale, 4*scale, 4*scale);
+    for (int i = 0; i < 3; ++i) {
+        const auto tip = project(axes[i]);
+        Gdiplus::Pen arm(colors[i], 1.6f*scale);
+        Gdiplus::SolidBrush end(colors[i]);
+        g.DrawLine(&arm, origin, tip);
+        g.FillEllipse(&end, tip.X-2.6f*scale, tip.Y-2.6f*scale, 5.2f*scale, 5.2f*scale);
+    }
+    for (std::size_t i = 0; i < controls.size(); ++i) {
+        const auto& control = controls[i];
+        const Gdiplus::RectF box(float(control.left), float(control.top), float(control.width), float(control.height));
+        Gdiplus::SolidBrush fill(Gdiplus::Color(250,247,249,252));
+        Gdiplus::Pen border(highlighted == control.control ? colors[i] : Gdiplus::Color(255,211,218,227), scale);
+        g.FillEllipse(&fill, box);
+        g.DrawEllipse(&border, box);
+        sweepboard::plainText(g, labels[i], box.X+box.Width/2, box.Y+box.Height/2,
+            12*scale, colors[i], Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter);
+    }
+    g.Restore(saved);
+}
+
+namespace {
+void drawTrajectoryTorus(Gdiplus::Graphics& g, const Figure& figure, const Plot3DViewport& viewport,
+    const Plot3DCamera& camera, Plot3DControl hovered) {
+    const auto& torus = *figure.trajectoryTorus;
+    const auto bounds = plot3DBounds(figure);
+    const auto projection = [&](Plot3DPoint value) { return camera.project(value, bounds, viewport); };
+    const auto project = [&](Plot3DPoint value) { return point(projection(value)); };
+    const Gdiplus::RectF clip(float(viewport.left), float(viewport.top), float(viewport.width), float(viewport.height));
+    const auto saved = g.Save();
+    g.SetClip(clip, Gdiplus::CombineModeIntersect);
+    Gdiplus::SolidBrush backdrop(theme::color(theme::plotBackground));
+    g.FillRectangle(&backdrop, clip);
+    constexpr double tau = 6.283185307179586;
+    constexpr int around = 72, cross = 36;
+    const double major = torus.majorRadius, minor = torus.minorRadius;
+    float lowestPixel = static_cast<float>(viewport.top);
+    const auto position = [=](double u, double v) {
+        const double radius = major + minor * std::cos(v);
+        return Plot3DPoint{radius*std::cos(u), radius*std::sin(u), minor*std::sin(v)};
+    };
+    const auto baseDepth = projection({0,0,0}).depth;
+    const auto dx = projection({1,0,0}).depth - baseDepth;
+    const auto dy = projection({0,1,0}).depth - baseDepth;
+    const auto dz = projection({0,0,1}).depth - baseDepth;
+    const auto direction = [&](double u, double v) {
+        return (dx*std::cos(u) + dy*std::sin(u))*std::cos(v) + dz*std::sin(v);
+    };
+    const auto normalScale = std::max(1e-12, std::sqrt(dx*dx + dy*dy + dz*dz));
+    const auto mesh = [&](bool front) {
+        Gdiplus::Pen grid(Gdiplus::Color(front ? 165 : 90, 105, 135, 165), .9f);
+        for (int i = 0; i < around; ++i) {
+            const double a = tau*i/around, b = tau*(i+1)/around;
+            for (int j = 0; j < cross; ++j) {
+                const double c = tau*j/cross, d = tau*(j+1)/cross;
+                const double facing = direction((a+b)/2, (c+d)/2);
+                if ((facing >= 0) != front) continue;
+                const Gdiplus::PointF facet[]{project(position(a,c)), project(position(b,c)),
+                    project(position(b,d)), project(position(a,d))};
+                for (const auto& point : facet) lowestPixel = std::max(lowestPixel, point.Y);
+                const auto opacity = static_cast<BYTE>((front ? 20 : 29)
+                    + 34 * std::abs(facing / normalScale));
+                Gdiplus::SolidBrush fill(Gdiplus::Color(opacity, 124, 154, 183));
+                g.FillPolygon(&fill, facet, 4);
+                if (i % 6 == 0) g.DrawLine(&grid, facet[0], facet[3]);
+                if (j % 6 == 0) g.DrawLine(&grid, facet[0], facet[1]);
+            }
+        }
+    };
+    // Suppress antialias cracks between adjacent translucent mesh cells.
+    g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+    mesh(false);
+    if (const auto sectionGeometry = trajectoryTorusSection(torus)) {
+        const auto section = [&](double u, double z) {
+            return project(sectionGeometry->point(u, z));
+        };
+        const double half = sectionGeometry->halfSide;
+        const Gdiplus::PointF edge[]{section(-half,-half), section(half,-half),
+                                    section(half,half), section(-half,half)};
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        Gdiplus::SolidBrush fill(Gdiplus::Color(90, 165, 194, 219));
+        Gdiplus::Pen grid(Gdiplus::Color(145, 89, 124, 153), .85f);
+        Gdiplus::Pen rim(Gdiplus::Color(220, 64, 94, 125), 1.3f);
+        g.FillPolygon(&fill, edge, 4);
+        for (int i = -3; i <= 3; ++i) {
+            const double offset = half*i/4;
+            g.DrawLine(&grid, section(offset,-half), section(offset,half));
+            g.DrawLine(&grid, section(-half,offset), section(half,offset));
+        }
+        g.DrawPolygon(&rim, edge, 4);
+        for (const auto& point : edge) lowestPixel = std::max(lowestPixel, point.Y);
+    }
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    for (const auto& trace : figure.traces) {
+        Gdiplus::Pen curve(Gdiplus::Color(255, 0, 0, 0), 2.2f);
+        const auto count = std::min({trace.x.size(), trace.y.size(), trace.z.size()});
+        std::vector<Gdiplus::PointF> projected;
+        projected.reserve(count);
+        for (std::size_t i = 0; i < count; ++i)
+            projected.push_back(project({trace.x[i], trace.y[i], trace.z[i]}));
+        if (projected.size() >= 2) g.DrawLines(&curve, projected.data(), static_cast<INT>(projected.size()));
+    }
+    g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+    mesh(true);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    Gdiplus::SolidBrush red(Gdiplus::Color(255,195,35,50));
+    for (const auto& crossing : torus.intersections) {
+        const auto p = project({crossing[0], crossing[1], crossing[2]});
+        g.FillEllipse(&red, p.X-4.5f, p.Y-4.5f, 9.0f, 9.0f);
+    }
+    if (torus.sweepParameter) {
+        std::wostringstream value;
+        value << std::setprecision(10) << *torus.sweepParameter;
+        const auto name = torus.sweepAxis.empty() ? L"Parameter" : sweepboard::utf16(sweepMathLabel(torus.sweepAxis));
+        const float top = std::min(lowestPixel + 10.0f, clip.GetBottom() - 24.0f);
+        drawMathTextPixels(g, name + L" = " + value.str(),
+            {clip.X + 12, top, std::max(1.0f, clip.Width - 24), 22}, 15, RGB(45, 55, 69),
+            Gdiplus::StringAlignmentCenter);
+    }
+    drawPlot3DOrientation(g, viewport, camera, 1.0f, hovered);
+    g.Restore(saved);
+}
+}  // namespace
+
 void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
                 const Plot3DViewport& viewport, const Plot3DCamera& camera,
                 Plot3DControl hoveredControl, const theme::Fonts& fonts) {
+    if (sourceFigure.trajectoryTorus) {
+        drawTrajectoryTorus(graphics, sourceFigure, viewport, camera, hoveredControl);
+        return;
+    }
     // Box-axis plots (stems) honour the value-scale control on their height axis.
     const auto heightScale = plot3DHeightScale(sourceFigure);
     const Figure figure = plot3DDisplayFigure(sourceFigure);
@@ -365,9 +417,11 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
     constexpr int edges[12][2] = {{0,1},{0,2},{1,3},{2,3},{4,5},{4,6},
         {5,7},{6,7},{0,4},{1,5},{2,6},{3,7}};
     Gdiplus::Pen boxPen(theme::color(theme::plotGrid), 1.0f);
-    for (const auto& edge : edges)
-        graphics.DrawLine(&boxPen, point(projected[edge[0]]), point(projected[edge[1]]));
-    drawGroundGuides(graphics, figure, camera, bounds, viewport);
+    if (!figure.fixedBounds3D) {
+        for (const auto& edge : edges)
+            graphics.DrawLine(&boxPen, point(projected[edge[0]]), point(projected[edge[1]]));
+        drawGroundGuides(graphics, figure, camera, bounds, viewport);
+    }
     drawSurfaceAnnotations(graphics, figure, viewport, camera, bounds, fonts, true);
 
     // Translucent function slices (DomainFieldPayload.hpp), farthest plane first; invalid nodes
@@ -470,6 +524,12 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
         Gdiplus::Pen mesh(Gdiplus::Color(150, 20, 20, 20), 1.0f);
         if (q.row % every == 0) graphics.DrawLine(&mesh, polygon[0], polygon[1]);
         if (q.column % every == 0) graphics.DrawLine(&mesh, polygon[0], polygon[3]);
+    }
+
+    if (figure.fixedBounds3D) {
+        drawPlot3DOrientation(graphics, viewport, camera, 1.0f, hoveredControl);
+        graphics.Restore(saved);
+        return;
     }
 
     std::vector<Segment> segments;
@@ -588,18 +648,13 @@ void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& sourceFigure,
         }
     }
 
+    if (figure.plain3D) { graphics.Restore(saved); return; }
     drawTriad(graphics, camera, viewport, fonts);
+    // In the bottom-left margin beside the triad, where the scene does not reach.
     drawText(graphics, cameraText(camera.state()),
-        {static_cast<float>(viewport.left + 10), static_cast<float>(viewport.top + 7),
-         static_cast<float>(std::max(1.0, viewport.width - 204)), 24},
+        {static_cast<float>(viewport.left + 92), static_cast<float>(viewport.top + viewport.height - 22),
+         static_cast<float>(std::max(1.0, viewport.width - 100)), 20},
         fonts.caption, theme::plotMuted);
-    drawText(graphics,
-        L"Drag: rotate   Ctrl / middle-drag: move   Alt / right-drag: zoom   Wheel: zoom   Home: reset",
-        {static_cast<float>(viewport.left + 10),
-         static_cast<float>(viewport.top + viewport.height - 25),
-         static_cast<float>(std::max(1.0, viewport.width - 20)), 20},
-        fonts.caption, theme::plotMuted, Gdiplus::StringAlignmentCenter);
-    drawGizmos(graphics, viewport, camera, hoveredControl, fonts);
     graphics.Restore(saved);
 }
 

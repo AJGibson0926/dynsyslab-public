@@ -16,6 +16,18 @@ Gdiplus::Color viridisColor(double f) {
     const auto mix = [&](int k) { return BYTE(std::lround(viridis[i][k] * (1 - w) + viridis[i + 1][k] * w)); };
     return {255, mix(0), mix(1), mix(2)};
 }
+// twilight (Bechtold, matplotlib 3.0): cyclic, dark at 0, blue below, red above, pale at -pi and pi; 33 equal steps.
+constexpr std::array<std::array<int, 3>, 33> twilight{{{226, 217, 226}, {223, 212, 214}, {216, 199, 190}, {209, 182, 163}, {204, 163, 137},
+    {200, 144, 115}, {194, 124, 99}, {187, 105, 88}, {178, 86, 82}, {166, 69, 80}, {152, 53, 80}, {135, 39, 80}, {116, 30, 79}, {95, 23, 74},
+    {74, 19, 66}, {58, 17, 58}, {47, 20, 54}, {56, 17, 69}, {69, 19, 92}, {81, 27, 119}, {89, 42, 143}, {93, 61, 161}, {94, 81, 173},
+    {95, 100, 181}, {98, 118, 186}, {104, 135, 190}, {114, 151, 193}, {129, 166, 195}, {149, 181, 199}, {172, 194, 204}, {196, 206, 212},
+    {215, 215, 221}, {226, 217, 226}}};
+Gdiplus::Color twilightColor(double f) {
+    f = (1.0 - std::clamp(f, 0.0, 1.0)) * 32.0;   // the table runs from +pi down to -pi
+    const int i = std::min(31, int(f));
+    const auto mix = [&](int k) { return BYTE(std::lround(twilight[i][k] * (1 - (f - i)) + twilight[i + 1][k] * (f - i))); };
+    return {255, mix(0), mix(1), mix(2)};
+}
 double band(const Trace& trace, double fraction) {
     if (trace.colorBands <= 0) return fraction;
     const int n = trace.colorBands;
@@ -63,7 +75,8 @@ void drawHeatmapContours(Gdiplus::Graphics& graphics, const Trace& trace, const 
     const auto state = graphics.Save();
     graphics.SetClip(Gdiplus::RectF(float(t.left), float(t.top), float(t.width), float(t.height)), Gdiplus::CombineModeIntersect);
     graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    const Gdiplus::Pen pen(Gdiplus::Color(220, 0, 0, 0), 1.1f);
+    const auto color = trace.contourColor.empty() ? Gdiplus::Color(220, 0, 0, 0) : theme::plotColor(trace.contourColor, 0);
+    const Gdiplus::Pen pen(color, 1.1f);
     for (const double level : trace.contourLevels) drawLevel(graphics, pen, trace, trace.contourValues, rows, columns, level, t);
     graphics.Restore(state);
 }
@@ -73,6 +86,13 @@ Gdiplus::Color heatmapColor(const Trace& trace, double fraction) {
     fraction = band(trace, std::clamp(fraction, 0.0, 1.0));
     if (trace.colorMap == "viridis") return viridisColor(fraction);
     if (trace.colorMap == "viridis-reversed") return viridisColor(1 - fraction);
+    if (trace.colorMap == "twilight") return twilightColor(fraction);
+    if (trace.colorMap == "signed") {   // blue below the middle, red above, near white at it
+        const double f = 2 * fraction - 1, s = std::abs(f);
+        const double end[3] = {f < 0 ? 33.0 : 178.0, f < 0 ? 102.0 : 24.0, f < 0 ? 172.0 : 43.0};
+        const auto mix = [&](int k) { return static_cast<BYTE>(std::lround(247 + s * (end[k] - 247))); };
+        return {255, mix(0), mix(1), mix(2)};
+    }
     if (trace.colorMap == "gray") {
         const auto shade = static_cast<BYTE>(std::lround(255 * fraction));
         return {255, shade, shade, shade};
@@ -111,7 +131,7 @@ void drawBandedHeatmap(Gdiplus::Graphics& graphics, const Trace& trace, const Pl
                        0.f, 0.f, float(w), float(h), Gdiplus::UnitPixel);
     graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeDefault);
     // Contour lines on every second band edge (marching squares; a saddle cell joins its crossings in order).
-    if (trace.colorBands > 1) {
+    if (trace.colorBands > 1 && trace.contourLevels.empty()) {
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         Gdiplus::Pen pen(Gdiplus::Color(150, 255, 255, 255), 0.7f);
         for (int edge = 2; edge < trace.colorBands; edge += 2)

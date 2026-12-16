@@ -1,7 +1,7 @@
 // Infix text for analytic expressions, e.g. "r^2 * cos(theta) - 0.5*exp(-q1)".
 // Grammar: text := (name '=' expr ';')* expr, where each definition names an intermediate that later
-// text uses by name (shared, not copied); expr := term (('+'|'-') term)*; term := power (('*'|'/') power)*;
-// power := unary ('^' signed-number)?; unary := '-' unary | primary;
+// text uses by name (shared, not copied); expr := term (('+'|'-') term)*; term := unary (('*'|'/') unary)*;
+// unary := '-' unary | '+' unary | power; power := primary ('^' exponent)?, so -x^2 = -(x^2) as in mathematics;
 // primary := number | variable | function '(' expr ')' | '(' expr ')'.
 // Functions: exp, log, sin, cos, tanh, sech, sqrt, atan2(y, x), and the elliptic integrals in the
 // parameter m = k^2: ellipk(m) = K(m), ellipe(m) = E(m), ellipf(phi, m) = F(phi|m),
@@ -85,10 +85,10 @@ private:
         }
     }
     AnalyticExpression term() {
-        auto value = power();
+        auto value = unary();
         for (;;) {
-            if (take('*')) value = value * power();
-            else if (take('/')) value = value / power();
+            if (take('*')) value = value * unary();
+            else if (take('/')) value = value / unary();
             else return value;
         }
     }
@@ -96,7 +96,7 @@ private:
     // variable, a constant expression) is the power function pow; one that depends on the state is
     // exp(exponent log base).
     AnalyticExpression power() {
-        auto base = unary();
+        auto base = primary();
         if (!take('^')) return base;
         skip();
         const auto start = position_;
@@ -117,7 +117,7 @@ private:
     AnalyticExpression unary() {
         if (take('-')) return -unary();
         if (take('+')) return unary();
-        return primary();
+        return power();
     }
     double constantValue(const AnalyticExpression& e, const std::string& what) {
         const double v = e.evaluate(std::vector<double>(e.stateDimension(), std::nan("")).data());

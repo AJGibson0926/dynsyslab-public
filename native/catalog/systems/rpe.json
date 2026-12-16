@@ -1,6 +1,7 @@
 {
  "schema": "dynsyslab.system-catalog/v1",
  "system": "rpe",
+ "eigenfunction_domain": [0.5, 2.0, -3.0, 3.0],
  "description": "Known Koopman eigenfunctions of this system, as data: exact expressions in its state, parameter and dimensionless-group names, with the conditions under which they hold.",
  "references": {
   "byrd": "Byrd and Friedman (1971), Handbook of Elliptic Integrals for Engineers and Scientists, 259.00 and 336-341",
@@ -553,7 +554,7 @@
    ],
    "part": "point",
    "space_label": "C^{<k>}",
-   "label": "\\mathrm{Re}\\,\\lambda < <k>\\,\\lambda_{\\rm slow}",
+   "label": "\\mathrm{Re}\\,\\lambda < <k>\\,\\lambda_{\\mathrm{slow}}",
    "function_space": "C^<k> functions on a neighbourhood of the equilibrium in its basin",
    "multiplicity": "infinite",
    "description": "Re lambda < <k> lambda_slow, with lambda_slow = -viscosity/2",

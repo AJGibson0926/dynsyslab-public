@@ -13,6 +13,7 @@ lightness ramp and the two neutral classes. It never takes rows from the plot.
 | Band count | p: the period of a periodic orbit, else the number of cyclically permuted chaotic bands; a viridis-like ramp for 1, 2, 4, ... starting at a mid-tone violet for 1, distinct hues for windows (3, 5, 6, ...) | labels: period, bands |
 | Slowest resonance | the leading Floquet multiplier z of D P^p: strength = abs(z) in tenths; blue z > 0, red z < 0, violet complex; chaotic orbits on a separate grey ramp of the largest Lyapunov exponent per drive period | labels: resonance |
 | Attractor identity | the attractor: oscillating attractors in blue-green hues, rotating ones in orange-red, running ones in grey; mirror twins share a hue (+ lighter, − darker) | labels, identity |
+| Ergodic component | its ergodic component within the parameter column, placed in the ergodic quotient by two coordinates common to the diagram: the first sets the hue, the second the lightness; dark slate when the orbit's time averages had not converged ([ERGODIC_PARTITION.md](ERGODIC_PARTITION.md)) | ergodic sidecars, `ergodicSweepColours` |
 
 Toggles:
 
@@ -72,19 +73,32 @@ Every colour comes from stored labels. The Viewer computes no dynamics.
 ## Backfill
 
 ```
-dynsyslab-cli sweep labels <sweep>... [--runs LABEL] --archive-root ROOT
+dynsyslab-cli sweep labels <sweep>... [--runs LABEL] [--threads N] --archive-root ROOT
 dynsyslab-cli sweep labels <sweep>... --submit [--every 8] [--priority -10] --archive-root ROOT
 dynsyslab-cli sweep clock flips-merges.json [--key pendulum] [--scale 1] --archive-root ROOT
 ```
 
-`sweep labels` labels every published chunk that has no sidecar yet and adds radices to older sidecars. It is incremental, and a second run over a finished sweep does nothing. Adding radices to every sidecar of the sweep-trial root (about 23,000 orbits) took 75 s on 8 processes, almost all of it reading chunk headers for the orbits' starts.
+`sweep labels` labels every published chunk that has no sidecar yet and adds radices to older sidecars. It also writes each chunk's and run's ergodic averages once (`sweep_ergodic/`, [ERGODIC_PARTITION.md](ERGODIC_PARTITION.md)). It is incremental, and a second run over a finished sweep does nothing. `--threads N` labels chunks on N threads, in batches that are written in point order, so an interrupted run keeps every batch it finished. A root without an ergodic box gets one spanning all the sweeps listed in that first call, so list every sweep of the root when backfilling. Adding radices to every sidecar of the sweep-trial root (about 23,000 orbits) took 75 s on 8 processes, almost all of it reading chunk headers for the orbits' starts.
 
 With `--submit` it queues the same work on the root's job store as `sweep_labels` jobs at a negative priority, so the sweeps' own chunks always go first. It submits one job now and one more after every `every`-th unpublished chunk job of each sweep (`afterany`). The labels therefore follow a running sweep. Jobs with the same sweep list never run together (spec claim), so two of them never race for a sidecar.
 
 `sweep clock` writes `<root>/sweep_labels/clock.json` (`dynsyslab.sweep-clock/v1`) from a file of flips and merges in either form:
 
 - `{flips: [...], merges: [...] or {"2": x, ...}, inf}`;
-- a flip_cascade report with `flips: [{amplitude}]`.
+- a `flip_cascade` report with `flips: [{amplitude}]`;
+- a `band_merges` report: its `clock` has the flips, the located merges (predicted ones where none was located) and the
+  accumulation point. `band_merges` takes the `flip_cascade` report as `cascade`, so the chain from the equations to the
+  marks in the Viewer needs no copied numbers (`MAP_RENORMALIZATION.md`).
+
+A file of the first form may also have `level_zero: {flip, merge}` (symmetry breaking and the crisis that fuses mirror twins)
+and `forks: [{parameter, from, to}]` (the distance from the critical point to its nearest neighbour on superstable orbits, for
+α). `docs/reports/koopman-renormalization-2026-12/cascade-constants-pendulum.json` is an example.
+
+**Cascade constants.** The button beside the log axis, or `+constants`, marks each flip γ_k and merge m_k, writes the measured ratio of
+successive gaps on the brackets between them (they tend to δ), joins flip k+1 to merge k with their gap ratio ρ_k, draws the
+forks with their ratio (α), and lists the sequences with their limits. Deeper levels appear as the view zooms in; the log axis
+shows all of them at equal spacing, which is what self-similarity means. The values come from the clock file, never from
+the picture. Code: `viewer/native/src/CascadeConstants.cpp`, `SweepPlotConstants.cpp`.
 
 `--scale` converts driver amplitudes to the axis coordinate.
 
@@ -116,11 +130,12 @@ build/claude-viewer-bin6/DynSysLabViewer.exe --archive-root research/koopman-ren
 
 ### `--sweep-mode` grammar
 
-`MODE[+clock][+log][+runs]`, in any order after the mode:
+`MODE[+clock][+log][+constants][+runs]`, in any order after the mode:
 
-- `MODE` is one of `sweep`, `address`, `bands`, `resonance` or `attractor` (the five radio buttons);
+- `MODE` is one of `sweep`, `address`, `bands`, `resonance`, `attractor` or `ergodic` (the six radio buttons);
 - `+clock` turns on the Ψ-clock stripes (needs `sweep clock`);
 - `+log` turns on the log axis about the accumulation point (needs `sweep clock` with `inf`);
+- `+constants` draws the cascade's constants on the diagram (below);
 - `+runs` opens the job board as a grid instead of its folded summary.
 
 It applies once, to the first sweep figure that loads. The mode, the toggles, the board's state and
@@ -240,78 +255,18 @@ are absent.
 
 ## Large live diagrams
 
-Large diagrams (over 50,000 samples across the payload) no longer keep every sample in
-both the payload and the plot. `SweepDisplayData` builds an immutable, disk-backed spatial
-hierarchy for each published chunk and displayed page. Chunk path, size, modification time,
-selected orbit rows, plotted component and wrapping identify reusable geometry. Labels and
-colour modes remain separate, so new classifications invalidate the image without rebuilding
-the sample index. Metadata reads use the core `ArchiveSelection.hpp` stored-member API and
-skip large sample arrays. When a chunk records the selected component and wrap period,
-the Viewer can read its stored `value` member without decompressing the full state matrix.
-Indexed trajectories reuse their recorded retained-sample counts.
-Heartbeats share the same geometry and raster revision. New chunks extend
-the display, preserving zoom, navigation history and colour mode.
+Diagrams over 50,000 samples are drawn from columnar display copies of the archives, in frames that start within
+milliseconds of a gesture and gain samples until every one in view has been drawn:
+[SWEEP_DISPLAY.md](SWEEP_DISPLAY.md). Labels and colour modes are separate from the samples, so a new classification
+changes the picture without reading an archive again. New chunks extend the display and keep the zoom, the navigation
+history and the colour mode. The readout shows `refining detail` until the picture is complete, then the exact number of
+points in view.
 
-`SweepLod` uses a balanced k-d hierarchy (Bentley, 1975, [Multidimensional binary search trees
-used for associative searching](https://doi.org/10.1145/361002.361007)). An off-screen chunk is
-rejected before reading its file. A node collapses to an original sample only when its bounding
-box spans at most 0.75 display pixels on each axis; otherwise the query descends to original
-double-precision samples. Counts include all samples represented by collapsed nodes. This is
-a display approximation, never a change to the scientific archives or a certificate. Thin,
-spatially separated branches remain distinct; colours within a subpixel cluster use its
-representative's category. Zooming reveals the original samples and their categories.
-
-One background worker serves each plot with one replaceable pending viewport. A newer gesture
-cancels obsolete work. A publication at the same viewport lets the current frame finish and
-queues only the newest revision. For large fits it renders four independent column ranges
-with overlapping guard pixels. Publishing into one range can reuse the others. A zoomed
-viewport without a covering raster can publish interim frames from the ongoing query.
-The renderer projects the samples once and produces the colour layers together. Switching
-modes changes the layer at the same plot bounds and leaves Reset available.
-Painting clips and transforms the most recent image while the worker runs. The readout shows `refining detail` until a matching
-raster finishes. Back can reuse a completed raster. Reset keeps a separate copy of the last
-overview so the first paint covers more than the old zoomed region. Mouse input invalidates the
-window for a later paint, and the toolbar caches static text and controls between gestures.
-Sweep loading and indexing run on the payload worker. The first payload shows the controls,
-job board and last complete fitted diagram from the Viewer's persistent cache. New single-axis
-wrapped sections stream the archived values into a fitted raster in half-pixel vertical bins,
-at 1600 by 1000 pixels, before constructing the exact indexes needed for deep zoom.
-Address colours preserve their sample phase. The fitted image covers the whole parameter range.
-The cache keeps fitted tiles so a publication rebuilds only the column ranges it changes.
-A newly opened archive with an empty cache needs an initial source scan. The expanded board measures
-each card's full text and lists all assigned chunks. Drag the cards horizontally or use the
-scrollbar to view other sweeps. On a short window, the wheel also scrolls vertically when the
-chunk details exceed the board height. Single-axis diagrams show batches
-of indexed chunks as they become available. The raster is drawn at display resolution with
-fractional pixel coverage and a density-weighted average where colours overlap. Composite change polling
-also runs off the input thread, with only one status check outstanding.
-
-Cache budgets are 16 MiB for decoded chunks, 16 MiB for chunk metadata, 32 MiB for disk pages
-and 32 MiB of completed viewport rasters per plot. Four cached overview strips, the in-flight
-raster, orbit metadata, and up to four chunks being decoded/indexed are additional working
-memory. Interactive rasters are capped at two million pixels. The raster worker uses one
-density sum and three colour sums per active mixed palette per pixel. A flat palette reuses
-the shared density without allocating colour sums. Windows demand-maps small index files
-while visiting them and falls back to the bounded page cache for larger files.
-The full fit and its reusable strips are saved in the Windows Viewer user data directory.
-Display indexes live under the system temporary directory's `viewer_compute_archive`.
-Immutable archive indexes can be reused on restart, up to a 12 GiB disk cache budget.
-A changed archive fingerprint, component, orbit selection, or index version requires a new index.
-Old entries are pruned on startup. Windows keeps indexes pinned while an open plot uses them.
-
-PNG rendering uses the same hierarchy synchronously at the requested image resolution.
-SVG/HTML exports contain a bounded selection of original samples at the output resolution
-(at most 2048 by 2048 cells) and identify the source sample count in the notes; zooming an
-export cannot recover points omitted from that export. Use the native Viewer for deep exploration.
-
-Validation: `dynsyslab_sweep_lod_tests` covers two million samples, thin branches, deep precision,
-off-screen I/O, cache bounds, cancellation and live additions. `dynsyslab_sweep_streaming_tests`
-publishes real chunk archives, checks heartbeat/index reuse, appended data, navigation preservation
-and bounded vector export, and reports 1280 by 720 interactive paint timings during refinement.
-Pass a sweep status file to that executable to probe the full composite, including pan, zoom,
-refresh and Reset. Append `sweep_composite startup-cache` after the status file to time the
-cached first frame in a new process. The native plot cursor test checks overflow scrolling and dragging the job board.
-`dynsyslab_sweep_payload_tests` continues to cover small plots and all existing colour modes.
+Sweep loading runs on the payload worker. The first payload shows the controls, the job board and the last complete
+diagram from the Viewer's persistent cache. The expanded board measures each card's full text and lists all assigned
+chunks. Drag the cards horizontally or use the scrollbar to view other sweeps. On a short window, the wheel also scrolls
+vertically when the chunk details exceed the board height. Composite change polling also runs off the input thread, with
+only one status check outstanding.
 
 ## Limits
 

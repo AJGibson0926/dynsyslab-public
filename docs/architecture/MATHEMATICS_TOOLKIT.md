@@ -421,7 +421,7 @@ phases, mean clock rate, sufficient lower/upper bounds, and the primitive's
 Fourier l1 and mean-square norms. Samples share the same explicit time origin.
 
 The corrected characters are orthonormal with the normalized clock-weighted
-measure $\rho\,dm/\bar\rho$, where $m$ is Haar measure, not generally with
+measure $\rho\thinspace dm/\bar\rho$, where $m$ is Haar measure, not generally with
 unweighted Haar measure. No infinite-limit, Hamiltonian preservation, physical
 embedding, KAM persistence, or spectral-type certificate is asserted.
 

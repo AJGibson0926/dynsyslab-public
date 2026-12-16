@@ -23,6 +23,8 @@ struct PlotColorbar {
 [[nodiscard]] float plotColorbarReserve(const Figure&);
 // The narrow eigenvalue panel has its pseudospectrum bar below the abscissa instead.
 [[nodiscard]] float plotColorbarReserveBelow(const Figure&);
+// The phase colours as one horizontal bar from -pi to pi: the key of panels with Figure::colorKey off.
+void drawPhaseKey(Gdiplus::Graphics&, const Figure& of, const Gdiplus::RectF& area, const theme::Fonts&);
 void drawPlotColorbar(Gdiplus::Graphics&, const Figure&, const Gdiplus::RectF& plot, const theme::Fonts&);
 
 }  // namespace dsl

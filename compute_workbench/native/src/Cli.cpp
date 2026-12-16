@@ -29,6 +29,7 @@
 #include <dynsyslab/workflow/PhaseSpaceQuery.hpp>
 #include <dynsyslab/workflow/SystemKnowledge.hpp>
 #include <dynsyslab/workflow/Plan.hpp>
+#include <dynsyslab/workflow/InputMapDatasets.hpp>
 #include <dynsyslab/workflow/KromValidationPlan.hpp>
 #include <dynsyslab/workflow/KromTrainingPlan.hpp>
 #include <dynsyslab/workflow/Queue.hpp>
@@ -36,6 +37,8 @@
 #include <dynsyslab/core/Fourier.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/ControlDefaults.hpp>
+#include <dynsyslab/core/EstimatorDefaults.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/KoopmanInspection.hpp>
 #include <dynsyslab/core/Json.hpp>
@@ -105,7 +108,8 @@ void importData(const Arguments& args) {
     options.coordinateSystem=args.importCoordinates;
     options.mappedSystem.identifier=args.importSystem;
     options.mappedSystem.preset=args.importPreset;
-    for(const auto& item:json::parse(args.importParameters).object())
+    const auto importParameters=json::parse(args.importParameters);   // outlives the loop over it
+    for(const auto& item:importParameters.object())
         options.mappedSystem.parameters[item.first]=item.second.number();
     const auto result=dynsyslab::core::importLegacyDynBatchCsv(
         std::filesystem::path(args.positional[2]),args.archiveRoot,options);
@@ -281,10 +285,25 @@ int wmain(int argc, wchar_t** argv) {
         else if (command == L"krom-info") {
             if(args.positional.size()!=2)throw std::invalid_argument("krom-info requires a KROM archive");
             std::cout<<json::dump(dynsyslab::core::inspectKoopmanModel(dynsyslab::core::loadKoopmanModel(args.positional[1])))<<'\n';
+        } else if (command == L"control-defaults") {  // what the Solver's and Viewer's forms start from (ControlDefaults.hpp)
+            if(args.positional.size()<3||args.positional.size()>4)throw std::invalid_argument("control-defaults requires a system, a law and, for a Koopman law, optionally a K-ROM archive");
+            dynsyslab::core::SystemConfiguration system;system.identifier=dynsyslab::core::narrow(args.positional[1]);
+            const auto law=dynsyslab::core::narrow(args.positional[2]);
+            if(args.positional.size()==4){const auto krom=dynsyslab::core::loadKoopmanModel(args.positional[3]);std::cout<<json::dump(dynsyslab::core::controlDefaults(law,system,&krom))<<'\n';}
+            else std::cout<<json::dump(dynsyslab::core::controlDefaults(law,system))<<'\n';
+        } else if (command == L"estimator-defaults") {  // what the Solver's Estimator page starts from (EstimatorDefaults.hpp)
+            if(args.positional.size()<2||args.positional.size()>3)throw std::invalid_argument("estimator-defaults requires a system and optionally a K-ROM archive");
+            dynsyslab::core::SystemConfiguration system;system.identifier=dynsyslab::core::narrow(args.positional[1]);
+            if(args.positional.size()==3){const auto krom=dynsyslab::core::loadKoopmanModel(args.positional[2]);std::cout<<json::dump(dynsyslab::core::estimatorDefaults("klqe",system,&krom))<<'\n';}
+            else std::cout<<json::dump(dynsyslab::core::estimatorDefaults("klqe",system))<<'\n';
         } else if (command == L"krom-training-plan") {  // non-executing; see KromTrainingPlan.hpp
             if(args.positional.size()!=2)throw std::invalid_argument("krom-training-plan requires a request JSON file");
             std::cout << json::dump(dynsyslab::workflow::designKromTrainingPlan(
                 json::parse(readText(args.positional[1])))) << std::endl;
+        } else if (command == L"input-map-datasets") {
+            if(args.positional.size()!=2)throw std::invalid_argument("input-map-datasets requires a KROM archive");
+            std::cout << json::dump(dynsyslab::workflow::inputMapDatasets(
+                dynsyslab::core::loadKoopmanModel(args.positional[1]),args.positional[1],args.archiveRoot)) << '\n';
         } else if (command == L"krom-validation-plan") {
             if(args.positional.size()!=2)throw std::invalid_argument("krom-validation-plan requires a KROM archive");
             std::cout << json::dump(dynsyslab::workflow::planAutonomousKoopmanValidation(

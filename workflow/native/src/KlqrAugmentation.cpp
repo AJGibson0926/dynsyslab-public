@@ -1,6 +1,8 @@
 #include "KlqrAugmentation.hpp"
 
 #include <dynsyslab/core/Observability.hpp>
+#include <dynsyslab/workflow/ControlTargets.hpp>
+#include <dynsyslab/workflow/TargetMotion.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -43,7 +45,8 @@ std::vector<double> matrix(const json::Value& v, std::size_t rows, std::size_t c
 core::LiftedOutputChannel channel(const core::KoopmanModel& model, const json::Value& spec, const char* name) {
     const auto reconstruction = spec.at("reconstruction").string("state");
     if (!model.hasReconstruction(reconstruction))
-        throw std::invalid_argument(std::string(name) + ": the KROM has no reconstruction " + reconstruction);
+        throw std::invalid_argument(std::string(name) + ": the KROM has no reconstruction " + reconstruction
+                                    + " (the observable_reconstruction stage fits one)");
     const auto& readout = model.reconstruction(reconstruction);
     auto components = indices(spec.at("components"), "components");
     if (components.empty()) components.push_back(0);
@@ -78,8 +81,20 @@ bool klqrIsStateful(const json::Value& settings) {
     return !settings.at("integral_action").isNull() || !settings.at("pid_correction").isNull();
 }
 
+void applyPIDLaw(core::KoopmanLQRController& controller, const json::Value& settings) {
+    for (const char* key : {"integral_action", "pid_correction", "loop_rate", "moving_target", "Q", "R"})
+        if (!settings.at(key).isNull()) throw std::invalid_argument(std::string("kpid does not read ") + key + "; it takes Kp, Ki and Kd");
+    core::KoopmanPIDLaw law;
+    law.proportional = settings.at("Kp").number(0.0);
+    law.integral = settings.at("Ki").number(0.0);
+    law.derivative = settings.at("Kd").number(0.0);
+    law.derivativeFilterTime = settings.at("derivative_filter_time").number(0.0);
+    law.integratorLimit = settings.at("integrator_limit").number(0.0);
+    controller.setPIDLaw(law);
+}
+
 void applyKlqrAugmentations(core::KoopmanLQRController& controller, const core::KoopmanModel& model,
-                            const json::Value& settings) {
+                            const json::Value& settings, const json::Value& target) {
     const auto m = model.inputDimension();
     if (const auto& spec = settings.at("twist"); !spec.isNull() && !(std::holds_alternative<bool>(spec.storage()) && !spec.boolean(false))) {
         core::KoopmanTwist twist;
@@ -108,6 +123,12 @@ void applyKlqrAugmentations(core::KoopmanLQRController& controller, const core::
         if (rate.size() > 2) throw std::invalid_argument("loop_rate must be a number or [low, high]");
         controller.setLoopRate(rate.front(), rate.back());
     }
+    if (settings.at("moving_target").boolean(false)) {
+        if (klqrIsStateful(settings)) throw std::invalid_argument("moving_target cannot be combined with integral_action or pid_correction");
+        TargetRepetition repeats;
+        if (const auto found = targetRepetition(target, resolveControlTarget(target, model.stateDimension()))) repeats = *found;
+        controller.setMovingTarget(repeats.period, repeats.from);
+    }
     if (const auto& spec = settings.at("integral_action"); !spec.isNull()) {
         core::KoopmanIntegralAction action;
         action.channel = channel(model, spec, "integral_action");
@@ -133,7 +154,7 @@ void applyKlqrAugmentations(core::KoopmanLQRController& controller, const core::
 
 json::Value klqrAugmentationEvidence(const json::Value& settings) {
     json::Value::Object evidence;
-    for (const char* key : {"feedforward", "twist", "loop_rate"})
+    for (const char* key : {"feedforward", "twist", "loop_rate", "moving_target"})
         if (!settings.at(key).isNull()) evidence[key] = settings.at(key);
     if (!settings.at("integral_action").isNull()) evidence["integral_action"] = settings.at("integral_action");
     if (!settings.at("pid_correction").isNull()) evidence["pid_correction"] = settings.at("pid_correction");

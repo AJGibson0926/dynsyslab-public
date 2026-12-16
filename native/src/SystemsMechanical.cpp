@@ -39,11 +39,17 @@ std::unique_ptr<ODESystem> nonlinearPendulum(SystemConfiguration configuration) 
     mass = resolvedParameter(configuration, "mass_kg", mass);
     gravity = resolvedParameter(configuration, "gravity_m_s2", gravity);
     damping = resolvedParameter(configuration, "damping_n_m_s", damping, "N m s");
+    // A constant bias torque b: I theta'' + c theta' + m g l sin(theta) = b + u(t). With I = m g l = 1 this is the RCSJ
+    // model of a current-biased Josephson junction, theta the phase difference and b = I_dc / I_c (Josephson 1962;
+    // Stewart 1968; McCumber 1968; Levi, Hoppensteadt & Miranker 1978). Recorded only when set, so a pendulum without it
+    // keeps its parameter set and fingerprint; the catalogue reads it as 0 (nonlinear_pendulum.json "parameter_defaults").
+    const double bias = configuration.parameters.count("bias_torque_n_m")
+                            ? resolvedParameter(configuration, "bias_torque_n_m", 0.0, "N m") : 0.0;
     const double inertia = mass * length * length;
-    auto rhs = [length, gravity, damping, inertia](double, const double* x, double input,
-                                                   double* out) {
+    auto rhs = [length, gravity, damping, inertia, bias](double, const double* x, double input,
+                                                         double* out) {
         out[0] = x[1];
-        out[1] = -gravity / length * std::sin(x[0]) - damping / inertia * x[1] + input / inertia;
+        out[1] = -gravity / length * std::sin(x[0]) - damping / inertia * x[1] + (bias + input) / inertia;
     };
     auto jacobian = [length, gravity, damping, inertia](double, const double* x) {
         return std::vector<double>{0.0, 1.0, -gravity / length * std::cos(x[0]),
@@ -52,7 +58,8 @@ std::unique_ptr<ODESystem> nonlinearPendulum(SystemConfiguration configuration) 
     auto input = [inertia](const double*) { return std::vector<double>{0.0, 1.0 / inertia}; };
     const auto angle = AnalyticExpression::state(2, 0), omega = AnalyticExpression::state(2, 1);
     // Intrinsic torque = I * zero-input angular acceleration; not acceleration itself.
-    const auto torque = -mass * gravity * length * angle.unary("sin") - damping * omega;
+    auto torque = -mass * gravity * length * angle.unary("sin") - damping * omega;
+    if (bias != 0.0) torque = torque + bias;
     std::vector<Observable> observables{Observable::fromExpressions(
         {"torque", "Intrinsic torque", "N m", "dimensional", {}, false}, {torque})};
     const double torqueScale = mass * gravity * length;

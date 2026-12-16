@@ -176,8 +176,15 @@ PostprocessResult executePostprocess(const json::Value& submitted,
     if (sources.empty() && !job.at("system").isNull() && !stages.empty()) {   // a system's own library, without a record
         PostprocessResult result;
         for (const auto* stage : stages) {
+            if (stage->at("name").string() == "controller_loops") {   // a control law on its plant, before any run
+                methods::checkSettings("controller_loops", stage->at("settings"));
+                auto settings = stage->at("settings");
+                if (settings.at("system").isNull()) settings.object()["system"] = job.at("system");
+                addStepObjects(result, runControllerLoops({}, settings, archiveRoot, job.at("label").string("native-postprocess") + " / controller_loops"), "controller_loops");
+                continue;
+            }
             if (stage->at("name").string() != "eigenfunction_expansion")
-                throw std::invalid_argument("without sources only eigenfunction_expansion (\"library\") runs on a named system");
+                throw std::invalid_argument("without sources only eigenfunction_expansion (\"library\") and controller_loops run on a named system");
             methods::checkSettings("eigenfunction_expansion", stage->at("settings"));
             const auto output = runSystemEigenfunctionExpansion(job.at("system"), stage->at("settings"), archiveRoot,
                                                                 job.at("label").string("native-postprocess") + " / eigenfunction_expansion");

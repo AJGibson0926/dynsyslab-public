@@ -1,7 +1,7 @@
 #include "PlotAxisBands.hpp"
 
 #include "dynsyslab_viewer/MathText.hpp"
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 
 #include <algorithm>
 #include <cmath>

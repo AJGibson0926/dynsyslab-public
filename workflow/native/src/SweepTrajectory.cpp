@@ -77,35 +77,75 @@ StrobeSeed chooseStrobeSeed(const fs::path& root, const json::Value& sweep, doub
 }
 
 struct TrajectoryProjection {
-    json::Value::Array points;
+    json::Value::Array points, crossings;
+    std::size_t period{};
     double branchDistance = std::numeric_limits<double>::infinity();
 };
 
 TrajectoryProjection projectTrajectory(const core::NpzRecord& archive, double period,
-    double phase, double wrap, std::size_t component, double pickedAngle, double settleUntil) {
+    double phase, double wrap, std::size_t component, double pickedAngle, double settleUntil,
+    bool stroboscopic) {
     const auto times = archive.at("time").doubles();
     const auto& state = archive.at("values");
     if (state.shape.size() != 2 || state.shape[0] != times.size() || component >= state.shape[1]
         || times.size() < 17 || times.back() - times.front() < 2 * period) return {};
-    const auto startTime = std::max(settleUntil, times.back() - trajectoryPeriods * period);
-    const auto begin = static_cast<std::size_t>(std::distance(times.begin(),
-        std::lower_bound(times.begin(), times.end(), startTime)));
+    const auto startTime = std::max({settleUntil, times.front(), times.back() - trajectoryPeriods * period});
+    const auto first = std::lower_bound(times.begin(), times.end(), startTime);
+    if (first == times.end()) return {};
+    const auto begin = std::size_t(std::distance(times.begin(), first));
+    for (auto i = begin ? begin - 1 : 0; i + 1 < times.size(); ++i)
+        if (!(times[i+1] > times[i]) || times[i+1] - times[i] > period / 8) return {};
     const auto width = state.shape[1];
     const auto values = state.doubles();
+    const auto point = [&](double stateValue, double drive) {
+        const double theta = tau * std::remainder(stateValue, wrap) / wrap;
+        const double radius = majorRadius + minorRadius * std::cos(theta);
+        return json::Value::Array{radius * std::cos(drive), radius * std::sin(drive), minorRadius * std::sin(theta)};
+    };
     TrajectoryProjection result;
     const auto stride = std::max<std::size_t>(1, (times.size() - begin) / 4000);
-    for (auto i = begin; i < times.size(); i += stride) {
-        if (i + 1 < times.size() && (!(times[i+1] > times[i]) || times[i+1] - times[i] > period / 8))
-            return {};
-        const double stateValue = values[i * width + component];
-        const double theta = tau * std::remainder(stateValue, wrap) / wrap;
-        const double drive = tau * std::remainder(times[i] / period, 1.0) + phase;
-        if (std::abs(std::remainder(times[i] / period, 1.0)) < .08)
-            result.branchDistance = std::min(result.branchDistance,
-                std::abs(std::remainder(stateValue - pickedAngle, wrap)));
-        const double radius = majorRadius + minorRadius * std::cos(theta);
-        result.points.emplace_back(json::Value::Array{radius * std::cos(drive), radius * std::sin(drive), minorRadius * std::sin(theta)});
+    for (auto i = begin; i < times.size(); i += stride)
+        result.points.emplace_back(point(values[i * width + component],
+            tau * std::remainder(times[i] / period, 1.0) + phase));
+
+    // The sweep samples at t = nT. Drive phase on the torus includes the
+    // forcing offset, so the matching meridian is phase, not always zero.
+    std::vector<std::vector<double>> sectionStates;
+    const auto firstCycle = std::ceil(startTime / period - 1e-9);
+    const auto lastCycle = std::floor(times.back() / period + 1e-9);
+    auto sample = times.begin() + begin;
+    for (int cycle = 0; cycle <= int(trajectoryPeriods) && firstCycle + cycle <= lastCycle; ++cycle) {
+        const double t = std::clamp((firstCycle + cycle) * period, times.front(), times.back());
+        sample = std::lower_bound(sample, times.end(), t);
+        if (sample == times.end()) break;
+        const auto hi = std::size_t(sample - times.begin()), lo = hi ? hi - 1 : hi;
+        const double u = hi == lo ? 0.0 : (t - times[lo]) / (times[hi] - times[lo]);
+        std::vector<double> crossing(width);
+        for (std::size_t j = 0; j < width; ++j) {
+            const double a = values[lo * width + j], b = values[hi * width + j];
+            crossing[j] = a + u * (j == component ? std::remainder(b-a, wrap) : b-a);
+        }
+        result.branchDistance = std::min(result.branchDistance, std::abs(std::remainder(crossing[component] - pickedAngle, wrap)));
+        sectionStates.push_back(std::move(crossing));
     }
+    if (!stroboscopic) return result;
+    const auto n = sectionStates.size();
+    const auto close = [&](std::size_t a, std::size_t b) {
+        for (std::size_t j = 0; j < width; ++j) {
+            const auto x = sectionStates[a][j], y = sectionStates[b][j];
+            const auto distance = std::abs(j == component ? std::remainder(x-y, wrap) : x-y);
+            if (!(distance < 2e-4 * (j == component ? 1.0 : std::max({1.0, std::abs(x), std::abs(y)}))))
+                return false;
+        }
+        return true;
+    };
+    for (std::size_t p = 1; 3*p <= n; ++p) {
+        bool repeats = true;
+        for (std::size_t j = n - 2*p; j < n && repeats; ++j) repeats = close(j, j-p);
+        if (repeats) { result.period = p; break; }
+    }
+    for (std::size_t i = result.period ? n-result.period : 0; i < n; ++i)
+        result.crossings.emplace_back(point(sectionStates[i][component], phase));
     return result;
 }
 
@@ -129,6 +169,7 @@ json::Value sweepTrajectory(const fs::path& archiveRoot, const json::Value& requ
     const auto& section = campaign.at("sweep");
     const double wrap = section.at("wrap_period").number();
     const auto component = static_cast<std::size_t>(section.at("value_component").number());
+    const bool stroboscopic = section.at("sampling").string("stroboscopic") == "stroboscopic";
     if (axes.empty() || axes.size() > 2 || !(wrap > 0))
         throw std::invalid_argument("The torus view requires a wrapped coordinate and one or two parameter axes.");
     auto job = source;
@@ -139,7 +180,7 @@ json::Value sweepTrajectory(const fs::path& archiveRoot, const json::Value& requ
         json::setPath(job, axes[1].at("path").string(), slice * axes[1].at("scale").number(1.0));
     }
     const auto& driver = std::as_const(job).at("system").at("driver");
-    const double frequency = driver.at("frequency_hz").number(), phase = driver.at("phase_rad").number();
+    const double frequency = driver.at("frequency_hz").number(), phase = driver.at("phase_rad").number(driver.at("phase_radians").number());
     if (!(frequency > 0.0)) throw std::invalid_argument("The torus view needs a periodic driver with positive frequency.");
     auto system = core::systemInCoordinates(core::createSystem(detail::jobSystemConfiguration(job)),
         std::as_const(job).at("time").at("coordinate_system").string("automatic"));
@@ -165,16 +206,18 @@ json::Value sweepTrajectory(const fs::path& archiveRoot, const json::Value& requ
                 std::abs(header.at("time_scale_to_seconds").number(1.0) - coordinates.secondsPerModelTime) > 1e-12)
                 continue;
             auto projected = projectTrajectory(core::readNpz(entry.path()), period, phase, wrap, component, angle,
-                -std::numeric_limits<double>::infinity());
+                -std::numeric_limits<double>::infinity(), stroboscopic);
             if (!projected.points.empty() && (chosen.empty() || projected.branchDistance < nearest.branchDistance)) {
                 chosen = entry.path();
                 nearest = std::move(projected);
             }
         } catch (const std::exception&) {}
     }
-    const auto result = [](const fs::path& file, bool reused, TrajectoryProjection projected) {
+    const auto result = [&](const fs::path& file, bool reused, TrajectoryProjection projected) {
         return json::Value::Object{{"archive", file.generic_u8string()}, {"reused", reused},
-            {"torus", std::move(projected.points)}, {"major_radius", majorRadius}, {"minor_radius", minorRadius}};
+            {"torus", std::move(projected.points)}, {"major_radius", majorRadius}, {"minor_radius", minorRadius},
+            {"section_phase", stroboscopic ? json::Value(phase) : json::Value{}},
+            {"section_points", std::move(projected.crossings)}, {"sampled_period", double(projected.period)}};
     };
     if (!chosen.empty()) return result(chosen, true, std::move(nearest));
 
@@ -203,7 +246,7 @@ json::Value sweepTrajectory(const fs::path& archiveRoot, const json::Value& requ
     job.at("label") = "sweep-point-trajectory";
     const auto run = executeJob(job, archiveRoot);
     if (run.archives.empty()) throw std::runtime_error("The solver produced no trajectory archive.");
-    auto projected = projectTrajectory(core::readNpz(run.archives.front()), period, phase, wrap, component, angle, settled);
+    auto projected = projectTrajectory(core::readNpz(run.archives.front()), period, phase, wrap, component, angle, settled, stroboscopic);
     return result(run.archives.front(), false, std::move(projected));
 }
 

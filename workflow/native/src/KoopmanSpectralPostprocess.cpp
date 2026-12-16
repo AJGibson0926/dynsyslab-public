@@ -89,7 +89,7 @@ void channelReadouts(c::KoopmanModel& krom,const std::vector<SourceData>& record
         }
         ++at;
     }
-    const auto fitted=c::fitObservableReconstruction(weighted,n,modes,targets,names.size());
+    const auto fitted=c::fitObservableReconstruction(weighted,n,modes,targets,names.size(),0.0,false,c::modesWithoutConjugate(krom));
     for(std::size_t k=0;k<names.size();++k) {
         std::vector<double> channel;for(std::size_t i=0;i<n;++i)channel.push_back(values[i*names.size()+k]);
         krom.setReconstruction(names[k],channelModes({fitted.matrix.begin()+std::ptrdiff_t(k*modes),

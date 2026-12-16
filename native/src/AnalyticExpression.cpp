@@ -1,3 +1,5 @@
+#include <tuple>
+#include <cstring>
 #include <dynsyslab/core/AnalyticExpression.hpp>
 #include <dynsyslab/core/EllipticIntegrals.hpp>
 #include <dynsyslab/core/PolynomialRoots.hpp>
@@ -405,6 +407,80 @@ AnalyticExpression AnalyticExpression::fromJson(const json::Value& value) {
     const double root=value.at("root").number(-1);
     if(root<0||root!=std::floor(root)||root>=double(built.size()))throw std::invalid_argument("invalid expression root");
     return built[std::size_t(root)];
+}
+// Value numbering (Cocke and Schwartz, Programming Languages and Their Compilers, 1970): a step with the operation, the
+// argument slots and the number of an earlier one is that earlier step.
+AnalyticExpression::RealFunction AnalyticExpression::compiled(const std::vector<AnalyticExpression>& expressions) {
+    enum class Op { constant, state, other, negative, power, integerPower, exp, log, sin, cos, tanh, add, subtract, multiply, divide };
+    struct Step { Op op; std::size_t a{}, b{}; double scalar{}; };
+    static const std::map<std::string, Op> ops{{"constant",Op::constant},{"state",Op::state},{"negative",Op::negative},{"power",Op::power},
+        {"exp",Op::exp},{"log",Op::log},{"sin",Op::sin},{"cos",Op::cos},{"tanh",Op::tanh},
+        {"add",Op::add},{"subtract",Op::subtract},{"multiply",Op::multiply},{"divide",Op::divide}};
+    struct Tape { std::vector<Step> steps; std::vector<AnalyticExpression> others; std::vector<std::size_t> roots; };
+    auto tape = std::make_shared<Tape>();
+    std::unordered_map<const Node*, std::size_t> slot;
+    std::map<std::tuple<Op, std::size_t, std::size_t, std::uint64_t>, std::size_t> numbered;
+    std::function<std::size_t(const AnalyticExpression&)> place = [&](const AnalyticExpression& e) -> std::size_t {
+        const auto& n = *e.node_;
+        if (const auto found = slot.find(&n); found != slot.end()) return found->second;
+        const auto op = ops.find(n.operation);
+        Step step{op == ops.end() ? Op::other : op->second};
+        if (step.op == Op::other) {   // a sum or a special function: evaluated as it always is
+            step.a = tape->others.size();
+            tape->others.push_back(e);
+        } else if (step.op == Op::constant) step.scalar = n.scalar;
+        else if (step.op == Op::state) step.a = n.index;
+        else {
+            step.a = place(n.arguments[0]);
+            if (n.arguments.size() > 1) step.b = place(n.arguments[1]);
+            if (step.op == Op::power) {
+                step.scalar = n.scalar;
+                if (n.scalar == std::floor(n.scalar) && std::abs(n.scalar) <= 64) step.op = Op::integerPower;   // by squaring
+            }
+        }
+        std::uint64_t bits;
+        std::memcpy(&bits, &step.scalar, sizeof bits);
+        const auto [at, added] = numbered.try_emplace({step.op, step.a, step.b, bits}, tape->steps.size());
+        if (added) tape->steps.push_back(step);
+        return slot[&n] = at->second;
+    };
+    for (const auto& e : expressions) tape->roots.push_back(place(e));
+    return [tape](const double* x, double* out) {
+        const auto& steps = tape->steps;
+        // Expressions nest (an `other` step evaluates one), so each call takes its own piece of the thread's buffer.
+        thread_local std::vector<std::vector<double>> buffers;
+        thread_local std::size_t depth = 0;
+        if (buffers.size() <= depth) buffers.emplace_back();
+        struct Level { std::vector<double> own; Level() : own(std::move(buffers[depth++])) {} ~Level() { buffers[--depth] = std::move(own); } } level;
+        level.own.resize(steps.size());
+        double* v = level.own.data();
+        for (std::size_t k = 0; k < steps.size(); ++k) {
+            const auto& s = steps[k];
+            switch (s.op) {
+            case Op::constant: v[k] = s.scalar; break;
+            case Op::state: v[k] = x[s.a]; break;
+            case Op::other: v[k] = tape->others[s.a].evaluate(x); break;
+            case Op::negative: v[k] = -v[s.a]; break;
+            case Op::power: v[k] = std::pow(v[s.a], s.scalar); break;
+            case Op::integerPower: {
+                double base = v[s.a], r = 1;
+                for (int m = static_cast<int>(std::abs(s.scalar)); m; m >>= 1, base *= base) if (m & 1) r *= base;
+                v[k] = s.scalar < 0 ? 1.0 / r : r;
+                break;
+            }
+            case Op::exp: v[k] = std::exp(v[s.a]); break;
+            case Op::log: v[k] = std::log(v[s.a]); break;
+            case Op::sin: v[k] = std::sin(v[s.a]); break;
+            case Op::cos: v[k] = std::cos(v[s.a]); break;
+            case Op::tanh: v[k] = std::tanh(v[s.a]); break;
+            case Op::add: v[k] = v[s.a] + v[s.b]; break;
+            case Op::subtract: v[k] = v[s.a] - v[s.b]; break;
+            case Op::multiply: v[k] = v[s.a] * v[s.b]; break;
+            case Op::divide: v[k] = v[s.a] / v[s.b]; break;
+            }
+        }
+        for (std::size_t i = 0; i < tape->roots.size(); ++i) out[i] = v[tape->roots[i]];
+    };
 }
 // The tape: nodes in an order where each comes after its arguments, each evaluated once per call.
 AnalyticExpression::ComplexFunction AnalyticExpression::complexified(const std::vector<AnalyticExpression>& expressions) {

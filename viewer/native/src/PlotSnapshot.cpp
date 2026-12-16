@@ -35,6 +35,8 @@ Value figureValue(const Figure& figure, bool samples) {
         {"dashboard_page",static_cast<double>(figure.dashboardPage)},
         {"grid_span",static_cast<double>(figure.gridSpan)},{"row_span",static_cast<double>(figure.rowSpan)}};
     if (figure.focusX) result["focus_x"] = numbers({figure.focusX->first, figure.focusX->second});
+    if (figure.focusY) result["focus_y"] = numbers({figure.focusY->first, figure.focusY->second});
+    if (!figure.caption.empty()) result["caption"] = scientificMathLabel(figure.caption);
     if (!figure.identity.empty()) result["identity"] = figure.identity;
     if (!figure.legendPlacement.empty()) result["legend"] = figure.legendPlacement;
     if (figure.legendColumns > 0) result["legend_columns"] = static_cast<double>(figure.legendColumns);
@@ -49,11 +51,13 @@ Value figureValue(const Figure& figure, bool samples) {
     }
     if (figure.integerXTicks) result["integer_x_ticks"] = true;
     if (figure.gridRow >= 0) result["grid_cell"] = numbers({double(figure.gridRow), double(figure.gridColumn)});
+    if (!figure.yColor.empty()) result["y_color"] = figure.yColor;
     if (figure.rightAxis) {
         const auto& axis = *figure.rightAxis;
         Value::Object right{{"label",axis.label},{"scale",axis.scale},{"offset",axis.offset}};
         if (axis.leftBand) right["left_band"] = numbers({axis.leftBand->first, axis.leftBand->second});
         if (axis.rightBand) right["right_band"] = numbers({axis.rightBand->first, axis.rightBand->second});
+        if (!axis.color.empty()) right["color"] = axis.color;
         result["right_axis"] = std::move(right);
     }
     if (!figure.table.empty()) {

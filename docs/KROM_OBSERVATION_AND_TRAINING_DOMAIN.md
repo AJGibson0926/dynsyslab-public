@@ -12,6 +12,9 @@ not justify extrapolation beyond it.
 
 ## Observation-map workflow
 
+A real observable needs both members of a conjugate pair. For a K-ROM holding one of them, every readout fit uses
+$h=\mathrm{Re}(c\thinspace\psi)$ with $c=a+\bar b$ from $h\approx a\psi+b\bar\psi$, so it reads the same values as the pair.
+
 The native `observable_reconstruction` post-processing method fits the
 ridge-regularized affine real-coordinate decoder
 

@@ -3,6 +3,7 @@
 
 #include <dynsyslab/workflow/DelaySolve.hpp>
 #include <dynsyslab/workflow/LatticeSolve.hpp>
+#include <dynsyslab/workflow/MapSolve.hpp>
 #include <dynsyslab/workflow/PDESolve.hpp>
 
 #include <stdexcept>
@@ -20,6 +21,8 @@ SolveResult executeSingleSolve(
         return executeExtensionModelSolve(job, archiveRoot, progressPath, execution);
     if (isDelaySolve(job))
         return executeDelaySolve(job, archiveRoot, progressPath, execution);
+    if (isMapSolve(job))
+        return executeMapSolve(job, archiveRoot, progressPath, execution);
     if (isLatticeSolve(job))
         return executeLatticeSolve(job, archiveRoot, progressPath, execution);
     if (isPDESolve(job))

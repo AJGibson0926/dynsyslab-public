@@ -1,246 +1,220 @@
+// The sweep plot's sample store, refiner and worker: every sample counted once at any zoom, frames that only gain
+// samples, chunks read when a view needs them, and the newest view winning.
 #include "../src/SweepLod.hpp"
+#include "../src/SweepRefiner.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <numeric>
+#include <random>
 #include <stdexcept>
 #include <thread>
 
 namespace {
+using namespace dsl;
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
-std::shared_ptr<dsl::SweepLodData> data(const std::shared_ptr<const dsl::SweepLodTree>& tree) {
-    auto result = std::make_shared<dsl::SweepLodData>();
-    dsl::SweepOrbitStyle style; style.category = {0, 1, 2, 3, 4};
-    result->add({tree, {style}}); return result;
+std::shared_ptr<SweepLodData> data(const std::shared_ptr<const SweepSamples>& samples) {
+    auto result = std::make_shared<SweepLodData>();
+    SweepOrbitStyle style; style.category = {0, 1, 2, 3, 4};
+    result->add({samples, {style}});
+    return result;
+}
+SweepSamples::Source twoPoints(std::string identity, bool persistent, SweepSamples::Load load) {
+    return {std::move(identity), {{0.125, 0, 1, 0, 0}, {0.875, 1, 1, 0, 1}}, 2.0, std::move(load), persistent};
+}
+void settle(const SweepRasterWorker& worker) {
+    for (int i = 0; i < 20000 && worker.pending(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    require(!worker.pending(), "the worker settles");
+}
+double difference(const SweepRaster& a, const SweepRaster& b) {
+    double sum = 0;
+    for (std::size_t i = 0; i < a.pixels.size(); ++i) for (int s = 0; s < 32; s += 8)
+        sum += std::abs(int((a.pixels[i] >> s) & 255) - int((b.pixels[i] >> s) & 255));
+    return sum / (4.0 * a.pixels.size());
 }
 }
+
 int main() {
     try {
-        // Releasing the last tree forces acquire() to reopen the index from disk.
-        // A cache hit must not call the archive decoder.
-        const auto diskKey = "test-reopen-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        const auto key = "test-reopen-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        const SweepRasterRequest everything{nullptr, {{0, 1, -1, 1}, 64, 64}, {0x257de0}, 0};
+        const auto render = [](SweepRasterRequest request, std::shared_ptr<const SweepLodData> from) {
+            request.data = std::move(from);
+            return renderSweepRaster(request);
+        };
+
+        // Persistent columns survive the object: reopening must not read the archive again.
         {
-            auto first = dsl::SweepLodTree::acquire(diskKey, [] {
-                return std::vector<dsl::SweepPoint>{{0.125, 0.75, 0, 0}, {0.875, 0.25, 0, 1}};
-            }, true);
-            require(first && first->count() == 2, "persistent index initial creation");
+            const auto first = SweepSamples::open(twoPoints(key, true, [] { return std::vector<double>{0.75, -0.25}; }));
+            require(render(everything, data(first))->visible == 2, "columns converted on first use");
         }
-        auto reopened = dsl::SweepLodTree::acquire(diskKey, []() -> std::vector<dsl::SweepPoint> {
-            throw std::runtime_error("persistent index reopened archive");
-        }, true);
-        dsl::SweepLodStats reopenStats;
-        std::uint64_t found = 0;
-        reopened->visit({{0, 1, 0, 1}, 64, 64, false, 0},
-            [&](const dsl::SweepPoint&, std::uint64_t count) { found += count; }, {}, reopenStats);
-        require(found == 2, "persistent header offset preserves the sample blocks");
+        const auto reopened = SweepSamples::open(twoPoints(key, true, []() -> std::vector<double> {
+            throw std::runtime_error("cached columns reopened the archive"); }));
+        require(render(everything, data(reopened))->visible == 2, "cached columns are complete");
+        require(std::abs(reopened->resident()->value(0) - 0.75) < 1e-13, "columns resolve 48 bits of the range");
 
-        using namespace dsl;
         int decodes = 0;
-        auto deferred = SweepLodTree::defer(diskKey + "-deferred", 2, {0, 1, 0, 1}, [&] {
-            ++decodes;
-            return std::vector<SweepPoint>{{0.125, 0.75, 0, 0}, {0.875, 0.25, 0, 1}};
-        });
-        auto deferredRequest = SweepRasterRequest{data(deferred), {{2, 3, 2, 3}, 64, 64, false, 0}, {0x257de0}, 0};
-        require(renderSweepRaster(deferredRequest)->visible == 0 && decodes == 0,
-            "startup metadata and offscreen viewports do not decode the deferred chunk");
-        deferredRequest.projection.view = {0, 1, 0, 1};
-        require(renderSweepRaster(deferredRequest)->visible == 2 && decodes == 1,
-            "the visible viewport lazily acquires the exact index");
-        require(renderSweepRaster(deferredRequest)->visible == 2 && decodes == 1,
-            "subsequent views retain the acquired index");
+        const auto deferred = data(SweepSamples::open(twoPoints(key + "-deferred", false,
+            [&] { ++decodes; return std::vector<double>{0.75, -0.25}; })));
+        auto request = everything;
+        request.projection.view = {2, 3, -1, 1};
+        require(render(request, deferred)->visible == 0 && decodes == 0, "a view beside a chunk does not read it");
+        require(render(everything, deferred)->visible == 2 && render(everything, deferred)->visible == 2 && decodes == 1,
+            "a chunk is read once, when first drawn");
 
+        // An unreadable chunk is reported and the others are drawn.
+        auto damaged = data(SweepSamples::open(twoPoints(key + "-damaged", false,
+            []() -> std::vector<double> { throw std::runtime_error("damaged chunk"); })));
+        damaged->add({reopened, {SweepOrbitStyle{}}});
+        const auto partial = render(everything, damaged);
+        require(partial->visible == 2 && partial->complete && partial->error == "damaged chunk", "a damaged chunk is named, not fatal");
+
+        // Angles: the seam is the overflow of the fixed-point codes; unwrapped storage gives the same counts.
         constexpr double period = 6.283185307179586;
-        auto wrapped = SweepLodTree::acquire("signed-angle-seam", [] {
-            return std::vector<SweepPoint>{{0.4, 3.0, 0, 0}, {0.6, -3.0, 0, 1},
-                {0.6, -2.0, 0, 2}, {0.6, 2.0, 0, 3}};
-        });
-        auto wrappedRequest = SweepRasterRequest{data(wrapped), {{0, 1, 2.75, 3.55}, 64, 64, false, 0}, {0x257de0}, 0};
-        wrappedRequest.projection.valuePeriod = period;
-        require(renderSweepRaster(wrappedRequest)->visible == 2, "the raster finds samples from both sides of the seam");
-        wrappedRequest.projection.view.y1 = wrappedRequest.projection.view.y0 + period;
-        require(renderSweepRaster(wrappedRequest)->visible == 4, "a rolled full period includes every sample once");
+        for (const double stored : {period, 0.0}) {
+            const auto seam = data(SweepSamples::fromPoints({{0.4, 3.0, 0, 0}, {0.6, -3.0, 0, 1}, {0.6, -2.0, 0, 2}, {0.6, 2.0, 0, 3}}, stored));
+            auto across = everything;
+            across.projection.view = {0, 1, 2.75, 3.55};
+            across.projection.valuePeriod = period;
+            require(render(across, seam)->visible == 2, "a view across the seam finds samples from both sides");
+            across.projection.view.y1 = across.projection.view.y0 + period;
+            require(render(across, seam)->visible == 4, "a rolled full period includes every sample once");
+        }
 
-        auto tree = SweepLodTree::acquire("small-precision", [] {
-            return std::vector<SweepPoint>{{1.082840270601, -1, 0, 0}, {1.082840270602, 1, 0, 1},
-                {1.082840270601, -1, 0, 2}, {2, 100, 0, 3}, {NAN, 0, 0, 4}};
-        });
-        require(tree->count() == 4, "nonfinite samples excluded, duplicate samples retained");
-        auto reused = SweepLodTree::acquire("small-precision", []() -> std::vector<SweepPoint> {
-            throw std::runtime_error("immutable chunk was decoded again");
-        });
-        require(reused == tree, "live refresh reuses the immutable spatial index");
-        SweepRasterRequest request{data(tree), {{1.0828402706005, 1.0828402706025, -2, 2}, 200, 100}, {0x257de0}, 0};
-        auto image = renderSweepRaster(request);
-        require(image->visible == 3, "viewport excludes off-screen outlier and counts duplicate samples");
+        const auto precise = data(SweepSamples::fromPoints({{1.082840270601, -1, 0, 0}, {1.082840270602, 1, 0, 1},
+            {1.082840270601, -1, 0, 2}, {2, 100, 0, 3}, {NAN, 0, 0, 4}}));
+        require(precise->count == 4, "nonfinite samples excluded, duplicate samples retained");
+        request = {nullptr, {{1.0828402706005, 1.0828402706025, -2, 2}, 200, 100}, {0x257de0}, 0};
+        const auto deep = render(request, precise);
+        require(deep->visible == 3, "viewport excludes off-screen outlier and counts duplicate samples");
         std::size_t left = 0, right = 0;
-        for (int y = 0; y < 100; ++y) for (int x = 0; x < 200; ++x)
-            if (image->pixels[y * 200 + x]) (x < 100 ? left : right)++;
+        for (int y = 0; y < 100; ++y) for (int x = 0; x < 200; ++x) if (deep->pixels[y * 200 + x]) (x < 100 ? left : right)++;
         require(left && right, "deep zoom retains double precision and separates nearby branches");
-        request.projection.view = {9, 10, 9, 10};
-        image = renderSweepRaster(request);
-        require(image->visible == 0 && image->stats.nodes == 0 && image->stats.bytesRead == 0, "offscreen chunks incur no data reads");
 
-        // Dense branches plus one narrow outlier: overview must retain it, and zoom reveals the
-        // original samples rather than a permanently thinned reservoir.
-        constexpr std::size_t n = 2u * 1024u * 1024u;
-        auto dense = SweepLodTree::acquire("dense", [n] {
-            std::vector<SweepPoint> p; p.reserve(n + 1);
-            for (std::size_t i = 0; i < n; ++i) p.push_back({double(i % 2048) / 2048, double((i / 2048) % 1024) / 1024, 0, std::uint32_t(i)});
-            p.push_back({0.501, 3, 0, 0}); return p;
-        });
-        request = {data(dense), {{-0.01, 1.01, -0.01, 3.01}, 256, 256}, {0x257de0}, 0};
-        image = renderSweepRaster(request);
-        require(image->visible == n + 1, "overview accounts for every original sample");
+        // Zooms past the 32-bit plane read the low plane: 1e-11 of the range is still several pixels.
+        const auto fine = data(SweepSamples::fromPoints({{0.5, -3, 0, 0}, {0.5, 0.1, 0, 1}, {0.5, 0.1 + 4e-11, 0, 2}, {0.5, 3, 0, 3}}));
+        const auto closeUp = render({nullptr, {{0, 1, 0.1 - 2e-11, 0.1 + 6e-11}, 1, 80}, {0x257de0}, 0}, fine);
+        std::vector<int> rows;
+        for (int y = 0; y < 80; ++y) if (closeUp->pixels[y]) rows.push_back(y);
+        require(closeUp->visible == 2 && rows.size() >= 2 && std::abs(rows.back() - rows.front() - 40) <= 2, "the low plane resolves 1e-11 of the range");
+
+        // Dense data with one outlier: exact counts at any view, capped opacity, nothing dropped.
+        constexpr std::size_t orbits = 2048, each = 1024;
+        std::vector<SweepPoint> points;
+        points.reserve(orbits * each + 1);
+        for (std::uint32_t o = 0; o < orbits; ++o) for (std::uint32_t i = 0; i < each; ++i)
+            points.push_back({double(o) / orbits, double((i * 389) % each) / each, 0, o * std::uint32_t(each) + i});
+        points.push_back({0.501, 3, 0, 0});
+        const auto dense = data(SweepSamples::fromPoints(points));
+        request = {nullptr, {{-0.01, 1.01, -0.01, 3.01}, 256, 256}, {0x257de0}, 0};
+        auto image = render(request, dense);
+        require(image->visible == orbits * each + 1 && image->stats.samples == orbits * each + 1, "a settled raster reads every sample exactly once");
         require(std::none_of(image->pixels.begin(), image->pixels.end(), [](auto pixel) { return (pixel >> 24) > 169; }),
-                "the final raster caps display opacity without dropping samples");
-        std::cout << "overview work: " << image->stats.samples << " leaves, " << image->stats.aggregates << " aggregates, " << image->milliseconds << " ms\n";
-        require(image->stats.aggregates > 0 && image->stats.samples < n / 2, "overview selects a coarser level instead of scanning all samples");
+            "display opacity is capped");
         bool spike = false;
         for (int y = 0; y < 5; ++y) for (int x = 0; x < 256; ++x) spike |= image->pixels[y * 256 + x] != 0;
-        require(spike, "isolated thin branch remains visible in overview");
-        std::cout << "overview: " << n + 1 << " samples, " << image->stats.samples << " leaf visits, "
-            << image->stats.nodes << " nodes, " << image->milliseconds << " ms\n";
+        require(spike, "an isolated sample remains visible in the overview");
+        std::cout << "overview: " << image->visible << " samples, " << image->milliseconds << " ms\n";
         request.projection.view = {0.5, 0.502, 0.5, 0.502};
-        image = renderSweepRaster(request);
+        image = render(request, dense);
         std::size_t expected = 0;
-        for (std::size_t i = 0; i < n; ++i) {
-            double x = double(i % 2048) / 2048, y = double((i / 2048) % 1024) / 1024;
-            expected += x >= 0.5 && x <= 0.502 && y >= 0.5 && y <= 0.502;
+        for (const auto& p : points) expected += p.x >= 0.5 && p.x <= 0.502 && p.y >= 0.5 && p.y <= 0.502;
+        require(image->visible == expected && image->stats.orbits <= 6, "a narrow view reads only its own orbits");
+
+        // Frames improve: each is closer to the settled one than noise of the first, and the estimate is unbiased.
+        std::mt19937 random(7);
+        std::vector<SweepPoint> noise;
+        for (std::uint32_t o = 0; o < 6000; ++o) {
+            const double x = o / 6000.0;
+            for (std::uint32_t i = 0; i < 512; ++i) {
+                const double u = std::uniform_real_distribution<>(0, 1)(random);
+                noise.push_back({x, u * u * (0.3 + 0.7 * x), 0, o * 512 + i});
+            }
         }
-        require(image->visible == expected, "deep viewport count matches original samples exactly");
-        require(image->stats.samples < 1000, "deep zoom reads only nearby leaves");
-        std::cout << "detail: " << image->visible << " samples, " << image->stats.samples << " leaf visits, " << image->milliseconds << " ms\n";
-        require(SweepLodTree::residentBytes() <= SweepLodTree::cacheBudget, "resident disk pages obey memory budget");
-        auto narrow = SweepLodTree::acquire("different-axis-units", [] {
-            std::vector<SweepPoint> points;
-            for (std::uint32_t i = 0; i < 131072; ++i)
-                points.push_back({1 + 1e-9 * double(i % 512) / 512, double(i / 512) / 256, 0, i});
-            return points;
-        });
-        const auto narrowImage = renderSweepRaster({data(narrow), {{1, 1.000000001, 0, 1}, 32, 32}, {0x257de0}, 0});
-        require(narrowImage->visible == 131072 && narrowImage->stats.samples < 131072 / 8,
-            "spatial hierarchy normalizes different parameter/state units");
+        const auto chaotic = data(SweepSamples::fromPoints(noise));
+        request = {chaotic, {{0, 1, 0, 1}, 120, 90}, {0x257de0}, 0};
+        const auto exact = renderSweepRaster(request);
+        SweepRefiner refiner(true);
+        refiner.begin(request);
+        std::vector<double> errors;
+        SweepRaster frame;
+        bool done = false;
+        while (!done) {
+            done = refiner.refine(SweepRefiner::Clock::now());   // the least work possible per frame
+            refiner.compose(frame);
+            errors.push_back(difference(frame, *exact));
+        }
+        require(errors.size() >= 6 && errors.back() == 0 && frame.visible == exact->visible, "refinement ends in the exact raster");
+        require(errors[errors.size() / 2] < 0.7 * errors.front(), "intermediate frames approach the exact raster");
+        // A pan keeps the picture: its first frame is already close, and what it shows settles to the exact raster.
+        auto moved = request;
+        moved.projection.view = {0.1, 1.1, 0, 1};
+        const auto movedExact = renderSweepRaster(moved);
+        refiner.begin(moved);
+        refiner.refine(SweepRefiner::Clock::now());
+        refiner.compose(frame);
+        require(difference(frame, *movedExact) < 0.35 * errors.front(), "a pan starts from the picture already drawn");
+        while (!refiner.refine(SweepRefiner::Clock::now() + std::chrono::milliseconds(50))) {}
+        refiner.compose(frame);
+        require(difference(frame, *movedExact) == 0, "nothing of the earlier picture is left once settled");
+
+        // Per-sample colours: an address mode gives each band of an orbit its own category.
+        SweepOrbitStyle address;
+        address.addressBase = 1; address.bands = 2;
+        auto banded = std::make_shared<SweepLodData>();
+        banded->add({SweepSamples::fromPoints({{0.5, 0.2, 0, 0}, {0.5, 0.8, 0, 1}, {0.5, 0.2, 0, 2}, {0.5, 0.8, 0, 3}}), {address}});
+        image = renderSweepRaster({banded, {{0, 1, 0, 1}, 1, 10}, {0xb8b8b8, 0xff0000, 0x0000ff}, 1});
+        require(image->visible == 4 && (image->pixels[7] & 255) == 0 && (image->pixels[1] & 0xff0000) == 0
+            && (image->pixels[7] >> 16 & 255) && (image->pixels[1] & 255), "samples take the colour of their band");
+
         require(!renderSweepRaster(request, [] { return true; }), "cancelled requests produce no stale image");
-        auto extra = SweepLodTree::acquire("new-chunk", [] { return std::vector<SweepPoint>{{0.501, 0.501, 0, 0}}; });
-        auto grown = data(dense); grown->add({extra, {SweepOrbitStyle{}}});
-        require(grown->revision != request.data->revision, "new published chunks invalidate rasters");
-        require(grown->parts[0].tree == dense, "new publication shares old index blocks");
-        request.data = grown;
-        image = renderSweepRaster(request);
-        require(image->visible == expected + 1, "live publication appears without losing earlier points");
+        auto grown = std::make_shared<SweepLodData>(*dense);
+        grown->add({SweepSamples::fromPoints({{0.501, 0.501, 0, 0}}), {SweepOrbitStyle{}}});
+        require(grown->revision != dense->revision && grown->parts[0].samples == dense->parts[0].samples
+            && grown->orbits()->size() == dense->orbits()->size() + 1, "a publication extends the figure and keeps its columns");
+        request = {grown, {{0.5, 0.502, 0.5, 0.502}, 256, 256}, {0x257de0}, 0};
+        require(renderSweepRaster(request)->visible == expected + 1, "live publication appears without losing earlier points");
         request.projection.logarithmic = true; request.projection.accumulation = 0.6;
         request.projection.view = {-7, 7, -1, 4};
-        image = renderSweepRaster(request);
-        require(image->visible == n + 2, "logarithmic viewport queries preserve all points");
+        require(renderSweepRaster(request)->visible == orbits * each + 2, "logarithmic views preserve all points");
+        const auto columns = data(SweepSamples::fromPoints({{1.082825, 0.2, 0, 0}, {1.08284, -0.24, 0, 1}, {1.08285, -1.2, 0, 2}}));
+        const SweepRasterRequest centred{columns, {{-1, 2.1, -2, 2}, 256, 96, true, 1.0828402706}, {0x257de0}, 0};
+        require(renderSweepRaster(centred)->visible == 2 && centred.projection.x(1.08284) < 0 && centred.projection.x(1.08285) > 0,
+            "a logarithmic view keeps the nearest columns on either side of its centre");
+        const auto exported = sweepDisplayPoints(*grown, {{0, 1, 0, 1}, 320, 240}, 0);
+        require(exported.size() > 1000 && exported.size() <= 320 * 240, "exports take one sample per occupied pixel");
+
         SweepRasterWorker worker;
         worker.request(request);
-        request.projection.view = {5, 6, 10, 11}; // replace a slow full-data query immediately
+        request.projection.view = {5, 6, 10, 11};   // replaces the full-data view at once
         worker.request(request);
-        for (int i = 0; i < 10000 && worker.pending(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        settle(worker);
         const auto latest = worker.latest();
-        require(!worker.pending() && latest && latest->sourceRevision == request.data->revision
-            && latest->request.projection.view.x0 == request.projection.view.x0
-            && latest->request.projection.view.y0 == request.projection.view.y0,
-            "latest viewport wins");
-        require(!latest->request.data, "cached pixels do not pin old sweep index files");
-        require(worker.latest()->visible == 0, "obsolete render never replaces latest result");
+        require(latest && latest->complete && latest->sourceRevision == grown->revision
+            && latest->request.projection == request.projection && latest->visible == 0, "latest viewport wins");
+        require(!latest->request.data, "published pictures do not pin the samples");
         worker.request(request);
         require(!worker.pending(), "identical view reuses its raster");
+        worker.cancel(true);
+        require(!worker.pending() && !worker.latest() && !worker.overview(), "switching sheets clears the old picture at once");
+        worker.request(request);
+        settle(worker);
+        require(worker.latest() && worker.latest()->pixels == latest->pixels, "returning to a sheet draws the same picture");
 
-        const auto partWithSamples = [](double x, std::uint64_t count, unsigned signature,
-                                        std::uint16_t category, unsigned& visits) {
-            auto samples = std::make_shared<SweepLodData::Part::Samples>();
-            samples->bounds = {x, x, 0.5, 0.5};
-            samples->count = count;
-            samples->visit = [x, count, &visits](const auto&, const auto& emit, const auto&) {
-                ++visits;
-                emit({x, 0.5, 0, 0}, count);
-                return true;
-            };
-            SweepLodData::Part part;
-            part.samples = std::move(samples);
-            part.signature = signature;
-            part.styles.resize(1);
-            part.styles.front().category[0] = category;
-            return part;
-        };
-        auto fitted = std::make_shared<SweepLodData>();
-        fitted->overviewKey = diskKey;
-        unsigned initialVisits = 0, extraVisits = 0;
-        fitted->add(partWithSamples(0.13, 6000000, 17, 1, initialVisits));
-        SweepRasterRequest fitRequest{fitted, {{0, 1, 0, 1}, 192, 96}, {0xb8b8b8, 0x257de0}, 0};
-        fitRequest.saveOverview = true;
-        const auto initial = renderFittedSweepRaster(fitRequest);
-        require(initial && initialVisits == 1, "first fitted overview visits its archive part once");
-        SweepRasterWorker fitWorker;
-        const auto settleFit = [&] {
-            fitWorker.request(fitRequest);
-            for (int i = 0; i < 5000 && fitWorker.pending(); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            const auto result = fitWorker.latest();
-            require(!fitWorker.pending() && result && result->error.empty(), "fitted render completes");
-            return result;
-        };
-        const auto warm = settleFit();
-        require(warm->pixels == initial->pixels && initialVisits == 1,
-            "background fit reopens durable stripes without traversing old samples");
-        auto fittedLive = std::make_shared<SweepLodData>();
-        fittedLive->overviewKey = diskKey;
-        auto existing = fitted->parts.front();
-        existing.styles.front().category[0] = 2;  // new entries renumbered the original blue category
-        fittedLive->add(existing);
-        fittedLive->add(partWithSamples(0.17, 8192, 23, 1, extraVisits));
-        fitRequest.data = fittedLive;
-        fitRequest.colors = {0xb8b8b8, 0xf47230, 0x257de0};
-        const auto enlarged = settleFit();
-        require(enlarged->visible == 6008192 && enlarged->pixels != warm->pixels
-            && initialVisits == 1 && extraVisits == 1,
-            "a fitted publication and palette renumbering visit only the new samples");
-        fitRequest.colors.back() = 0xdc3740;
-        const auto recolored = settleFit();
-        require(recolored->visible == enlarged->visible && recolored->pixels != enlarged->pixels
-            && initialVisits == 2, "a genuine colour change invalidates the affected tile");
-
-        unsigned oldVisits = 0, newVisits = 0;
-        auto mixed = std::make_shared<SweepLodData>();
-        mixed->overviewKey = diskKey + "-modes";
-        auto oldPart = partWithSamples(0.13, 6000000, 33, 1, oldVisits);
-        oldPart.styles.front().category[4] = 1;
-        mixed->add(oldPart);
-        fitRequest.data = mixed;
-        fitRequest.palettes[4] = {0xb8b8b8, 0x9d50bf};
-        const auto before = renderFittedSweepRaster(fitRequest);
-        require(before && oldVisits == 1 && !before->layers[4].empty(), "fit stores each layer's contributions");
-        auto appended = std::make_shared<SweepLodData>(*mixed);
-        auto newPart = partWithSamples(0.17, 8192, 35, 1, newVisits);
-        newPart.styles.front().category[4] = 1;
-        appended->add(std::move(newPart));
-        fitRequest.data = appended;
-        fitRequest.palettes[4][1] = 0x98560a;
-        std::shared_ptr<SweepRaster> firstCoverage;
-        const auto revised = renderFittedSweepRaster(fitRequest, [&](auto early) { firstCoverage = std::move(early); });
-        require(revised && firstCoverage && !firstCoverage->complete && firstCoverage->visible == 6008192
-            && firstCoverage->pixels == revised->pixels && firstCoverage->pixels != before->pixels
-            && firstCoverage->layers[4].empty() && revised->layers[4] != before->layers[4],
-            "new coverage and the unchanged palette publish before the recoloured layer");
-        require(oldVisits == 2 && newVisits == 1, "new samples are visited once across both fit passes");
-        auto transient = fitRequest;
-        transient.saveOverview = false;
-        transient.projection.view.x0 = -0.25;  // zoomed out, but still contains every sample
-        transient.projection.width = 224;
-        SweepRasterWorker temporaryRender;
-        temporaryRender.request(transient);
-        for (int i = 0; i < 5000 && temporaryRender.pending(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        require(!temporaryRender.pending() && temporaryRender.latest()
-            && temporaryRender.latest()->request.projection.width == 224,
-            "temporary all-data viewport finishes at its own geometry");
-        const auto visitsAfterTransient = oldVisits + newVisits;
-        const auto reopenedFit = renderFittedSweepRaster(fitRequest);
-        require(reopenedFit && reopenedFit->pixels == revised->pixels
-            && oldVisits + newVisits == visitsAfterTransient,
-            "temporary zoomed-out viewport leaves the durable fitted stripes intact");
-        std::cout << "sweep LOD tests passed\n";
+        // The home view leaves an overview with every mode's colours.
+        SweepRasterRequest home{grown, {{0, 1, 0, 1}, 300, 200}, {0x257de0}, 0};
+        home.palettes[0] = {0x257de0};
+        home.palettes[2] = {0xb8b8b8, 0xb8b8b8, 0xf47230};
+        home.saveOverview = true;
+        worker.request(home);
+        settle(worker);
+        for (int i = 0; i < 20000 && (!worker.overview() || worker.overview()->layers[2].empty()); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        const auto overview = worker.overview();
+        require(overview && overview->request.projection.width == kSweepOverviewWidth && overview->sourceRevision == grown->revision
+            && overview->layers[2].size() == overview->pixels.size() && overview->layers[2] != overview->pixels && overview->layers[1].empty(),
+            "idle time completes the overview's other modes");
+        std::cout << "sweep display tests passed\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

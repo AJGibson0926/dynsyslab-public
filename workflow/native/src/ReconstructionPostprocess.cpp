@@ -65,7 +65,8 @@ std::filesystem::path runObservableReconstruction(const std::filesystem::path& s
         policy.maximumNormalizedRmse=qualitySettings.at("maximum_normalized_rmse").number(policy.maximumNormalizedRmse);
         policy.maximumConditionNumber=qualitySettings.at("maximum_condition_number").number(policy.maximumConditionNumber);
         const auto quality=dynsyslab::core::assessReconstruction(psiValues,yValues,rows,model.liftedDimension(),
-            outputs,settings.at("ridge").number(),policy,validationPsi,validationY,validationRows,intercept);
+            outputs,settings.at("ridge").number(),policy,validationPsi,validationY,validationRows,intercept,
+            dynsyslab::core::modesWithoutConjugate(model));
         const bool allow=qualitySettings.at("allow_quality_failure").boolean(false);
         json::Value::Array r2,nrmse,failures;
         for(double v:quality.r2)r2.emplace_back(v);

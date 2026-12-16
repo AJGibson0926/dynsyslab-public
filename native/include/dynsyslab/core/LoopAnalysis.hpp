@@ -42,6 +42,8 @@ struct FeedbackAnalysis {
     std::size_t openLoopUnstablePoles{};    // P
     std::size_t closedLoopUnstablePoles{};  // Z; Z - P clockwise encirclements of -1
     bool rational{};  // no delays: the pole lists below are filled
+    // An input delay alone fills them too: closedLoopPoles are then the roots of det(sI - A + B C e^{-sT}) reached from the
+    // delay-free poles as the delay grows to T (the further roots, which come from -infinity, are not listed).
     std::vector<std::complex<double>> openLoopPoles, openLoopZeros, closedLoopPoles, controllerPoles;
     StateSpaceModel loopModel;  // rational loops only
 };

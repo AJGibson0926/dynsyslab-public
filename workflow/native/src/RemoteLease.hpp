@@ -34,6 +34,7 @@ private:
 struct LeaseInputs {
     json::Value::Array records;          // point-store records the chunk may read
     json::Value::Array files;            // {path (relative to the root), sha256, size}
+    bool fullyCovered{};                // complete from archived orbits on the coordinator
 };
 // Published chunk archives are immutable. Hashes can be calculated concurrently;
 // only access to the digest map is serialized.

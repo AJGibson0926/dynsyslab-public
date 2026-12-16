@@ -26,7 +26,8 @@ bool scalesColorValues(const Figure& figure) {
 }
 bool supportsValueScale(const Figure& figure) {
     if (scalesColorValues(figure))
-        return !figure.traces.empty() && figure.traces.front().encoding != "domain-color";
+        return !figure.traces.empty() && figure.traces.front().encoding != "domain-color"
+            && figure.traces.front().encoding != "phase";
     return figure.kind == "time" || figure.kind == "observable_time" || figure.kind == "krom_time"
         || figure.kind == "stem" || (figure.kind == "three_d" && figure.boxAxes3D)
         || figure.kind == "control" || figure.kind == "klqe"

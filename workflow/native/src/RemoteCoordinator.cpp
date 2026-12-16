@@ -14,6 +14,7 @@
 #include <dynsyslab/core/JobStore.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/workflow/Sweep.hpp>
+#include <dynsyslab/workflow/SweepQueueAudit.hpp>
 
 #include <atomic>
 #include <chrono>
@@ -71,12 +72,14 @@ struct RemoteCoordinator::Implementation {
     std::mutex lock;                       // leases and hosts
     std::mutex bundleLock;
     std::mutex publishLock;                // one publication at a time
+    std::mutex admissionLock;              // prevent concurrent idle polling from crowding heartbeat writes
     std::map<std::string, Lease> leases;   // by job id
     std::map<std::string, HostEntry> hosts;
     LeaseDigests digests;
     json::Value bundle;                    // {path, sha256, size, build} once built
-    double published{}, publishedBytes{}, refused{};
+    double published{}, publishedBytes{}, reusedPublished{}, refused{};
     std::thread steward, summaries;
+    std::unique_ptr<SweepQueueAuditMonitor> overlapAudit;
     std::mutex stewardLock;
     std::condition_variable stewardWake;
     bool stopping{};
@@ -133,12 +136,16 @@ struct RemoteCoordinator::Implementation {
         if (hostPolicy(options.archiveRoot, host) != "active")
             return reply(200, json::Value::Object{{"job", json::Value()}, {"reason", "host is drained"}});
         const auto worker = remoteWorkerName(host, slot);
+        std::unique_lock<std::mutex> admitting(admissionLock, std::try_to_lock);
+        if (!admitting.owns_lock())
+            return reply(200, json::Value::Object{{"job", json::Value()}, {"reason", "another slot is requesting work"}});
         core::JobStore store(database);
         core::AdmissionPolicy policy;
         policy.accept = [this](const core::JobRecord& job) { return filter(job); };
         auto claimed = store.claimNext(worker, policy, 0);
         if (!claimed) return reply(200, json::Value::Object{{"job", json::Value()}});
         store.markRemoteLease(claimed->id, host);
+        admitting.unlock();
         LeaseInputs inputs;
         json::Value manifest;
         try {
@@ -149,6 +156,28 @@ struct RemoteCoordinator::Implementation {
         } catch (const std::exception& error) {
             (void)store.fail(claimed->id, std::string("remote lease inputs: ") + error.what());
             return reply(200, json::Value::Object{{"job", json::Value()}, {"reason", "lease inputs failed"}});
+        }
+        if (inputs.fullyCovered) {
+            std::lock_guard<std::mutex> publishing(publishLock);
+            const auto current = activeLease(store, claimed->id, worker, claimed->attempts);
+            if (!current) return reply(200, json::Value::Object{{"job", json::Value()}});
+            if (current->pauseRequested) {
+                store.acknowledgePause(claimed->id, "paused before publishing archived sweep orbits");
+                return reply(200, json::Value::Object{{"job", json::Value()}, {"reason", "paused"}});
+            }
+            try {
+                const PublishRequest reuse{*claimed, false, {}, {},
+                    json::Value::Object{{"schema", "dynsyslab.remote-result/v1"}, {"source", "coordinator_reuse"},
+                        {"coordinator", core::currentHost()}, {"received_utc", utcNow()}}};
+                (void)publishRemoteChunk(options.archiveRoot, reuse);
+                std::lock_guard<std::mutex> guard(lock);
+                ++published;
+                ++reusedPublished;
+                return reply(200, json::Value::Object{{"job", json::Value()}, {"reason", "reused archived orbits"}});
+            } catch (const std::exception& error) {
+                (void)store.fail(claimed->id, std::string("publishing reused sweep orbits: ") + error.what());
+                return reply(200, json::Value::Object{{"job", json::Value()}, {"reason", "reused publication failed"}});
+            }
         }
         // Heartbeats only need the chunk coordinates, never the full campaign design.
         const auto [first, count] = detail::campaignPointRange(manifest);
@@ -351,6 +380,7 @@ struct RemoteCoordinator::Implementation {
             {"updated_utc", utcNow()}, {"build", build.toJson()}, {"hosts", json::Value(std::move(hostList))},
             {"leases", json::Value(std::move(leaseList))},
             {"counters", json::Value::Object{{"published", published}, {"published_bytes", publishedBytes},
+                                             {"reused_published", reusedPublished},
                                              {"refused_requests", refused}}}};
     }
 
@@ -410,6 +440,7 @@ RemoteCoordinator::RemoteCoordinator(RemoteCoordinatorOptions options)
             self.steward = self.periodic([&self] { (void)self.stewardPass(); });
             // A large sweep summary must not delay lease expiry or coordinator status.
             self.summaries = self.periodic([&self] { self.refreshSummaries(); });
+            self.overlapAudit = std::make_unique<SweepQueueAuditMonitor>(self.options.archiveRoot);
         } catch (...) {
             stop();
             throw;
@@ -436,6 +467,7 @@ void RemoteCoordinator::stop() {
         self.stopping = true;
     }
     self.stewardWake.notify_all();
+    if (self.overlapAudit) self.overlapAudit->stop();
     if (self.steward.joinable()) self.steward.join();
     if (self.summaries.joinable()) self.summaries.join();
     if (self.server) self.server->stop();

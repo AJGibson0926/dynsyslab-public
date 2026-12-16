@@ -53,11 +53,48 @@ g(0) = 1, and the spectrum of DR at g*:
 - With a family and its accumulation parameter, the query also returns the coordinates c_j(k) = w_j · (g_k − g*) of the
   renormalizations along each mode, and c_j(k)/λ_j^k. Their limit is the family's projection onto mode j.
 
-Compiled gate: analytic query operation `renormalization_modes` with `terms` (Chebyshev terms, default 40), `modes`, and
+Compiled gate: analytic query operation `renormalization_modes` with `terms` (Chebyshev terms, default 16; far more lose digits to rounding), `modes`, and
 optionally `family`, `parameter` (a decimal string, read to double-double) and `levels`. Result:
 `dynsyslab.renormalization-modes/v1`. `core/FeigenbaumFixedPoint.hpp` solves the same fixed-point equation with a
 finite-difference DT; this module adds the analytic DR, the left eigenvectors, the conjugacy classification and the family
 coordinates.
+
+## Event jets and the complete set of universal constants
+
+`core/UniversalJets.hpp` generalizes the amplitudes. The parametrization method (Cabré, Fontich & de la Llave 2003) gives the
+slow–unstable manifold K(u, v) of renormalization, with R K(u, v) = K(δu, λv) for the expanding eigenvalue δ and the first scaling fields
+λ_j. Each event surface meets it in a graph u = H_E(v), and the Taylor coefficients H_E,n are computed by Newton's method in jet
+arithmetic. The universal constants are the combinations of the H_E,n that rescaling the eigenfunctions leaves unchanged. Gauge fixed on
+the flips, they are the positions and I_E,n = (H_E,n/H_E,0)/∏_j(H_flip,e_j/H_flip,0)^n_j. The smallest distance from δ^p λ^n to an
+eigenvalue of DR(g) is reported as the resonance margin.
+
+Compiled gate: analytic query operation `universal_jets` with `terms` (16..36, default 24), `modes` (1..3, default 2) and `order`
+(1..3, default 2). Result: `dynsyslab.universal-jets/v1`. Theory: `docs/reports/koopman-renormalization-2026-12/KOOPMAN_UNIVERSALITY.md`,
+sections 2b–2d. Test: `native/tests/cascade_certificate_tests.cpp`. Shared series code: `native/src/RenormalizationSeries.hpp`.
+
+## Universal amplitude ratios
+
+`core/UniversalAmplitudes.hpp` computes, from the operator alone, the numbers that every family shares beyond δ and α. An event (a flip, a
+band merge, a superstable orbit, a window) is a surface in the space of maps that crosses the unstable manifold W^u(g*). Its
+position there gives the ratios C_M/C_F and ρ; its slope along an eigenvector e_j carried along W^u gives the ratio of the
+corrections B_j λ_j^k, for example 2.951007 for merges over flips along λ₂ = −0.1236527126. W^u is a Taylor series (the
+parametrization method) in double-double arithmetic. Directions that only change coordinates give 0 and are reported as such.
+
+Compiled gate: analytic query operation `universal_amplitudes` with `terms` (default 24) and `modes` (default 4). Result:
+`dynsyslab.universal-amplitudes/v1`. Derivation and checks: `docs/reports/koopman-renormalization-2026-12/INFINITE_CASCADE.md`,
+section 5. Tests: `native/tests/cascade_certificate_tests.cpp`.
+
+## Spectrum of other renormalization operators
+
+`core/RenormalizationSpectrum.hpp`: R f(x) = f^n(s x)/s, s = f^n(0), on maps f(x) = Σ cᵢ|x|^(zi) with f(0) = 1, for a turning point of
+degree z = 2 or 4 and period doubling (n = 2) or tripling (n = 3). The fixed point comes from the accumulation of superstable
+parameters of 1 − a|x|^z, renormalized and then solved by Newton's method in double-double arithmetic; the eigenvalues of DR(g) come
+from the QR algorithm, and only those on which two truncations agree are reported. Each eigenvalue is labelled `expanding` (δ),
+`coordinate_change` (α^-k: a change of coordinates, invisible in every observable) or `scaling` (a correction to scaling, with
+exponent ln|λ|/ln δ). References: Feigenbaum 1978; Collet, Eckmann & Lanford 1980; Derrida, Gervois & Pomeau 1979; Varin 2011
+(arXiv:1202.4672). Compiled gate: analytic operation `renormalization_spectrum` with `degree`, `tupling`, `terms` (20–60).
+Result: `dynsyslab.renormalization-spectrum/v1`. What the eigenvalues mean is in
+`docs/reports/koopman-renormalization-2026-12/THEORY.md`, section 3.
 
 ## Half-period map
 
@@ -77,6 +114,42 @@ Compiled gate: analytic query operation `half_period_map` with `system` (includi
 
 Tests: `native/tests/map_renormalization_tests.cpp`.
 
+## Band merges and crises as homoclinic tangencies
+
+`core/HomoclinicTangency.hpp` locates the parameter where a fold of the unstable manifold of a saddle touches the saddle's
+stable manifold, for any one-parameter family of planar diffeomorphisms (`PlanarFamily`). With the saddle of period
+q = 2^(k−1) left behind by flip k, this is the merge of 2^k bands into 2^(k−1) (Grebogi, Ott & Yorke 1983). With the
+symmetric fixed point of the half-period map it is the crisis that fuses two mirror-image attractors. For interval maps it
+reduces to the Misiurewicz condition of `map_cascade`.
+
+Use it instead of measuring gaps between sampled bands: the edge of a band is visited rarely, so a gap measured on an orbit
+closes late or early by much more than the solver's error.
+
+- `homoclinicTangency` continues the saddle from a parameter where a guess is good, finds the first image of a fundamental
+  domain of W^u in which a fold comes near W^s, and refines the parameter by the secant method for three successive images.
+  `refinement` is the change over the last image. It also returns both multipliers and the two crisis exponents of Grebogi,
+  Ott & Yorke (1987): 1/(2(1−x)) (homoclinic, the case here) and 1/2 + x (heteroclinic), x = ln|μ_u| / |ln|μ_s||.
+- `predictMerges` needs only the flips a_1..a_n (n ≥ 4). It fits a_∞ − a_k = C δ^(−k)(1 + A δ^(−k) + B λ^k) to the last four and
+  returns the merges from the universal ratios of the three amplitudes.
+
+Compiled gate: analytic query operation `band_merges`:
+
+```json
+{"schema":"dynsyslab.analytic-query/v1","operation":"band_merges","map":{"kind":"forced"},"angle_components":[0],
+ "system":{"name":"nonlinear_pendulum","parameters":{"length_m":1,"mass_kg":1,"gravity_m_s2":2.25,"damping_n_m_s":0.75},
+           "driver":{"frequency_hz":0.15915494309189535,"phase_radians":0}},
+ "merges":[{"period":1,"saddle_parameter":2.385,"saddle_guess":[X,Y],"start":2.44328,"second":2.44339}],
+ "flips":[2.3993389405,2.4284562883,2.4346898647,2.4360262936],"predict":4}
+```
+
+`kind` is `forced` (stroboscopic map; the parameter is the driver amplitude), `half_period` or `henon` (with `b`). The saddle
+guess is the attracting orbit just below the flip that makes it a saddle. `flip_cascade` supplies it: give its whole report as
+`"cascade"` instead of `merges` and `flips`, with `"levels"` (default 1) the number of merges to locate. The result's `clock`
+(flips, merges, accumulation point) is read directly by `sweep clock --scale S`, which marks them in the Viewer's bifurcation
+diagram. In Python: `dynsyslab_client.bifurcations` (`flip_cascade`, `band_merges`, `sweep_clock`). Result:
+`dynsyslab.band-merges/v1`. These are numerical results, not enclosures. Tests: `native/tests/homoclinic_tangency_tests.cpp`,
+`workflow/native/tests/band_merge_query_tests.cpp`.
+
 ## References
 
 - Chossat, P., Golubitsky, M. Physica D 32 (1988) 423.
@@ -85,6 +158,7 @@ Tests: `native/tests/map_renormalization_tests.cpp`.
 - Dekker, T. J. Numer. Math. 18 (1971) 224.
 - Derrida, B., Gervois, A., Pomeau, Y. J. Phys. A 12 (1979) 269.
 - Feigenbaum, M. J. J. Stat. Phys. 19 (1978) 25; 21 (1979) 669.
+- Grebogi, C., Ott, E., Yorke, J. A. Physica D 7 (1983) 181; with Romeiras, F., Phys. Rev. A 36 (1987) 5365.
 - Hida, Y., Li, X. S., Bailey, D. H. Proc. ARITH-15 (2001) 155.
 - Lanford, O. E. Bull. AMS 6 (1982) 427.
 - Lorenz, E. N. Ann. N.Y. Acad. Sci. 357 (1980) 282.

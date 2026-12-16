@@ -116,6 +116,22 @@ std::vector<double> Observable::evaluateReal(const double* state) const {
     return result;
 }
 
+void Observable::evaluateWithJacobian(const double* state, std::vector<double>& values, std::vector<double>& jacobian) const {
+    if (!valuesAndJacobian_) {
+        values = evaluateReal(state);
+        const auto partials = this->jacobian(state);
+        jacobian.resize(partials.size());
+        for (std::size_t k = 0; k < partials.size(); ++k) jacobian[k] = partials[k].real();
+        return;
+    }
+    values.resize(outputDimension_ * (1 + stateDimension_));
+    valuesAndJacobian_(state, values.data());
+    jacobian.assign(values.begin() + static_cast<std::ptrdiff_t>(outputDimension_), values.end());
+    values.resize(outputDimension_);
+    for (const double value : values)
+        if (!std::isfinite(value)) throw std::runtime_error("observable evaluation is non-finite");
+}
+
 std::vector<double> Observable::evaluateRealBatch(const std::vector<double>& states,
                                                   std::size_t samples) const {
     if (states.size() != samples * stateDimension_)

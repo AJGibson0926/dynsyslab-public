@@ -217,9 +217,7 @@ std::filesystem::path runEchoHistoryKoopman(
     coordinateContract.providerIdentity=transform.identity();
     // Preserve the same coefficients/rates, while retaining their discrete origin.
     const auto functions=bank.functions.withCoordinates(coordinateContract);
-    auto spectrum=dynsyslab::core::Spectrum::fromStoredRates({candidates.front().continuousEigenvalue},edmd.pairTime,
-            dynsyslab::core::EigenvalueDomain::discreteTime);
-    spectrum.adoptEvidence(eigenfunction.spectrum);  // the pair's residual (one-step-successor-mean)
+    const auto& spectrum=eigenfunction.spectrum;  // a conjugate pair with its residual (one-step-successor-mean)
     dynsyslab::core::EigenfunctionFitDiagnostics diagnostics;
     diagnostics.algorithm="pooled-polynomial-edmd";diagnostics.sampleCount=eigenfunction.diagnostics.sampleCount;
     const auto physical=postprocess_detail::observationSystem(training.front().source);

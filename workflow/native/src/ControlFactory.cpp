@@ -13,6 +13,7 @@
 
 #include <dynsyslab/core/ClassicalControl.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/OnsetRamp.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/workflow/ControlTargets.hpp>
 
@@ -155,6 +156,28 @@ ScalarControlLaw withWindow(ScalarControlLaw law, std::vector<double> active) {
     };
 }
 
+// "control_limit_ramp": the cap opens from `from` times its value (0 unless said) to all of it, counted from the start of the
+// active window, so the first moments of a run cannot ask for the whole input. It cuts the command after the law, whose
+// integral action and optimizer know only the full cap.
+void openCapGradually(ControllerSetup& result, const json::Value& settings) {
+    const auto ramp = onsetRamp(settings.at("control_limit_ramp"), "control_limit_ramp");
+    if (!ramp) return;
+    const auto cap = controlCap(settings.at("control_limit"));
+    if (!cap || !(cap->first <= 0 && cap->second >= 0))
+        throw std::invalid_argument("control_limit_ramp needs a control_limit that contains 0");
+    if (!result.policy.value) throw std::invalid_argument("control_limit_ramp applies to controllers with one input");
+    const double least = settings.at("control_limit_ramp").at("from").number(0.0);
+    if (!(least >= 0 && least <= 1)) throw std::invalid_argument("control_limit_ramp.from is a fraction of the cap, 0 to 1");
+    const auto active = activeWindow(settings);
+    auto onset = *ramp;
+    if (!active.empty()) onset.start += active.front();
+    result.policy.value = [law = std::move(result.policy.value), onset, least, low = cap->first, high = cap->second](
+        std::size_t trajectory, double time, const double* state) {
+        const double open = least + (1 - least) * onset.at(time).factor;
+        return std::clamp(law(trajectory, time, state), open * low, open * high);
+    };
+}
+
 void requireScalarInput(const dynsyslab::core::ODESystem& system,
                         const double* state) {
     const auto matrix = system.inputMatrix(state);
@@ -211,6 +234,8 @@ ControllerSetup buildController(
             applied=buildController(spec,solver,system,trajectoryCount,defaultSampleTime,fallbackState).policy.value;
             if(!applied)throw std::invalid_argument("applied_controller needs an input policy");
         }
+        if (onsetRamp(settings.at("control_limit_ramp"), "control_limit_ramp"))
+            throw std::invalid_argument("control_limit_ramp is not available with a composed estimator");
         return detail::buildEstimatedController(source,solver,system,trajectoryCount,defaultSampleTime,
                                                 std::move(applied));
     }
@@ -222,10 +247,10 @@ ControllerSetup buildController(
         throw std::invalid_argument("control target space must be state, observable or lifted");
     const bool observableTarget=targetSpace=="observable";
     const bool liftedTarget=targetSpace=="lifted";  // z_ref in the K-ROM's real split coordinates
-    if(observableTarget&&kind!="klqr"&&kind!="kmpc"&&kind!="io_delay_lqr")
+    if(observableTarget&&kind!="klqr"&&kind!="kpid"&&kind!="kmpc"&&kind!="io_delay_lqr")
         throw std::invalid_argument("observable-coordinate targets require Koopman control");
-    if(liftedTarget&&kind!="klqr"&&kind!="kmpc")
-        throw std::invalid_argument("lifted targets require KLQR or KMPC");
+    if(liftedTarget&&kind!="klqr"&&kind!="kpid"&&kind!="kmpc")
+        throw std::invalid_argument("lifted targets require KLQR, KPID or KMPC");
     StateTargetFunction target = prescribedKind || observableTarget || liftedTarget ? StateTargetFunction{}
         : resolveControlTarget(targetSpec, states);
     const auto point = linearizationPoint(settings, fallbackState, states);
@@ -236,7 +261,7 @@ ControllerSetup buildController(
         throw std::invalid_argument("controller actuation must be system_input or additive_state");
     const bool additive = actuation == "additive_state";
     if (additive && !prescribedKind && kind != "pid"
-        && !((kind == "lqr" || kind == "mpc" || kind == "klqr" || kind == "kmpc")
+        && !((kind == "lqr" || kind == "mpc" || kind == "klqr" || kind == "kpid" || kind == "kmpc")
              && !(settings.at("B").isNull() && settings.at("input_matrix").isNull())))
         throw std::invalid_argument("additive_state actuation supports prescribed inputs, pid, and lqr, mpc, klqr or kmpc with an explicit B");
     if (!additive) requireScalarInput(system, point.data());
@@ -244,8 +269,12 @@ ControllerSetup buildController(
     ControllerSetup result;
     bool historyClock=false;
     if (!prescribedKind && buildMultiInputController(kind, settings, solver, system, trajectoryCount,
-                                                     defaultSampleTime, target, result))
+                                                     defaultSampleTime, target, result)) {
+        if (onsetRamp(settings.at("control_limit_ramp"), "control_limit_ramp"))
+            throw std::invalid_argument("control_limit_ramp applies to controllers with one input");
+        result.policy.independentTrajectories = true;   // constant matrices, one controller each
         return result;
+    }
     if (prescribedKind) {
         auto prescribed = detail::buildPrescribedControl(kind, settings, system);
         result.kind = kind; result.family = "prescribed";
@@ -253,6 +282,8 @@ ControllerSetup buildController(
         result.policy.value = withWindow(std::move(prescribed.law),
                                          std::move(prescribed.activeWindow));
         result.settingsCoordinates = std::move(prescribed.settingsCoordinates);
+        result.sharedInput = prescribed.shared;
+        result.policy.independentTrajectories = kind != "telegraph_multisine";   // its tapes are made when first asked for
     } else if (kind == "lqr" || kind == "sdre") {
         const auto Q = squareMatrix(settings.at("Q"), states, "Q");
         const auto R = squareMatrix(settings.at("R"), 1, "R");
@@ -351,6 +382,11 @@ ControllerSetup buildController(
                 return std::make_shared<dynsyslab::core::PIDController>(
                     Kp, Ki, Kd, states, 1, target, pid);
             });
+        result.frozenFeedback = [Kp, Ki, Kd, states, target, tau = pid.derivativeFilterTime](double time, const std::vector<double>& x, double sample) {
+            auto error = target ? target(time) : std::vector<double>(states, 0.0);
+            for (std::size_t j = 0; j < states; ++j) error[j] -= x.at(j);
+            return dynsyslab::core::frozenPid(Kp, Ki, Kd, states, 1, tau > 0 ? tau : sample, error);
+        };
         result.kind = kind; result.family = "state_space";
     } else if (kind == "io_delay_lqr") {
         // Echo-only ARX tracker: scalar measurement and own past commands online.
@@ -367,7 +403,7 @@ ControllerSetup buildController(
         result.targetSpace = "observable";
         result.modelBindingEvidence = std::move(io.evidence);
         result.kind = kind; result.family = "io_delay";
-    } else if (kind == "klqr" || kind == "kmpc") {
+    } else if (kind == "klqr" || kind == "kpid" || kind == "kmpc") {
         buildKoopmanControl(kind, settings, targetSpec, solver, system, trajectoryCount, defaultSampleTime,
                             states, observableTarget, target, historyClock, result);
     } else {
@@ -375,7 +411,12 @@ ControllerSetup buildController(
             + " controller has not yet been ported to the native control core");
     }
 
-    const bool sampledRequired = kind == "sdre" || kind == "pid" || (kind == "klqr"
+    // One controller for each trajectory, so they can be solved at the same time. The laws read the system's Jacobian and input
+    // matrix from one shared instance: not one that remembers its own history (a ruptured shell).
+    if (kind == "lqr" || kind == "sdre" || kind == "mpc" || kind == "pid") result.policy.independentTrajectories = true;
+    if (!prescribedKind && system.hasRuntimeState()) result.policy.independentTrajectories = false;
+
+    const bool sampledRequired = kind == "sdre" || kind == "pid" || kind == "kpid" || (kind == "klqr"
         && (klqrIsStateful(settings) || !settings.at("bilinear_certificate").isNull()
             || !settings.at("online_measurement").isNull()));
     if (kind != "mpc" && kind != "kmpc" && !historyClock) {
@@ -403,6 +444,7 @@ ControllerSetup buildController(
                     json::Value(json::Value::Array{json::Value(cap->first), json::Value(cap->second)});
         }
     }
+    openCapGradually(result, settings);
     if (!prescribedKind && result.policy.value)
         result.policy.value = withWindow(std::move(result.policy.value),
                                          activeWindow(settings));

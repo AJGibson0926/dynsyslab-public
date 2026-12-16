@@ -16,7 +16,10 @@
 
 #include <complex>
 #include <cstddef>
+#include <functional>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dynsyslab::core {
@@ -30,6 +33,20 @@ struct StroboscopicSettings {
 [[nodiscard]] std::vector<double> stroboscopicMap(const ODESystem& system, const SinusoidalDriver& driver,
                                                   const StroboscopicSettings& settings, const std::vector<double>& state,
                                                   std::vector<double>* monodromy = nullptr);
+
+// P^N at many points in one call (N >= 1 forcing periods), with DP^N = DP(x_{N-1}) ... DP(x_0) from the variational
+// equation when monodromies are asked. Angle components are wrapped into [-pi, pi] after every period, so a long orbit
+// keeps its absolute precision, and each image's angle is returned on the branch nearest its start's angle. The points are
+// dealt round-robin to the given systems, one thread per system (an ODESystem is not assumed thread-safe); the results do
+// not depend on the number of threads.
+struct StroboscopicImages {
+    std::vector<std::vector<double>> images;       // P^N(x), one per point
+    std::vector<std::vector<double>> monodromies;  // row-major DP^N(x), one per point; empty unless asked
+};
+[[nodiscard]] StroboscopicImages stroboscopicPowers(const std::vector<const ODESystem*>& workers,
+                                                    const SinusoidalDriver& driver, const StroboscopicSettings& settings,
+                                                    const std::vector<std::vector<double>>& points, std::size_t periods,
+                                                    bool monodromy);
 
 // Sample one forcing period at equally spaced phases, including phase zero and excluding
 // the next period's phase zero. The returned state is the endpoint at the next period.
@@ -52,8 +69,9 @@ struct ForcedOrbit {
                                               std::size_t period, double tolerance = 1e-11, std::size_t maxIterations = 40);
 
 struct FlipCascadeOptions {
-    double amplitudeStart{}, amplitudeEnd{};  // the search interval of the driver amplitude A; the cascade is followed from
-                                              // amplitudeStart toward amplitudeEnd, so amplitudeEnd < amplitudeStart searches downward
+    double amplitudeStart{}, amplitudeEnd{};  // the search interval of the driver amplitude A (of the family's parameter mu when
+                                              // a DrivenFamily is given); the cascade is followed from amplitudeStart toward
+                                              // amplitudeEnd, so amplitudeEnd < amplitudeStart searches downward
     double initialStep{};                     // first marching step in |A| (later steps follow the observed ratios)
     std::size_t levels{8};                    // flips to locate: periods p, 2p, ..., 2^(levels-1) p losing stability
     std::size_t startPeriod{1};               // p: the period of the attracting orbit followed first (a window's period, say)
@@ -66,7 +84,7 @@ struct FlipCascadeOptions {
 
 struct FlipBifurcation {
     std::size_t period{};          // the orbit that loses stability: its multiplier crosses -1
-    double amplitude{};            // A_k
+    double amplitude{};            // A_k (mu_k, the family's parameter, when a DrivenFamily is given)
     ForcedOrbit orbit;             // the orbit at A_k
     std::vector<double> flipVector;  // eigenvector of the -1 multiplier at points[0]
 };
@@ -85,6 +103,12 @@ struct FlipCascadeResult {
 [[nodiscard]] FlipCascadeResult flipCascadeReport(const ODESystem& system, const SinusoidalDriver& driver,
                                                   const StroboscopicSettings& settings, const std::vector<double>& start,
                                                   const FlipCascadeOptions& options);
+// A one-parameter family of driven systems: the system and its driver at the parameter value mu. The driver amplitude is one
+// family (the overload above); a system parameter, such as the pendulum's bias torque, is another: rebuild the system at mu.
+using DrivenFamily = std::function<std::pair<std::shared_ptr<const ODESystem>, SinusoidalDriver>(double mu)>;
+// The same search with the family's parameter as the bifurcation parameter (options.amplitudeStart/End bound mu).
+[[nodiscard]] FlipCascadeResult flipCascadeReport(const DrivenFamily& family, const StroboscopicSettings& settings,
+                                                  const std::vector<double>& start, const FlipCascadeOptions& options);
 // The flips of flipCascadeReport alone.
 [[nodiscard]] std::vector<FlipBifurcation> flipCascade(const ODESystem& system, const SinusoidalDriver& driver,
                                                        const StroboscopicSettings& settings, const std::vector<double>& start,

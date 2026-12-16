@@ -39,11 +39,11 @@ dsl::Payload payload(std::vector<c::GridField> frames, const std::string& operat
 
 int main() {
     try {
-        // Complex scalar on a 2-D domain: domain coloring by default, switchable in place.
+        // Complex scalar on a 2-D domain: its angle with modulus contours by default, switchable in place.
         auto complexMap = payload({field(2, true)});
-        require(complexMap.complexDisplay == "domain-coloring", "domain coloring is the default");
-        require(complexMap.figures.size() == 2 && complexMap.figures[0].traces.front().encoding == "domain-color",
-                "domain-colored panel and magnitude panel");
+        require(complexMap.complexDisplay == "phase-contours", "the angle with modulus contours is the default");
+        require(complexMap.figures.size() == 2 && complexMap.figures[0].traces.front().encoding == "phase",
+                "angle panel and magnitude panel");
         for (auto& f : complexMap.figures) dsl::encodeComplexHeatmap(f, "real-imaginary");
         require(complexMap.figures[1].traces.front().encoding == "scalar"
                     && std::abs(complexMap.figures[1].traces.front().z.back() - 1.0) < 1e-12, "imaginary panel after switching");

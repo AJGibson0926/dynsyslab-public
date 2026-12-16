@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dynsyslab_workflow VERSION 0.13.0 LANGUAGES CXX)
+project(dynsyslab_workflow VERSION 0.14.0 LANGUAGES CXX)
 
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
@@ -17,18 +17,18 @@ if(NOT TARGET dynsyslab_core)
 endif()
 
 add_library(dynsyslab_workflow SHARED
-  src/Run.cpp src/Plan.cpp src/SystemResolution.cpp src/SolveDispatch.cpp src/SolveSet.cpp src/Solve.cpp src/SolveSettings.cpp src/SolveCheckpoint.cpp src/SolveArchive.cpp src/SolveContinuation.cpp src/ExtensionModelSolve.cpp src/InitialConditions.cpp src/ControlFactory.cpp src/ControlFactoryKoopman.cpp src/ControlTargets.cpp src/PrescribedControl.cpp src/PrescribedInputs.cpp src/DelaySolve.cpp src/LatticeSolve.cpp src/PDESolve.cpp src/Hierarchy.cpp src/Campaign.cpp src/Experiment.cpp src/ExperimentExpansion.cpp src/Postprocess.cpp src/SindyEigenfunctions.cpp src/PipelineFingerprint.cpp
+  src/Run.cpp src/Plan.cpp src/SystemResolution.cpp src/SolveDispatch.cpp src/SolveSet.cpp src/Solve.cpp src/SolveSettings.cpp src/SolveCheckpoint.cpp src/SolveArchive.cpp src/SolveContinuation.cpp src/ExtensionModelSolve.cpp src/InitialConditions.cpp src/CurveCluster.cpp src/ControlFactory.cpp src/ControlFactoryKoopman.cpp src/ControlTargets.cpp src/PrescribedControl.cpp src/PrescribedInputs.cpp src/DelaySolve.cpp src/LatticeSolve.cpp src/MapSolve.cpp src/PDESolve.cpp src/Hierarchy.cpp src/Campaign.cpp src/Experiment.cpp src/ExperimentExpansion.cpp src/Postprocess.cpp src/SindyEigenfunctions.cpp src/PipelineFingerprint.cpp
   src/WorkflowSupport.cpp src/WorkflowExtensions.cpp src/PostprocessSupport.cpp
   src/SourceCoordinates.cpp src/ObservableQuery.cpp src/CoordinateClosureQuery.cpp
-  src/AnalyticQuery.cpp src/PhaseCoverQuery.cpp src/FlipCascadeQuery.cpp src/CertifyFlipsQuery.cpp src/CycleFieldsQuery.cpp src/RenormalizationQuery.cpp src/ForcedOrbitQuery.cpp src/AnalyticHistoryQuery.cpp src/TorusQuery.cpp src/PeriodicQuery.cpp src/PeriodicControlQuery.cpp src/PeriodicSnapshotQuery.cpp src/PeriodicSpectralQuery.cpp src/AnalyticArchive.cpp src/LieAlgebraQuery.cpp src/KromAuditQuery.cpp src/KromTrajectoryAudit.cpp
-  src/EnsembleRelaxationQuery.cpp
-  src/HalfPeriodQuery.cpp src/MapRenormalizationQuery.cpp
+  src/AnalyticQuery.cpp src/PhaseCoverQuery.cpp src/FlipCascadeQuery.cpp src/PredictBifurcationQuery.cpp src/CertifyFlipsQuery.cpp src/CycleFieldsQuery.cpp src/RenormalizationQuery.cpp src/ForcedOrbitQuery.cpp src/AnalyticHistoryQuery.cpp src/TorusQuery.cpp src/PeriodicQuery.cpp src/PeriodicControlQuery.cpp src/PeriodicSnapshotQuery.cpp src/PeriodicSpectralQuery.cpp src/AnalyticArchive.cpp src/LieAlgebraQuery.cpp src/KromAuditQuery.cpp src/KromTrajectoryAudit.cpp
+  src/EnsembleRelaxationQuery.cpp src/ErgodicPartitionQuery.cpp src/IntervalMapQueries.cpp src/InvariantDensityQuery.cpp
+  src/HalfPeriodQuery.cpp src/StroboscopicMapQuery.cpp src/BandMergeQuery.cpp src/MapRenormalizationQuery.cpp
   src/EnsembleFloquetQuery.cpp
-  src/HorseshoeQuery.cpp
+  src/HorseshoeQuery.cpp src/CascadeCertificateQuery.cpp
   src/FlipCurvesQuery.cpp
   src/PhaseSpaceQuery.cpp src/PhaseSpaceSerialization.cpp src/PhaseForcingConfiguration.cpp
   src/KnowledgeSerialization.cpp src/ResearchCatalogue.cpp
-  src/LinearAnalysisPostprocess.cpp src/LinearSystemsPostprocess.cpp src/LinearSystemsClassical.cpp src/LoopAnalysisPostprocess.cpp src/EmpiricalObservabilityPostprocess.cpp src/ReconstructionPostprocess.cpp src/HankelAnalysis.cpp src/HankelArchive.cpp src/HdmdPostprocess.cpp src/HdmdObjects.cpp src/HdmdPooled.cpp src/OperatorFitSupport.cpp src/CoordinateDelayTaps.cpp src/SampledDomain.cpp src/SindyTraining.cpp src/SindyCalibration.cpp src/ObjectPublishing.cpp src/TimeSeriesSource.cpp src/HankelSvdPostprocess.cpp src/MeasurementMap.cpp src/ExpansionArchive.cpp src/EigenfunctionExpansionPostprocess.cpp src/DictionaryTerms.cpp src/DomainFieldPostprocess.cpp src/DomainFieldDerived.cpp src/DomainFieldLift.cpp src/LcsPostprocess.cpp src/SsmPostprocess.cpp src/OrbitGeometryPostprocess.cpp src/ExperimentSweep.cpp src/ReceiverPostprocess.cpp src/TrajectoryKernelsPostprocess.cpp src/DelayDiagnosticsPostprocess.cpp src/RunInvariantPostprocess.cpp src/FieldModelPostprocess.cpp src/PulseControlPostprocess.cpp src/TrackingPredictionPostprocess.cpp src/ControllerLoopsPostprocess.cpp src/ControllerFloquetPostprocess.cpp src/HistoryTrackingPrediction.cpp src/AnimationManifest.cpp src/EigenfunctionErrorsPostprocess.cpp src/DmdPostprocess.cpp src/DmdControlPostprocess.cpp
+  src/LinearAnalysisPostprocess.cpp src/LinearSystemsPostprocess.cpp src/LinearSystemsClassical.cpp src/LoopAnalysisPostprocess.cpp src/EmpiricalObservabilityPostprocess.cpp src/ReconstructionPostprocess.cpp src/HankelAnalysis.cpp src/HankelArchive.cpp src/HdmdPostprocess.cpp src/HdmdObjects.cpp src/HdmdPooled.cpp src/OperatorFitSupport.cpp src/CoordinateDelayTaps.cpp src/SampledDomain.cpp src/SindyTraining.cpp src/SindyCalibration.cpp src/ObjectPublishing.cpp src/TimeSeriesSource.cpp src/HankelSvdPostprocess.cpp src/MeasurementMap.cpp src/ExpansionArchive.cpp src/EigenfunctionExpansionPostprocess.cpp src/DictionaryTerms.cpp src/DomainFieldPostprocess.cpp src/DomainFieldDerived.cpp src/DomainFieldLift.cpp src/LcsPostprocess.cpp src/SsmPostprocess.cpp src/OrbitGeometryPostprocess.cpp src/ExperimentSweep.cpp src/ReceiverPostprocess.cpp src/TrajectoryKernelsPostprocess.cpp src/DelayDiagnosticsPostprocess.cpp src/RunInvariantPostprocess.cpp src/FieldModelPostprocess.cpp src/PulseControlPostprocess.cpp src/TrackingPredictionPostprocess.cpp src/ControllerLoopsPostprocess.cpp src/TargetMotion.cpp src/ControllerFloquetPostprocess.cpp src/MovingLoop.cpp src/HistoryTrackingPrediction.cpp src/AnimationManifest.cpp src/EigenfunctionErrorsPostprocess.cpp src/DmdPostprocess.cpp src/DmdControlPostprocess.cpp
   src/KromControlSearch.cpp src/KromControlSearchSupport.cpp src/KromControlSearchVariants.cpp
   src/TrainingPreflight.cpp
   src/EchoHistoryKoopman.cpp src/ObservationSource.cpp src/HistoryControl.cpp src/MeasuredJetControl.cpp src/IoDelayControl.cpp src/IoDelayPostprocess.cpp src/HistoryControlRegression.cpp src/InputMap.cpp src/ModeSelection.cpp src/ModeSelectionData.cpp src/ModeSelectionScore.cpp src/EigenfunctionPolynomialFit.cpp src/KlqrAugmentation.cpp src/ControlTargetLift.cpp src/DerivativeBenchmark.cpp src/HistoryPostprocess.cpp src/CoordinateSindy.cpp
@@ -40,12 +40,12 @@ add_library(dynsyslab_workflow SHARED
 target_sources(dynsyslab_workflow PRIVATE src/KromValidationPostprocess.cpp src/PeriodicIdentificationQuery.cpp src/PeriodicFeatureQuery.cpp src/PeriodicFeedback.cpp
   src/KoopmanFeedback.cpp src/EstimatedControl.cpp src/EstimatorFactory.cpp src/KlqeProcessCovariance.cpp
   src/HeldInputRecords.cpp src/BilinearCertificatePostprocess.cpp src/BilinearCertificateBinding.cpp
-  src/KromDatasetSupport.cpp src/KromValidationPlan.cpp
+  src/KromDatasetSupport.cpp src/KromValidationPlan.cpp src/InputMapDatasets.cpp
   src/JobGroup.cpp src/JobGroupGraph.cpp src/ArchiveDigest.cpp src/PngCompare.cpp src/ViewerFigureJob.cpp src/ViewerFigureSources.cpp src/RiemannSurfaceJob.cpp
   src/DataPack.cpp src/DataPackLineage.cpp
-  src/KromEditing.cpp src/ReferenceSignal.cpp src/ControlScore.cpp src/ControlScoreEstimation.cpp src/FigureDataset.cpp src/FigureDatasetOperations.cpp src/BifurcationPoints.cpp src/ObservableSpectrumComparison.cpp
+  src/KromEditing.cpp src/KromReadoutStates.cpp src/ReferenceSignal.cpp src/ControlScore.cpp src/ControlScoreEstimation.cpp src/FigureDataset.cpp src/FigureDatasetOperations.cpp src/BifurcationPoints.cpp src/ObservableSpectrumComparison.cpp
   src/BoundaryPostprocess.cpp src/PrincipalEigenfunctionPostprocess.cpp src/EigenvalueOptimizationPostprocess.cpp src/SpectrumSource.cpp
-  src/CampaignDesign.cpp src/SweepDesign.cpp src/SweepChunk.cpp src/SweepKeys.cpp src/SweepPoints.cpp src/SweepIndex.cpp src/SweepLabels.cpp src/SweepStatus.cpp src/HistoryPolicy.cpp src/JobTemplates.cpp src/PostprocessGeometry.cpp
+  src/CampaignDesign.cpp src/SweepDesign.cpp src/SweepChunk.cpp src/SweepKeys.cpp src/SweepPoints.cpp src/SweepIndex.cpp src/SweepLabels.cpp src/SweepErgodicLabels.cpp src/SweepStatus.cpp src/HistoryPolicy.cpp src/JobTemplates.cpp src/PostprocessGeometry.cpp
   src/ClassicalEstimator.cpp src/KromDomainPolicy.cpp src/ControlFactoryClassical.cpp
   src/KromModeRules.cpp src/KromValidationWindows.cpp
   src/SolveHistory.cpp
@@ -53,7 +53,7 @@ target_sources(dynsyslab_workflow PRIVATE src/KromValidationPostprocess.cpp src/
   src/LinearAnalysisModal.cpp src/KromTrainingPlan.cpp)
 target_include_directories(dynsyslab_workflow PUBLIC include)
 target_link_libraries(dynsyslab_workflow PUBLIC dynsyslab_core dynsyslab_delay
-  dynsyslab_lattice dynsyslab_pde PRIVATE dynsyslab_operations dynsyslab_lie dynsyslab_math dynsyslab_numerics)
+  dynsyslab_lattice dynsyslab_maps dynsyslab_pde PRIVATE dynsyslab_operations dynsyslab_lie dynsyslab_math dynsyslab_numerics)
 target_compile_features(dynsyslab_workflow PUBLIC cxx_std_17)
 if(WIN32)
   target_link_libraries(dynsyslab_workflow PRIVATE windowscodecs ole32)
@@ -67,8 +67,8 @@ else()
 endif()
 
 add_library(dynsyslab_queue SHARED src/Queue.cpp src/QueueSubmit.cpp src/QueueServe.cpp src/QueueContinuation.cpp src/QueueStaging.cpp
-  src/CampaignStatus.cpp src/CampaignRestructure.cpp src/Benchmark.cpp src/SweepSubmit.cpp src/SweepTrajectory.cpp src/SweepLabelsSubmit.cpp
-  src/QueuePlanRef.cpp src/QueueControl.cpp src/QueueService.cpp src/QueueTop.cpp
+  src/CampaignStatus.cpp src/CampaignRestructure.cpp src/Benchmark.cpp src/SweepSubmit.cpp src/SweepTrajectory.cpp src/SweepCurveSearch.cpp src/SweepLabelsSubmit.cpp
+  src/QueuePlanRef.cpp src/QueueControl.cpp src/QueueService.cpp src/QueueTop.cpp src/SweepQueueAudit.cpp
   src/QueueIdentity.cpp src/QueueBenchmark.cpp src/QueueMonitor.cpp src/ComputeGuard.cpp)
 target_include_directories(dynsyslab_queue PUBLIC include)
 target_link_libraries(dynsyslab_queue PUBLIC dynsyslab_workflow dynsyslab_operations)
@@ -227,6 +227,9 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_test(NAME dynsyslab_pca_postprocess_tests COMMAND dynsyslab_pca_postprocess_tests)
   set_tests_properties(dynsyslab_pca_postprocess_tests PROPERTIES
     LABELS "native;parity;postprocess;pca")
+  add_executable(dynsyslab_controller_loops_tests tests/controller_loops_tests.cpp)
+  target_link_libraries(dynsyslab_controller_loops_tests PRIVATE dynsyslab_workflow)
+  add_test(NAME dynsyslab_controller_loops_tests COMMAND dynsyslab_controller_loops_tests)
   add_executable(dynsyslab_krom_postprocess_tests tests/krom_postprocess_tests.cpp)
   target_link_libraries(dynsyslab_krom_postprocess_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_krom_postprocess_tests COMMAND dynsyslab_krom_postprocess_tests)
@@ -259,6 +262,26 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_executable(dynsyslab_experiment_sweep_tests tests/experiment_sweep_tests.cpp)
   target_link_libraries(dynsyslab_experiment_sweep_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_experiment_sweep_tests COMMAND dynsyslab_experiment_sweep_tests)
+  add_executable(dynsyslab_ergodic_partition_query_tests tests/ergodic_partition_query_tests.cpp)
+  target_link_libraries(dynsyslab_ergodic_partition_query_tests PRIVATE dynsyslab_queue)
+  add_test(NAME dynsyslab_ergodic_partition_query_tests COMMAND dynsyslab_ergodic_partition_query_tests)
+  set_tests_properties(dynsyslab_ergodic_partition_query_tests PROPERTIES LABELS "native;workflow;sweep" TIMEOUT 300)
+  add_executable(dynsyslab_map_solve_tests tests/map_solve_tests.cpp)
+  target_link_libraries(dynsyslab_map_solve_tests PRIVATE dynsyslab_queue)
+  add_test(NAME dynsyslab_map_solve_tests COMMAND dynsyslab_map_solve_tests)
+  set_tests_properties(dynsyslab_map_solve_tests PROPERTIES LABELS "native;workflow" TIMEOUT 300)
+  add_executable(dynsyslab_interval_map_query_tests tests/interval_map_query_tests.cpp)
+  target_link_libraries(dynsyslab_interval_map_query_tests PRIVATE dynsyslab_queue)
+  add_test(NAME dynsyslab_interval_map_query_tests COMMAND dynsyslab_interval_map_query_tests)
+  set_tests_properties(dynsyslab_interval_map_query_tests PROPERTIES LABELS "native;workflow" TIMEOUT 300)
+  add_executable(dynsyslab_stroboscopic_map_query_tests tests/stroboscopic_map_query_tests.cpp)
+  target_link_libraries(dynsyslab_stroboscopic_map_query_tests PRIVATE dynsyslab_queue)
+  add_test(NAME dynsyslab_stroboscopic_map_query_tests COMMAND dynsyslab_stroboscopic_map_query_tests)
+  set_tests_properties(dynsyslab_stroboscopic_map_query_tests PROPERTIES LABELS "native;workflow" TIMEOUT 120)
+  add_executable(dynsyslab_band_merge_query_tests tests/band_merge_query_tests.cpp)
+  target_link_libraries(dynsyslab_band_merge_query_tests PRIVATE dynsyslab_queue)
+  add_test(NAME dynsyslab_band_merge_query_tests COMMAND dynsyslab_band_merge_query_tests)
+  set_tests_properties(dynsyslab_band_merge_query_tests PROPERTIES LABELS "native;workflow;sweep" TIMEOUT 120)
   add_executable(dynsyslab_geometry_postprocess_tests tests/geometry_postprocess_tests.cpp)
   target_link_libraries(dynsyslab_geometry_postprocess_tests PRIVATE dynsyslab_workflow)
   add_test(NAME dynsyslab_geometry_postprocess_tests COMMAND dynsyslab_geometry_postprocess_tests)
@@ -318,6 +341,11 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   target_link_libraries(dynsyslab_bilinear_certificate_tests PRIVATE dynsyslab_workflow dynsyslab_numerics)
   add_test(NAME dynsyslab_bilinear_certificate_tests COMMAND dynsyslab_bilinear_certificate_tests)
   set_tests_properties(dynsyslab_bilinear_certificate_tests PROPERTIES
+    LABELS "native;workflow;postprocess;krom;control")
+  add_executable(dynsyslab_input_map_datasets_tests tests/input_map_datasets_tests.cpp)
+  target_link_libraries(dynsyslab_input_map_datasets_tests PRIVATE dynsyslab_workflow dynsyslab_numerics)
+  add_test(NAME dynsyslab_input_map_datasets_tests COMMAND dynsyslab_input_map_datasets_tests)
+  set_tests_properties(dynsyslab_input_map_datasets_tests PROPERTIES
     LABELS "native;workflow;postprocess;krom;control")
   add_executable(dynsyslab_bilinear_workflow_tests tests/bilinear_workflow_tests.cpp)
   target_link_libraries(dynsyslab_bilinear_workflow_tests PRIVATE dynsyslab_workflow dynsyslab_numerics)

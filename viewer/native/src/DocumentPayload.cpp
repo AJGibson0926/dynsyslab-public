@@ -1,10 +1,16 @@
 // JSON result documents as Viewer payloads (DocumentPayload.hpp).
 #include "DocumentPayload.hpp"
+#include "IntervalMapPayload.hpp"
+#include "LiveSolvePayload.hpp"
+#include "SystemGraphics.hpp"
 #include "ResolventPayload.hpp"
 #include "SweepPayload.hpp"
 
+#include "SweepCatalogRead.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <numeric>
 #include <stdexcept>
 
@@ -153,9 +159,10 @@ bool isDocumentPayload(const json::Value& document) {
     const auto schema = data.at("schema").string();
     return document.at("method").string() == "periodic-spectral-comparison"
         || data.at("method").string() == "periodic-spectral-comparison"
+        || schema == "dynsyslab.viewer.payload/v1"   // a presented document, e.g. a teaching-gallery entry
         || schema == "dynsyslab.phase-cover-geometry/v1" || schema == "dynsyslab.research-figure/v1"
         || schema == "dynsyslab.map-shadow-curves/v1" || schema == "dynsyslab.resolvent-plot/v1"
-        || isSweepStatus(document);
+        || schema == kLiveSolveSchema || isIntervalMapDocument(schema) || isSweepStatus(document);
 }
 
 bool isDocumentPayloadFile(const std::filesystem::path& path) {
@@ -166,9 +173,16 @@ bool isDocumentPayloadFile(const std::filesystem::path& path) {
 Payload buildDocumentPayload(const json::Value& document, const std::string& view, const std::string& source) {
     if (isSweepStatus(document)) return buildSweepPayload(document, source, view);
     const auto& data = document.at("result").isNull() ? document : document.at("result");
+    if (data.at("schema").string() == "dynsyslab.viewer.payload/v1") {
+        auto payload = Payload::from(data);
+        payload.source = source;
+        return payload;
+    }
+    if (data.at("schema").string() == kLiveSolveSchema) return buildLiveSolvePayload(data, view, source);
     if (data.at("method").string() == "periodic-spectral-comparison") return periodicComparison(data, view, source);
     if (data.at("schema").string() == "dynsyslab.phase-cover-geometry/v1") return phaseCover(data, source);
     if (data.at("schema").string() == "dynsyslab.map-shadow-curves/v1") return buildMapShadowPayload(data, source);
+    if (isIntervalMapDocument(data.at("schema").string())) return buildIntervalMapPayload(data, source);
     if (data.at("schema").string() == "dynsyslab.resolvent-plot/v1") return buildResolventPayload(data, view, source);
     if (data.at("schema").string() == "dynsyslab.research-figure/v1") {
         auto payload = buildResearchFigurePayload(data);
@@ -176,6 +190,52 @@ Payload buildDocumentPayload(const json::Value& document, const std::string& vie
         return payload;
     }
     throw std::invalid_argument("this JSON document has no Viewer presentation");
+}
+
+std::map<std::string, std::string> sweepSystemsBySettings(const std::filesystem::path& root) {
+    std::map<std::string, std::string> systems;
+    const auto connection = openSweepCatalog(root);
+    const auto query = sweepCatalogQuery(connection.get(), "SELECT settings_key, system FROM sweep_settings");
+    while (query && sqlite3_step(query.get()) == SQLITE_ROW)
+        systems.emplace(catalogText(query.get(), 0), catalogText(query.get(), 1));
+    return systems;
+}
+
+std::string sweepSystemIdentifier(const json::Value& status, const std::filesystem::path& source,
+    const std::map<std::string, std::string>* systems) {
+    const auto& system = status.at("system");
+    const auto named = system.string(system.at("name").string());
+    if (!named.empty()) return named;
+    const auto key = status.at("sweep").at("settings_key").string();
+    if (systems) {
+        const auto found = systems->find(key);
+        if (found != systems->end()) return found->second;
+    }
+    const auto id = status.at("sweep_id").string();
+    const auto root = source.parent_path().parent_path().parent_path();
+    const auto connection = openSweepCatalog(root);
+    if (!connection) return {};
+    if (!key.empty()) {
+        const auto lookup = sweepCatalogQuery(connection.get(), "SELECT system FROM sweep_settings WHERE settings_key=?");
+        if (lookup) {
+            sqlite3_bind_text(lookup.get(), 1, key.c_str(), -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(lookup.get()) == SQLITE_ROW) {
+                const auto name = catalogText(lookup.get(), 0);
+                if (!name.empty()) return name;
+            }
+        }
+    }
+    if (!id.empty()) {
+        const auto lookup = sweepCatalogQuery(connection.get(), "SELECT plan_json FROM campaign_plans WHERE id=?");
+        if (lookup) {
+            sqlite3_bind_text(lookup.get(), 1, id.c_str(), -1, SQLITE_TRANSIENT);
+            if (sqlite3_step(lookup.get()) == SQLITE_ROW) {
+                try { return json::parse(catalogText(lookup.get(), 0)).at("system").at("name").string(); }
+                catch (const std::exception&) {}
+            }
+        }
+    }
+    return {};
 }
 
 int addDocument(Catalog& catalog, const std::filesystem::path& path) {
@@ -191,11 +251,27 @@ int addDocument(Catalog& catalog, const std::filesystem::path& path) {
     item.views = {"document"};
     const auto document = json::load(source.wstring());
     if (isSweepStatus(document)) {
-        // A parameter sweep, live while it runs (the Workbench polls its update counter).
-        item.id = "sweep-" + document.at("sweep_id").string(); item.lineageId = item.id;
-        item.kind = "sweep"; item.category = "Sweeps"; item.label = document.at("label").string("sweep");
-        item.subtitle = "Parameter sweep " + document.at("sweep_id").string();
+        const auto id = document.at("sweep_id").string();
+        const auto system = sweepSystemIdentifier(document, source);
+        item.id = system.empty() ? "sweep-" + id : "bifurcation-" + system;
+        item.lineageId = item.id;
+        item.kind = "sweep";
+        item.category = "Bifurcations";
+        item.label = system == "nonlinear_pendulum" ? "Pendulum" : system == "rpe" ? "RPE"
+            : system.empty() ? document.at("label").string("Bifurcation diagram") : canonicalSystemLabel(system);
+        if (item.label == system && !system.empty()) {
+            std::replace(item.label.begin(), item.label.end(), '_', ' ');
+            if (!item.label.empty() && item.label.front() >= 'a' && item.label.front() <= 'z')
+                item.label.front() -= 'a' - 'A';
+        }
+        item.system = item.label;
+        item.subtitle = "Bifurcation diagram";
         item.views = {"sweep_composite", "sweep_bifurcation", "sweep_bifurcation_mono", "sweep_union"};
+        for (std::size_t i = 0; i < catalog.items.size(); ++i) {
+            if (catalog.items[i].id != item.id) continue;
+            catalog.items[i] = std::move(item);
+            return static_cast<int>(i);
+        }
         catalog.items.push_back(std::move(item));
         return static_cast<int>(catalog.items.size()) - 1;
     }
@@ -208,9 +284,30 @@ int addDocument(Catalog& catalog, const std::filesystem::path& path) {
         catalog.viewLabels.insert_or_assign("resolvent_overview", "Resolvent overview");
         catalog.viewLabels.insert_or_assign("resolvent_detail", "Resolvent detail");
     }
+    if (data.at("schema").string() == kLiveSolveSchema) {
+        // "New Job" is the Solver's placeholder: such a job is known by its systems.
+        item.label = data.at("title").string("Live solve");
+        if (item.label.empty() || item.label == "New Job") {
+            std::vector<std::string> systems;
+            for (const auto& run : data.at("runs").array())
+                if (const auto name = run.at("label").string(); !name.empty() && std::find(systems.begin(), systems.end(), name) == systems.end())
+                    systems.push_back(name);
+            item.label.clear();
+            for (const auto& name : systems) item.label += (item.label.empty() ? "" : ", ") + name;
+            if (item.label.empty()) item.label = "Solve";
+        }
+        item.subtitle = "Live solve";
+        item.category = "Live Solves";
+        item.tags.push_back("live-solve");
+        if (hasSystemGraphics(data.at("system").string()))
+            item.views.push_back("system_graphics");
+        catalog.viewLabels.insert_or_assign("system_graphics", "System graphics");
+    }
     if (!data.at("validation_parameters").array().empty()) item.views.push_back("parameter");
-    catalog.items.push_back(std::move(item));
-    return static_cast<int>(catalog.items.size()) - 1;
+    const auto index = static_cast<int>(catalog.items.size());
+    catalog.items.push_back(item);
+    if (isLiveSolve(item)) addLiveSolveTree(catalog, item, data);
+    return index;
 }
 
 Payload buildDocumentPayload(const std::filesystem::path& source, const std::string& view) {

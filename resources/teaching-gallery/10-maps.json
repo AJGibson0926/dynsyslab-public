@@ -1,0 +1,3276 @@
+{
+ "group": "01 One-dimensional maps",
+ "group_order": 1,
+ "entries": [
+  {
+   "key": "cobweb-logistic",
+   "title": "The logistic map: cobwebs, time series and the whole diagram",
+   "concepts": [
+    "logistic-map"
+   ],
+   "explanation": [
+    "The logistic map $x_{n+1}=r x_n(1-x_n)$ takes a number in $[0,1]$ to another. Think of it as one stroboscopic step of a forced damped system: $x$ is the state, $r$ plays the role of the drive amplitude.",
+    "A cobweb diagram draws the orbit: go vertically to the curve, horizontally to the diagonal, and repeat.",
+    "As $r$ grows the steady state splits into cycles of period 2, 4, 8, ... that pile up at $r_\\infty=3.5699456718$, after which chaos is possible (May 1976; Feigenbaum 1978)."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 2.8,
+     "x0": 0.15,
+     "title": "Cobweb diagram, r = 2.8",
+     "caption": "$r=2.8$: the orbit spirals into the fixed point $1-1/r=0.643$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.2,
+     "x0": 0.15,
+     "title": "Cobweb diagram, r = 3.2",
+     "caption": "$r=3.2$: the fixed point now repels; the orbit settles on a period-2 cycle."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5,
+     "x0": 0.15,
+     "title": "Cobweb diagram, r = 3.5",
+     "caption": "$r=3.5$: a period-4 cycle."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.9,
+     "x0": 0.15,
+     "steps": 120,
+     "title": "Cobweb diagram, r = 3.9",
+     "caption": "$r=3.9$: no cycle is visible. The orbit is chaotic."
+    },
+    {
+     "generator": "orbit",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      2.8,
+      3.2,
+      3.5,
+      3.9
+     ],
+     "x0": 0.3,
+     "steps": 40,
+     "caption": "The same four regimes as time series, all from $x_0=0.3$."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      2.8,
+      4.0
+     ],
+     "marks": [
+      {
+       "at": 3.0,
+       "label": "first doubling r=3"
+      },
+      {
+       "at": 3.5699456718,
+       "label": "accumulation 3.56995"
+      },
+      {
+       "at": 3.8284271247,
+       "label": "period-3 window"
+      }
+     ],
+     "x_label": "r",
+     "caption": "Every $r$ from 2.8 to 4: in each column the transient is thrown away and the long-run values are plotted."
+    }
+   ]
+  },
+  {
+   "key": "quadratic-family",
+   "title": "The quadratic family: the same dynamics in other coordinates",
+   "concepts": [
+    "quadratic-family"
+   ],
+   "explanation": [
+    "The family $x\\mapsto x^2+c$ is the logistic map after the linear change of variable $z=r(1/2-x)$, with $c=r/2-r^2/4$. So $r$ from 1 to 4 corresponds to $c$ from $1/4$ down to $-2$: chaos is reached by decreasing $c$.",
+    "The form $1-ax^2$ is the same thing again with $a=-c$ and $x$ rescaled. It is called a full family because as the parameter runs across its range it passes through every possible one-hump behaviour in order."
+   ],
+   "figures": [
+    {
+     "generator": "bifurcation",
+     "map": "x^2+a",
+     "parameter_range": [
+      -2.0,
+      0.25
+     ],
+     "marks": [
+      {
+       "at": -0.75,
+       "label": "first doubling -0.75"
+      },
+      {
+       "at": -1.4011551891,
+       "label": "accumulation -1.40116"
+      },
+      {
+       "at": -1.75,
+       "label": "period-3 window -1.75"
+      }
+     ],
+     "x_range": [
+      -2,
+      2
+     ],
+     "critical": 0,
+     "x_label": "c",
+     "caption": "$x^2+c$ for $c$ from $-2$ to $0.25$. Read it from right to left."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "1-a*x^2",
+     "parameter_range": [
+      0.0,
+      2.0
+     ],
+     "marks": [
+      {
+       "at": 0.75,
+       "label": "a = 0.75"
+      },
+      {
+       "at": 1.4011551891,
+       "label": "a = 1.40116"
+      }
+     ],
+     "x_range": [
+      -1,
+      1
+     ],
+     "critical": 0,
+     "x_label": "a",
+     "caption": "The same family written $1-ax^2$, $a$ from 0 to 2. Read it from left to right."
+    },
+    {
+     "generator": "table",
+     "title": "Matching parameters",
+     "rows": [
+      [
+       "logistic r",
+       "quadratic c = r/2 - r²/4"
+      ],
+      [
+       "2 (superstable fixed point)",
+       "0.0000000000"
+      ],
+      [
+       "3 (first flip)",
+       "-0.7500000000"
+      ],
+      [
+       "3.2360679775 (superstable 2)",
+       "-1.0000000000"
+      ],
+      [
+       "3.4494897428 (second flip)",
+       "-1.2500000000"
+      ],
+      [
+       "3.5699456719 (accumulation)",
+       "-1.4011551891"
+      ],
+      [
+       "3.8284271247 (period-3 window)",
+       "-1.7500000000"
+      ],
+      [
+       "4 (full chaos)",
+       "-2.0000000000"
+      ]
+     ],
+     "caption": "Each row is one dynamical event seen in two coordinate systems."
+    }
+   ]
+  },
+  {
+   "key": "unimodal-maps",
+   "title": "Unimodal maps: one hump is all that matters",
+   "concepts": [
+    "unimodal-map"
+   ],
+   "explanation": [
+    "A unimodal map sends an interval to itself, rising to a single top and then falling. The theory moves the top to $x=0$ and scales so that $f(0)=1$. Renormalization acts on the space of all such maps, so each family below is just a curve in that space.",
+    "Universality says that the logistic, sine, quadratic and lopsided Ricker families, which look different, double their period at parameters whose gaps shrink by the same factor $4.669\\ldots$ (Feigenbaum 1978; Collet & Eckmann 1980)."
+   ],
+   "figures": [
+    {
+     "generator": "curves",
+     "title": "Four one-hump maps",
+     "curves": [
+      {
+       "label": "logistic, r = 3.5",
+       "y": "3.5*x*(1-x)",
+       "x_range": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "sine, a = 0.845",
+       "y": "0.845*sin(pi*x)",
+       "x_range": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "Ricker, a = 2.6",
+       "y": "x*exp(2.6*(1-x))",
+       "x_range": [
+        0,
+        2.6
+       ]
+      },
+      {
+       "label": "1 - 1.4 x^2",
+       "y": "1-1.4*(x^2)",
+       "x_range": [
+        -1,
+        1
+       ]
+      },
+      {
+       "label": "diagonal",
+       "y": "x",
+       "x_range": [
+        -1,
+        2.6
+       ],
+       "style": "dash",
+       "color": "#808890"
+      }
+     ],
+     "caption": "The Ricker map $x e^{a(1-x)}$ (population dynamics) is visibly lopsided; its top is at $x=1/a$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5,
+     "x0": 0.15,
+     "title": "Cobweb diagram, r = 3.5",
+     "caption": "Logistic, $r=3.5$: period 4."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*sin(pi*x)",
+     "parameter": 0.845,
+     "x0": 0.15,
+     "skip": 200,
+     "steps": 20,
+     "title": "Cobweb diagram, a = 0.845",
+     "caption": "Sine map $a\\sin\\pi x$, $a=0.845$: a period-4 cycle too."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x*exp(a*(1-x))",
+     "parameter": 2.6,
+     "x0": 0.5,
+     "x_range": [
+      0,
+      3
+     ],
+     "skip": 300,
+     "steps": 20,
+     "title": "Cobweb diagram, a = 2.6",
+     "caption": "Ricker map, $a=2.6$: period 4 again, despite the lopsided shape."
+    },
+    {
+     "generator": "cobweb",
+     "map": "1-a*x^2",
+     "parameter": 1.3,
+     "x0": 0.0,
+     "x_range": [
+      -1,
+      1
+     ],
+     "skip": 200,
+     "steps": 20,
+     "title": "Cobweb diagram, a = 1.3",
+     "caption": "$1-ax^2$ at $a=1.3$: period 4."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*sin(pi*x)",
+     "parameter_range": [
+      0.65,
+      1.0
+     ],
+     "x_label": "a",
+     "caption": "The sine family's whole diagram has the same structure as the logistic one."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "x*exp(a*(1-x))",
+     "parameter_range": [
+      1.6,
+      3.2
+     ],
+     "critical": 0.4,
+     "x_range": [
+      0,
+      3.5
+     ],
+     "x_label": "a",
+     "caption": "The Ricker family: lopsided, same route to chaos."
+    }
+   ]
+  },
+  {
+   "key": "critical-point-order",
+   "title": "The critical point and its order",
+   "concepts": [
+    "critical-point-order"
+   ],
+   "explanation": [
+    "The critical point is the top of the hump, where the slope vanishes. Its order $z$ says how flat the top is: near it the map behaves like $1-c|x|^z$. A generic smooth hump has $z=2$.",
+    "Only $z$ decides the universality class. Each order has its own renormalization fixed point and its own constants."
+   ],
+   "figures": [
+    {
+     "generator": "curves",
+     "title": "Tops of different order",
+     "curves": [
+      {
+       "label": "z = 2",
+       "y": "1-(x^2)^1",
+       "x_range": [
+        -1,
+        1
+       ]
+      },
+      {
+       "label": "z = 4",
+       "y": "1-(x^2)^2",
+       "x_range": [
+        -1,
+        1
+       ]
+      },
+      {
+       "label": "z = 6",
+       "y": "1-(x^2)^3",
+       "x_range": [
+        -1,
+        1
+       ]
+      },
+      {
+       "label": "z = 8",
+       "y": "1-(x^2)^4",
+       "x_range": [
+        -1,
+        1
+       ]
+      }
+     ],
+     "caption": "Higher $z$ means a flatter top."
+    },
+    {
+     "generator": "table",
+     "title": "Feigenbaum delta depends on the order",
+     "rows": [
+      [
+       "order z",
+       "delta"
+      ],
+      [
+       "2",
+       "4.669201609"
+      ],
+      [
+       "4",
+       "7.284686217"
+      ],
+      [
+       "6",
+       "9.296246833"
+      ],
+      [
+       "8",
+       "10.948624266"
+      ]
+     ]
+    },
+    {
+     "generator": "bifurcation",
+     "map": "1-a*x^2",
+     "parameter_range": [
+      0.2,
+      2
+     ],
+     "critical": 0,
+     "x_range": [
+      -1,
+      1
+     ],
+     "x_label": "a",
+     "caption": "Order 2: $1-ax^2$."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "1-a*(x^4)",
+     "parameter_range": [
+      0.2,
+      2
+     ],
+     "critical": 0,
+     "x_range": [
+      -1,
+      1
+     ],
+     "x_label": "a",
+     "caption": "Order 4: $1-ax^4$. The doublings are spaced differently: their gaps shrink by about 7.28 per level, not 4.67."
+    }
+   ]
+  },
+  {
+   "key": "multiplier",
+   "title": "The multiplier of a periodic orbit",
+   "concepts": [
+    "multiplier"
+   ],
+   "explanation": [
+    "A period-$p$ orbit returns after $p$ steps. Its multiplier $\\mu$ is the slope of the $p$-fold composed map at any point of the orbit: by the chain rule, the product of the slopes along the orbit.",
+    "$|\\mu|<1$: attracting; $|\\mu|>1$: repelling. $\\mu=+1$ is a saddle-node (or pitchfork), $\\mu=-1$ a flip, $\\mu=0$ superstable. In a flow this is the Floquet multiplier of a periodic orbit."
+   ],
+   "figures": [
+    {
+     "generator": "multiplier",
+     "map": "a*x*(1-x)",
+     "period": 1,
+     "parameter_range": [
+      1.05,
+      3.4
+     ],
+     "guess": 0.5,
+     "caption": "Fixed point of the logistic map: $\\mu=2-r$, from $+1$ at $r=1$ to $-1$ at $r=3$."
+    },
+    {
+     "generator": "multiplier",
+     "map": "a*x*(1-x)",
+     "period": 2,
+     "parameter_range": [
+      3.01,
+      3.52
+     ],
+     "guess": 0.45,
+     "caption": "The period-2 orbit born at $r=3$ starts at $\\mu=+1$ and reaches $-1$ at $r=1+\\sqrt{6}=3.449$."
+    },
+    {
+     "generator": "multiplier",
+     "map": "x^2+a",
+     "period": 1,
+     "parameter_range": [
+      -0.9,
+      0.2
+     ],
+     "guess": -0.5,
+     "caption": "$x^2+c$, fixed point: $\\mu$ reaches $-1$ at $c=-0.75$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 2.1,
+     "x0": 0.15,
+     "title": "Cobweb diagram, r = 2.1",
+     "caption": "$r=2.1$, $\\mu=-0.1$: very fast convergence."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 2.95,
+     "x0": 0.15,
+     "title": "Cobweb diagram, r = 2.95",
+     "caption": "$r=2.95$, $\\mu=-0.95$: the orbit spirals in very slowly. Near a bifurcation everything is slow."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.05,
+     "x0": 0.66,
+     "steps": 150,
+     "title": "Cobweb diagram, r = 3.05",
+     "caption": "$r=3.05$, $\\mu=-1.05$ at the fixed point: a slow outward spiral onto the 2-cycle."
+    }
+   ]
+  },
+  {
+   "key": "conjugacy",
+   "title": "Conjugacy: one dynamics, two coordinate systems",
+   "concepts": [
+    "conjugacy"
+   ],
+   "explanation": [
+    "Two maps $f$ and $g$ are conjugate when a change of coordinates $h$ satisfies $h(f(x))=g(h(x))$. Periods, multipliers, entropy and all the event parameters are then identical.",
+    "Worked example: $h(x)=r(1/2-x)$ turns $rx(1-x)$ into $z^2+c$ with $c=r/2-r^2/4$. At $r=3.2$, $c=-0.96$. This is why renormalization theory is stated on maps modulo conjugacy (KOOPMAN_UNIVERSALITY.md, hypothesis H2)."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.2,
+     "x0": 0.15,
+     "title": "Cobweb diagram, r = 3.2",
+     "caption": "Logistic map at $r=3.2$, started at $x_0=0.15$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -0.96,
+     "x0": 1.12,
+     "x_range": [
+      -2,
+      2
+     ],
+     "steps": 60,
+     "title": "Cobweb diagram, c = -0.96",
+     "caption": "The conjugate map $z^2-0.96$, started at $h(0.15)=1.12$: the same cobweb, rescaled and mirrored."
+    },
+    {
+     "generator": "curves",
+     "title": "h(logistic orbit) equals the quadratic orbit",
+     "curves": [
+      {
+       "label": "orbit of z^2 - 0.96",
+       "data_x": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.0,
+        11.0,
+        12.0,
+        13.0,
+        14.0,
+        15.0,
+        16.0,
+        17.0,
+        18.0,
+        19.0,
+        20.0,
+        21.0,
+        22.0,
+        23.0,
+        24.0,
+        25.0,
+        26.0,
+        27.0,
+        28.0,
+        29.0
+       ],
+       "data_y": [
+        1.1199999999999999,
+        0.29439999999999933,
+        -0.8733286400000008,
+        -0.1972970865557495,
+        -0.9210738596366135,
+        -0.11162294509411241,
+        -0.9475403181285171,
+        -0.06216734552090897,
+        -0.9561352211508843,
+        -0.04580543887474986,
+        -0.957901861769492,
+        -0.04242402321854144,
+        -0.9582002022539531,
+        -0.041852372400483784,
+        -0.9582483789244516,
+        -0.04176004428866109,
+        -0.9582560987010095,
+        -0.041745249302321596,
+        -0.9582573341606875,
+        -0.04174288152725292,
+        -0.9582575318418022,
+        -0.041742502668457915,
+        -0.9582575634709742,
+        -0.041742442050672235,
+        -0.9582575685316467,
+        -0.04174243235181685,
+        -0.9582575693413544,
+        -0.04174243079999973,
+        -0.9582575694709077,
+        -0.04174243055170901
+       ]
+      },
+      {
+       "label": "h(x_n) from the logistic map",
+       "data_x": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.0,
+        11.0,
+        12.0,
+        13.0,
+        14.0,
+        15.0,
+        16.0,
+        17.0,
+        18.0,
+        19.0,
+        20.0,
+        21.0,
+        22.0,
+        23.0,
+        24.0,
+        25.0,
+        26.0,
+        27.0,
+        28.0,
+        29.0
+       ],
+       "data_y": [
+        1.1199999999999999,
+        0.2944000000000001,
+        -0.8733286400000004,
+        -0.19729708655574962,
+        -0.9210738596366131,
+        -0.11162294509411304,
+        -0.947540318128517,
+        -0.06216734552090877,
+        -0.9561352211508845,
+        -0.04580543887474953,
+        -0.9579018617694918,
+        -0.04242402321854186,
+        -0.9582002022539527,
+        -0.04185237240048423,
+        -0.9582483789244514,
+        -0.04176004428866129,
+        -0.9582560987010091,
+        -0.04174524930232196,
+        -0.9582573341606875,
+        -0.041742881527252966,
+        -0.958257531841802,
+        -0.04174250266845796,
+        -0.9582575634709738,
+        -0.04174244205067304,
+        -0.9582575685316463,
+        -0.04174243235181727,
+        -0.9582575693413539,
+        -0.041742430800000466,
+        -0.9582575694709075,
+        -0.04174243055170912
+       ],
+       "points": true,
+       "shape": "diamond"
+      }
+     ],
+     "x_label": "n",
+     "y_label": "z",
+     "caption": "The two orbits are iterated independently: dots are $h(x_n)$, the line is the orbit of $z^2-0.96$."
+    },
+    {
+     "generator": "curves",
+     "title": "A nonlinear conjugacy h(y) = sin^2(pi y / 2)",
+     "curves": [
+      {
+       "label": "h(y)",
+       "y": "(sin(pi*x/2))^2",
+       "x_range": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "identity",
+       "y": "x",
+       "x_range": [
+        0,
+        1
+       ],
+       "style": "dash",
+       "color": "#808890"
+      }
+     ],
+     "x_label": "y",
+     "caption": "$h(y)=\\sin^2(\\pi y/2)$ turns the tent map $y\\mapsto 1-|1-2y|$ into the logistic map at $r=4$. Here $h$ is nonlinear: conjugacy preserves orbits and their order, not distances."
+    }
+   ]
+  },
+  {
+   "key": "saddle-node-bifurcation",
+   "title": "Saddle-node (tangent) bifurcation: two orbits born from nothing",
+   "concepts": [
+    "saddle-node-bifurcation"
+   ],
+   "explanation": [
+    "Two periodic orbits, one stable and one unstable, appear together when a multiplier passes through $+1$. Graphically the graph of $f^p$ moves until it touches the diagonal and then crosses it twice.",
+    "In $x^2+c$ the period-3 orbits are born at $c=-7/4$ (logistic $r=1+\\sqrt{8}=3.828427$). This is how every periodic window opens. Window saddle-nodes that pile up on a band merge do so at their own rate, 2.948 (Geisel & Nierwetberg 1981)."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -1.72,
+     "x0": 0.0,
+     "iterate": 3,
+     "steps": 0,
+     "x_range": [
+      -2,
+      2
+     ],
+     "title": "Iterate number 3, c = -1.72",
+     "caption": "Third iterate at $c=-1.72$, before: $f^3$ approaches the diagonal in places but does not touch there."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -1.75,
+     "x0": 0.0,
+     "iterate": 3,
+     "steps": 0,
+     "x_range": [
+      -2,
+      2
+     ],
+     "title": "Iterate number 3, c = -1.75",
+     "caption": "$c=-1.75$: three tangencies, one for each point of the 3-cycle (the other two crossings are the unstable fixed points)."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -1.77,
+     "x0": 0.0,
+     "iterate": 3,
+     "steps": 0,
+     "x_range": [
+      -2,
+      2
+     ],
+     "title": "Iterate number 3, c = -1.77",
+     "caption": "$c=-1.77$: each tangency has become two crossings: a stable 3-cycle and an unstable one."
+    },
+    {
+     "generator": "orbit",
+     "map": "x^2+a",
+     "parameters": [
+      -1.749
+     ],
+     "x0": 0,
+     "steps": 150,
+     "caption": "Just before the tangency, $c=-1.749$, the orbit lingers in the narrow channel: long nearly periodic stretches between bursts (intermittency, Pomeau & Manneville 1980)."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "x^2+a",
+     "parameter_range": [
+      -1.79,
+      -1.73
+     ],
+     "transient": 4000,
+     "marks": [
+      {
+       "at": -1.75,
+       "label": "saddle-node -7/4"
+      }
+     ],
+     "x_range": [
+      -2,
+      2
+     ],
+     "critical": 0,
+     "x_label": "c",
+     "caption": "The diagram near $c=-7/4$: chaos on the right, three branches appearing suddenly to the left."
+    }
+   ]
+  },
+  {
+   "key": "period-doubling-bifurcation",
+   "title": "The period-doubling (flip) bifurcation",
+   "concepts": [
+    "period-doubling-bifurcation"
+   ],
+   "explanation": [
+    "When an attracting orbit of period $p$ reaches multiplier $-1$ it loses stability and sheds an attracting orbit of period $2p$. The word flip refers to the sign: a perturbation jumps to the other side at every step.",
+    "Examples: the quadratic map, then the forced Duffing oscillator $\\ddot x+0.3\\dot x-x+x^3=g\\cos 1.2t$, where one step of the period map is one forcing period."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -0.7,
+     "x0": 0.1,
+     "x_range": [
+      -1.5,
+      1.5
+     ],
+     "steps": 80,
+     "title": "Cobweb diagram, c = -0.7",
+     "caption": "$x^2+c$ at $c=-0.7$, before the flip at $c=-0.75$: the orbit spirals into one point."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -0.85,
+     "x0": 0.1,
+     "x_range": [
+      -1.5,
+      1.5
+     ],
+     "steps": 80,
+     "title": "Cobweb diagram, c = -0.85",
+     "caption": "$c=-0.85$, after: a two-point cycle."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -0.7,
+     "x0": 0.0,
+     "iterate": 2,
+     "steps": 0,
+     "x_range": [
+      -1.5,
+      1.5
+     ],
+     "title": "Iterate number 2, c = -0.7",
+     "caption": "The second iterate before the flip: one crossing near the middle."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -0.85,
+     "x0": 0.0,
+     "iterate": 2,
+     "steps": 0,
+     "x_range": [
+      -1.5,
+      1.5
+     ],
+     "title": "Iterate number 2, c = -0.85",
+     "caption": "The second iterate after: the one crossing became three (a pitchfork of $f^2$). The outer two are the 2-cycle."
+    },
+    {
+     "generator": "orbit",
+     "map": "x^2+a",
+     "parameters": [
+      -0.7,
+      -0.85
+     ],
+     "x0": 0.1,
+     "steps": 40,
+     "caption": "Before and after, as time series."
+    },
+    {
+     "generator": "flow",
+     "rhs": [
+      "y",
+      "-0.3*y+x-x^3+g*cos(1.2*t)"
+     ],
+     "constants": {
+      "g": 0.2
+     },
+     "starts": [
+      [
+       1,
+       0
+      ]
+     ],
+     "t_end": 680.678,
+     "t_plot": 628.319,
+     "dt": 0.005,
+     "stride": 4,
+     "title": "Duffing, g = 0.2: period 1",
+     "time_series": false,
+     "caption": "Duffing at $g=0.2$ after the transient: the loop closes after one forcing period."
+    },
+    {
+     "generator": "flow",
+     "rhs": [
+      "y",
+      "-0.3*y+x-x^3+g*cos(1.2*t)"
+     ],
+     "constants": {
+      "g": 0.28
+     },
+     "starts": [
+      [
+       1,
+       0
+      ]
+     ],
+     "t_end": 680.678,
+     "t_plot": 628.319,
+     "dt": 0.005,
+     "stride": 4,
+     "title": "Duffing, g = 0.28: period 2",
+     "time_series": false,
+     "caption": "$g=0.28$: the loop closes only after two forcing periods. The period map has flipped."
+    },
+    {
+     "generator": "flow",
+     "rhs": [
+      "y",
+      "-0.3*y+x-x^3+g*cos(1.2*t)"
+     ],
+     "constants": {
+      "g": 0.29
+     },
+     "starts": [
+      [
+       1,
+       0
+      ]
+     ],
+     "t_end": 680.678,
+     "t_plot": 628.319,
+     "dt": 0.005,
+     "stride": 4,
+     "title": "Duffing, g = 0.29: period 4",
+     "time_series": false,
+     "caption": "$g=0.29$: four forcing periods. The next flips follow quickly and end in chaos."
+    }
+   ]
+  },
+  {
+   "key": "superstable-orbit",
+   "title": "Superstable orbits: cycles through the critical point",
+   "concepts": [
+    "superstable-orbit"
+   ],
+   "explanation": [
+    "A superstable orbit passes through the critical point, where the slope is 0, so its multiplier is exactly 0: a small error is squared at every period.",
+    "The condition is one equation, $f_c^p(0)=0$, which is easy to solve accurately. That is why superstable parameters are used to compute $g$ and to test predictions (their gaps also shrink by $\\delta$)."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": 0.0,
+     "x0": 0.7,
+     "x_range": [
+      -1.5,
+      1.5
+     ],
+     "steps": 10,
+     "title": "Cobweb diagram, c = 0",
+     "caption": "Period 1: $c=0$. The error squares: $x\\mapsto x^2$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -1.0,
+     "x0": 0.0,
+     "x_range": [
+      -1.5,
+      1.5
+     ],
+     "steps": 8,
+     "title": "Cobweb diagram, c = -1",
+     "caption": "Period 2: $c=-1$, the cycle $0,-1,0$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -1.3107026413,
+     "x0": 0.0,
+     "steps": 12,
+     "x_range": [
+      -1.5,
+      1.5
+     ],
+     "title": "Cobweb diagram, c = -1.310702641",
+     "caption": "Period 4: $c=-1.3107026413$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -1.3815474844,
+     "x0": 0.0,
+     "steps": 16,
+     "x_range": [
+      -1.5,
+      1.5
+     ],
+     "title": "Cobweb diagram, c = -1.381547484",
+     "caption": "Period 8: $c=-1.3815474844$."
+    },
+    {
+     "generator": "table",
+     "title": "Superstable parameters of x^2 + c",
+     "rows": [
+      [
+       "period",
+       "c"
+      ],
+      [
+       "1",
+       "0"
+      ],
+      [
+       "2",
+       "-1"
+      ],
+      [
+       "4",
+       "-1.3107026413"
+      ],
+      [
+       "8",
+       "-1.3815474844"
+      ],
+      [
+       "16",
+       "-1.3969453597"
+      ],
+      [
+       "3 (window)",
+       "-1.7548776662"
+      ],
+      [
+       "accumulation",
+       "-1.4011551891"
+      ]
+     ]
+    },
+    {
+     "generator": "multiplier",
+     "map": "x^2+a",
+     "period": 2,
+     "parameter_range": [
+      -1.245,
+      -0.76
+     ],
+     "guess": 0.1,
+     "caption": "The multiplier of the period-2 orbit of $x^2+c$ runs from $+1$ through $0$ (superstable, $c=-1$) to $-1$."
+    }
+   ]
+  },
+  {
+   "key": "period-doubling-cascade",
+   "title": "The period-doubling cascade, in maps and in an oscillator",
+   "concepts": [
+    "period-doubling-cascade"
+   ],
+   "explanation": [
+    "A cascade is an infinite sequence of flips, periods $q, 2q, 4q, \\ldots$, whose parameter values pile up at a finite point. Each new level is a rescaled copy of the previous one; renormalization explains why.",
+    "The same happens in maps of one or two variables and in forced damped oscillators (Feigenbaum 1978, 1979)."
+   ],
+   "figures": [
+    {
+     "generator": "bifurcation",
+     "map": "x^2+a",
+     "parameter_range": [
+      -2.0011551891,
+      -1.2511551891000001
+     ],
+     "x_range": [
+      -1.8,
+      1.8
+     ],
+     "critical": 0,
+     "x_label": "c",
+     "caption": "$x^2+c$ around the cascade: chaos on the left, the doublings coming in from the right."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "x^2+a",
+     "parameter_range": [
+      -1.5296568153402303,
+      -1.3690297825399425
+     ],
+     "x_range": [
+      -0.7191635049691951,
+      0.7191635049691951
+     ],
+     "transient": 20000,
+     "title": "Magnification 1",
+     "critical": 0,
+     "x_label": "c",
+     "caption": "Magnification 1 about $c_\\infty$ and $x=0$: parameter width divided by $\\delta=4.669$, state width divided by 2.503. It is the previous picture again, upside down ($\\alpha<0$)."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "x^2+a",
+     "parameter_range": [
+      -1.428676302343973,
+      -1.3942749107890067
+     ],
+     "x_range": [
+      -0.28733119271087637,
+      0.28733119271087637
+     ],
+     "transient": 20000,
+     "title": "Magnification 2",
+     "critical": 0,
+     "x_label": "c",
+     "caption": "Magnification 2: the same picture again, the right way up."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "x^2+a",
+     "parameter_range": [
+      -1.4070493687796535,
+      -1.3996816441800866
+     ],
+     "x_range": [
+      -0.11479894868718506,
+      0.11479894868718506
+     ],
+     "transient": 20000,
+     "title": "Magnification 3",
+     "critical": 0,
+     "x_label": "c",
+     "caption": "Magnification 3. This self-similarity is the renormalization fixed point $g$ at work."
+    },
+    {
+     "generator": "feigenbaum_ratios",
+     "family": "logistic",
+     "caption": "Gap ratios of the flips of the logistic map."
+    },
+    {
+     "generator": "feigenbaum_ratios",
+     "family": "sine",
+     "caption": "The sine family: a different formula, the same limit."
+    },
+    {
+     "generator": "feigenbaum_ratios",
+     "family": "henon",
+     "b": 0.3,
+     "levels": 10,
+     "caption": "The Henon map with $b=0.3$, a two-dimensional dissipative map: the same limit (Collet, Eckmann & Koch 1981)."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 0.95
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 0,
+     "points": 80,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum gamma = 0.95: period 1",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "caption": "Driven pendulum $\\ddot\\theta+0.75\\dot\\theta+2.25\\sin\\theta=2.25\\gamma\\cos t$, one point per forcing period. $\\gamma=0.95$. Every iterate from the start is shown: they close in on one point."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.03
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 0,
+     "points": 80,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum gamma = 1.03: period 1, twin",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "caption": "$\\gamma=1.03$: still one point, but the symmetry has broken (at $\\gamma=1.00432$): this orbit has a mirror twin. All iterates from the start are shown."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.073
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 400,
+     "points": 600,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum gamma = 1.073: period 2",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "caption": "$\\gamma=1.073$: two points."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.081
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 400,
+     "points": 600,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum gamma = 1.081: period 4",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "caption": "$\\gamma=1.081$: four points (two close pairs)."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.0826
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 400,
+     "points": 600,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum gamma = 1.0826: period 8",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "caption": "$\\gamma=1.0826$: eight points."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.085
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 400,
+     "points": 600,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum gamma = 1.085: chaos",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "caption": "$\\gamma=1.085$, past $\\gamma_\\infty=1.08284027$: chaos."
+    }
+   ]
+  },
+  {
+   "key": "accumulation-point",
+   "title": "The accumulation point, where the doublings pile up",
+   "concepts": [
+    "accumulation-point"
+   ],
+   "explanation": [
+    "The flip parameters converge geometrically to a finite value: logistic $r_\\infty=3.5699456718$; $x^2+c$: $c_\\infty=-1.4011551891$; driven pendulum: $\\gamma_\\infty=1.0828402706$. All scaling laws are written in the distance to this point.",
+    "In map space it is where the family crosses the stable manifold of the renormalization fixed point."
+   ],
+   "figures": [
+    {
+     "generator": "feigenbaum_ratios",
+     "family": "logistic",
+     "caption": "Logistic flips and the distance left to the accumulation point, falling like $\\delta^{-k}$."
+    },
+    {
+     "generator": "curves",
+     "title": "Flips crowding to the accumulation point",
+     "curves": [
+      {
+       "label": "logistic flips",
+       "data_x": [
+        3.0,
+        3.4494897428,
+        3.5440903596,
+        3.5644072661,
+        3.5687594195
+       ],
+       "data_y": [
+        3.0,
+        3.0,
+        3.0,
+        3.0,
+        3.0
+       ],
+       "points": true,
+       "shape": "diamond"
+      },
+      {
+       "label": "x^2+c flips, as r = 1+sqrt(1-4c)",
+       "data_x": [
+        3.0,
+        3.449489742783178,
+        3.5440903595587954,
+        3.564407266094838,
+        3.568759419564238
+       ],
+       "data_y": [
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0
+       ],
+       "points": true,
+       "shape": "diamond"
+      },
+      {
+       "label": "pendulum flips, as 3 + 6.9 (gamma - 1)",
+       "data_x": [
+        3.45797275125,
+        3.547265950710001,
+        3.566382251670001,
+        3.5704806336299995,
+        3.5713585792800004
+       ],
+       "data_y": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+       ],
+       "points": true,
+       "shape": "diamond"
+      },
+      {
+       "label": "logistic accumulation",
+       "data_x": [
+        3.5699456718,
+        3.5699456718
+       ],
+       "data_y": [
+        1.6,
+        3.4
+       ],
+       "style": "dash"
+      },
+      {
+       "label": "pendulum accumulation",
+       "data_x": [
+        3.57159786714,
+        3.57159786714
+       ],
+       "data_y": [
+        0.6,
+        1.4
+       ],
+       "style": "dot"
+      }
+     ],
+     "x_label": "parameter (see legend)",
+     "y_label": "row",
+     "y_range": [
+      0,
+      4
+     ],
+     "x_range": [
+      2.95,
+      3.65
+     ],
+     "caption": "Three number lines. The top two coincide point by point because the maps are conjugate. The pendulum (bottom, on its own stretched axis) crowds in the same geometric way."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.54,
+      3.6
+     ],
+     "marks": [
+      {
+       "at": 3.5699456718,
+       "label": "accumulation 3.56995"
+      }
+     ],
+     "x_range": [
+      0.3,
+      0.95
+     ],
+     "transient": 8000,
+     "x_label": "r",
+     "caption": "Zoom on the logistic diagram at $r_\\infty$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "x0": 0.5,
+     "steps": 256,
+     "title": "Cobweb diagram, r = 3.569945672",
+     "caption": "At $r_\\infty$ the orbit is neither periodic nor chaotic: it fills out a Cantor set."
+    },
+    {
+     "generator": "table",
+     "title": "Accumulation points",
+     "rows": [
+      [
+       "family",
+       "value"
+      ],
+      [
+       "logistic r x (1-x)",
+       "3.5699456718"
+      ],
+      [
+       "x^2 + c",
+       "-1.4011551891"
+      ],
+      [
+       "driven pendulum, gamma",
+       "1.0828402706"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "key": "lyapunov-exponent",
+   "title": "The Lyapunov exponent: order parameter of the transition to chaos",
+   "concepts": [
+    "lyapunov-exponent"
+   ],
+   "explanation": [
+    "The Lyapunov exponent $\\Lambda$ is the average of $\\ln|f'|$ along the orbit: the exponential rate at which nearby orbits separate. Negative: stable cycle. Positive: chaos. Zero at bifurcations and at the accumulation point.",
+    "Just past accumulation its envelope grows like $(\\mu-\\mu_\\infty)^{0.4498}$, with exponent $\\ln 2/\\ln\\delta$ (Huberman & Rudnick 1980). The dashed red curve has that exponent; its prefactor is chosen by eye."
+   ],
+   "figures": [
+    {
+     "generator": "lyapunov",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      2.8,
+      3.9999
+     ],
+     "accumulation": 3.5699456718,
+     "floor": -2,
+     "caption": "Logistic map, $r$ from 2.8 to 4. The deep downward spikes are superstable cycles."
+    },
+    {
+     "generator": "lyapunov",
+     "map": "1-a*x^2",
+     "parameter_range": [
+      0.6,
+      2
+     ],
+     "critical": 0,
+     "accumulation": 1.4011551891,
+     "floor": -2,
+     "amplitude": 0.85,
+     "caption": "$1-ax^2$."
+    },
+    {
+     "generator": "lyapunov",
+     "map": "a*sin(pi*x)",
+     "parameter_range": [
+      0.72,
+      1.0
+     ],
+     "accumulation": 0.8655792688,
+     "floor": -2,
+     "amplitude": 1.8,
+     "caption": "Sine map $a\\sin\\pi x$."
+    },
+    {
+     "generator": "orbit",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      4
+     ],
+     "x0": 0.2,
+     "steps": 40,
+     "caption": "Sensitivity to initial conditions at $r=4$: here $x_0=0.2$."
+    },
+    {
+     "generator": "orbit",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      4
+     ],
+     "x0": 0.200001,
+     "steps": 40,
+     "caption": "The same with $x_0=0.200001$ (compare with the previous page). The two series agree for roughly 15 steps and then have nothing in common: errors double per step on average ($\\Lambda=\\ln 2$)."
+    }
+   ]
+  },
+  {
+   "key": "topological-entropy",
+   "title": "Topological entropy: counting distinguishable orbits",
+   "concepts": [
+    "topological-entropy"
+   ],
+   "explanation": [
+    "The topological entropy $h$ is the exponential growth rate of the number of monotone pieces (laps) of $f^n$ (Misiurewicz & Szlenk 1980). It is zero on the doubling side and positive beyond the accumulation point.",
+    "The plots estimate it from the ratio of the lap counts of $f^{11}$ and $f^{10}$. This finite estimate is biased: where the true value is 0 it still reads about 0.1 to 0.3, because the laps keep growing like a power of $n$. It is also ragged. Read the trend, not the values near onset."
+   ],
+   "figures": [
+    {
+     "generator": "entropy",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.4,
+      4
+     ],
+     "iterates": 11,
+     "grid": 200000,
+     "columns": 200,
+     "caption": "Logistic map. $h$ rises to $\\ln 2$ at $r=4$ and, unlike the Lyapunov exponent, does not dive inside windows."
+    },
+    {
+     "generator": "entropy",
+     "map": "1-a*x^2",
+     "parameter_range": [
+      1.2,
+      2
+     ],
+     "x_range": [
+      -1,
+      1
+     ],
+     "iterates": 11,
+     "grid": 200000,
+     "columns": 200,
+     "caption": "$1-ax^2$."
+    },
+    {
+     "generator": "entropy",
+     "map": "a*sin(pi*x)",
+     "parameter_range": [
+      0.82,
+      1.0
+     ],
+     "iterates": 11,
+     "grid": 200000,
+     "columns": 200,
+     "caption": "Sine map $a\\sin\\pi x$."
+    },
+    {
+     "generator": "curves",
+     "title": "Laps at r = 4: the count doubles",
+     "curves": [
+      {
+       "label": "f",
+       "y": "4*x*(1-x)",
+       "x_range": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "f(f(x))",
+       "y": "4*(4*x*(1-x))*(1-4*x*(1-x))",
+       "x_range": [
+        0,
+        1
+       ]
+      },
+      {
+       "label": "f(f(f(x)))",
+       "y": "4*(4*(4*x*(1-x))*(1-4*x*(1-x)))*(1-4*(4*x*(1-x))*(1-4*x*(1-x)))",
+       "x_range": [
+        0,
+        1
+       ]
+      }
+     ],
+     "caption": "$f$, $f^2$, $f^3$ at $r=4$ have 2, 4 and 8 monotone pieces. Hence $h=\\ln 2$."
+    }
+   ]
+  },
+  {
+   "key": "periodic-window",
+   "title": "Periodic windows inside chaos",
+   "concepts": [
+    "periodic-window"
+   ],
+   "explanation": [
+    "A window is a parameter interval inside the chaotic region where a stable cycle reappears. It opens with a saddle-node, runs through its own period-doubling cascade, and ends in a crisis. The largest has period 3.",
+    "Window positions are universal too: in units of the flip position, the period-3 window of a renormalization level sits at $-0.47507200950$ (negative means the chaotic side; THEORY.md section 4)."
+   ],
+   "figures": [
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.82,
+      3.87
+     ],
+     "marks": [
+      {
+       "at": 3.8284271247,
+       "label": "opens at 3.82843"
+      }
+     ],
+     "transient": 4000,
+     "x_label": "r",
+     "caption": "The period-3 window of the logistic map."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.84,
+      3.857
+     ],
+     "x_range": [
+      0.44,
+      0.56
+     ],
+     "transient": 4000,
+     "x_label": "r",
+     "caption": "Zoom on the middle branch: a complete small copy of the whole bifurcation diagram."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "x^2+a",
+     "parameter_range": [
+      -1.8,
+      -1.74
+     ],
+     "transient": 4000,
+     "x_range": [
+      -2,
+      2
+     ],
+     "critical": 0,
+     "x_label": "c",
+     "caption": "The same window in $x^2+c$."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.7375,
+      3.7455
+     ],
+     "transient": 4000,
+     "x_label": "r",
+     "caption": "A period-5 window near $r=3.74$."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.625,
+      3.636
+     ],
+     "transient": 4000,
+     "x_range": [
+      0.3,
+      0.92
+     ],
+     "x_label": "r",
+     "caption": "In the two-band region there is a matching window of period $6=2\\cdot 3$: renormalization maps it onto the period-3 window."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -1.755,
+     "x0": 0.0,
+     "iterate": 3,
+     "steps": 0,
+     "x_range": [
+      -2,
+      2
+     ],
+     "title": "Iterate number 3, c = -1.755",
+     "caption": "Third iterate inside the window: each point of the stable 3-cycle is a flat crossing."
+    }
+   ]
+  },
+  {
+   "key": "band-merging",
+   "title": "Band merging: the mirror cascade on the chaotic side",
+   "concepts": [
+    "band-merging"
+   ],
+   "explanation": [
+    "Past the accumulation point the chaotic attractor consists of $2^k$ intervals (bands). As the parameter moves away they merge in pairs: 8 to 4, 4 to 2, 2 to 1. The merge points accumulate at the same rate $\\delta$ as the flips (Grossmann & Thomae 1977; Lorenz 1980).",
+    "At a merge the critical orbit lands exactly on an unstable cycle. The offset of the merges relative to the flips tends to the universal ratio $\\rho_\\infty=0.8769427859$ (REPORT.md)."
+   ],
+   "figures": [
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.569945672,
+      3.7
+     ],
+     "marks": [
+      {
+       "at": 3.678573510428,
+       "label": "2 to 1: 3.67857"
+      },
+      {
+       "at": 3.592572184106,
+       "label": "4 to 2: 3.59257"
+      },
+      {
+       "at": 3.574804938759,
+       "label": "8 to 4: 3.57480"
+      }
+     ],
+     "x_label": "r",
+     "caption": "Logistic chaotic side: 4 bands, then 2, then 1."
+    },
+    {
+     "generator": "band_merging",
+     "family": "logistic",
+     "caption": "Logistic: flips below, merges above the accumulation point, both geometric."
+    },
+    {
+     "generator": "band_merging",
+     "family": "sine",
+     "caption": "Sine family."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.585,
+     "title": "Orbit histogram, r = 3.585: 4 bands",
+     "caption": "$r=3.585$: four separate bands (between the 8 to 4 and 4 to 2 merges)."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.62,
+     "title": "Orbit histogram, r = 3.62: 2 bands",
+     "caption": "$r=3.62$: two bands."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.69,
+     "title": "Orbit histogram, r = 3.69: 1 band",
+     "caption": "$r=3.69$: one band."
+    },
+    {
+     "generator": "orbit",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      3.62
+     ],
+     "x0": 0.5,
+     "steps": 60,
+     "skip": 100,
+     "caption": "Two bands: the orbit alternates upper, lower, upper, ... exactly, while being chaotic within each."
+    }
+   ]
+  },
+  {
+   "key": "crisis",
+   "title": "Crisis: a sudden change of the chaotic attractor",
+   "concepts": [
+    "crisis"
+   ],
+   "explanation": [
+    "A crisis happens when a chaotic attractor collides with an unstable orbit (Grebogi, Ott & Yorke 1983). It may suddenly grow (interior crisis), disappear (boundary crisis), or two attractors may fuse (merging crisis).",
+    "Just after a crisis the orbit stays in the old region for long stretches and switches rarely. In Koopman terms a slow mode appears."
+   ],
+   "figures": [
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.845,
+      3.868
+     ],
+     "transient": 4000,
+     "marks": [
+      {
+       "at": 3.856800652,
+       "label": "crisis 3.856801"
+      }
+     ],
+     "x_label": "r",
+     "caption": "End of the logistic period-3 window: at $r=3.856801$ three small bands hit the unstable 3-cycle and explode into one large band (interior crisis)."
+    },
+    {
+     "generator": "orbit",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      3.856
+     ],
+     "x0": 0.5,
+     "skip": 500,
+     "steps": 200,
+     "title": "r = 3.856, before",
+     "caption": "Just before the crisis, $r=3.856$: the orbit stays confined to three narrow ranges."
+    },
+    {
+     "generator": "orbit",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      3.8575
+     ],
+     "x0": 0.5,
+     "skip": 500,
+     "steps": 400,
+     "title": "r = 3.8575, after",
+     "caption": "Just after, $r=3.8575$: long stretches that look like the old attractor, interrupted by bursts."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.095
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ],
+      [
+       -2.4681,
+       1.7491
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 400,
+     "points": 1500,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum twins, gamma = 1.095",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "labels": [
+      "from (-2, 0)",
+      "from the mirror point"
+     ],
+     "caption": "Driven pendulum at $\\gamma=1.095$, below $m_0=1.0968535226$: two chaotic attractors, mirror images under the half-period symmetry. Which one you get depends on the start."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.099
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ],
+      [
+       -2.4681,
+       1.7491
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 400,
+     "points": 1500,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum twins fused, gamma = 1.099",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "labels": [
+      "from (-2, 0)",
+      "from the mirror point"
+     ],
+     "caption": "$\\gamma=1.099$, above $m_0$: the twins have fused; an orbit from either start now visits both halves (merging crisis; Chossat & Golubitsky 1988)."
+    }
+   ]
+  },
+  {
+   "key": "full-chaos",
+   "title": "The full-chaos point and the unstable line",
+   "concepts": [
+    "full-chaos"
+   ],
+   "explanation": [
+    "At full chaos the bands of a level fill all the room they have. For the whole interval this is $x^2-2$ (logistic $r=4$): the orbit of the critical point lands on the unstable fixed point and the attractor is the whole invariant interval.",
+    "On the unstable manifold of renormalization, positions are measured in units of the flip position. The universal values are $-0.1878142901759$ for the band merge and $-0.8769427859017$ for full chaos. Their quotient is $\\delta$, because one renormalization turns a merge into full chaos (KOOPMAN_UNIVERSALITY.md section 2)."
+   ],
+   "figures": [
+    {
+     "generator": "schematic",
+     "title": "Event positions on the unstable line",
+     "x_range": [
+      -1.1,
+      1.2
+     ],
+     "y_range": [
+      -1,
+      1
+     ],
+     "x_label": "position in flip units",
+     "y_label": "",
+     "shapes": [
+      {
+       "points": [
+        [
+         -1.05,
+         0
+        ],
+        [
+         1.15,
+         0
+        ]
+       ],
+       "arrow": true
+      },
+      {
+       "points": [
+        [
+         0,
+         -0.08
+        ],
+        [
+         0,
+         0.08
+        ]
+       ],
+       "label": "accumulation 0"
+      },
+      {
+       "points": [
+        [
+         1,
+         -0.08
+        ],
+        [
+         1,
+         0.08
+        ]
+       ],
+       "color": "#0072B2",
+       "label": "flip +1"
+      },
+      {
+       "points": [
+        [
+         -0.1878,
+         -0.08
+        ],
+        [
+         -0.1878,
+         0.08
+        ]
+       ],
+       "color": "#C52B24",
+       "label": "band merge -0.1878"
+      },
+      {
+       "points": [
+        [
+         -0.4751,
+         -0.08
+        ],
+        [
+         -0.4751,
+         0.08
+        ]
+       ],
+       "color": "#B57B00",
+       "label": "period-3 window -0.4751"
+      },
+      {
+       "points": [
+        [
+         -0.8769,
+         -0.08
+        ],
+        [
+         -0.8769,
+         0.08
+        ]
+       ],
+       "color": "#008A63",
+       "label": "full chaos -0.8769"
+      },
+      {
+       "points": [
+        [
+         -0.1878,
+         0.15
+        ],
+        [
+         -0.35,
+         0.45
+        ],
+        [
+         -0.7,
+         0.45
+        ],
+        [
+         -0.8769,
+         0.15
+        ]
+       ],
+       "arrow": true,
+       "color": "#808890"
+      }
+     ],
+     "texts": [
+      {
+       "x": -0.52,
+       "y": 0.6,
+       "text": "times 4.669"
+      }
+     ],
+     "caption": "The unstable line: accumulation at 0, the flip on the positive side, chaotic events on the negative side. One renormalization multiplies the position by $\\delta=4.669$."
+    },
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -2.0,
+     "x0": 0.0,
+     "steps": 5,
+     "x_range": [
+      -2,
+      2
+     ],
+     "title": "Cobweb diagram, c = -2",
+     "caption": "$x^2-2$: the critical orbit $0,-2,2,2,\\ldots$"
+    },
+    {
+     "generator": "density",
+     "map": "x^2+a",
+     "parameter": -2,
+     "x_range": [
+      -2,
+      2
+     ],
+     "exact": "1/(pi*sqrt(4-x^2))",
+     "caption": "$x^2-2$ is chaotic on all of $[-2,2]$; its exact density is $1/(\\pi\\sqrt{4-x^2})$."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.569945672,
+      4.0
+     ],
+     "marks": [
+      {
+       "at": 4,
+       "label": "full, level 0"
+      },
+      {
+       "at": 3.678573510428,
+       "label": "level 1 (first merge)"
+      },
+      {
+       "at": 3.592572184106,
+       "label": "level 2"
+      }
+     ],
+     "x_label": "r",
+     "caption": "The full-chaos points of levels 0, 1, 2: full, first merge, second merge."
+    }
+   ]
+  },
+  {
+   "key": "lyapunov-constant",
+   "title": "A universal Lyapunov amplitude at the merge points",
+   "concepts": [
+    "lyapunov-constant"
+   ],
+   "explanation": [
+    "At the level-$k$ full-chaos (band-merging) point the attractor has $2^k$ bands and its Lyapunov exponent is close to $\\Lambda_*/2^k$, with $\\Lambda_*=0.68666551776$, the same for every family tested (numerical evidence; KOOPMAN_UNIVERSALITY.md).",
+    "$\\Lambda_*$ is below $\\ln 2=0.693147$: the limit map is a full one-hump map but not conjugate to the Chebyshev map."
+   ],
+   "figures": [
+    {
+     "generator": "curves",
+     "title": "2^k Lambda at the k-th merge of x^2 + c",
+     "curves": [
+      {
+       "label": "2^k Lambda_k",
+       "data_x": [
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0
+       ],
+       "data_y": [
+        0.68436,
+        0.68684,
+        0.68661,
+        0.68661,
+        0.68642
+       ],
+       "points": true,
+       "shape": "diamond"
+      },
+      {
+       "label": "Lambda* = 0.6866655",
+       "y": "0.68666551776",
+       "x_range": [
+        0.5,
+        5.5
+       ]
+      },
+      {
+       "label": "ln 2 = 0.693147",
+       "y": "0.69314718056",
+       "x_range": [
+        0.5,
+        5.5
+       ],
+       "style": "dash"
+      }
+     ],
+     "x_label": "level k",
+     "y_label": "2^k Lambda",
+     "caption": "Values computed in KOOPMAN_UNIVERSALITY.md section 5 for $x^2+c$, $k=1$ to 5 (uncertainty about 0.00008)."
+    },
+    {
+     "generator": "table",
+     "title": "Other families, k = 4, 5, 6",
+     "rows": [
+      [
+       "system",
+       "2^k Lambda"
+      ],
+      [
+       "x^2+c",
+       "0.6819  0.6842  0.6856"
+      ],
+      [
+       "Henon, b = 0.3",
+       "0.6802  0.6841  0.6856"
+      ],
+      [
+       "Henon, b = -0.3",
+       "0.6816  0.6838  0.6867"
+      ],
+      [
+       "cosh x + x/2 + c - 0.3 y",
+       "0.6864  0.6871  0.6870"
+      ],
+      [
+       "-c sin x - 0.2 y",
+       "0.6832  0.6845  0.6855"
+      ]
+     ],
+     "caption": "Data of THEORY.md section 4(d)."
+    },
+    {
+     "generator": "lyapunov",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.569945672,
+      3.7
+     ],
+     "steps": 40000,
+     "floor": -0.2,
+     "caption": "Where the values come from: the logistic Lyapunov exponent. At the merges $r=3.6786, 3.5926, 3.5748$ it is about $0.342, 0.172, 0.086$, halving each time."
+    }
+   ]
+  },
+  {
+   "key": "kneading-combinatorics",
+   "title": "Kneading sequences: the symbolic record of the critical orbit",
+   "concepts": [
+    "kneading-combinatorics"
+   ],
+   "explanation": [
+    "Write L if a point of the critical orbit is left of the top, R if right, C if it hits it. That string, the kneading sequence, decides the topological behaviour of a unimodal map (Milnor & Thurston 1988).",
+    "An event of one type is the set of maps sharing a combinatorial property of this string. In the tables the first symbol is the side of $f(c)$, the image of the critical point $c$."
+   ],
+   "figures": [
+    {
+     "generator": "kneading_table",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      2,
+      3.2360679775,
+      3.4985616993,
+      3.5546408628,
+      3.8318740553
+     ],
+     "parameter_labels": [
+      "p=1",
+      "p=2",
+      "p=4",
+      "p=8",
+      "p=3"
+     ],
+     "length": 16,
+     "caption": "Superstable points of the logistic map: C recurs with the period. From one doubling to the next, the previous block is repeated with one symbol changed."
+    },
+    {
+     "generator": "kneading_table",
+     "map": "a*sin(pi*x)",
+     "parameters": [
+      0.5,
+      0.7777337662,
+      1.0
+     ],
+     "parameter_labels": [
+      "p=1",
+      "p=2",
+      "full"
+     ],
+     "length": 16,
+     "caption": "The sine family at its own parameters: the same strings appear."
+    },
+    {
+     "generator": "kneading_table",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      4.0,
+      3.678573510428,
+      3.592572184106
+     ],
+     "parameter_labels": [
+      "full",
+      "merge 1",
+      "merge 2"
+     ],
+     "length": 16,
+     "caption": "Full chaos and the first band merges of the logistic map: after a transient the string is periodic (the orbit has landed on an unstable cycle)."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.4985616993,
+     "x0": 0.5,
+     "steps": 8,
+     "title": "Cobweb diagram, r = 3.498561699",
+     "caption": "The period-4 superstable cycle whose symbols are in the first table."
+    }
+   ]
+  },
+  {
+   "key": "monotonicity-of-entropy",
+   "title": "Monotonicity of entropy, and why it fails for oscillators",
+   "concepts": [
+    "monotonicity-of-entropy"
+   ],
+   "explanation": [
+    "For the real quadratic family the topological entropy never decreases as the family is driven towards chaos: orbits, once born, are never destroyed (Milnor & Thurston 1988; Douady, Hubbard, Sullivan).",
+    "This is false for dissipative planar maps such as the Henon map or the pendulum's period map: cascades are undone and redone (antimonotonicity, Kan, Kocak & Yorke 1992). So the list of cascades of an oscillator depends on the system."
+   ],
+   "figures": [
+    {
+     "generator": "entropy",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.55,
+      4
+     ],
+     "iterates": 11,
+     "grid": 200000,
+     "columns": 240,
+     "caption": "Logistic entropy estimate: a rising staircase with flat steps at the windows. The small dips, and the values well above 0 near the left end (true value 0 at r = 3.55), are errors of the finite lap count."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.55,
+      4.0
+     ],
+     "x_label": "r",
+     "caption": "The attractor itself is far from monotone: windows interrupt chaos everywhere."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.085
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 400,
+     "points": 1500,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum gamma = 1.085",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "caption": "Pendulum at $\\gamma=1.085$: a chaotic attractor."
+    },
+    {
+     "generator": "stroboscopic",
+     "rhs": [
+      "y",
+      "-0.75*y-2.25*sin(x)+2.25*g*cos(t)"
+     ],
+     "constants": {
+      "g": 1.12
+     },
+     "starts": [
+      [
+       -2,
+       0
+      ]
+     ],
+     "period": 6.283185307179586,
+     "transient": 400,
+     "points": 600,
+     "wrap_x": 6.283185307179586,
+     "title": "Pendulum gamma = 1.12",
+     "x_label": "theta",
+     "y_label": "d theta/dt",
+     "caption": "At the larger drive $\\gamma=1.12$ the attractor is a period-3 orbit again. By itself this does not prove entropy fell (unstable chaos can remain); the proof of non-monotonicity is in the cited work."
+    }
+   ]
+  },
+  {
+   "key": "chebyshev-map",
+   "title": "The Chebyshev map: the solvable chaotic quadratic",
+   "concepts": [
+    "chebyshev-map"
+   ],
+   "explanation": [
+    "$x\\mapsto 1-2x^2$ (equivalently $x^2-2$, or logistic $r=4$) is exactly solvable: with $x=\\cos\\theta$ it is angle doubling, $\\theta\\mapsto 2\\theta+\\pi$. Its Lyapunov exponent is $\\ln 2$ and its density is explicit (Ulam & von Neumann 1947).",
+    "It reaches the bound $\\Lambda=\\ln 2$. The full-chaos map on the unstable manifold of renormalization has $\\Lambda_*=0.686666<\\ln 2$, so it is not conjugate to it."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "1-a*x^2",
+     "parameter": 2,
+     "x0": 0.3,
+     "x_range": [
+      -1,
+      1
+     ],
+     "steps": 80,
+     "title": "Cobweb diagram, a = 2",
+     "caption": "$1-2x^2$."
+    },
+    {
+     "generator": "density",
+     "map": "1-a*x^2",
+     "parameter": 2,
+     "x_range": [
+      -1,
+      1
+     ],
+     "exact": "1/(pi*sqrt(1-x^2))",
+     "caption": "Orbit histogram with the exact density $1/(\\pi\\sqrt{1-x^2})$."
+    },
+    {
+     "generator": "curves",
+     "title": "x = cos(theta) turns the map into angle doubling",
+     "curves": [
+      {
+       "label": "1 - 2 cos^2(t)",
+       "y": "1-2*(cos(x)^2)",
+       "x_range": [
+        0,
+        6.28318
+       ]
+      },
+      {
+       "label": "cos(2t + pi)",
+       "y": "cos(2*x+pi)",
+       "x_range": [
+        0,
+        6.28318
+       ],
+       "style": "dash"
+      }
+     ],
+     "x_label": "t",
+     "caption": "$1-2\\cos^2\\theta=\\cos(2\\theta+\\pi)$: the two curves coincide."
+    },
+    {
+     "generator": "lyapunov",
+     "map": "1-a*x^2",
+     "parameter_range": [
+      1.9,
+      2.0
+     ],
+     "critical": 0.1,
+     "steps": 20000,
+     "floor": 0,
+     "caption": "As $a$ rises to 2 the exponent of $1-ax^2$ reaches $\\ln 2=0.693$ (start point 0.1, because from 0 at $a=2$ the orbit is stuck on the fixed point)."
+    }
+   ]
+  },
+  {
+   "key": "misiurewicz-map",
+   "title": "Misiurewicz maps: the critical orbit lands on a repeller",
+   "concepts": [
+    "misiurewicz-map"
+   ],
+   "explanation": [
+    "A Misiurewicz map is one whose critical orbit never comes back near the critical point, typically landing on a repelling cycle after finitely many steps. Such maps are chaotic with a well-behaved invariant density (Misiurewicz 1981).",
+    "Band-merging points are of this type, which is what supports the continuity of $\\Lambda$ used for the Lyapunov constant."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -2.0,
+     "x0": 0.0,
+     "steps": 5,
+     "x_range": [
+      -2,
+      2
+     ],
+     "title": "Cobweb diagram, c = -2",
+     "caption": "$x^2-2$: the orbit $0,-2,2,2,\\ldots$ lands on the fixed point $2$, where the slope is 4 (repelling)."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.678573510428,
+     "x0": 0.5,
+     "steps": 4,
+     "title": "Cobweb diagram, r = 3.67857351",
+     "caption": "First band merge, $r=3.6785735104$: from $0.5$ the orbit goes to $0.920$, $0.272$, then $0.728$, the unstable fixed point $1-1/r$, and stays."
+    },
+    {
+     "generator": "orbit",
+     "map": "a*x*(1-x)",
+     "parameters": [
+      3.678573510428
+     ],
+     "x0": 0.5,
+     "steps": 20,
+     "caption": "The same as a time series: constant from step 3 on. (Run long enough, rounding errors push it off the unstable point.)"
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.678573510428,
+     "caption": "The attractor still has a density, seen from a typical starting point."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.592572184106,
+     "x0": 0.5,
+     "steps": 14,
+     "title": "Cobweb diagram, r = 3.592572184",
+     "caption": "Second merge: the critical orbit lands on the unstable 2-cycle."
+    }
+   ]
+  },
+  {
+   "key": "invariant-density",
+   "title": "Invariant densities: where a chaotic orbit spends its time",
+   "concepts": [
+    "invariant-density"
+   ],
+   "explanation": [
+    "When a chaotic orbit has an absolutely continuous invariant measure, its long-run histogram converges to a density. It is the fixed point of the transfer (Perron-Frobenius) operator, the adjoint of the Koopman operator.",
+    "The Lyapunov exponent is the average of $\\ln|f'|$ against it. The sharp spikes sit at images of the critical point, where the map compresses."
+   ],
+   "figures": [
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 4,
+     "exact": "1/(pi*sqrt(x*(1-x)))",
+     "caption": "Logistic $r=4$: the exact density is $1/(\\pi\\sqrt{x(1-x)})$."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.9,
+     "caption": "$r=3.9$: spikes at the images of the critical point."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.678573510428,
+     "caption": "$r=3.6786$, the first merge."
+    },
+    {
+     "generator": "density",
+     "map": "a*sin(pi*x)",
+     "parameter": 0.97,
+     "caption": "Sine map, $a=0.97$."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "bins": 2000,
+     "caption": "At the accumulation point there is no density: the measure sits on a Cantor set, and finer bins only give taller spikes."
+    }
+   ]
+  },
+  {
+   "key": "pesin-formula",
+   "title": "Pesin's formula: entropy equals the positive exponent",
+   "concepts": [
+    "pesin-formula"
+   ],
+   "explanation": [
+    "For a smooth map with an absolutely continuous invariant measure, the entropy of that measure equals its positive Lyapunov exponent (Pesin 1977; Ledrappier & Young 1985). The topological entropy $h$ is the largest measure entropy, so $\\Lambda\\le h$, and for one hump $h\\le\\ln 2$.",
+    "Inside a window the attracting cycle has $\\Lambda<0$ while $h>0$: the chaos lives on a repelling set you do not see."
+   ],
+   "figures": [
+    {
+     "generator": "lyapunov",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.55,
+      3.9999
+     ],
+     "floor": -1,
+     "caption": "Lyapunov exponent of the logistic map."
+    },
+    {
+     "generator": "entropy",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.55,
+      4
+     ],
+     "iterates": 11,
+     "grid": 200000,
+     "columns": 240,
+     "caption": "Topological entropy (finite estimate) on the same range: it lies above the previous plot and does not drop in the windows."
+    },
+    {
+     "generator": "table",
+     "title": "Three parameters",
+     "rows": [
+      [
+       "parameter r",
+       "exponent | entropy"
+      ],
+      [
+       "4",
+       "0.693 | 0.693"
+      ],
+      [
+       "3.832 (window)",
+       "< 0 | 0.481"
+      ],
+      [
+       "3.6786 (merge)",
+       "0.342 | 0.347"
+      ]
+     ],
+     "caption": "At the first merge the two-band map is a full map run half as fast, so its entropy is exactly $(\\ln 2)/2$; in the period-3 window it is the log of the golden ratio."
+    }
+   ]
+  },
+  {
+   "key": "critical-orbit",
+   "title": "The critical orbit as a clock and a label",
+   "concepts": [
+    "critical-orbit"
+   ],
+   "explanation": [
+    "The orbit of the critical point $c$: $c, f(c), f^2(c), \\ldots$ is the single most informative orbit. At the accumulation point it visits the attractor densely, and the $n$-th point carries the address $n$ written in base 2.",
+    "Averages along it converge at the universal rate $-1/(2\\alpha)$ (the 2-adic paper). The logistic map at $r_\\infty$ stands in for the fixed point $g$ here; its critical point is at $x=0.5$."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "x0": 0.5,
+     "steps": 32,
+     "title": "Cobweb diagram, r = 3.569945672",
+     "caption": "32 steps from the top."
+    },
+    {
+     "generator": "curves",
+     "title": "Critical orbit, coloured by n modulo 4",
+     "curves": [
+      {
+       "label": "n = 0 mod 4",
+       "data_x": [
+        0.0,
+        4.0,
+        8.0,
+        12.0,
+        16.0,
+        20.0,
+        24.0,
+        28.0,
+        32.0,
+        36.0,
+        40.0,
+        44.0,
+        48.0,
+        52.0,
+        56.0,
+        60.0
+       ],
+       "data_y": [
+        0.5,
+        0.5625924501016341,
+        0.4749969944175619,
+        0.5475091499120813,
+        0.5099885941875975,
+        0.5601614451359397,
+        0.48102610408239027,
+        0.5538624672240059,
+        0.49600923554296317,
+        0.5622038138726435,
+        0.47596887117848785,
+        0.548646150588669,
+        0.5075805753348497,
+        0.5611912106529658,
+        0.47848705749201575,
+        0.551391362837647
+       ],
+       "points": true,
+       "shape": "diamond"
+      },
+      {
+       "label": "n = 1 mod 4",
+       "data_x": [
+        1.0,
+        5.0,
+        9.0,
+        13.0,
+        17.0,
+        21.0,
+        25.0,
+        29.0,
+        33.0,
+        37.0,
+        41.0,
+        45.0,
+        49.0,
+        53.0,
+        57.0,
+        61.0
+       ],
+       "data_y": [
+        0.89248641795,
+        0.8785000319271064,
+        0.8902546653845752,
+        0.8844286245836642,
+        0.892130237281009,
+        0.8795653584388434,
+        0.8912012063557627,
+        0.8821294151747109,
+        0.8924295622778449,
+        0.87867317553961,
+        0.8904247916300753,
+        0.8840383272723277,
+        0.8922812705849825,
+        0.8791192409621735,
+        0.8908342231910488,
+        0.8830579337724082
+       ],
+       "points": true,
+       "shape": "diamond"
+      },
+      {
+       "label": "n = 2 mod 4",
+       "data_x": [
+        2.0,
+        6.0,
+        10.0,
+        14.0,
+        18.0,
+        22.0,
+        26.0,
+        30.0,
+        34.0,
+        38.0,
+        42.0,
+        46.0,
+        50.0,
+        54.0,
+        58.0,
+        62.0
+       ],
+       "data_y": [
+        0.34255203682698593,
+        0.3810478823487942,
+        0.3487883193041392,
+        0.36490068524753955,
+        0.3435497127121672,
+        0.3781648400695367,
+        0.34614770189041727,
+        0.3711926340186627,
+        0.3427113525270245,
+        0.3805798635263838,
+        0.3483141803077778,
+        0.3659714211418733,
+        0.34312677317425505,
+        0.3793731326603715,
+        0.3471722542961258,
+        0.36865622087567707
+       ],
+       "points": true,
+       "shape": "diamond"
+      },
+      {
+       "label": "n = 3 mod 4",
+       "data_x": [
+        3.0,
+        7.0,
+        11.0,
+        15.0,
+        19.0,
+        23.0,
+        27.0,
+        31.0,
+        35.0,
+        39.0,
+        43.0,
+        47.0,
+        51.0,
+        55.0,
+        59.0,
+        63.0
+       ],
+       "data_y": [
+        0.8039879605853614,
+        0.8419730922041092,
+        0.8108597087702375,
+        0.8273283948364843,
+        0.8051059558836097,
+        0.8394948362701165,
+        0.8079839131353164,
+        0.8332562443416547,
+        0.8041669665271373,
+        0.8415748194201452,
+        0.810347009177511,
+        0.8283571278592078,
+        0.8046328777418881,
+        0.8405407056577116,
+        0.8091056249675835,
+        0.8309006128926767
+       ],
+       "points": true,
+       "shape": "diamond"
+      }
+     ],
+     "x_label": "n",
+     "y_label": "x_n",
+     "caption": "Each residue of $n$ modulo 4 stays in its own narrow range: the address is a coordinate on the attractor."
+    },
+    {
+     "generator": "cantor_levels",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "levels": 4,
+     "caption": "The same points grouped by address: nested intervals."
+    }
+   ]
+  },
+  {
+   "key": "repelling-cycles",
+   "title": "The repelling cycles left behind at the accumulation point",
+   "concepts": [
+    "repelling-cycles"
+   ],
+   "explanation": [
+    "At $r_\\infty$ every earlier cycle of period $2^k$ still exists, now unstable. They sit in the gaps between the pieces of the attractor and crowd onto it.",
+    "Their multipliers converge to the universal number $-1.60119$. Averages over them converge at a second universal rate, $\\kappa_1$ (the 2-adic paper)."
+   ],
+   "figures": [
+    {
+     "generator": "table",
+     "title": "Multipliers of the 2^k cycles at r = 3.5699456718",
+     "rows": [
+      [
+       "period",
+       "multiplier"
+      ],
+      [
+       "1",
+       "-1.56995"
+      ],
+      [
+       "2",
+       "-1.60462"
+      ],
+      [
+       "4",
+       "-1.60079"
+      ],
+      [
+       "8",
+       "-1.60124"
+      ],
+      [
+       "16",
+       "-1.60119"
+      ],
+      [
+       "32",
+       "-1.60119"
+      ]
+     ],
+     "caption": "Logistic map: all larger than 1 in size, so all repelling."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "x0": 0.7198874,
+     "steps": 12,
+     "title": "Cobweb diagram, r = 3.569945672",
+     "caption": "Period 1: the unstable fixed point near 0.72 sits in the gap between the two halves of the attractor."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "x0": 0.15,
+     "iterate": 2,
+     "steps": 0,
+     "title": "Iterate number 2, r = 3.569945672",
+     "caption": "The second iterate: the 2-cycle points are among its crossings with the diagonal."
+    },
+    {
+     "generator": "cobweb",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "x0": 0.15,
+     "iterate": 4,
+     "steps": 0,
+     "title": "Iterate number 4, r = 3.569945672",
+     "caption": "The fourth iterate: the 4-cycle points are among the crossings, one level finer."
+    },
+    {
+     "generator": "cantor_levels",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "levels": 4,
+     "caption": "The nested pieces. Each gap opened at level $k$ holds a point of the cycle of period $2^{k-1}$."
+    }
+   ]
+  },
+  {
+   "key": "cantor-attractor",
+   "title": "The Feigenbaum (Cantor) attractor",
+   "concepts": [
+    "feigenbaum-attractor"
+   ],
+   "explanation": [
+    "At the accumulation point the attractor is the closure of the critical orbit: two pieces, each made of two smaller ones, forever, with no interval inside. Its Hausdorff dimension is about 0.538 (Grassberger 1981).",
+    "The Koopman and transfer operators of the 2-adic paper act on functions on this set. It is a copy of the 2-adic integers on which the map acts as add one."
+   ],
+   "figures": [
+    {
+     "generator": "cantor_levels",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "levels": 7,
+     "caption": "Logistic map at $r_\\infty$: the level-$k$ intervals."
+    },
+    {
+     "generator": "cantor_levels",
+     "map": "a*sin(pi*x)",
+     "parameter": 0.8655792688,
+     "levels": 6,
+     "caption": "Sine map at its accumulation point: the same tree."
+    },
+    {
+     "generator": "cantor_levels",
+     "map": "1-a*x^2",
+     "parameter": 1.4011551891,
+     "critical": 0,
+     "levels": 6,
+     "caption": "$1-ax^2$ at $a=1.4011551891$, with the top at $x=0$."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.5699456718,
+     "bins": 800,
+     "caption": "The invariant measure gives weight $2^{-k}$ to each of the $2^k$ pieces, which appear as spikes."
+    },
+    {
+     "generator": "odometer",
+     "depth": 4,
+     "caption": "The dynamics in address coordinates: add one, with carry."
+    }
+   ]
+  },
+  {
+   "key": "positive-measure-chaos",
+   "title": "Chaos has positive measure (Jakobson; Benedicks-Carleson; Wang-Young)",
+   "concepts": [
+    "jakobson-benedicks-carleson"
+   ],
+   "explanation": [
+    "Chaotic parameters fill no interval, since windows are everywhere, yet together they have positive length: a random parameter has a positive chance of being chaotic (Jakobson 1981; Benedicks & Carleson 1985, 1991; for strongly dissipative planar maps Wang & Young 2001).",
+    "For Koopman spectra this means the spectral type jumps between pure point (windows) and mixed (chaos) as the parameter varies."
+   ],
+   "figures": [
+    {
+     "generator": "lyapunov",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.57,
+      3.9999
+     ],
+     "columns": 4000,
+     "floor": -1,
+     "caption": "$r$ from 3.57 to 4: many downward spikes (windows) in a mostly positive curve."
+    },
+    {
+     "generator": "lyapunov",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.9,
+      3.92
+     ],
+     "columns": 4000,
+     "floor": -1,
+     "caption": "Zoom, $r$ from 3.90 to 3.92: windows are still there at a finer scale."
+    },
+    {
+     "generator": "lyapunov",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.906,
+      3.908
+     ],
+     "columns": 3000,
+     "floor": -1,
+     "caption": "Zoom, $r$ from 3.906 to 3.908."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.9,
+      3.92
+     ],
+     "transient": 3000,
+     "x_label": "r",
+     "caption": "The attractor over the first zoom."
+    }
+   ]
+  },
+  {
+   "key": "density-of-hyperbolicity",
+   "title": "Windows are dense (density of hyperbolicity)",
+   "concepts": [
+    "density-of-hyperbolicity"
+   ],
+   "explanation": [
+    "In the quadratic family the parameters with an attracting periodic orbit are dense: between any two chaotic parameters there is a window (Graczyk & Swiatek 1997; Lyubich 1997).",
+    "Together with positive-measure chaos: no finite-precision parameter tells you which side you are on, and the Koopman spectral type is discontinuous in the parameter."
+   ],
+   "figures": [
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.6,
+      3.75
+     ],
+     "transient": 3000,
+     "x_label": "r",
+     "caption": "Zoom 1."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.7005,
+      3.7035
+     ],
+     "transient": 8000,
+     "x_label": "r",
+     "caption": "Zoom 2: the period-7 window near $r=3.702$ opens up."
+    },
+    {
+     "generator": "bifurcation",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.65,
+      3.652
+     ],
+     "transient": 8000,
+     "x_label": "r",
+     "caption": "Zoom 3: a stretch that looks solidly chaotic in zoom 1."
+    },
+    {
+     "generator": "lyapunov",
+     "map": "a*x*(1-x)",
+     "parameter_range": [
+      3.65,
+      3.652
+     ],
+     "columns": 3000,
+     "steps": 20000,
+     "floor": -0.5,
+     "caption": "The exponent over zoom 3: each sharp downward spike is a window, or a narrow one passed nearby."
+    }
+   ]
+  },
+  {
+   "key": "statistical-stability",
+   "title": "Statistical stability: does the density move continuously?",
+   "concepts": [
+    "statistical-stability"
+   ],
+   "explanation": [
+    "Statistical stability means the invariant density changes continuously as the map changes within a suitable set of maps (Rychlik & Sorets 1992; Freitas & Todd 2009). Across all parameters it is false: inside a window the measure is a few spikes.",
+    "Along the merge sequence, the central band rescaled looks alike at every level. Proving that these densities converge is the open hypothesis behind the Lyapunov constant."
+   ],
+   "figures": [
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 4,
+     "title": "Level 0, r = 4",
+     "caption": "Level 0: full chaos, $r=4$, the whole interval."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.678573510428,
+     "x_range": [
+      0.2718,
+      0.7282
+     ],
+     "title": "Level 1, central band",
+     "caption": "Level 1: the first merge, showing the band that holds the top. The window of the plot is fitted to the band."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.592572184106,
+     "x_range": [
+      0.4096,
+      0.5904
+     ],
+     "title": "Level 2, central band",
+     "bins": 200,
+     "caption": "Level 2: central band of four."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.574804938759,
+     "x_range": [
+      0.4637,
+      0.5363
+     ],
+     "title": "Level 3, central band",
+     "bins": 200,
+     "caption": "Level 3: central band of eight. Compare the shapes of levels 1, 2, 3 (every other one is mirrored)."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.832,
+     "title": "r = 3.832",
+     "caption": "No continuity across all parameters: at $r=3.832$, in the period-3 window, the measure is three points."
+    },
+    {
+     "generator": "density",
+     "map": "a*x*(1-x)",
+     "parameter": 3.8575,
+     "title": "r = 3.8575",
+     "caption": "Nearby at $r=3.8575$ it is spread out again."
+    }
+   ]
+  },
+  {
+   "key": "wild-attractor",
+   "title": "Wild attractors and Fibonacci maps",
+   "concepts": [
+    "wild-attractor"
+   ],
+   "explanation": [
+    "Milnor (1985) asked whether an attractor in the measure sense can differ from the topological one. For Fibonacci maps with a very flat top (large even order) it does: a wild Cantor attractor draws almost every point although the topologically typical orbit fills intervals (Bruin, Keller, Nowicki & van Strien 1996). For a quadratic top this cannot happen (Lyubich 1994).",
+    "A Fibonacci map is one whose closest returns of the critical orbit occur at times 1, 2, 3, 5, 8, 13, ... It is not renormalizable in the doubling sense and needs a two-branch first-return construction."
+   ],
+   "figures": [
+    {
+     "generator": "cobweb",
+     "map": "x^2+a",
+     "parameter": -1.8705286321646,
+     "x0": 0.0,
+     "steps": 89,
+     "x_range": [
+      -2,
+      2
+     ],
+     "title": "Cobweb diagram, c = -1.870528632",
+     "caption": "Fibonacci quadratic map $x^2+c$, $c=-1.8705286321646$: the first 89 steps of the critical orbit."
+    },
+    {
+     "generator": "table",
+     "title": "Closest returns, c = -1.8705286321646",
+     "rows": [
+      [
+       "time n",
+       "x_n"
+      ],
+      [
+       "1",
+       "-1.87053"
+      ],
+      [
+       "2",
+       "1.62835"
+      ],
+      [
+       "3",
+       "0.78099"
+      ],
+      [
+       "5",
+       "-0.28146"
+      ],
+      [
+       "8",
+       "-0.079604"
+      ],
+      [
+       "13",
+       "0.018006"
+      ],
+      [
+       "21",
+       "0.0031298"
+      ],
+      [
+       "34",
+       "-0.00043077"
+      ],
+      [
+       "55",
+       "-0.000046625"
+      ],
+      [
+       "89",
+       "0.0000026431"
+      ]
+     ],
+     "caption": "Every new closest approach to 0 among the first 99 steps happens at a Fibonacci time."
+    },
+    {
+     "generator": "density",
+     "map": "x^2+a",
+     "parameter": -1.8705286321646,
+     "x_range": [
+      -2,
+      2
+     ],
+     "caption": "For the quadratic top the typical orbit fills intervals with a density: no wild attractor."
+    },
+    {
+     "generator": "curves",
+     "title": "The flat tops that allow wild behaviour",
+     "curves": [
+      {
+       "label": "z = 2",
+       "y": "1-(x^2)^1",
+       "x_range": [
+        -1,
+        1
+       ]
+      },
+      {
+       "label": "z = 8",
+       "y": "1-(x^2)^4",
+       "x_range": [
+        -1,
+        1
+       ]
+      },
+      {
+       "label": "z = 16",
+       "y": "1-(x^2)^8",
+       "x_range": [
+        -1,
+        1
+       ]
+      }
+     ],
+     "caption": "A wild attractor needs a large order $z$. No parameter of such a map is computed here."
+    }
+   ]
+  },
+  {
+   "key": "feigenbaum-delta",
+   "title": "Feigenbaum's constant delta: one number for every one-hump map",
+   "concepts": [
+    "period-doubling-cascade"
+   ],
+   "explanation": [
+    "Each period doubling happens at a parameter $a_k$. The gaps $a_{k+1}-a_k$ shrink by nearly the same factor every time, and the ratio of successive gaps tends to $\\delta=4.6692\\ldots$ (Feigenbaum 1978).",
+    "The same limit appears for every smooth family with one quadratic maximum. The pages show the measured ratios, then the reason: composing the map with itself and rescaling drives it to one universal function."
+   ],
+   "figures": [
+    {
+     "generator": "feigenbaum_ratios",
+     "family": "logistic",
+     "caption": "Measured parameters and gap ratios for the logistic family."
+    },
+    {
+     "generator": "renormalized_iterates",
+     "caption": "The rescaled iterates at the accumulation point settle onto one curve."
+    },
+    {
+     "generator": "fixed_point",
+     "caption": "That limit curve solves the renormalization fixed-point equation."
+    },
+    {
+     "generator": "renormalization_modes",
+     "caption": "Linearizing about it gives one growing direction, with multiplier $\\delta$."
+    },
+    {
+     "generator": "renormalization_error",
+     "caption": "The distance to the fixed point falls level by level."
+    },
+    {
+     "generator": "band_merging",
+     "caption": "The same constant governs the band mergings on the chaotic side."
+    }
+   ]
+  }
+ ]
+}

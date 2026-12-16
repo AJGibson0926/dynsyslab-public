@@ -303,7 +303,11 @@ QueueSubmitResult JobQueue::resumeCampaign(const std::string& campaignId, const 
             }
         }
         if (!queue.isNull()) queue.object().erase("depends_on");
-        planned.at("queue") = queue.isNull() ? json::Value(json::Value::Object{}) : queue;
+        if (queue.isNull()) queue = json::Value(json::Value::Object{});
+        // Chunks registered before the archive named its sweep workers follow the workers it names now.
+        if (sweep && queue.at("worker_targets").isNull())
+            queue.at("worker_targets") = configuredSweepWorkers(archiveRoot_);
+        planned.at("queue") = queue;
         if (sweep)  // fully known chunks only publish a manifest pointing at the archives that hold them
             for (const auto& item : detail::sweepChunkPlan(planned, total, size)) {
                 bool all = !registered.count(item.first);

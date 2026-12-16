@@ -11,7 +11,7 @@ coordinate map, the Koopman action of the flow on a function, and how Viewer dra
 |---|---|---|
 | `DomainGrid` | `core/DomainGrid.hpp` | A rectangular grid on some axes of a `FunctionDomain`. Coordinates that are not gridded stay at `anchor`, so a grid is also a slice of a larger domain. The first axis varies fastest. |
 | `GridField` | `core/DomainGrid.hpp` | Complex values at every grid point (points × outputs) and a status per point: `valid`, `undefined` (evaluation failed or was not finite), `conflict` or `noPreimage`. Push-forwards also keep the fibre `spread` and sample `counts`. |
-| `evaluateOnGrid` | `core/DomainGrid.hpp` | The one grid service: an `Observable` (grid in its state space), a `FunctionRepresentation` (grid in its own q) or any point function. Viewer's observable and K-ROM heat maps use it. |
+| `evaluateOnGrid` | `core/DomainGrid.hpp` | The one grid service: an `Observable` (grid in its state space), a `FunctionRepresentation` (grid in its own q) or any point function. Viewer's observable and K-ROM heat maps use it, on a few threads (`workers`, for functions that may be called concurrently). |
 | `dynsyslab.grid-field/v1` | `core/GridFieldArchive.hpp` | The archive of one or more `GridField` frames on one grid, written by the `domain_field` job and read by Viewer. |
 
 ## Coordinate maps (`core/CoordinateMaps.hpp`)

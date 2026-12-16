@@ -106,6 +106,7 @@ cannot be patched.
 ```powershell
 dynsyslab-cli storage register cold D:\dynsyslab-cold [--read-only] [--purpose solutions]
 dynsyslab-cli storage list
+dynsyslab-cli storage remote
 dynsyslab-cli storage copy results\a.npz D:\backup [--remove-source]
 dynsyslab-cli storage relocate <campaign-id> cold
 dynsyslab-cli storage append <plan.json> <newly-completed.npz> ...
@@ -115,6 +116,11 @@ The registry (`management/storage_locations.json`, `dynsyslab.storage-registry/v
 where archives may be kept; `primary` is the archive root. A verified copy hashes the copy with
 SHA-256 against its source before publishing it, accepts an identical existing copy, never
 overwrites a different file, and removes the source only on `--remove-source` after verification.
+
+Folders of the archive that are links to another computer or drive hold remote data. `storage remote` lists where they lead
+and how many folders each place has. The archive trees leave them out, without opening them, while **Local data only** is
+checked (the default). **Add remote storage…** registers a further place and lists it; archives there appear in the trees only where the
+archive has folders linked to it.
 
 `storage relocate` creates a plan (`management/relocations/`, `dynsyslab.campaign-relocation/v1`)
 for a registered writable location and copies every completed archive of the campaign (its

@@ -1,0 +1,118 @@
+acebron2005|Acebrón, J. A., Bonilla, L. L., Pérez Vicente, C. J., Ritort, F., & Spigler, R. (2005). The Kuramoto model: A simple paradigm for synchronization phenomena. *Reviews of Modern Physics*, 77(1), 137–185.|https://doi.org/10.1103/RevModPhys.77.137
+adler1946|Adler, R. (1946). A study of locking phenomena in oscillators. *Proceedings of the IRE*, 34(6), 351–357.|https://doi.org/10.1109/JRPROC.1946.229930
+adler1964|Adler, R. L., & Rivlin, T. J. (1964). Ergodic and mixing properties of Chebyshev polynomials. *Proceedings of the American Mathematical Society*, 15(5), 794–796.|
+arnold1961|Arnold, V. I. (1961). Small denominators. I. Mappings of the circumference onto itself. *Izvestiya Akademii Nauk SSSR, Seriya Matematicheskaya*, 25(1), 21–86.|
+arnold1989|Arnold, V. I. (1989). *Mathematical methods of classical mechanics* (2nd ed.). Springer.|https://doi.org/10.1007/978-1-4757-2063-1
+arnold2006|Arnold, V. I., Kozlov, V. V., & Neishtadt, A. I. (2006). *Mathematical aspects of classical and celestial mechanics* (3rd ed.). Springer.|https://doi.org/10.1007/978-3-540-48926-9
+ashbaugh1991|Ashbaugh, M. S., Chicone, C. C., & Cushman, R. H. (1991). The twisting tennis racket. *Journal of Dynamics and Differential Equations*, 3(1), 67–85.|https://doi.org/10.1007/BF01049489
+baxter1973|Baxter, R. J. (1973). Potts model at the critical temperature. *Journal of Physics C: Solid State Physics*, 6(23), L445–L448.|https://doi.org/10.1088/0022-3719/6/23/005
+brunton2016|Brunton, S. L., Brunton, B. W., Proctor, J. L., & Kutz, J. N. (2016). Koopman invariant subspaces and finite linear representations of nonlinear dynamical systems for control. *PLOS ONE*, 11(2), e0150171.|https://doi.org/10.1371/journal.pone.0150171
+brush1967|Brush, S. G. (1967). History of the Lenz-Ising model. *Reviews of Modern Physics*, 39(4), 883–893.|https://doi.org/10.1103/RevModPhys.39.883
+calogero1969|Calogero, F. (1969). Solution of a three-body problem in one dimension. *Journal of Mathematical Physics*, 10(12), 2191–2196.|https://doi.org/10.1063/1.1664820
+calogero1971|Calogero, F. (1971). Solution of the one-dimensional N-body problems with quadratic and/or inversely quadratic pair potentials. *Journal of Mathematical Physics*, 12(3), 419–436.|https://doi.org/10.1063/1.1665604
+cartwright1945|Cartwright, M. L., & Littlewood, J. E. (1945). On non-linear differential equations of the second order: I. *Journal of the London Mathematical Society*, s1-20(3), 180–189.|https://doi.org/10.1112/jlms/s1-20.3.180
+chacon1995|Chacón, R. (1995). Homoclinic and heteroclinic chaos in a triple-well oscillator. *Journal of Sound and Vibration*, 186(2), 269–278.|https://doi.org/10.1006/jsvi.1995.0448
+chicone1987|Chicone, C. (1987). The monotonicity of the period function for planar Hamiltonian vector fields. *Journal of Differential Equations*, 69(3), 310–321.|https://doi.org/10.1016/0022-0396(87)90122-7
+chua1986|Chua, L., Komuro, M., & Matsumoto, T. (1986). The double scroll family. *IEEE Transactions on Circuits and Systems*, 33(11), 1072–1118.|https://doi.org/10.1109/TCS.1986.1085869
+church1995|Church, C. C. (1995). The effects of an elastic solid surface layer on the radial pulsations of gas bubbles. *Journal of the Acoustical Society of America*, 97(3), 1510–1521.|https://doi.org/10.1121/1.412091
+collet1980|Collet, P., & Eckmann, J.-P. (1980). *Iterated maps on the interval as dynamical systems*. Birkhäuser.|https://doi.org/10.1007/978-0-8176-4927-2
+dauxois2008|Dauxois, T. (2008). Fermi, Pasta, Ulam, and a mysterious lady. *Physics Today*, 61(1), 55–57.|https://doi.org/10.1063/1.2835154
+dejong1994|de Jong, N., Cornet, R., & Lancée, C. T. (1994). Higher harmonics of vibrating gas-filled microspheres. Part one: simulations. *Ultrasonics*, 32(6), 447–453.|https://doi.org/10.1016/0041-624X(94)90064-7
+demarcus1978|DeMarcus, W. C. (1978). Classical motion of a Morse oscillator. *American Journal of Physics*, 46(7), 733–734.|https://doi.org/10.1119/1.11110
+dhumieres1982|D'Humieres, D., Beasley, M. R., Huberman, B. A., & Libchaber, A. (1982). Chaotic states and routes to chaos in the forced pendulum. *Physical Review A*, 26(6), 3483–3496.|https://doi.org/10.1103/PhysRevA.26.3483
+doinikov2004|Doinikov, A. A. (2004). Translational motion of a bubble undergoing shape oscillations. *Journal of Fluid Mechanics*, 501, 1–24.|https://doi.org/10.1017/S0022112003006220
+einstein1905|Einstein, A. (1905). Über die von der molekularkinetischen Theorie der Wärme geforderte Bewegung von in ruhenden Flüssigkeiten suspendierten Teilchen. *Annalen der Physik*, 322(8), 549–560.|https://doi.org/10.1002/andp.19053220806
+enolskii2003|Enolskii, V. Z., Pronine, M., & Richter, P. H. (2003). Double pendulum and θ-divisor. *Journal of Nonlinear Science*, 13(2), 157–174.|https://doi.org/10.1007/s00332-002-0514-0
+evans2010|Evans, L. C. (2010). *Partial differential equations* (2nd ed.). American Mathematical Society.|https://doi.org/10.1090/gsm/019
+farmer1982|Farmer, J. D. (1982). Chaotic attractors of an infinite-dimensional dynamical system. *Physica D*, 4(3), 366–393.|https://doi.org/10.1016/0167-2789(82)90042-2
+feigenbaum1978|Feigenbaum, M. J. (1978). Quantitative universality for a class of nonlinear transformations. *Journal of Statistical Physics*, 19(1), 25–52.|https://doi.org/10.1007/BF01020332
+ferrenberg2018|Ferrenberg, A. M., Xu, J., & Landau, D. P. (2018). Pushing the limits of Monte Carlo simulations for the three-dimensional Ising model. *Physical Review E*, 97(4), 043301.|https://doi.org/10.1103/PhysRevE.97.043301
+flaschka1974|Flaschka, H. (1974). The Toda lattice. II. Existence of integrals. *Physical Review B*, 9(4), 1924–1925.|https://doi.org/10.1103/PhysRevB.9.1924
+ford1992|Ford, J. (1992). The Fermi-Pasta-Ulam problem: Paradox turns discovery. *Physics Reports*, 213(5), 271–310.|https://doi.org/10.1016/0370-1573(92)90116-H
+fput1955|Fermi, E., Pasta, J., Ulam, S., & Tsingou, M. (1955). *Studies of the nonlinear problems*. Report LA-1940, Los Alamos Scientific Laboratory.|https://doi.org/10.2172/4376203
+glauber1963|Glauber, R. J. (1963). Time-dependent statistics of the Ising model. *Journal of Mathematical Physics*, 4(2), 294–307.|https://doi.org/10.1063/1.1703954
+guckenheimer1979|Guckenheimer, J., & Williams, R. F. (1979). Structural stability of Lorenz attractors. *Publications Mathématiques de l'IHÉS*, 50, 59–72.|https://doi.org/10.1007/BF02684769
+guckenheimer1983|Guckenheimer, J., & Holmes, P. (1983). *Nonlinear oscillations, dynamical systems, and bifurcations of vector fields*. Springer.|https://doi.org/10.1007/978-1-4612-1140-2
+gupta2014|Gupta, S., Campa, A., & Ruffo, S. (2014). Kuramoto model of synchronization: equilibrium and nonequilibrium aspects. *Journal of Statistical Mechanics: Theory and Experiment*, 2014(8), R08001.|https://doi.org/10.1088/1742-5468/14/08/R08001
+harkin1999|Harkin, A., Nadim, A., & Kaper, T. J. (1999). On acoustic cavitation of slightly subcritical bubbles. *Physics of Fluids*, 11(2), 274–287.|https://doi.org/10.1063/1.869878
+henon1974|Hénon, M. (1974). Integrals of the Toda lattice. *Physical Review B*, 9(4), 1921–1923.|https://doi.org/10.1103/PhysRevB.9.1921
+henonheiles1964|Hénon, M., & Heiles, C. (1964). The applicability of the third integral of motion: Some numerical experiments. *Astronomical Journal*, 69, 73–79.|https://doi.org/10.1086/109234
+henrici2008|Henrici, A., & Kappeler, T. (2008). Global Birkhoff coordinates for the periodic Toda lattice. *Nonlinearity*, 21(12), 2731–2758.|https://doi.org/10.1088/0951-7715/21/12/001
+hindmarsh1982|Hindmarsh, J. L., & Rose, R. M. (1982). A model of the nerve impulse using two first-order differential equations. *Nature*, 296, 162–164.|https://doi.org/10.1038/296162a0
+hindmarsh1984|Hindmarsh, J. L., & Rose, R. M. (1984). A model of neuronal bursting using three coupled first order differential equations. *Proceedings of the Royal Society of London B*, 221(1222), 87–102.|https://doi.org/10.1098/rspb.1984.0024
+hodgkin1952|Hodgkin, A. L., & Huxley, A. F. (1952). A quantitative description of membrane current and its application to conduction and excitation in nerve. *Journal of Physiology*, 117(4), 500–544.|https://doi.org/10.1113/jphysiol.1952.sp004764
+holmes1979|Holmes, P. (1979). A nonlinear oscillator with a strange attractor. *Philosophical Transactions of the Royal Society A*, 292(1394), 419–448.|https://doi.org/10.1098/rsta.1979.0068
+ising1925|Ising, E. (1925). Beitrag zur Theorie des Ferromagnetismus. *Zeitschrift für Physik*, 31(1), 253–258.|https://doi.org/10.1007/BF02980577
+jensen1983|Jensen, M. H., Bak, P., & Bohr, T. (1983). Complete devil's staircase, fractal dimension, and universality of mode-locking structure in the circle map. *Physical Review Letters*, 50(21), 1637–1639.|https://doi.org/10.1103/PhysRevLett.50.1637
+kaiser2021|Kaiser, E., Kutz, J. N., & Brunton, S. L. (2021). Data-driven discovery of Koopman eigenfunctions for control. *Machine Learning: Science and Technology*, 2(3), 035023.|https://doi.org/10.1088/2632-2153/abf0f5
+keller1980|Keller, J. B., & Miksis, M. (1980). Bubble oscillations of large amplitude. *Journal of the Acoustical Society of America*, 68(2), 628–633.|https://doi.org/10.1121/1.384720
+khinchin1964|Khinchin, A. Ya. (1964). *Continued fractions*. University of Chicago Press.|
+kirichuka2012|Kirichuka, A. (2012). Periodic solutions for Hamiltonian systems, section 4.6. Institute of Mathematics and Computer Science, University of Latvia.|https://www.lumii.lv/uploads/sadirb./2012/LUMII_2012_A_Kirichuka.pdf
+kos2016|Kos, F., Poland, D., Simmons-Duffin, D., & Vichi, A. (2016). Precision islands in the Ising and O(N) models. *Journal of High Energy Physics*, 2016(8), 36.|https://doi.org/10.1007/JHEP08(2016)036
+kovacic2011|Kovacic, I., & Brennan, M. J. (Eds.) (2011). *The Duffing equation: Nonlinear oscillators and their behaviour*. Wiley.|https://doi.org/10.1002/9780470977859
+kudryashov2014|Kudryashov, N. A., & Sinelshchikov, D. I. (2014). Analytical solutions of the Rayleigh equation for empty and gas-filled bubble. *Journal of Physics A: Mathematical and Theoretical*, 47(40), 405202.|https://doi.org/10.1088/1751-8113/47/40/405202
+kuramoto1975|Kuramoto, Y. (1975). Self-entrainment of a population of coupled non-linear oscillators. In *International Symposium on Mathematical Problems in Theoretical Physics*, Lecture Notes in Physics 39, 420–422. Springer.|https://doi.org/10.1007/BFb0013365
+kus1983|Kuś, M. (1983). Integrals of motion for the Lorenz system. *Journal of Physics A: Mathematical and General*, 16(18), L689–L691.|https://doi.org/10.1088/0305-4470/16/18/002
+kuznetsov2004|Kuznetsov, Y. A. (1998). *Elements of applied bifurcation theory* (2nd ed.). Springer.|https://doi.org/10.1007/b98848
+kvalheim2021|Kvalheim, M. D., & Revzen, S. (2021). Existence and uniqueness of global Koopman eigenfunctions for stable fixed points and periodic orbits. *Physica D*, 425, 132959.|https://doi.org/10.1016/j.physd.2021.132959
+lasalle1960|LaSalle, J. P. (1960). Some extensions of Liapunov's second method. *IRE Transactions on Circuit Theory*, 7(4), 520–527.|https://doi.org/10.1109/TCT.1960.1086720
+lasota1994|Lasota, A., & Mackey, M. C. (1994). *Chaos, fractals, and noise: Stochastic aspects of dynamics* (2nd ed.). Springer.|https://doi.org/10.1007/978-1-4612-4286-4
+lauterborn2010|Lauterborn, W., & Kurz, T. (2010). Physics of bubble oscillations. *Reports on Progress in Physics*, 73(10), 106501.|https://doi.org/10.1088/0034-4885/73/10/106501
+levien1993|Levien, R. B., & Tan, S. M. (1993). Double pendulum: An experiment in chaos. *American Journal of Physics*, 61(11), 1038–1044.|https://doi.org/10.1119/1.17335
+liu2012|Liu, Y., Sugiyama, K., Takagi, S., & Matsumoto, Y. (2012). Surface instability of an encapsulated bubble induced by an ultrasonic pressure wave. *Journal of Fluid Mechanics*, 691, 315–340.|https://doi.org/10.1017/jfm.2011.477
+liu2016|Liu, Y., & Wang, Q. (2016). Stability and natural frequency of nonspherical mode of an encapsulated microbubble in a viscous liquid. *Physics of Fluids*, 28(6), 062102.|https://doi.org/10.1063/1.4952583
+liu2018|Liu, Y., Calvisi, M. L., & Wang, Q. (2018). Shape oscillation and stability of an encapsulated microbubble translating in an acoustic wave. *Journal of the Acoustical Society of America*, 144(4), 2189–2200.|https://doi.org/10.1121/1.5058403
+liverani1999|Liverani, C., Saussol, B., & Vaienti, S. (1999). A probabilistic approach to intermittency. *Ergodic Theory and Dynamical Systems*, 19(3), 671–685.|https://doi.org/10.1017/S0143385799133856
+lorenz1963|Lorenz, E. N. (1963). Deterministic nonperiodic flow. *Journal of the Atmospheric Sciences*, 20(2), 130–141.|https://doi.org/10.1175/1520-0469(1963)020%3C0130:DNF%3E2.0.CO;2
+luzzatto2005|Luzzatto, S., Melbourne, I., & Paccaut, F. (2005). The Lorenz attractor is mixing. *Communications in Mathematical Physics*, 260(2), 393–401.|https://doi.org/10.1007/s00220-005-1411-9
+mackey1977|Mackey, M. C., & Glass, L. (1977). Oscillation and chaos in physiological control systems. *Science*, 197(4300), 287–289.|https://doi.org/10.1126/science.267326
+mancas2016|Mancas, S. C., & Rosu, H. C. (2016). Evolution of spherical cavitation bubbles: Parametric and closed-form solutions. *Physics of Fluids*, 28(2), 022009.|https://doi.org/10.1063/1.4942237
+marmottant2005|Marmottant, P., van der Meer, S., Emmer, M., Versluis, M., de Jong, N., Hilgenfeldt, S., & Lohse, D. (2005). A model for large amplitude oscillations of coated bubbles accounting for buckling and rupture. *Journal of the Acoustical Society of America*, 118(6), 3499–3505.|https://doi.org/10.1121/1.2109427
+matsumoto1984|Matsumoto, T. (1984). A chaotic attractor from Chua's circuit. *IEEE Transactions on Circuits and Systems*, 31(12), 1055–1058.|https://doi.org/10.1109/TCS.1984.1085459
+mauroy2013|Mauroy, A., Mezić, I., & Moehlis, J. (2013). Isostables, isochrons, and Koopman spectrum for the action-angle representation of stable fixed point dynamics. *Physica D*, 261, 19–30.|https://doi.org/10.1016/j.physd.2013.06.004
+may1976|May, R. M. (1976). Simple mathematical models with very complicated dynamics. *Nature*, 261, 459–467.|https://doi.org/10.1038/261459a0
+metropolis1953|Metropolis, N., Rosenbluth, A. W., Rosenbluth, M. N., Teller, A. H., & Teller, E. (1953). Equation of state calculations by fast computing machines. *Journal of Chemical Physics*, 21(6), 1087–1092.|https://doi.org/10.1063/1.1699114
+metropolis1973|Metropolis, N., Stein, M. L., & Stein, P. R. (1973). On finite limit sets for transformations on the unit interval. *Journal of Combinatorial Theory, Series A*, 15(1), 25–44.|https://doi.org/10.1016/0097-3165(73)90033-2
+mezic2020|Mezić, I. (2020). Spectrum of the Koopman operator, spectral expansions in functional spaces, and state-space geometry. *Journal of Nonlinear Science*, 30(5), 2091–2145.|https://doi.org/10.1007/s00332-019-09598-5
+minnaert1933|Minnaert, M. (1933). On musical air-bubbles and the sounds of running water. *Philosophical Magazine*, 16(104), 235–248.|https://doi.org/10.1080/14786443309462277
+moon1979|Moon, F. C., & Holmes, P. J. (1979). A magnetoelastic strange attractor. *Journal of Sound and Vibration*, 65(2), 275–296.|https://doi.org/10.1016/0022-460X(79)90520-0
+morse1929|Morse, P. M. (1929). Diatomic molecules according to the wave mechanics. II. Vibrational levels. *Physical Review*, 34(1), 57–64.|https://doi.org/10.1103/PhysRev.34.57
+moser1970|Moser, J. (1970). Regularization of Kepler's problem and the averaging method on a manifold. *Communications on Pure and Applied Mathematics*, 23(4), 609–636.|https://doi.org/10.1002/cpa.3160230406
+moser2001|Moser, J. (2001). *Stable and random motions in dynamical systems*. Princeton University Press.|https://doi.org/10.1515/9781400882694
+nightingale1996|Nightingale, M. P., & Blöte, H. W. J. (1996). Dynamic exponent of the two-dimensional Ising model and Monte Carlo computation of the subdominant eigenvalue of the stochastic matrix. *Physical Review Letters*, 76(24), 4548–4551.|https://doi.org/10.1103/PhysRevLett.76.4548
+onsager1944|Onsager, L. (1944). Crystal statistics. I. A two-dimensional model with an order-disorder transition. *Physical Review*, 65(3–4), 117–149.|https://doi.org/10.1103/PhysRev.65.117
+parry1960|Parry, W. (1960). On the β-expansions of real numbers. *Acta Mathematica Academiae Scientiarum Hungaricae*, 11, 401–416.|https://doi.org/10.1007/BF02020954
+pazo2005|Pazó, D. (2005). Thermodynamic limit of the first-order phase transition in the Kuramoto model. *Physical Review E*, 72(4), 046211.|https://doi.org/10.1103/PhysRevE.72.046211
+pelissetto2002|Pelissetto, A., & Vicari, E. (2002). Critical phenomena and renormalization-group theory. *Physics Reports*, 368(6), 549–727.|https://doi.org/10.1016/S0370-1573(02)00219-3
+plesset1949|Plesset, M. S. (1949). The dynamics of cavitation bubbles. *Journal of Applied Mechanics*, 16(3), 277–282.|https://doi.org/10.1115/1.4009975
+plesset1954|Plesset, M. S. (1954). On the stability of fluid flows with spherical symmetry. *Journal of Applied Physics*, 25(1), 96–98.|https://doi.org/10.1063/1.1721529
+plesset1977|Plesset, M. S., & Prosperetti, A. (1977). Bubble dynamics and cavitation. *Annual Review of Fluid Mechanics*, 9, 145–185.|https://doi.org/10.1146/annurev.fl.09.010177.001045
+pomeau1980|Pomeau, Y., & Manneville, P. (1980). Intermittent transition to turbulence in dissipative dynamical systems. *Communications in Mathematical Physics*, 74(2), 189–197.|https://doi.org/10.1007/BF01197757
+poschl1933|Pöschl, G., & Teller, E. (1933). Bemerkungen zur Quantenmechanik des anharmonischen Oszillators. *Zeitschrift für Physik*, 83(3–4), 143–151.|https://doi.org/10.1007/BF01331132
+potts1952|Potts, R. B. (1952). Some generalized order-disorder transformations. *Mathematical Proceedings of the Cambridge Philosophical Society*, 48(1), 106–109.|https://doi.org/10.1017/S0305004100027419
+prosperetti1977|Prosperetti, A. (1977). Viscous effects on perturbed spherical flows. *Quarterly of Applied Mathematics*, 34(4), 339–352.|https://doi.org/10.1090/qam/99652
+rayleigh1917|Rayleigh, Lord (1917). On the pressure developed in a liquid during the collapse of a spherical cavity. *Philosophical Magazine*, 34(200), 94–98.|https://doi.org/10.1080/14786440808635681
+reddy2002coupled|Reddy, A. J., & Szeri, A. J. (2002). Coupled dynamics of translation and collapse of acoustically driven microbubbles. *Journal of the Acoustical Society of America*, 112(4), 1346–1352.|https://doi.org/10.1121/1.1502899
+reddy2002shape|Reddy, A. J., & Szeri, A. J. (2002). Shape stability of unsteadily translating bubbles. *Physics of Fluids*, 14(7), 2216–2224.|https://doi.org/10.1063/1.1483840
+renyi1957|Rényi, A. (1957). Representations for real numbers and their ergodic properties. *Acta Mathematica Academiae Scientiarum Hungaricae*, 8, 477–493.|https://doi.org/10.1007/BF02020331
+rinzel1980|Rinzel, J., & Miller, R. N. (1980). Numerical calculation of stable and unstable periodic solutions to the Hodgkin-Huxley equations. *Mathematical Biosciences*, 49(1–2), 27–59.|https://doi.org/10.1016/0025-5564(80)90109-1
+rossler1976|Rössler, O. E. (1976). An equation for continuous chaos. *Physics Letters A*, 57(5), 397–398.|https://doi.org/10.1016/0375-9601(76)90101-8
+rovella1993|Rovella, A. (1993). The dynamics of perturbations of the contracting Lorenz attractor. *Boletim da Sociedade Brasileira de Matemática*, 24(2), 233–259.|
+saltzman1962|Saltzman, B. (1962). Finite amplitude free convection as an initial value problem, I. *Journal of the Atmospheric Sciences*, 19(4), 329–341.|https://doi.org/10.1175/1520-0469(1962)019%3C0329:FAFCAA%3E2.0.CO;2
+shenker1982|Shenker, S. J. (1982). Scaling behavior in a map of a circle onto itself: Empirical results. *Physica D*, 5(2–3), 405–411.|https://doi.org/10.1016/0167-2789(82)90033-1
+shinbrot1992|Shinbrot, T., Grebogi, C., Wisdom, J., & Yorke, J. A. (1992). Chaos in a double pendulum. *American Journal of Physics*, 60(6), 491–499.|https://doi.org/10.1119/1.16860
+skjolding1983|Skjolding, H., Branner-Jørgensen, B., Christiansen, P. L., & Jensen, H. E. (1983). Bifurcations in discrete dynamical systems with cubic maps. *SIAM Journal on Applied Mathematics*, 43(3), 520–534.|
+sparrow1982|Sparrow, C. (1982). *The Lorenz equations: Bifurcations, chaos, and strange attractors*. Springer.|https://doi.org/10.1007/978-1-4612-5767-7
+strogatz2000|Strogatz, S. H. (2000). From Kuramoto to Crawford: exploring the onset of synchronization in populations of coupled oscillators. *Physica D*, 143(1–4), 1–20.|https://doi.org/10.1016/S0167-2789(00)00094-4
+strogatz2018|Strogatz, S. H. (2018). *Nonlinear dynamics and chaos* (2nd ed.). CRC Press.|https://doi.org/10.1201/9780429492563
+stuart1960|Stuart, J. T. (1960). On the non-linear mechanics of wave disturbances in stable and unstable parallel flows. Part 1. *Journal of Fluid Mechanics*, 9(3), 353–370.|https://doi.org/10.1017/S002211206000116X
+taylor2005|Taylor, J. R. (2005). *Classical mechanics*, chapter 12. University Science Books.|
+teschl2012|Teschl, G. (2012). *Ordinary differential equations and dynamical systems*. American Mathematical Society.|https://doi.org/10.1090/gsm/140
+toda1967|Toda, M. (1967). Vibration of a chain with nonlinear interaction. *Journal of the Physical Society of Japan*, 22(2), 431–436.|https://doi.org/10.1143/JPSJ.22.431
+tucker2002|Tucker, W. (2002). A rigorous ODE solver and Smale's 14th problem. *Foundations of Computational Mathematics*, 2(1), 53–117.|https://doi.org/10.1007/s002080010018
+vanderpol1926|van der Pol, B. (1926). On "relaxation-oscillations". *Philosophical Magazine*, 2(11), 978–992.|https://doi.org/10.1080/14786442608564127
+vanderweele1987|van der Weele, J. P., Capel, H. W., & Kluiving, R. (1987). Period doubling in maps with a maximum of order z. *Physica A*, 145(3), 425–460.|
+weissman1979|Weissman, Y., & Jortner, J. (1979). The isotonic oscillator. *Physics Letters A*, 70(3), 177–179.|https://doi.org/10.1016/0375-9601(79)90197-X
+wu1982|Wu, F. Y. (1982). The Potts model. *Reviews of Modern Physics*, 54(1), 235–268.|https://doi.org/10.1103/RevModPhys.54.235
+yang1952|Yang, C. N. (1952). The spontaneous magnetization of a two-dimensional Ising model. *Physical Review*, 85(5), 808–816.|https://doi.org/10.1103/PhysRev.85.808
+zabusky1965|Zabusky, N. J., & Kruskal, M. D. (1965). Interaction of "solitons" in a collisionless plasma and the recurrence of initial states. *Physical Review Letters*, 15(6), 240–243.|https://doi.org/10.1103/PhysRevLett.15.240

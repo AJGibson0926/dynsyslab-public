@@ -95,6 +95,11 @@ RunResult executeSolveSet(const json::Value& job,
             if (execution) {
                 childExecution.limits = execution->limits;
                 childExecution.cancellation = [execution] { return execution->cancelled(); };
+                if (execution->trajectoryHeartbeat)
+                    childExecution.trajectoryHeartbeat = [execution, slot](auto event) {
+                        event.run = slot;
+                        execution->trajectoryHeartbeat(event);
+                    };
             }
             childExecution.progress = [execution, progressPath, slot, total](
                 dynsyslab::core::ExecutionProgress event) {

@@ -1,0 +1,12 @@
+{
+  "schema": "dynsyslab.analytic-query/v1",
+  "operation": "interval_map_diagram",
+  "map": {
+    "name": "logistic_map"
+  },
+  "parameter": "r",
+  "first": 2.8,
+  "last": 4,
+  "points": 500,
+  "samples": 150
+}

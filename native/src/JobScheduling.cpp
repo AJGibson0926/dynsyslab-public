@@ -8,8 +8,10 @@
 #include <cerrno>
 #include <cstdlib>
 #include <map>
+#include <string_view>
 #include <tuple>
 #include <stdexcept>
+#include <unordered_map>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -21,6 +23,57 @@
 namespace dynsyslab::core {
 
 using namespace jobstore;
+
+namespace {
+
+std::unique_ptr<Statement> smallerSweepChunks(sqlite3* database,
+                                              const std::vector<SchedulingRow>& queued) {
+    // Normal jobs, or a single queued array, have no other campaign to defer to.
+    std::string_view firstArray;
+    bool multipleArrays = false;
+    for (const auto& row : queued) {
+        if (row.job.arrayId.empty()) continue;
+        if (firstArray.empty()) firstArray = row.job.arrayId;
+        else if (row.job.arrayId != firstArray) {
+            multipleArrays = true;
+            break;
+        }
+    }
+    if (!multipleArrays) return {};
+    Statement schema(database,
+        "SELECT count(*) FROM sqlite_master WHERE type='table'"
+        " AND name IN ('campaign_plans','campaign_chunks','sweep_members','sweep_points')",
+        "check sweep scheduling tables");
+    if (!schema.row() || sqlite3_column_int(schema.get(), 0) != 4) return {};
+
+    // Keep the joins in order: the selected chunk and its point range bound the
+    // lookup, then each unpublished key finds its exact matches through the orbit index.
+    // A campaign partitions its points into disjoint chunks. Seek directly to the last
+    // chunk start at or before the peer instead of scanning every preceding chunk.
+    return std::make_unique<Statement>(database,
+        "SELECT DISTINCT peer_chunk.job_id FROM campaign_chunks chunk"
+        " CROSS JOIN campaign_plans plan"
+        " CROSS JOIN sweep_members member"
+        " CROSS JOIN sweep_members peer"
+        " CROSS JOIN campaign_plans peer_plan"
+        " CROSS JOIN campaign_chunks peer_chunk"
+        " CROSS JOIN jobs peer_job"
+        " WHERE chunk.job_id=?1 AND plan.id=chunk.campaign_id"
+        " AND member.sweep_id=chunk.campaign_id"
+        " AND member.point>=chunk.first_point AND member.point<chunk.first_point+chunk.point_count"
+        " AND NOT EXISTS (SELECT 1 FROM sweep_points p WHERE p.orbit_key=member.orbit_key)"
+        " AND peer.orbit_key=member.orbit_key AND peer.sweep_id<>chunk.campaign_id"
+        " AND peer_plan.id=peer.sweep_id AND peer_plan.point_count<plan.point_count"
+        " AND peer_chunk.campaign_id=peer.sweep_id"
+        " AND peer_chunk.first_point=(SELECT bound.first_point FROM campaign_chunks bound"
+        " WHERE bound.campaign_id=peer.sweep_id AND bound.first_point<=peer.point"
+        " ORDER BY bound.first_point DESC LIMIT 1)"
+        " AND peer.point<peer_chunk.first_point+peer_chunk.point_count"
+        " AND peer_job.id=peer_chunk.job_id AND peer_job.status='queued'",
+        "find smaller queued sweeps sharing unpublished orbits");
+}
+
+}  // namespace
 
 std::string dependencyConditionName(DependencyCondition condition) {
     switch (condition) {
@@ -94,6 +147,39 @@ std::optional<JobRecord> JobStore::claimNext(const std::string& worker,
         ReadinessEvaluator evaluator(database, schedulingRows(database, "running"), policy);
         const double now = unixNow();
         std::vector<std::pair<std::string, std::string>> impossible;
+        const auto overlap = smallerSweepChunks(database, queued);
+        std::unordered_map<std::string_view, SchedulingRow*> queuedById;
+        std::unordered_map<std::string_view, bool> checked;
+        if (overlap) {
+            queuedById.reserve(queued.size());
+            for (auto& row : queued) queuedById.emplace(row.job.id, &row);
+        }
+        const auto ready = [&](SchedulingRow& row) {
+            if (const auto previous = checked.find(row.job.id); previous != checked.end())
+                return previous->second;
+            if (!row.job.workerTargets.empty()
+                && ("," + row.job.workerTargets + ",").find(workerKey) == std::string::npos) return false;
+            if (policy.accept && !policy.accept(row.job)) return false;  // e.g. remote leases: sweep chunks only
+            decodeDependencies(row);
+            std::string detail;
+            bool never = false;
+            const auto wait = evaluator.evaluate(row.job, now, detail, never);
+            if (never) impossible.emplace_back(row.job.id, detail);
+            if (overlap) checked.emplace(row.job.id, wait == JobWait::ready);
+            return wait == JobWait::ready;
+        };
+        const auto waitsForSmallerSweep = [&](const SchedulingRow& row) {
+            if (!overlap || row.job.arrayId.empty()) return false;
+            overlap->reset();
+            overlap->text(row.job.id);
+            while (overlap->row()) {
+                const auto peer = queuedById.find(column(overlap->get(), 0));
+                // Only an executable peer can reserve work. Strictly decreasing plan sizes and
+                // normal dependency checks avoid cycles and let the array find another ready chunk.
+                if (peer != queuedById.end() && ready(*peer->second)) return true;
+            }
+            return false;
+        };
         std::map<std::string, const SchedulingRow*> heads;  // first ready job of each job array
         for (auto& row : queued) {
             // Only each array's first ready job can be chosen (fair share compares arrays), so the rest
@@ -101,16 +187,9 @@ std::optional<JobRecord> JobStore::claimNext(const std::string& worker,
             // per array instead of every queued row. A job whose dependency failed is cancelled when its
             // array reaches it (and `queue top` reports it as waiting on that dependency until then).
             if (heads.count(row.job.arrayId)) continue;
-            if (!row.job.workerTargets.empty()
-                && ("," + row.job.workerTargets + ",").find(workerKey) == std::string::npos) continue;
-            if (policy.accept && !policy.accept(row.job)) continue;  // e.g. remote leases: sweep chunks only
-            decodeDependencies(row);
-            std::string detail;
-            bool never = false;
-            const auto wait = evaluator.evaluate(row.job, now, detail, never);
-            if (never) impossible.emplace_back(row.job.id, detail);
-            else if (wait == JobWait::ready) heads.emplace(row.job.arrayId, &row);
+            if (ready(row) && !waitsForSmallerSweep(row)) heads.emplace(row.job.arrayId, &row);
         }
+        if (overlap) overlap->reset();
         for (const auto& [id, reason] : impossible) setStatus(database, id, JobStatus::cancelled, reason, 0.0);
         // Deterministic choice: highest priority, then the array (campaign) with the fewest running jobs
         // (fair share: continuation chains of several sweeps interleave), then the oldest job.

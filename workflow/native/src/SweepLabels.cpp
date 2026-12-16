@@ -3,29 +3,34 @@
 // re-swept and no chunk is rewritten. Incremental: an archive that already has its sidecar is skipped,
 // so the low-priority queue jobs submitted by submitSweepLabels pick up chunks as they publish.
 // Address radices continue along each start in point order (continuation order); a sidecar written
-// before they were stored gets them (and its orbits' starts) once.
+// before they were stored gets them (and its orbits' starts) once. Each chunk also gets its ergodic averages
+// (SweepErgodicLabels.hpp) once, in a sidecar of their own.
 // docs/architecture/SWEEP_COLOURING.md.
 #include <dynsyslab/workflow/Sweep.hpp>
 
 #include "CampaignDesign.hpp"
 #include "SolveSettings.hpp"
 #include "SweepDesign.hpp"
+#include "SweepErgodicLabels.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/CampaignRegistry.hpp>
 #include <dynsyslab/core/DimensionalSystem.hpp>
+#include <dynsyslab/core/ErgodicPartition.hpp>
 #include <dynsyslab/core/OrbitLabels.hpp>
 #include <dynsyslab/core/SweepOrbitLabels.hpp>
 #include <dynsyslab/core/SweepPointIndex.hpp>
 #include <dynsyslab/core/SweepResults.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <fstream>
 #include <variant>
 #include <map>
 #include <optional>
 #include <stdexcept>
+#include <thread>
 
 namespace dynsyslab::workflow {
 namespace {
@@ -84,21 +89,82 @@ Problem problemOf(const json::Value& job) {
     return problem;
 }
 
-json::Value labelSweep(const fs::path& target, const fs::path& statusPath, std::size_t& labelled, std::size_t& orbits,
-                       std::size_t& upgraded) {
-    const auto status = json::load(statusPath.wstring());
-    const auto id = status.at("sweep_id").string();
-    const auto source = statusPath.parent_path().parent_path().parent_path();
-    const auto plan = core::CampaignRegistry(source / L"job_manager" / L"state.sqlite").plan(id);
-    if (!plan) throw std::invalid_argument("the campaign registry of " + source.u8string() + " has no plan for sweep " + id);
-    const auto job = json::parse(plan->planJson);
-    const auto problem = problemOf(job);
+// One sweep to label: its plan, plotting problem and published chunks.
+struct SweepInput {
+    std::string id;
+    json::Value job;
+    Problem problem;
     std::vector<fs::path> chunks;
+};
+
+SweepInput sweepInput(const fs::path& statusPath) {
+    const auto status = json::load(statusPath.wstring());
+    SweepInput input;
+    input.id = status.at("sweep_id").string();
+    const auto source = statusPath.parent_path().parent_path().parent_path();
+    const auto plan = core::CampaignRegistry(source / L"job_manager" / L"state.sqlite").plan(input.id);
+    if (!plan) throw std::invalid_argument("the campaign registry of " + source.u8string() + " has no plan for sweep " + input.id);
+    input.job = json::parse(plan->planJson);
+    input.problem = problemOf(input.job);
     const auto folder = statusPath.parent_path() / L"chunks";
     if (fs::exists(folder))
         for (const auto& entry : fs::directory_iterator(folder))
-            if (entry.path().extension() == L".npz") chunks.push_back(entry.path());
-    std::sort(chunks.begin(), chunks.end());
+            if (entry.path().extension() == L".npz") input.chunks.push_back(entry.path());
+    std::sort(input.chunks.begin(), input.chunks.end());
+    return input;
+}
+
+// Labels of one chunk's orbits from its samples; radices are added afterwards, in point order.
+core::SweepOrbitLabels chunkLabels(const fs::path& path, const std::string& key, const SweepInput& input) {
+    const auto started = Clock::now();
+    const auto record = core::readSweepChunk(path);
+    core::SweepOrbitLabels labels;
+    labels.source = key; labels.dimension = record.dimension; labels.angles = input.problem.angles;
+    std::map<std::size_t, json::Value> pointJobs;
+    std::size_t sample = 0;
+    const std::size_t width = std::max<std::size_t>(1, record.axisCount);
+    for (std::size_t row = 0; row < record.orbitCount(); ++row) {
+        const auto count = static_cast<std::size_t>(record.sampleCounts[row]);
+        const auto point = static_cast<std::size_t>(record.orbitPoints[row]);
+        auto found = pointJobs.find(point);
+        if (found == pointJobs.end()) found = pointJobs.emplace(point, detail::campaignPointJob(input.job, point, input.id, "labels").job).first;
+        while (sample < record.sampleOrbits.size() && static_cast<std::size_t>(record.sampleOrbits[sample]) < row) ++sample;
+        core::SweepOrbitLabel label;
+        if (count && sample + count <= record.sampleOrbits.size())
+            label = labelOrbit(found->second, record.sampleStates.data() + sample * record.dimension, count,
+                               record.dimension, record.sampleTimes[sample + count - 1], input.problem);
+        else label.error = "no samples";
+        label.row = row;
+        label.coordinate = record.orbitCoordinates[row * width];
+        label.start = row < record.orbitStarts.size() ? static_cast<long>(record.orbitStarts[row]) : 0;
+        labels.orbits.push_back(std::move(label));
+    }
+    labels.seconds = std::chrono::duration<double>(Clock::now() - started).count();
+    return labels;
+}
+
+// Runs task(i) for i < count on up to `threads` threads.
+template <class Task> void parallelFor(std::size_t count, std::size_t threads, const Task& task) {
+    threads = std::max<std::size_t>(1, std::min(threads, count));
+    if (threads == 1) { for (std::size_t i = 0; i < count; ++i) task(i); return; }
+    std::atomic<std::size_t> next{0};
+    std::vector<std::thread> pool;
+    std::exception_ptr failure;
+    std::atomic<bool> failed{false};
+    for (std::size_t t = 0; t < threads; ++t)
+        pool.emplace_back([&] {
+            for (std::size_t i; (i = next++) < count && !failed;)
+                try { task(i); } catch (...) { if (!failed.exchange(true)) failure = std::current_exception(); }
+        });
+    for (auto& thread : pool) thread.join();
+    if (failure) std::rethrow_exception(failure);
+}
+
+json::Value labelSweep(const fs::path& target, const SweepInput& input, std::size_t threads, std::size_t& labelled,
+                       std::size_t& orbits, std::size_t& upgraded, std::size_t& ergodic) {
+    const auto& id = input.id;
+    const auto& chunks = input.chunks;
+    const auto& problem = input.problem;
     std::size_t fresh = 0, added = 0;
     // The last orbit of each start (continuation chain), in point order: its radices continue.
     std::map<long, ChainEnd> ends;
@@ -111,79 +177,79 @@ json::Value labelSweep(const fs::path& target, const fs::path& statusPath, std::
         }
         ends[label.start] = {label.radices, core::classifyOrbit(label)};
     };
-    for (const auto& path : chunks) {
-        const auto key = fs::relative(path, target).generic_u8string();
-        const auto sidecar = core::sweepLabelsPath(target, key);
-        if (auto existing = fs::exists(sidecar) ? core::readSweepLabels(sidecar) : std::nullopt) {
-            bool complete = true;
-            for (const auto& label : existing->orbits) complete = complete && label.hasRadices && label.start >= 0;
-            if (!complete) {   // written before radices were stored: add them once, from the chunk's starts
-                const auto record = core::readSweepChunk(path);
-                std::vector<std::vector<std::size_t>> radices;
-                std::vector<long> starts;
-                for (auto& label : existing->orbits) {
-                    label.start = label.row < record.orbitStarts.size() ? static_cast<long>(record.orbitStarts[label.row]) : 0;
-                    label.hasRadices = false;
-                    advance(label);
-                    radices.push_back(label.radices); starts.push_back(label.start);
-                }
-                if (core::addSweepLabelRadices(sidecar, radices, starts)) ++added;
-            } else for (auto& label : existing->orbits) advance(label);
-            continue;
+    // Chunks without a sidecar are labelled in parallel batches; radices and writing follow in point order,
+    // so an interrupted run keeps every batch it finished.
+    const std::size_t batch = std::max<std::size_t>(1, threads) * 4;
+    for (std::size_t first = 0; first < chunks.size();) {
+        std::vector<std::size_t> window, pending;
+        std::size_t last = first;
+        for (; last < chunks.size() && pending.size() < batch; ++last) {
+            window.push_back(last);
+            if (!fs::exists(core::sweepLabelsPath(target, fs::relative(chunks[last], target).generic_u8string()))) pending.push_back(last);
         }
-        if (fs::exists(sidecar)) continue;   // unreadable or another schema: left alone
-        const auto started = Clock::now();
-        const auto record = core::readSweepChunk(path);
-        core::SweepOrbitLabels labels;
-        labels.source = key; labels.dimension = record.dimension; labels.angles = problem.angles;
-        std::map<std::size_t, json::Value> pointJobs;
-        std::size_t sample = 0;
-        const std::size_t width = std::max<std::size_t>(1, record.axisCount);
-        for (std::size_t row = 0; row < record.orbitCount(); ++row) {
-            const auto count = static_cast<std::size_t>(record.sampleCounts[row]);
-            const auto point = static_cast<std::size_t>(record.orbitPoints[row]);
-            auto found = pointJobs.find(point);
-            if (found == pointJobs.end()) found = pointJobs.emplace(point, detail::campaignPointJob(job, point, id, "labels").job).first;
-            while (sample < record.sampleOrbits.size() && static_cast<std::size_t>(record.sampleOrbits[sample]) < row) ++sample;
-            core::SweepOrbitLabel label;
-            if (count && sample + count <= record.sampleOrbits.size())
-                label = labelOrbit(found->second, record.sampleStates.data() + sample * record.dimension, count,
-                                   record.dimension, record.sampleTimes[sample + count - 1], problem);
-            else label.error = "no samples";
-            label.row = row;
-            label.coordinate = record.orbitCoordinates[row * width];
-            label.start = row < record.orbitStarts.size() ? static_cast<long>(record.orbitStarts[row]) : 0;
-            advance(label);
-            labels.orbits.push_back(std::move(label));
+        std::vector<core::SweepOrbitLabels> computed(pending.size());
+        parallelFor(pending.size(), threads, [&](std::size_t i) {
+            const auto& path = chunks[pending[i]];
+            computed[i] = chunkLabels(path, fs::relative(path, target).generic_u8string(), input);
+        });
+        std::size_t next = 0;
+        for (const auto index : window) {
+            const auto& path = chunks[index];
+            const auto key = fs::relative(path, target).generic_u8string();
+            const auto sidecar = core::sweepLabelsPath(target, key);
+            if (next < pending.size() && pending[next] == index) {
+                auto& labels = computed[next++];
+                for (auto& label : labels.orbits) advance(label);
+                core::writeSweepLabels(sidecar, labels);
+                ++fresh; orbits += labels.orbits.size();
+                continue;
+            }
+            if (auto existing = core::readSweepLabels(sidecar)) {
+                bool complete = true;
+                for (const auto& label : existing->orbits) complete = complete && label.hasRadices && label.start >= 0;
+                if (!complete) {   // written before radices were stored: add them once, from the chunk's starts
+                    const auto record = core::readSweepChunk(path);
+                    std::vector<std::vector<std::size_t>> radices;
+                    std::vector<long> starts;
+                    for (auto& label : existing->orbits) {
+                        label.start = label.row < record.orbitStarts.size() ? static_cast<long>(record.orbitStarts[label.row]) : 0;
+                        label.hasRadices = false;
+                        advance(label);
+                        radices.push_back(label.radices); starts.push_back(label.start);
+                    }
+                    if (core::addSweepLabelRadices(sidecar, radices, starts)) ++added;
+                } else for (auto& label : existing->orbits) advance(label);
+            }   // unreadable or another schema: left alone
         }
-        labels.seconds = std::chrono::duration<double>(Clock::now() - started).count();
-        core::writeSweepLabels(sidecar, labels);
-        ++fresh; orbits += labels.orbits.size();
+        first = last;
     }
-    labelled += fresh; upgraded += added;
+    const auto averaged = detail::writeChunkErgodic(target, chunks, problem.angles);
+    labelled += fresh; upgraded += added; ergodic += averaged;
     return json::Value::Object{{"sweep_id", id}, {"chunks", static_cast<double>(chunks.size())},
-                               {"labelled", static_cast<double>(fresh)}, {"radices_added", static_cast<double>(added)}};
+                               {"labelled", static_cast<double>(fresh)}, {"radices_added", static_cast<double>(added)},
+                               {"ergodic", static_cast<double>(averaged)}};
 }
 
 // Long runs indexed under `label` (sweep index-archives): their member orbits, one sidecar per archive.
 json::Value labelRuns(const fs::path& target, const std::string& label, std::size_t& labelled, std::size_t& orbits,
-                      std::size_t& upgraded) {
+                      std::size_t& upgraded, std::size_t& ergodic) {
     core::SweepPointIndex index(target / L"job_manager" / L"state.sqlite");
     std::map<std::string, json::Value> descriptions;
     for (const auto& group : index.settingsGroups()) descriptions[group.settingsKey] = json::parse(group.descriptionJson);
-    std::size_t fresh = 0, total = 0, added = 0;
+    std::size_t fresh = 0, total = 0, added = 0, averaged = 0;
     for (const auto& [member, record] : index.members(label)) {
         if (!record || record->branchKey != "solution_archive") continue;
         ++total;
         const auto key = record->chunkPath + "|" + std::to_string(record->sampleCount);
         const auto sidecar = core::sweepLabelsPath(target, key);
+        const bool needsErgodic = !fs::exists(core::sweepErgodicPath(target, key));
         if (fs::exists(sidecar)) {   // a run has no continuation: its radices factor its period
             if (const auto existing = core::readSweepLabels(sidecar)) {
                 std::vector<std::vector<std::size_t>> radices;
                 for (const auto& orbit : existing->orbits) radices.push_back(radicesAfter(nullptr, orbit));
                 if (core::addSweepLabelRadices(sidecar, radices, std::vector<long>(radices.size(), -1))) ++added;
             }
-            continue;
+            if (!needsErgodic) continue;
         }
         const auto started = Clock::now();
         const auto& description = descriptions.at(record->settingsKey);
@@ -198,6 +264,9 @@ json::Value labelRuns(const fs::path& target, const std::string& label, std::siz
         const std::size_t rows = values.shape[0], dimension = values.shape[1], count = std::min(record->sampleCount, rows);
         Problem problem;   // runs join pendulum-like sweeps whose plotted angle is component 0
         problem.angles = {0};
+        if (needsErgodic && detail::writeRunErgodic(target, key, states.data() + (rows - count) * dimension, count, dimension,
+                                                    record->coordinate, problem.angles)) ++averaged;
+        if (fs::exists(sidecar)) continue;
         const auto times = archive.at("time").doubles();
         const double lastTime = times.size() == rows ? times.back() : 0.0;
         core::SweepOrbitLabels labels;
@@ -210,27 +279,39 @@ json::Value labelRuns(const fs::path& target, const std::string& label, std::siz
         core::writeSweepLabels(sidecar, labels);
         ++fresh; ++orbits;
     }
-    labelled += fresh; upgraded += added;
+    labelled += fresh; upgraded += added; ergodic += averaged;
     return json::Value::Object{{"runs", label}, {"archives", static_cast<double>(total)}, {"labelled", static_cast<double>(fresh)},
-                               {"radices_added", static_cast<double>(added)}};
+                               {"radices_added", static_cast<double>(added)}, {"ergodic", static_cast<double>(averaged)}};
 }
 
 }  // namespace
 
-json::Value labelSweeps(const fs::path& archiveRoot, const std::vector<std::string>& sweeps, const std::vector<std::string>& runs) {
+json::Value labelSweeps(const fs::path& archiveRoot, const std::vector<std::string>& sweeps, const std::vector<std::string>& runs,
+                        std::size_t threads) {
     const auto target = fs::absolute(archiveRoot);
     const auto started = Clock::now();
-    std::size_t labelled = 0, orbits = 0, upgraded = 0;
+    std::size_t labelled = 0, orbits = 0, upgraded = 0, ergodic = 0;
     json::Value::Array items;
+    std::vector<SweepInput> inputs;
     for (const auto& sweep : sweeps) {
         fs::path status = fs::u8path(sweep);
         if (!fs::exists(status)) status = core::sweepStatusPath(target, resolveSweepId(target, sweep));
         if (fs::is_directory(status)) status /= L"status.json";
-        items.push_back(labelSweep(target, fs::absolute(status), labelled, orbits, upgraded));
+        inputs.push_back(sweepInput(fs::absolute(status)));
     }
-    for (const auto& label : runs) items.push_back(labelRuns(target, label, labelled, orbits, upgraded));
+    {   // a root without an ergodic box gets one spanning every sweep listed, so all their averages compare
+        std::vector<fs::path> all;
+        std::vector<std::size_t> angles;
+        for (const auto& input : inputs) {
+            all.insert(all.end(), input.chunks.begin(), input.chunks.end());
+            for (const auto a : input.problem.angles) if (std::find(angles.begin(), angles.end(), a) == angles.end()) angles.push_back(a);
+        }
+        detail::fixErgodicBox(target, all, angles);
+    }
+    for (const auto& input : inputs) items.push_back(labelSweep(target, input, threads, labelled, orbits, upgraded, ergodic));
+    for (const auto& label : runs) items.push_back(labelRuns(target, label, labelled, orbits, upgraded, ergodic));
     return json::Value::Object{{"schema", "dynsyslab.sweep-labels/v1"}, {"labelled", static_cast<double>(labelled)},
-        {"radices_added", static_cast<double>(upgraded)},
+        {"radices_added", static_cast<double>(upgraded)}, {"ergodic", static_cast<double>(ergodic)},
         {"orbits", static_cast<double>(orbits)}, {"seconds", std::chrono::duration<double>(Clock::now() - started).count()},
         {"items", json::Value(std::move(items))}};
 }
@@ -238,7 +319,9 @@ json::Value labelSweeps(const fs::path& archiveRoot, const std::vector<std::stri
 json::Value writeSweepClock(const fs::path& archiveRoot, const fs::path& source, const std::string& key, double scale) {
     if (!(scale > 0)) throw std::invalid_argument("sweep clock: --scale must be positive");
     const auto document = json::load(fs::absolute(source).wstring());
-    const auto& record = key.empty() ? document : document.at(key);
+    // A band_merges report carries its flips, merges and accumulation point ready for the clock.
+    const bool bandMerges = key.empty() && document.at("schema").string() == "dynsyslab.band-merges/v1";
+    const auto& record = bandMerges ? document.at("clock") : key.empty() ? document : document.at(key);
     const auto values = [&](const json::Value& list) {
         json::Value::Array result;
         const auto add = [&](const json::Value& item) {
@@ -255,6 +338,15 @@ json::Value writeSweepClock(const fs::path& archiveRoot, const fs::path& source,
     double accumulation = record.at("inf").number(record.at("accumulation").number(0.0)) / scale;
     json::Value clock(json::Value::Object{{"schema", "dynsyslab.sweep-clock/v1"}, {"flips", flips}, {"merges", merges},
         {"accumulation", accumulation}, {"source", fs::absolute(source).generic_u8string() + (key.empty() ? "" : "#" + key)}});
+    // Level zero (symmetry breaking and the crisis of the twins) and the openings of the forks at the superstable parameters.
+    if (const auto& zero = record.at("level_zero"); zero.at("flip").number(0.0) != 0.0)
+        clock.at("level_zero") = json::Value(json::Value::Object{{"flip", zero.at("flip").number() / scale}, {"merge", zero.at("merge").number(0.0) / scale}});
+    if (const auto& forks = record.at("forks"); std::holds_alternative<json::Value::Array>(forks.storage())) {
+        json::Value::Array scaled;
+        for (const auto& fork : forks.array())
+            scaled.push_back(json::Value::Object{{"parameter", fork.at("parameter").number() / scale}, {"from", fork.at("from").number()}, {"to", fork.at("to").number()}});
+        clock.at("forks") = json::Value(std::move(scaled));
+    }
     const auto path = core::sweepClockPath(fs::absolute(archiveRoot));
     fs::create_directories(path.parent_path());
     auto temporary = path; temporary += L".tmp";

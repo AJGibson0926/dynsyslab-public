@@ -9,6 +9,7 @@
 #include "../src/SweepPayload.hpp"
 #include "../src/SweepPlot.hpp"
 #include "dynsyslab_viewer/SweepLabels.hpp"
+#include "dynsyslab_viewer/Backend.hpp"
 
 #include <dynsyslab/core/SweepPointIndex.hpp>
 #include <dynsyslab/core/CampaignRegistry.hpp>
@@ -63,7 +64,7 @@ int main() {
         const auto folder = dynsyslab::core::sweepDirectory(root, "sweep-test");
         writeChunk(folder, 0);
         writeChunk(folder, 2);
-        auto status = json::parse(R"({"schema":"dynsyslab.sweep-status/v1","sweep_id":"sweep-test","label":"demo",
+        auto status = json::parse(R"({"schema":"dynsyslab.sweep-status/v1","sweep_id":"sweep-test","label":"demo","system":"nonlinear_pendulum",
           "state":"running","update_counter":3,"last_update_utc":"2026-12-10T12:00:00Z","eta_seconds":90,
           "points":{"total":6,"done":4},"workers":[{"job_id":"j","worker":"w","host":"h","alive":true,"chunk":[4,5],
           "points_done":1,"point_count":2,"current_point_fraction":0.5}],"results":["chunks/points-000000-000001.npz","chunks/points-000002-000003.npz"],
@@ -84,6 +85,50 @@ int main() {
         const int index = dsl::addDocument(catalog, path);
         require(index == 0 && catalog.items[0].kind == "sweep" && catalog.items[0].views.front() == "sweep_composite",
                 "catalog item");
+        require(catalog.items[0].category == "Bifurcations" && catalog.items[0].label == "Pendulum",
+            "the tree labels the composite by system");
+        {
+            auto other = status;
+            other.at("sweep_id") = "pendulum-second";
+            other.at("points").at("done") = 2.0;
+            const auto second = dynsyslab::core::sweepStatusPath(root, "pendulum-second");
+            fs::create_directories(second.parent_path());
+            std::ofstream(second, std::ios::binary) << json::dump(other);
+            other.at("sweep_id") = "duffing-first";
+            other.at("system") = "duffing";
+            const auto duffing = dynsyslab::core::sweepStatusPath(root, "duffing-first");
+            fs::create_directories(duffing.parent_path());
+            std::ofstream(duffing, std::ios::binary) << json::dump(other);
+
+            const auto hierarchy = root / "hierarchies" / "chunk.json";
+            fs::create_directories(hierarchy.parent_path());
+            std::ofstream(hierarchy, std::ios::binary) << R"({"schema":"dynsyslab.hierarchy/v2","id":"chunk-intermediate","campaign_id":"sweep-test","label":"Chunk intermediate","systems":[]})";
+            const auto preview = root / "hierarchies" / "sweep-point-trajectory__fixture.hierarchy.json";
+            std::ofstream(preview, std::ios::binary) << R"({"schema":"dynsyslab.hierarchy/v2","id":"point-cache","label":"sweep-point-trajectory","systems":[{"id":"preview-system","clusters":[{"id":"preview-cluster","trajectories":[{"id":"preview-ic","solution_archive":"solutions/sweep-point-trajectory__fixture.npz"}]}]}]})";
+            const auto solution = root / "solutions" / "sweep-point-trajectory__fixture.npz";
+            fs::create_directories(solution.parent_path());
+            fs::copy_file(folder / "chunks" / "points-000000-000001.npz", solution);
+            dsl::BackendConfig config;
+            config.projectRoot = config.archiveRoot = root;
+            config.cache = root / "cache";
+            const auto grouped = dsl::Backend(config).loadCatalog();
+            require(grouped.items.size() == 2, "two system entries and no sweep jobs, chunks or point previews");
+            for (const auto& item : grouped.items) {
+                require(item.category == "Bifurcations" && item.views.front() == "sweep_composite",
+                    "system entries open the combined diagram");
+                require(item.label == "Pendulum" || item.label == "Duffing", "use only the system name in the tree");
+                if (item.label == "Pendulum")
+                    require(fs::equivalent(fs::u8path(item.source), path), "the fuller sheet anchors the Pendulum composite");
+            }
+            require(dsl::addDocument(catalog, second) == index && catalog.items.size() == 1
+                && fs::equivalent(fs::u8path(catalog.items.front().source), second),
+                "an explicit sweep link opens its sheet in the existing system entry");
+            fs::remove(second);
+            fs::remove(duffing);
+            fs::remove(hierarchy);
+            fs::remove(preview);
+            fs::remove(solution);
+        }
         require(dsl::payloadSvg(payload, 1, 900, 600).find("<svg") != std::string::npos, "SVG renders");
         // Several starts: one colour each in the fixed palette order, legend below; or all in one colour.
         const auto& page0 = payload.figures[0];
@@ -240,7 +285,9 @@ int main() {
         dsl::SweepPlot plot;
         plot.load(page0, "s|v");
         require(plot.sampleCount() == 6 && plot.pointsInView() == 6 && plot.home().x0 < 1.0 && plot.home().x1 > 2.0, "home view");
-        require(page0.sweepModes.size() == 5 && page0.sweepModes[0].name == "Sweep" && plot.modeCount() == 5, "five colour modes");
+        require(page0.sweepModes.size() == 6 && page0.sweepModes[0].name == "Sweep" && plot.modeCount() == 6, "six colour modes");
+        require(page0.sweepModes[5].name == "Ergodic component" && page0.sweepModes[5].labels[0] == "No ergodic averages yet"
+                && page0.sweepModes[5].key.back().text.rfind("0 / ", 0) == 0, "without sidecars no orbit has an ergodic label");
         // Running chunks: the range of points 4-5 (gamma 1 and 2) as a strip, three quarters done.
         require(page0.sweepJobs.size() == 1 && page0.sweepJobs[0].x0 == 0.5 && page0.sweepJobs[0].x1 == 2.5
                 && page0.sweepJobs[0].fraction == 0.75 && page0.sweepRuns.size() == 1 && page0.sweepRuns[0].label == "demo"
@@ -289,11 +336,28 @@ int main() {
             auto publishing = status;
             publishing.at("workers").array().front().at("points_done") = 2.0;
             publishing.at("workers").array().front().at("attempts") = 2.0;
+            publishing.at("workers").array().front().at("job_id") = "retry-job";
+            publishing.at("chunks").at("done") = 1.0;
             dsl::Figure finishing;
-            dsl::addSweepActivity(finishing, publishing, {}, false, "HERE");
+            dsl::SweepSchedulerSnapshot scheduler;
+            dsl::addSweepActivity(finishing, publishing, {}, false, "HERE", nullptr, false, &scheduler);
             require(finishing.sweepJobs[0].status == "Publishing · Attempt 2 of 3"
                     && !finishing.sweepJobs[0].failed && finishing.sweepRuns[0].status.empty(),
                     "a healthy retry waiting to publish is not a failure");
+            const auto id = publishing.at("sweep_id").string();
+            const auto& activity = scheduler.sweeps.at(id);
+            require(activity.running == 1 && activity.publishing == 1 && activity.publishedChunks == 1
+                && activity.retryAttempts.at("retry-job") == 2,
+                "status events use live attempts and distinguish publishing from published chunks");
+            publishing.at("state") = "completed";
+            publishing.at("points").at("done") = publishing.at("points").at("total");
+            publishing.at("workers") = json::Value::Array{};
+            publishing.at("chunks").at("done") = 2.0;
+            dsl::Figure finished;
+            dsl::SweepSchedulerSnapshot done;
+            dsl::addSweepActivity(finished, publishing, {}, false, "HERE", nullptr, false, &done);
+            require(finished.sweepRuns.empty() && done.sweeps.at(id).publishedChunks == 2,
+                "publication remains observable after the completed job leaves the board");
             require(dsl::sweepboard::shortHost("compute-worker") == "compute"
                     && dsl::sweepboard::hostsSummary(jobs).find("compute-worker 1 worker (connected), 1 chunk with worker issues") != std::string::npos,
                     "hosts line");
@@ -314,6 +378,37 @@ int main() {
             require(board.sweepRuns[0].sweepId == board.sweepJobs[0].sweepId
                     && board.sweepRuns[1].sweepId != board.sweepJobs[0].sweepId,
                     "sweeps with matching labels keep their own chunks");
+            queued.at("state") = "incomplete";
+            std::ofstream(file, std::ios::binary) << json::dump(queued);
+            dsl::Figure cut;
+            dsl::addSweepActivity(cut, status, root, true, "HERE");
+            require(cut.sweepRuns.size() == 2 && cut.sweepRuns[1].status.rfind("stopped: ", 0) == 0,
+                    "a sweep whose submission was cut short says so instead of waiting for a worker");
+            queued.at("state") = "queued";
+            std::ofstream(file, std::ios::binary) << json::dump(queued);
+            auto other = status;
+            other.at("eta_seconds") = 210.0;
+            other.at("state") = "queued";  // worker information can be newer than the summary state
+            const auto addStatus = [&](const char* id, const char* system) {
+                other.at("sweep_id") = id;
+                other.at("system") = system;
+                const auto file = dynsyslab::core::sweepStatusPath(root, id);
+                fs::create_directories(file.parent_path());
+                std::ofstream(file, std::ios::binary) << json::dump(other);
+                return file;
+            };
+            const auto alternateSheet = addStatus("alternate-sheet", "nonlinear_pendulum");
+            const auto differentSystem = addStatus("another-system", "duffing");
+            dsl::SweepSheetCatalog sheet;
+            sheet.currentSweepIds = {"sweep-test", "aaa-queued"};
+            dsl::Figure eta;
+            dsl::addSweepActivity(eta, status, root, true, "HERE", &sheet);
+            require(eta.sweepPageEta.active == 1 && eta.sweepPageEta.estimated == 1
+                && eta.sweepPageEta.seconds == 90.0, "page ETA uses the active work on this sheet");
+            require(eta.sweepSystemEta.active == 2 && eta.sweepSystemEta.estimated == 2
+                && eta.sweepSystemEta.seconds == 210.0, "system ETA uses the latest finish across active sheets");
+            fs::remove(alternateSheet);
+            fs::remove(differentSystem);
         }
         {
             auto stale = status;
@@ -344,9 +439,9 @@ int main() {
                     "completed lease stops being displayed as active");
         }
         // Compact keys; without label sidecars every sample is "not labelled yet" (category 0).
-        for (std::size_t m = 1; m < 5; ++m) require(!page0.sweepModes[m].key.empty(), "a compact key per mode");
+        for (std::size_t m = 1; m < 6; ++m) require(!page0.sweepModes[m].key.empty(), "a compact key per mode");
         require(page0.sweepModes[1].name == "Address" && page0.traces[0].sweepCategories[1][0] == 0, "unlabelled address");
-        require(page0.traces[0].sweepCategories.size() == 5 && page0.traces[0].sweepCategories[2].size() == page0.traces[0].x.size(),
+        require(page0.traces[0].sweepCategories.size() == 6 && page0.traces[0].sweepCategories[2].size() == page0.traces[0].x.size(),
                 "a category per sample and mode");
         plot.setView({0.5, 1.5, 0.0, 10.0});
         require(plot.pointsInView() == 4, "points in view");

@@ -136,14 +136,19 @@ std::optional<CurveProbe> resolveCurveProbe(
 
 std::optional<AxisLimits> zoomPlotLimits(const PlotTransform& t, double pixelX,
                                          double pixelY, double rangeFactor) {
-    if (!(t.width > 0 && t.height > 0 && rangeFactor > 0) || !std::isfinite(rangeFactor)) return {};
+    return zoomPlotLimits(t, pixelX, pixelY, rangeFactor, rangeFactor);
+}
+
+std::optional<AxisLimits> zoomPlotLimits(const PlotTransform& t, double pixelX, double pixelY, double xFactor, double yFactor) {
+    if (!(t.width > 0 && t.height > 0 && xFactor > 0 && yFactor > 0) || !std::isfinite(xFactor) || !std::isfinite(yFactor)) return {};
     const double fx = std::clamp((pixelX - t.left) / t.width, 0.0, 1.0);
     const double fy = std::clamp((t.top + t.height - pixelY) / t.height, 0.0, 1.0);
     const double yLow = t.yScale.forward(t.yMin), yHigh = t.yScale.forward(t.yMax);
-    const double dx = (1.0 - rangeFactor) * (t.xMax - t.xMin);
-    const double dy = (1.0 - rangeFactor) * (yHigh - yLow);
+    const double dx = (1.0 - xFactor) * (t.xMax - t.xMin);
+    const double dy = (1.0 - yFactor) * (yHigh - yLow);
     AxisLimits limits{t.xMin + fx * dx, t.xMax - (1.0 - fx) * dx,
         t.yScale.inverse(yLow + fy * dy), t.yScale.inverse(yHigh - (1.0 - fy) * dy)};
+    if (yFactor == 1.0) { limits.yMin = t.yMin; limits.yMax = t.yMax; }
     if (!(limits.xMin < limits.xMax && limits.yMin < limits.yMax)
         || !std::isfinite(limits.xMax - limits.xMin)
         || !std::isfinite(t.yScale.forward(limits.yMax) - t.yScale.forward(limits.yMin))) return {};

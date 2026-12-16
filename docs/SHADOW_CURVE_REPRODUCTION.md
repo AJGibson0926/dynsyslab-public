@@ -68,6 +68,11 @@ integrates the full flow from the reconstructed turning-point state and
 stops where held-out samples, nearby seeds, or tighter integration disagree.
 [Run the pendulum workflow](PARAMETER_SWEEPS.md#overlay-critical-or-periodic-curves).
 
+The two windows use different scalar projections. Near driving amplitude
+1.083, the velocity coefficient is -0.8. Near 1.261, use `--mix 0` to
+project onto angle alone. Validate the projection on each window before
+following its critical images across the parameter range.
+
 For the archived slice with damping 0.75 and angular drive frequency
 1 rad/s, halving the parameter stride and refining the turning points
 increased validated coverage from 148 to 292 parameter values across two

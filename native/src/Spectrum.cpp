@@ -43,6 +43,15 @@ void Spectrum::pairConjugates() {
             }
     }
 }
+std::vector<std::size_t> Spectrum::withConjugates(const std::vector<std::size_t>& modes) const {
+    std::vector<std::size_t> out;
+    const auto given = [](const std::vector<std::size_t>& list, std::size_t mode) { return std::find(list.begin(), list.end(), mode) != list.end(); };
+    for (const auto mode : modes) {
+        if (!given(out, mode)) out.push_back(mode);
+        if (const auto partner = conjugate(mode); partner && !given(modes, *partner) && !given(out, *partner)) out.push_back(*partner);
+    }
+    return out;
+}
 Spectrum Spectrum::fromContinuousRates(std::vector<std::complex<double>> v, double dt) {
     return fromStoredRates(std::move(v), dt, EigenvalueDomain::continuousTime);
 }

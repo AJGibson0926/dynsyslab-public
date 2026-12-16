@@ -9,7 +9,7 @@ from contextlib import closing
 
 HEADER = struct.Struct("<4Q8dIII4xd")
 ACCUMULATION = struct.Struct("<4Q")
-TILES = {"0", "1", "2", "3"}
+TILES = {str(tile) for tile in range(4)} | {f"12-{tile}" for tile in range(12)}
 MAX_BYTES = 48 * 1024 * 1024
 
 
@@ -45,9 +45,14 @@ def read_overview(path, archive_root):
             remainder = stat.st_size - base
             if remainder not in (0, 8):
                 stream.seek(base + 8)
-                version, _, parts, modes = ACCUMULATION.unpack(stream.read(ACCUMULATION.size))
-                expected = 8 + ACCUMULATION.size + parts * 8 + pixels * (4 + 12 * modes.bit_count())
-                if version != 1 or parts > 1_000_000 or modes >= 32 or remainder != expected:
+                layout, _, parts, modes = ACCUMULATION.unpack(stream.read(ACCUMULATION.size))
+                if layout not in (1, 3) or parts > 1_000_000 or modes >= 32:
+                    return
+                color_modes = modes.bit_count()
+                expected = 8 + ACCUMULATION.size + parts * 8 + pixels * (4 + 12 * color_modes)
+                if layout == 3:  # The native cache tracks per-mode part signatures after each RGB layer.
+                    expected += parts * 8 * color_modes
+                if remainder != expected:
                     return
             elif tile:
                 return  # incremental tiles need the saved contributions

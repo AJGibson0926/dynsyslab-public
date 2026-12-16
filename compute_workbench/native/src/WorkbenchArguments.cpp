@@ -15,6 +15,11 @@ Arguments parseArguments() {
         if(key==L"--postprocessor"){result.openPostprocessor=true;continue;}
         if(key==L"--smoke-test"){result.smokeTest=true;continue;}
         if(key==L"--background-check"){result.backgroundCheck=true;continue;}
+        if(key==L"--background-startup-close-check"){
+            result.backgroundCheck=true;
+            result.backgroundStartupCloseCheck=true;
+            continue;
+        }
         if(index+1>=count)break;
         const std::filesystem::path value=values[++index];
         if(key==L"--project-root")result.backend.projectRoot=value;
@@ -30,6 +35,7 @@ Arguments parseArguments() {
     result.backend.projectRoot=paths.projectRoot;
     result.backend.archiveRoot=paths.archiveRoot;
     result.backend.cache=paths.cacheRoot;
+    result.preferences=paths.preferencesRoot;
     return result;
 }
 

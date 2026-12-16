@@ -1,5 +1,209 @@
 # Changelog
 
+## 0.14.0 — 2026-12-16
+
+- **Teaching gallery.** Teaching figures are made in the core (`core/TeachingGallery.hpp`, query `teaching_entry`) as ordinary
+  Viewer documents with text panels, and are listed in the Viewer's tree under **Teaching gallery**. The text panel is part of
+  the shared UI library.
+- **A bifurcation diagram predicted from its first flips.** `predict_bifurcation` (`core/BifurcationPrediction.hpp`) predicts the
+  diagram from two to six computed flips, with the logistic map as template; sweep bifurcation plots read `sweep-prediction.json`.
+  `flip_cascade` now returns each flip's cycle.
+- **The Josephson junction.** The catalogue pendulum takes an optional constant torque `bias_torque_n_m` (the RCSJ model). It is
+  recorded only when set, so existing parameter sets and fingerprints are unchanged; known spectra require zero bias.
+  `flip_cascade` follows any system parameter (`parameter`, `parameter_range`) instead of the drive amplitude, and
+  `certify_flips` and the `forced_orbit` certificate carry the bias.
+- **Planar renormalization with explicit constants (Chapter Q).** Jacobian squaring and coupling bounds for Hénon-like
+  renormalization on an explicit ball, and hypothesis H1 certified by a cone certificate for maps that need not be even
+  (`CertifiedCone.cpp`, double-double ball arithmetic). The universality report adds the planar theorems, the CLPY route and
+  homoclinic cascades; Taylor's parameters (β = 0.75) are certified.
+- **`stroboscopic_map`** returns the N-th power of the period map, and its derivative when asked, at a batch of points in one
+  call, on several threads (`dynsyslab.stroboscopic-map/v1`, also `dynsyslab_client.bifurcations.stroboscopic_map`).
+- **One-dimensional maps and their ergodic theory.** Twelve map families with exact densities, Lyapunov exponents and entropies,
+  in the core, as analytic queries (`interval_map_orbit`, `interval_map_diagram`, `invariant_density`), in the Viewer and in the
+  Solver's system library under Discrete-time maps.
+- **Ergodic partitions.** `ergodic_partition` and the sweep_labels step compute time averages of a Fourier dictionary and group
+  orbits into ergodic components; the sweep composite has a sixth colour mode, **ergodic**. `sweep labels --threads N` labels
+  chunks in parallel.
+- **Solver: Estimator tab.** KLQE on the echo from the Solver, with the K-ROM's eigenvalues, the observer poles and an Estimate tab
+  that draws the estimate over the truth. **Use in estimation** on the Koopman spectrum tab fits the readouts and hands the K-ROM
+  to the estimator. CLI: `estimator-defaults`.
+- **Solver: the system library is read from disk.** Articles, references and sections are data under `resources/system-library`,
+  re-read when a file changes, so editing an article needs no rebuild.
+- **Viewer fixes.** Labels draw square roots, bars, sized delimiters, the Weierstrass ℘, double dots and lim. The spectrum plot
+  fills its card with the legend below, and a system's `eigenfunction_domain` sets the default eigenfunction plane. Coloured
+  point clouds are no longer joined by lines, and a small dot marker draws dense diagrams.
+- **Fixed: unary minus.** The expression parser read `-x^2` as `(-x)^2` and `exp(-x^2)` as `exp(x^2)`; unary minus now binds
+  looser than `^`. Catalogue systems were unaffected.
+- **Fixed: certificate audit.** The angular mode of `cascade_certificate` refuses forces that are not 2π-periodic, a sink is
+  accepted only when no rotating orbit can share its box, and the binomial supremum and column ratios are rounded the safe way.
+  The certified eigenpair bounds the high-mode shift in Z1.
+- **Other universality classes and the Lyapunov constant.** The analytic query `class_manifold` (`core/RenormalizationClasses.hpp`)
+  computes the unstable manifold of the period n-tupling operator at a critical point of degree z (quartic doubling, quadratic
+  tripling). It lists the universal event positions on it and returns the map at any point (`at`). From the full-chaos map on
+  it, the Lyapunov constant is Λ* = 0.68666551776. Critical degree 6 to 16 (doubling) and quartic tripling use a Chebyshev
+  collocation in |x|^z (`classManifoldCollocation`). Higher criticality, wild attractors, and what can and cannot be predicted:
+  `KOOPMAN_UNIVERSALITY.md` section 2f and `GRAND_CHALLENGE.md`. `mathlint.py` now flags control characters left by non-raw strings.
+- **Certified universal constants of the cascade.** The analytic query `certified_jets` (`core/CertifiedJets.hpp`) is a
+  computer-assisted proof in double-double interval arithmetic. It proves the Feigenbaum fixed point, encloses δ, α and the leading
+  scaling field to 21–26 digits, proves nonresonance and the unstable manifold, proves each event surface transversal to it, and
+  encloses the event positions (to 1e-10) and the first-order amplitude ratios, among them 2.951 ± 0.004. Section 2e of
+  `KOOPMAN_UNIVERSALITY.md`. Proofs of the remaining [K] conjectures, some corrected, with Lean checks: `CONJECTURES_PROVED.md`.
+- **Math that renders.** `tools/maintenance/mathlint.py` checks LaTeX in Markdown against the rules of the Claude app's
+  renderer and fixes the mechanical cases; `docs/WRITING_MATH.md` states the rules and keeps a log of failures. The
+  reports and architecture notes were fixed with it.
+- **Every universal constant of the period-doubling cascade from one computation.** The analytic query `universal_jets` computes
+  the slow–unstable manifold of renormalization by the parametrization method and the jets of each event surface on it. From them come
+  the positions, the amplitude ratios (2.951…), the second-order constants, and the new cross and third-order constants, gauge fixed on
+  the flips. Theory, classification theorem and a prediction test: `docs/reports/koopman-renormalization-2026-12/KOOPMAN_UNIVERSALITY.md`,
+  review: `KOOPMAN_THEORY_REVIEW.md`.
+- **Viewer: a solve has the Solver's tree.** Under **Live Solves** a job shows its systems, clusters and trajectories, and the plots
+  overlay every trajectory of the one selected. The plots are at the top of the page and what sets them below; the Viewer's buttons
+  share the row of the tabs; **Observables** is there for solves too.
+- **Solver: batches are tabs** above the data tree, with **Batch+**; the level is gone from the tree. Plan, Run and Cancel are at the left.
+- **Solver: a tray beside the initial conditions** previews them as they are drawn, and shows the system's bifurcation diagram, which opens
+  in the Viewer. Sweeps of other archives can be listed (`docs/PARAMETER_SWEEPS.md`).
+- **One set of mouse rules for all plots**: Ctrl, Alt or both with the wheel scale one axis; Shift with the wheel, or a drag with a
+  key held, sizes, stretches and turns a target. Shift + wheel (it was Ctrl + wheel) now spreads selected initial conditions. The buttons
+  on three-dimensional plots are gone. See `docs/architecture/PLOT_GESTURES.md`.
+- **Plots for curves that share no range**: an ordinate on each side (`y_axes`), or a plot for each region under one legend (`regions`),
+  used for targets in time and for poles along a target.
+- **Bifurcation diagram: the cascade's constants.** A button marks flips and band merges and writes δ, α and the merge ratio where they occur, with
+  deeper levels appearing on zooming in (`docs/architecture/SWEEP_COLOURING.md`).
+- **`cascade_certificate`** proves flips of every period 2^m between two drive amplitudes of the driven pendulum, with interval
+  arithmetic (`docs/architecture/CASCADE_CERTIFICATE.md`).
+- **`cascade_certificate` has a horseshoe route** (flips of least period q·2^m from the creation of a horseshoe in a few small patches),
+  Duffing and Josephson forces, angles taken modulo 2π, and sharper cones and derivatives. Proved with it: infinite cascades of the
+  pendulum at damping 1.5, and further results listed in `docs/reports/koopman-renormalization-2026-12/THEORY.md`.
+- **`renormalization_spectrum`** gives the eigenvalues of period-doubling and period-tripling renormalization for quadratic and quartic
+  turning points, sorted into the parameter rate, corrections to scaling and changes of coordinates (`docs/architecture/MAP_RENORMALIZATION.md`).
+- **Fixed:** the validated integrator could fail to enclose a step of a polynomial force: one component kept growing while the other was
+  still being widened.
+- **`universal_amplitudes`** computes the universal amplitude ratios of the cascade from the renormalization operator alone
+  (`docs/architecture/MAP_RENORMALIZATION.md`).
+- **Fixed:** `DynSysLabViewerCli render` drew its picture and then crashed while closing.
+- **Koopman, Controller and Stability tabs**: the plots are above what sets them.
+- **Fixed:** a plot zoomed to part of a logarithmic axis could lose its vertical range.
+
+- **A KLQR gain for moving targets.** `moving_target` (Control page: **Gain for the moving target**) solves the Riccati equation along the
+  target with its time derivative. It helps with targets that move about as fast as the mode, above all where the twist is not
+  removed. See `docs/architecture/MOVING_TARGET_GAIN.md`.
+- **Stability tab: the rate along the moving target.** For every law the tab says whether small errors decay along the target, and how fast,
+  before the margins of the loops frozen in time. `controller_loops` reports it as `moving_loop`.
+- **`controller_floquet` with a continuous law** integrates the loop with steps as short as it needs, instead of a fixed 0.001 clock.
+- **Solver: B_psi from controlled runs.** A Koopman law's Control page has the tab **Input map**: it lists the controlled runs whose
+  parameters are the K-ROM's, says why each other run is left out, fits a constant or bilinear map to the ticked ones and gives
+  it to the controller. CLI: `input-map-datasets`. `input_map` now also refuses runs of another plant for causal-history K-ROMs.
+- **Fixed: `certificate_period`** of `tracking_prediction` was documented and refused. A target on which the coordinate folds
+  between two sampled times is now refused instead of getting wrong multipliers.
+- **Solver: clusters drawn with the mouse.** **+ Cluster** now draws one: choose a line, circle, ellipse or star and a uniform,
+  Gaussian, exponential or triangular law, click the centre, size the shape, then set the law while the plot stands up to show its
+  density. Jobs have the initial-condition mode `curve` and clusters of different sizes (`cluster_sizes`). See
+  `docs/architecture/CLUSTER_DRAWING.md`.
+- **A certificate for the twist-removed law.** `tracking_prediction` now checks KLQR with `twist`, or without a fixed loop rate, by
+  linearising the loop along the target, and gives its Floquet multipliers when the target is periodic.
+- **Fixed: dragging the whole target with the mouse** in the Target tab drew the move and then dropped it.
+- **Solver: target workspace.** The target, the points the runs start from, its course in time and its spectrum are shown together.
+  Drag the target to move it, Ctrl-wheel to size it, Ctrl+Alt-drag to turn it. A target can start gently in more ways (from
+  its own centre, later, with a cosine or linear shape), and the limit of the input can open gradually (`control_limit_ramp`).
+- **Solver: the K-ROM stands in the Controller tab**, with its eigenvalues as a plot that does not respond to the mouse (plot
+  setting `interaction`: `none` or `view`).
+- **Solver: a numerical method per system.** It moved into the System page, and the initial-condition plots show the target.
+- **Control of several trajectories runs in parallel.** LQR, SDRE, MPC, PID and the Koopman laws solve the trajectories of a
+  system on several threads, with the results of the one-by-one solve. An open-loop input is archived and drawn as one signal.
+- **Stability plots along a moving target open as surfaces**, without the jumps of 360° between curves.
+- **Viewer: everything opens on Data overview**, which shows the states. An archived observable, such as an echo, shows the run
+  it came from, and its Observables tab works.
+- **Solver: Stability tab.** The Control page shows the gain, phase and delay margins of the loop being set up, with its Bode,
+  Nyquist, pole and sensitivity plots, at a fixed point or along a moving target. No run is needed, and every feedback law has
+  it: `controller_loops` now takes PID, LQR, SDRE and MPC, and a system without a source archive.
+- **Solver: target editor.** The target is drawn in phase space while it is set up as a fixed point, any number of sine waves, a
+  formula in t, an archived trajectory or a named target, each with an optional smooth start. The tab says how large an input the
+  target takes and whether the system can follow it.
+- **Eigenvalues in conjugate pairs.** Selecting a complex eigenvalue selects its conjugate, in spectrum plots, in the extraction
+  form and in every rule of `krom_extract`. One eigenfunction plot stands for the pair. A K-ROM of several pairs no longer starts
+  its controller with twist removal, which is a law for one pair.
+- **Q after this change.** A K-ROM extracted from one complex eigenvalue used to hold it alone and now holds the pair. A single
+  number `Q` counts once per stored eigenfunction, so it weighs such a K-ROM twice as much as before. To reproduce an old
+  design use `Q/2`, or `[q, q]`, which is the same for both. Designs on whole pairs are unchanged. The case-study jobs that
+  selected one eigenvalue now say `[5000, 5000]`.
+- **Whole pairs everywhere.** `selected_modes` of a controller, an estimator, `control_regression` or a linear analysis adds the
+  conjugate, as do SINDy's `modes` and `eigenvalues`. `history_koopman` and `echo_history_koopman` publish the pair they find.
+  `krom_control_search` ranks pairs, so its `maximum_mode_count` counts a pair once.
+- **Readouts of a lone complex eigenfunction.** A K-ROM from an older archive that holds one of a pair was fitted with half of
+  each reconstruction. The fit now takes both parts. Refit such reconstructions with `observable_reconstruction`.
+- **Feedforward from data alone.** `feedforward` of `klqr` and `kpid` also takes a target in the K-ROM's measured or history
+  coordinates, with a fitted input map. It needs no equations of motion.
+- **Solver: LQR** linearises at the fixed point it should hold, which can be set, instead of the origin.
+- **Local data only.** The archive trees leave out data kept on other computers unless **Local data only** is cleared, so the
+  Post-processor and the Viewer open quickly with a large remote archive. Remote places are listed below the tree, where
+  **Add remote storage…** registers another; `dynsyslab-cli storage remote` lists them too.
+- **A squarer workspace.** Tabs alternate between along the top and down the side from one level to the next; the side panes
+  run the full height, the review pane starts folded away, parameters sit below the initial conditions, and progress is
+  part of the bottom panel. Plan, Run and Cancel are icons with tooltips, and dropdowns are plain text with a small arrow.
+- **No more flicker** when changing tabs or opening the system library.
+- **System library.** It opens straight on the categories. The description of a chosen system opens below the browser, with
+  its equations and text in one scrolling panel; drag the divider to resize it, click it or press Esc to fold the panel.
+  Double-click a system, or press Enter, to take it.
+- **System descriptions for scientists.** Each of the 38 systems now has its state-space equations, derivation and
+  assumptions, dimensionless groups with their meaning, dynamics and known spectrum, and a list of references with links.
+- **One application.** Solver, Post-processor, Viewer and Assistant are tabs of `DynSysLab.exe`; nothing opens in a second
+  program or window.
+- **Solver: system tabs and adding nodes.** Each open system has a tab with its name, and **System+** opens the library. The
+  library groups systems by type, with sub-categories for the large groups. **+ Batch**, **+ Cluster** and **+ Trajectory**
+  build the job; Delete and the tree's right-click menu remove nodes. The data tree folds away as it does in the Viewer.
+- **A menu and settings on every plot.** Right-click a plot to copy or save it, switch its grid, legend, scale or colours, or
+  open **Plot settings**, which holds everything about its look, down to each curve's colour and width. Settings can be kept
+  for every plot of the same kind. `DynSysLabViewerCli plot-settings` lists them and `render --set` takes them.
+- **Solver: compact settings.** Solver and controller settings read as "name = value" and turn into a text box or a list when
+  clicked. Plan and Run stand above each other at the right. The library shows sub-categories as groups inside one
+  category, the data tree stays empty until a system is chosen, and the review pane folds away like the data tree.
+- **Solver: Controller, Target and K-ROM tabs.** The Control page shows the target over the run, and the chosen K-ROM's
+  spectrum and properties. Controllers and targets start from the values of earlier runs, the same in the Solver, the Viewer
+  and `dynsyslab_cli control-defaults`. A controller that follows a target may have a control limit under every law but LQR.
+- **Spectrum and eigenfunction plots.** Spectra are always square, with exact eigenvalues as stars and fitted ones as
+  crosses. A pseudospectrum can be switched on where one is known, including the exact one of a system's known spectrum.
+  Eigenfunctions show their angle in a cyclic colour map with contours of their size; the earlier displays remain.
+- **Large archives no longer freeze the window.** The archive tree of the Post-processor and the Viewer fills a group when
+  it is opened and shows a group of more than 500 rows in pages. With 58,000 archived objects each tab took about a minute
+  to open, and the program minutes to close.
+- **Solver: move groups of initial conditions.** On the square board, Ctrl-drag moves every point of the selected system,
+  cluster or trajectory, Ctrl-wheel spreads or gathers them about their centre, Ctrl+Alt-drag rotates them, and
+  Ctrl+Alt+Shift-drag (or a middle-button drag) rotates and scales. Ctrl-double-click selects the whole cluster.
+- **Solver: Koopman spectrum tab.** A system whose eigenfunctions are in the catalogue has a tab with the Viewer's
+  eigenvalue workspace: the known eigenpairs at the current parameters, their lattice to an editable order (4 at first)
+  and the eigenfunctions of the selected eigenvalues. **Extract K-ROM** saves the chosen eigenvalues as a K-ROM;
+  **Use in control** also loads it into a Koopman controller and opens the Control page, adding a controller if needed.
+- **Solver: Koopman controller settings.** The Control page shows every setting of the Koopman law, including integral
+  action, the PID correction and the K-ROM's coordinates. The last tab reads **Control+** until a controller is added.
+- **Faster Koopman control.** Eigenfunctions and their gradients are evaluated in one vectorized pass, formulas are
+  compiled, and each gain starts from the last one. Results agree with earlier ones to rounding; a T=25 RPE tracking run takes under 1 s instead of 40-55 s.
+- **Faster solves.** The trajectories of an ensemble run on several threads, with the results of the serial solve.
+- **Automatic integrator.** `solver.method` `automatic`, now the default in the Solver and in jobs, takes BDF for a
+  Koopman controller evaluated in the right-hand side and RK45 otherwise.
+- **Viewer: simpler plots.** Plots fill their panel: the text beneath them is gone, and so are **Move plots** and **Pan
+  curves** (drag a plot to pan it, its title or border to move it). Eigenvalue controls sit over the eigenvalue plot and
+  eigenfunction controls over theirs. An eigenvalue fills red under the pointer and stays red when selected. Spectra open in
+  discrete time, with a step of 0.01 when the source has none. **Magnitude/phase** now shows magnitude and phase, and
+  eigenfunction fields are computed once and kept.
+- **Fixed: edited parameters and the spectrum tab.** The Koopman spectrum tab could ignore edited system parameters.
+- **Solver: plots are the Viewer's.** The initial-condition board and the planned input are drawn by Viewer components. The
+  board shows a hand over a point, and cancelling a dialog no longer flashes the window.
+- **Mathematics is typeset.** The system library's equations, parameter symbols, units, powers of ten and axis labels are
+  set as TeX, with fractions, accents and proper sub- and superscripts.
+- **Sweep priorities take effect.** Prioritizing a job card changes the sweep's place in the queue and on the board, and
+  chunks left waiting by a stopped coordinator can be resumed.
+
+- **Band merges and crises.** The analytic query `band_merges` locates band merges of driven oscillators, half-period maps
+  and the Hénon map as homoclinic tangencies, and predicts merges from the period-doubling parameters alone.
+  It reads a `flip_cascade` report directly, and `sweep clock` reads its report, so flips, merges and the accumulation
+  point reach the Viewer's stripes without hand-copied numbers. `dynsyslab_client.bifurcations` calls the bifurcation
+  queries from Python. See `docs/architecture/MAP_RENORMALIZATION.md`.
+- **Viewer: bifurcation diagrams refine many times a second.** A new view of a diagram with 400 million points appears
+  at full resolution within tens of milliseconds and is usually complete in under a second, where dense regions used to
+  stay blocky for up to a minute. Frames estimate each pixel column from a growing sample of its orbits; samples are
+  kept in compact memory-mapped columns instead of spatial index files; Reset and Back are immediate; painting is
+  several times faster. Design, audit and measurements: `docs/architecture/SWEEP_DISPLAY.md`.
+
 ## 0.13.0 — 2026-12-11
 
 - **Bifurcation sheets.** Browse fixed damping and frequency sheets in the

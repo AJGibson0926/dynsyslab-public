@@ -43,10 +43,22 @@ DSL_WORKFLOW_API dsl_status dsl_workflow_phase_space_json(
 /* List or add a system paper using dynsyslab.research-query/v1. */
 DSL_WORKFLOW_API dsl_status dsl_workflow_research_json(
     const char* query_json, const char* archive_root_utf8, dsl_workflow_result_handle** output);
-/* Explicitly queue a range with dynsyslab.sweep-refinement/v1. */
+/* Compute P- and Q-curve overlays for the archived sweep identified by source. */
+DSL_WORKFLOW_API dsl_status dsl_workflow_sweep_find_curves_json(
+    const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** output);
+/* Optional progress callback. Completed/planned are candidate positions examined; zero planned is indeterminate. */
+DSL_WORKFLOW_API dsl_status dsl_workflow_sweep_find_curves_ex_json(
+    const char* request_json, const char* archive_root_utf8,
+    const dsl_execution_callbacks* callbacks, dsl_workflow_result_handle** output);
+
 DSL_WORKFLOW_API dsl_status dsl_workflow_sweep_trajectory_json(
     const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** out);
+/* Explicitly queue a range with dynsyslab.sweep-refinement/v1. */
 DSL_WORKFLOW_API dsl_status dsl_workflow_submit_sweep_refinement_json(
+    const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** output);
+/* Cancel, pause or resume a campaign or sweep: {"campaign_id": "...", "action": "cancel"|"pause"|"resume"}.
+   Resuming also registers chunks an interrupted submission left out (QueueControl.hpp). */
+DSL_WORKFLOW_API dsl_status dsl_workflow_campaign_control_json(
     const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** output);
 /* Read-only system-owned analytic and special-function queries (v1 schemas). */
 DSL_WORKFLOW_API dsl_status dsl_workflow_analytic_json(

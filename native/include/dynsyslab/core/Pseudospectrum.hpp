@@ -39,4 +39,9 @@ struct Pseudospectrum {
     }
 };
 
+// The exact pseudospectrum of an operator that is diagonal on known eigenfunctions, on their span in the norm in which they
+// are orthonormal: the operator is normal there, so the smallest residual at z is the distance to the nearest eigenvalue
+// (Trefethen & Embree 2005, Theorem 2.2). In another norm (L^2 of a neighbourhood) it is a different set.
+[[nodiscard]] Pseudospectrum normalPseudospectrum(std::vector<std::complex<double>> eigenvalues, std::vector<std::complex<double>> grid);
+
 }  // namespace dynsyslab::core

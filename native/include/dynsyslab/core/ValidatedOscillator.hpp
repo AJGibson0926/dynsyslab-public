@@ -1,6 +1,6 @@
 #pragma once
 // Rigorous enclosures of the stroboscopic map of the driven sine oscillator
-//     x'' + beta x' + a sin x = kappa A cos(omega t + phi)            (the damped driven pendulum)
+//     x'' + beta x' + a sin x + linear x + cubic x^3 = bias + kappa A cos(omega t + phi)   (driven pendulum, Duffing, junction)
 // over one forcing period T = 2 pi / omega, of its derivative, and of its derivative in the amplitude A (the variational
 // equation of the extended system (x, v, A)).
 //
@@ -21,8 +21,10 @@ namespace dynsyslab::core {
 struct DrivenSineOscillator {
     numerics::Interval beta{};        // damping; an interval to cover a parameter range (Liouville: det DP = exp(-beta T))
     double a{}, kappa{1}, omega{1}, phase{};
+    double linear{}, cubic{}, bias{}; // further terms of the restoring force: a sin x + linear x + cubic x^3 - bias (Duffing, Josephson)
     numerics::Interval amplitude{};   // A; an interval to cover a parameter range
     std::size_t stepsPerPeriod{64}, order{18};
+    std::size_t periods{1};           // the map is P^periods (enclosePeriod only; stepsPerPeriod stays per forcing period)
 };
 
 struct LohnerSet {          // { center + basis r : r in radius }
@@ -39,7 +41,7 @@ struct PeriodEnclosure {
     numerics::IVec2 amplitudeDerivative{};   // encloses dP/dA over X and the amplitude interval (when asked)
 };
 
-// P over one period from t = 0, of every point of the box X and of every amplitude in osc.amplitude.
+// P^periods from t = 0, of every point of the box X and of every amplitude in osc.amplitude.
 [[nodiscard]] PeriodEnclosure enclosePeriod(const DrivenSineOscillator& osc, const numerics::IVec2& box);
 // The same from a Lohner set (a thin set keeps the image tight); derivative only when asked.
 [[nodiscard]] PeriodEnclosure enclosePeriod(const DrivenSineOscillator& osc, const LohnerSet& set, bool derivative,
@@ -50,5 +52,15 @@ struct PeriodEnclosure {
 // D P^p along a chain of boxes X_0, ..., X_{p-1} with P(X_i) meeting X_{i+1}: the product DP(X_{p-1}) ... DP(X_0), with the
 // Lohner representation carried across periods.
 [[nodiscard]] numerics::IMat2 encloseMonodromy(const DrivenSineOscillator& osc, const std::vector<numerics::IVec2>& boxes);
+
+namespace detail {
+// Taylor coefficients 0..n in s of the solution at time t + s through (x0, v0), of the variational columns started from phi
+// (row-major, columns (dx, dv)) and of the amplitude column (index 2) started from za; every input may be an interval. The
+// recurrences of enclosePeriod, exposed so that tests can compare them coefficient by coefficient with a reference.
+struct OscillatorJet { std::vector<numerics::Interval> x, v, dx[3], dv[3]; };
+[[nodiscard]] OscillatorJet oscillatorJet(const DrivenSineOscillator& osc, numerics::Interval x0, numerics::Interval v0,
+                                          const numerics::IMat2* phi, numerics::Interval t, std::size_t n,
+                                          const numerics::IVec2* za = nullptr);
+}  // namespace detail
 
 }  // namespace dynsyslab::core

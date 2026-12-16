@@ -21,10 +21,6 @@ struct Header {
     std::uint32_t width{}, height{}, log{};
     double accumulation{};
 };
-struct AccumulationHeader {
-    std::uint64_t version{}, renderSignature{}, parts{}, modes{};
-};
-constexpr std::uint64_t accumulationVersion = 3;
 bool valid(const SweepView& box) {
     return std::isfinite(box.x0) && std::isfinite(box.x1) && std::isfinite(box.y0) && std::isfinite(box.y1)
         && box.x0 <= box.x1 && box.y0 <= box.y1;
@@ -49,7 +45,8 @@ std::filesystem::path overviewPath(const std::string& key) {
 } // namespace
 
 namespace {
-std::shared_ptr<const SweepRaster> decodeOverview(std::istream& file, const std::string& key, SweepView& bounds) {
+std::shared_ptr<const SweepRaster> decodeOverview(std::istream& file, const std::string& key, SweepView& bounds,
+    bool previewOnly) {
     Header header{};
     if (!file.read(reinterpret_cast<char*>(&header), sizeof(header)) || (header.version != 1 && header.version != version)
         || header.keyBytes > 8192 || !header.visible || !(header.layers & 1) || header.layers >= 32
@@ -67,7 +64,8 @@ std::shared_ptr<const SweepRaster> decodeOverview(std::istream& file, const std:
     raster->request.projection = {header.view, int(header.width), int(header.height), header.log != 0, header.accumulation};
     raster->visible = header.visible;
     const auto size = std::size_t(header.width) * header.height;
-    for (std::size_t m = 0; m < raster->layers.size(); ++m) if (header.layers & (1ull << m)) {
+    const auto modes = previewOnly ? std::size_t{1} : raster->layers.size();
+    for (std::size_t m = 0; m < modes; ++m) if (header.layers & (1ull << m)) {
         auto& pixels = m == 0 ? raster->pixels : raster->layers[m];
         pixels.resize(size);
         if (!file.read(reinterpret_cast<char*>(pixels.data()), size * sizeof(std::uint32_t))) return {};
@@ -84,46 +82,33 @@ std::shared_ptr<const SweepRaster> decodeOverview(std::istream& file, const std:
             }
         }
     }
+    if (previewOnly) {
+        bounds = header.bounds;
+        return raster;
+    }
     // Older cache files have no revision and may only supply a starting frame.
     std::uint64_t revision{};
     if (file.read(reinterpret_cast<char*>(&revision), sizeof(revision)) && header.version == version)
         raster->sourceRevision = revision;
-    AccumulationHeader extra{};
-    if (file.read(reinterpret_cast<char*>(&extra), sizeof(extra)) && extra.version == accumulationVersion
-        && extra.parts <= 1000000 && extra.modes < 32) {
-        auto state = std::make_shared<SweepRasterAccumulation>();
-        state->renderSignature = extra.renderSignature;
-        const auto read = [&](auto& values, std::size_t count) {
-            values.resize(count);
-            return bool(file.read(reinterpret_cast<char*>(values.data()), count * sizeof(values.front())));
-        };
-        bool complete = read(state->parts, extra.parts) && read(state->density, size)
-            && std::is_sorted(state->parts.begin(), state->parts.end());
-        for (std::size_t m = 0; m < state->colors.size() && complete; ++m)
-            if (extra.modes & (1ull << m)) {
-                complete = read(state->colors[m], size) && read(state->colorParts[m], extra.parts)
-                    && std::is_sorted(state->colorParts[m].begin(), state->colorParts[m].end());
-            }
-        if (complete) raster->accumulation = std::move(state);
-    }
     bounds = header.bounds;
     return raster;
 }
 } // namespace
 
-std::shared_ptr<const SweepRaster> readSweepOverview(const std::string& key, SweepView& bounds) noexcept {
+std::shared_ptr<const SweepRaster> readSweepOverview(const std::string& key, SweepView& bounds,
+    bool previewOnly) noexcept {
     try {
         std::ifstream file(overviewPath(key), std::ios::binary);
-        if (auto cached = decodeOverview(file, key, bounds)) return cached;
+        if (auto cached = decodeOverview(file, key, bounds, previewOnly)) return cached;
         if (auto entry = portableOverview(key)) {
             const auto previousKey = entry->first.make_preferred().u8string() + '|' + entry->second;
             if (previousKey != key) {
                 std::ifstream previous(overviewPath(previousKey), std::ios::binary);
-                if (auto cached = decodeOverview(previous, key, bounds)) return cached;
+                if (auto cached = decodeOverview(previous, key, bounds, previewOnly)) return cached;
             }
             if (auto bytes = dynsyslab::core::readPackedSweepOverview(entry->first, entry->second)) {
                 std::istringstream packed(std::string(bytes->begin(), bytes->end()), std::ios::in | std::ios::binary);
-                return decodeOverview(packed, key, bounds);
+                return decodeOverview(packed, key, bounds, previewOnly);
             }
         }
         return {};
@@ -150,23 +135,6 @@ void writeSweepOverview(const std::string& key, const SweepView& bounds, const S
         for (std::size_t m = 0; m < raster.layers.size(); ++m) if (header.layers & (1ull << m))
             file.write(reinterpret_cast<const char*>(raster.pixelsFor(m).data()), size * sizeof(std::uint32_t));
         file.write(reinterpret_cast<const char*>(&raster.sourceRevision), sizeof(raster.sourceRevision));
-        if (const auto& state = raster.accumulation; state && state->density.size() == size && state->parts.size() <= 1000000) {
-            AccumulationHeader extra{accumulationVersion, state->renderSignature, state->parts.size(), 0};
-            for (std::size_t m = 0; m < state->colors.size(); ++m)
-                if (state->colors[m].size() == size && state->colorParts[m].size() == state->parts.size())
-                    extra.modes |= 1ull << m;
-            const auto append = [&](const auto& values) {
-                file.write(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(values.front()));
-            };
-            file.write(reinterpret_cast<const char*>(&extra), sizeof(extra));
-            append(state->parts);
-            append(state->density);
-            for (std::size_t m = 0; m < state->colors.size(); ++m)
-                if (extra.modes & (1ull << m)) {
-                    append(state->colors[m]);
-                    append(state->colorParts[m]);
-                }
-        }
         file.close();
         if (file) {
 #ifdef _WIN32

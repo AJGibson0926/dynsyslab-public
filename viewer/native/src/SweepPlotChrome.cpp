@@ -1,7 +1,4 @@
 #include "SweepPlot.hpp"
-#include "MathTextDrawing.hpp"
-#include "SweepBoard.hpp"
-#include "dynsyslab_viewer/SweepLabels.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -36,29 +33,4 @@ void SweepPlot::drawBar(Gdiplus::Graphics& graphics, const Gdiplus::RectF& area,
     hits_ = barHits_; bottom = area.Y + barBottom_;
     graphics.DrawImage(barImage_.get(), area.X, area.Y, float(barImage_->GetWidth()), float(barImage_->GetHeight()));
 }
-void SweepPlot::drawReadoutTitle(Gdiplus::Graphics& graphics, const Gdiplus::RectF& area, float text) {
-    if (title_.empty() || area.Width < 1 || area.Height < 1) return;
-    constexpr auto ink = RGB(0x66, 0x66, 0x66);
-    if (!interactive_) {
-        drawMathTextPixels(graphics, sweepboard::utf16(sweepMathLabel(title_)), area, text, ink,
-                           Gdiplus::StringAlignmentFar);
-        return;
-    }
-    const auto width = static_cast<UINT>(std::ceil(area.Width)), height = static_cast<UINT>(std::ceil(area.Height));
-    if (!titleImage_ || titleImageText_ != title_ || titleImageScale_ != text
-        || titleImage_->GetWidth() != width || titleImage_->GetHeight() != height) {
-        auto image = std::make_unique<Gdiplus::Bitmap>(width, height, PixelFormat32bppPARGB);
-        if (image->GetLastStatus() != Gdiplus::Ok) return;
-        Gdiplus::Graphics cached(image.get());
-        cached.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
-        cached.Clear(Gdiplus::Color(0, 0, 0, 0));
-        drawMathTextPixels(cached, sweepboard::utf16(sweepMathLabel(title_)), {0, 0, area.Width, area.Height},
-                           text, ink, Gdiplus::StringAlignmentFar);
-        titleImage_ = std::move(image);
-        titleImageText_ = title_;
-        titleImageScale_ = text;
-    }
-    graphics.DrawImage(titleImage_.get(), area.X, area.Y, float(width), float(height));
-}
-
 } // namespace dsl

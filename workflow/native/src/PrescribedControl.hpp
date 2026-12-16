@@ -14,6 +14,7 @@ struct PrescribedControl {
     dynsyslab::core::ScalarControlLaw law;
     std::vector<double> activeWindow;
     std::string settingsCoordinates{"model"};
+    bool shared{false};   // the same input for every trajectory
     // Optional per-trajectory design record (tape digest, pair_id/polarity, ...).
     std::function<json::Value(std::size_t)> trajectoryMetadata;
 };

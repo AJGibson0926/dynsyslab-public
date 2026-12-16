@@ -84,6 +84,11 @@ struct IntegrationOptions {
     // With truncateOnFailure false, throw IntegrationFailure (carrying the samples computed
     // so far) instead of the original error.
     bool keepPartialHistoryOnFailure{false};
+    // Makes another copy of the system. With it, the trajectories of an ensemble are integrated on several threads when
+    // nothing ties them together: no controller or one with independentTrajectories, no checkpoints and no call log. The
+    // results do not depend on the number of threads (0: half the logical processors, within the process limit).
+    std::function<std::shared_ptr<ODESystem>()> systemCopy;
+    std::size_t threads{0};
 };
 
 struct IntegrationProgress {
@@ -119,6 +124,8 @@ struct ControlPolicy {
     std::vector<double> additiveMatrix;
     ControlEvaluationMode evaluation{ControlEvaluationMode::continuousRhs};
     double sampleTime{};
+    // Each trajectory's law keeps its own state, so different trajectories may be evaluated at the same time.
+    bool independentTrajectories{false};
 
     explicit operator bool() const noexcept {
         return static_cast<bool>(value) || static_cast<bool>(vector);

@@ -1,0 +1,25 @@
+{
+  "schema": "dynsyslab.compute-job/v1",
+  "kind": "solve",
+  "label": "logistic-map",
+  "system": {
+    "name": "logistic_map",
+    "family": "map",
+    "parameters": {
+      "r": 3.9
+    }
+  },
+  "time": {
+    "start": 0,
+    "stop": 10000,
+    "output_step": 1
+  },
+  "initial_conditions": {
+    "mode": "random",
+    "seed": 1,
+    "count": 8
+  },
+  "archive": {
+    "enabled": true
+  }
+}

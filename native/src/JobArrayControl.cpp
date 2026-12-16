@@ -51,6 +51,7 @@ std::string jobWaitName(JobWait wait) {
     case JobWait::backoff: return "backoff";
     case JobWait::arrayCap: return "array_cap";
     case JobWait::specClaim: return "spec_claim";
+    case JobWait::sweepOverlap: return "sweep_overlap";
     case JobWait::admission: return "admission";
     }
     return "ready";
@@ -162,12 +163,17 @@ std::vector<JobArrayCounts> JobStore::arrayCounts() const {
         return item;
     };
     {
-        Statement query(database, "SELECT array_id,status,COUNT(*) FROM jobs INDEXED BY jobs_scheduling"
+        Statement query(database, "SELECT array_id,status,COUNT(*),MAX(priority) FROM jobs INDEXED BY jobs_scheduling"
             " GROUP BY array_id,status", "count jobs by array");
         while (query.row()) {
             auto& item = entry(column(query.get(), 0));
             const auto count = static_cast<std::size_t>(sqlite3_column_int64(query.get(), 2));
-            switch (parseJobStatus(column(query.get(), 1))) {
+            const auto status = parseJobStatus(column(query.get(), 1));
+            if (status != JobStatus::completed && status != JobStatus::cancelled) {
+                const auto priority = sqlite3_column_int(query.get(), 3);
+                item.pendingPriority = std::max(item.pendingPriority.value_or(priority), priority);
+            }
+            switch (status) {
             case JobStatus::queued: item.queued = count; break;
             case JobStatus::running: item.running = count; break;
             case JobStatus::completed: item.completed = count; break;

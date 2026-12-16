@@ -78,11 +78,15 @@ std::string selectedText(HWND combo) {
     value.resize(static_cast<std::size_t>(count)); return dsl::narrow(value);
 }
 void setComboItems(HWND combo, const std::vector<std::string>& values, int selection) {
+    SendMessageW(combo, WM_SETREDRAW, FALSE, 0);
     SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+    SendMessageW(combo, CB_INITSTORAGE, values.size(), static_cast<LPARAM>(values.size() * 64));
     for (const auto& value : values) SendMessageW(combo, CB_ADDSTRING, 0,
         reinterpret_cast<LPARAM>(dsl::wide(value).c_str()));
     if (!values.empty()) SendMessageW(combo, CB_SETCURSEL,
         static_cast<WPARAM>(std::clamp(selection, 0, static_cast<int>(values.size()) - 1)), 0);
+    SendMessageW(combo, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(combo, nullptr, FALSE);
 }
 bool checked(HWND window) { return Button_GetCheck(window) == BST_CHECKED; }
 int scalePixels(HWND window, int logicalPixels) {

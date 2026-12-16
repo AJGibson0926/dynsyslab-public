@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace dynsyslab::core {
+class ArchiveLinks;
 
 inline constexpr std::uint32_t kArchiveSummaryVersion = 5;  // 5: value_space, eigenfunction, data_object.kind
 // How long a connection to archive_index.sqlite waits for SQLite's single write lock before failing with
@@ -41,8 +42,9 @@ struct ArchiveIndexUpdate {
     const std::filesystem::path& archiveRoot);
 [[nodiscard]] std::string summarizeArchiveMetadata(
     const std::string& metadataJson);
+// With `without`, the entries in linked folders (ArchiveLinks.hpp) are left out; they cost no time to read.
 [[nodiscard]] std::vector<ArchiveIndexEntry> loadArchiveIndex(
-    const std::filesystem::path& archiveRoot);
+    const std::filesystem::path& archiveRoot, const ArchiveLinks* without = nullptr);
 // Consumer snapshots are derived views of the Archiver-owned index.  They are
 // returned only while their schema and index generation are current.
 [[nodiscard]] std::optional<std::string> loadArchiveCatalogSnapshot(
@@ -57,6 +59,7 @@ struct ArchiveIndexUpdate {
 ArchiveIndexUpdate indexArchiveFiles(
     const std::filesystem::path& archiveRoot,
     const std::vector<std::filesystem::path>& paths);
+// Reads the archive root again. Linked folders are not followed, and what the index knows of them is kept.
 ArchiveIndexUpdate reconcileArchiveIndex(
     const std::filesystem::path& archiveRoot);
 

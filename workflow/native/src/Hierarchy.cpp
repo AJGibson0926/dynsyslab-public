@@ -5,6 +5,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <dynsyslab/core/Text.hpp>
+#include <dynsyslab/workflow/CurveCluster.hpp>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -18,11 +19,6 @@ std::string safeName(std::string value) {
         if (!std::isalnum(static_cast<unsigned char>(item)) && item != '-' && item != '_')
             item = '-';
     return value.empty() ? "native-solve" : value;
-}
-
-std::size_t clusterCount(const json::Value& job, std::size_t trajectories) {
-    const double requested = job.at("initial_conditions").at("clusters").number(1.0);
-    return std::min(trajectories, static_cast<std::size_t>(std::max(1.0, requested)));
 }
 
 std::string role(const json::Value& job, bool controlled) {
@@ -69,7 +65,8 @@ HierarchyIdentity prepareHierarchy(
     result.dataRole = role(job, job.at("controller").at("kind").string("none") != "none");
     result.campaignId = job.at("campaign").at("id").string();
     result.campaignKind = job.at("campaign").at("kind").string();
-    const std::size_t clusters = clusterCount(job, trajectoryCount);
+    const auto sizes = clusterSizes(job.at("initial_conditions"), trajectoryCount);
+    const std::size_t clusters = sizes.size();
     result.clusterIds.reserve(clusters);
     for (std::size_t cluster = 0; cluster < clusters; ++cluster)
         result.clusterIds.push_back(dynsyslab::core::stableIdentifier(
@@ -77,7 +74,7 @@ HierarchyIdentity prepareHierarchy(
     result.trajectoryIds.reserve(trajectoryCount);
     result.trajectoryClusters.reserve(trajectoryCount);
     for (std::size_t trajectory = 0; trajectory < trajectoryCount; ++trajectory) {
-        const std::size_t cluster = std::min(clusters - 1, trajectory * clusters / trajectoryCount);
+        const std::size_t cluster = clusterOf(sizes, trajectory);
         result.trajectoryClusters.push_back(cluster);
         result.trajectoryIds.push_back(dynsyslab::core::stableIdentifier(
             result.clusterIds[cluster] + "|trajectory|" + std::to_string(trajectory)));

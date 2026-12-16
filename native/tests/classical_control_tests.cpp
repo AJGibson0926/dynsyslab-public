@@ -114,6 +114,40 @@ void lqiRemovesOffset() {
     require(std::abs(x2 - target) < 1e-6, "LQI removes the disturbance offset");
 }
 
+void gainFromNearbySolution() {
+    // Along a slowly changing problem, Newton's method from the last solution gives the gain of the full solve; a start
+    // that leads nowhere falls back to the full solve.
+    for (const std::size_t n : {std::size_t{1}, std::size_t{2}, std::size_t{3}, std::size_t{4}, std::size_t{6}})
+        for (const std::size_t m : {std::size_t{1}, std::size_t{2}}) {
+            std::vector<double> nearby;
+            for (int step = 0; step < 40; ++step) {
+                const double s = 0.05 * step;
+                std::vector<double> A(n * n), B(n * m), Q(n * n), R(m * m);
+                for (std::size_t i = 0; i < n; ++i) {
+                    for (std::size_t j = 0; j < n; ++j) A[i * n + j] = std::sin(1.0 + double(3 * i + 5 * j) + 0.3 * s);
+                    A[i * n + i] += 0.4 * double(i) - 0.7;   // distinct modes, all reached by the input
+                    for (std::size_t a = 0; a < m; ++a) B[i * m + a] = std::cos(0.7 * double(i + 2 * a) + s);
+                    Q[i * n + i] = 1.0 + double(i);
+                }
+                for (std::size_t a = 0; a < m; ++a) R[a * m + a] = 0.5;
+                const auto full = dynsyslab::core::solveContinuousLQR(A, B, Q, R, n, m);
+                const std::vector<double> poor(n * n, -50.0);
+                for (const std::vector<double>* start : {static_cast<const std::vector<double>*>(&nearby), &poor}) {
+                    const auto fast = dynsyslab::core::solveContinuousLQR(A, B, Q, R, n, m, start);
+                    double scale = 0.0, error = 0.0;
+                    for (std::size_t k = 0; k < full.gain.size(); ++k) {
+                        scale = std::max(scale, std::abs(full.gain[k]));
+                        error = std::max(error, std::abs(full.gain[k] - fast.gain[k]));
+                    }
+                    require(error <= 1e-7 * (1 + scale) && fast.closedLoopPoles.size() == n
+                        && std::all_of(fast.closedLoopPoles.begin(), fast.closedLoopPoles.end(),
+                                       [](auto pole) { return pole.real() < 0.0; }), "gain from a nearby solution");
+                    if (start == &nearby) nearby = fast.riccati;
+                }
+            }
+        }
+}
+
 }  // namespace
 
 int main() {
@@ -124,6 +158,7 @@ int main() {
         sampledPid();
         pidCompensatorOptions();
         lqiRemovesOffset();
+        gainFromNearbySolution();
         std::cout << "dynsyslab_classical_control_tests: PASS\n";
         return 0;
     } catch (const std::exception& error) {

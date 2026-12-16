@@ -2,6 +2,9 @@
  "schema": "dynsyslab.system-catalog/v1",
  "system": "nonlinear_pendulum",
  "description": "Known Koopman eigenfunctions of this system, as data: exact expressions in its state, parameter and dimensionless-group names, with the conditions under which they hold.",
+ "parameter_defaults": {
+  "bias_torque_n_m": 0
+ },
  "references": {
   "brizard": "Brizard, Jacobi zeta function and action-angle coordinates for the pendulum, arXiv:1108.4970",
   "dlmf22": "https://dlmf.nist.gov/22.19",
@@ -36,7 +39,7 @@
    "kind": "exact",
    "psi": "H",
    "eigenvalue": "0",
-   "conditions": "Zero damping and driver",
+   "conditions": "Zero damping, driver and bias torque",
    "derivation": "conserved by the configured field: eigenvalue 0",
    "references": [
     "brizard"
@@ -44,7 +47,8 @@
    "requires": {
     "zero": [
      "driver_amplitude",
-     "damping_n_m_s"
+     "damping_n_m_s",
+     "bias_torque_n_m"
     ]
    }
   },
@@ -74,7 +78,7 @@
    "psi_imag": "sin(phi)",
    "eigenvalue": "0",
    "eigenvalue_imag": "pi*sqrt(a)/(2*ellipk(m))",
-   "conditions": "Zero damping and driver; libration 0 < H < 2a, |theta| < pi",
+   "conditions": "Zero damping, driver and bias torque; libration 0 < H < 2a, |theta| < pi",
    "derivation": "theta = 2 asin(k sn(u|k^2)), v = 2 k sqrt(a) cn(u|k^2), phi = pi u/(2K): dphi/dt = Omega(H)",
    "references": [
     "brizard",
@@ -85,7 +89,8 @@
    "requires": {
     "zero": [
      "driver_amplitude",
-     "damping_n_m_s"
+     "damping_n_m_s",
+     "bias_torque_n_m"
     ]
    }
   },
@@ -107,7 +112,7 @@
    "psi_imag": "sin(phir)",
    "eigenvalue": "0",
    "eigenvalue_imag": "velocity/sqrt(velocity^2)*pi*sqrt(H/2)/ellipk(mr)",
-   "conditions": "Zero damping and driver; rotation H > 2a",
+   "conditions": "Zero damping, driver and bias torque; rotation H > 2a",
    "derivation": "|v| = sqrt(2H) sqrt(1 - m sin^2(theta/2)), so dF(theta/2|m)/dt = sign(v) sqrt(H/2)",
    "references": [
     "brizard",
@@ -117,7 +122,8 @@
    "requires": {
     "zero": [
      "driver_amplitude",
-     "damping_n_m_s"
+     "damping_n_m_s",
+     "bias_torque_n_m"
     ]
    }
   },
@@ -129,7 +135,7 @@
    "kind": "principal",
    "psi": "b_lin/2*angle + velocity",
    "eigenvalue": "-b_lin/2",
-   "conditions": "Zero driver; underdamped. With damping: the power series about the hanging equilibrium, exact but convergent only near it. Without damping the mode is resonant and only its linearization exists.",
+   "conditions": "Zero driver and bias torque; underdamped. With damping: the power series about the hanging equilibrium, exact but convergent only near it. Without damping the mode is resonant and only its linearization exists.",
    "derivation": "left eigenvectors of Df(0) = [[0, 1], [-a, -b]], b = damping/(m l^2); higher orders from grad(psi).f = lambda psi. Coordinates: x^2 = a(1 - cos theta), y^2 = v^2/2, so x^2 + y^2 is the energy",
    "references": [
     "mezic_linear",
@@ -137,7 +143,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "bias_torque_n_m"
     ],
     "positive": [
      "a_lin - b_lin^2/4"
@@ -169,7 +176,7 @@
    "kind": "principal",
    "psi": "b_lin/2*angle + velocity",
    "eigenvalue": "-b_lin/2",
-   "conditions": "Zero driver; underdamped. With damping: the power series about the hanging equilibrium, exact but convergent only near it. Without damping the mode is resonant and only its linearization exists.",
+   "conditions": "Zero driver and bias torque; underdamped. With damping: the power series about the hanging equilibrium, exact but convergent only near it. Without damping the mode is resonant and only its linearization exists.",
    "derivation": "left eigenvectors of Df(0) = [[0, 1], [-a, -b]], b = damping/(m l^2); higher orders from grad(psi).f = lambda psi. Coordinates: x^2 = a(1 - cos theta), y^2 = v^2/2, so x^2 + y^2 is the energy",
    "references": [
     "mezic_linear",
@@ -177,7 +184,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "bias_torque_n_m"
     ],
     "positive": [
      "a_lin - b_lin^2/4"
@@ -227,7 +235,7 @@
      ]
     }
    ],
-   "conditions": "Unforced, the equilibrium attracting (damped, underdamped, at the bottom).",
+   "conditions": "Unforced and unbiased, the equilibrium attracting (damped, underdamped, at the bottom).",
    "derivation": "In the principal coordinate w = psi the flow is w' = lambda_1 w, lambda_1 = -b_lin/2 + i sqrt(a_lin - b_lin^2/4), b_lin = damping/(m l^2). For any mu, G(w) = |w|^(mu_r / Re lambda_1) e^(i k arg) times a function constant along the spiral is an eigenfunction with eigenvalue mu (one for each choice of that function: infinite multiplicity). Its square is integrable at w = 0, where the Jacobian of w is regular, exactly when 2 Re mu / Re lambda_1 > -2, i.e. Re mu < -Re lambda_1 = -trace(Df)/2 = b_lin/2. In discrete time with step dt: |z| < exp(b_lin/2 dt), slightly outside the unit circle.",
    "references": [
     "mezic",
@@ -235,7 +243,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "bias_torque_n_m"
     ],
     "positive": [
      "b_lin",
@@ -272,14 +281,15 @@
      ]
     }
    ],
-   "conditions": "Unforced, the equilibrium attracting (damped, underdamped, at the bottom).",
+   "conditions": "Unforced and unbiased, the equilibrium attracting (damped, underdamped, at the bottom).",
    "derivation": "The spectrum is closed and contains the eigenvalues, so it contains their boundary; on it the integral at w = 0 diverges logarithmically, so none of its points is an eigenvalue.",
    "references": [
     "mezic"
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "bias_torque_n_m"
     ],
     "positive": [
      "b_lin",
@@ -329,7 +339,7 @@
      ]
     }
    ],
-   "conditions": "Unforced, the equilibrium attracting (damped, underdamped, at the bottom).",
+   "conditions": "Unforced and unbiased, the equilibrium attracting (damped, underdamped, at the bottom).",
    "derivation": "The same functions G(w) are continuous at w = 0 exactly when they vanish there, i.e. Re mu < 0 (or G is constant: mu = 0). In discrete time: the open unit disc and 1.",
    "references": [
     "mezic",
@@ -337,7 +347,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "bias_torque_n_m"
     ],
     "positive": [
      "b_lin",
@@ -360,7 +371,7 @@
    ],
    "part": "point",
    "space_label": "C^{<k>}",
-   "label": "\\mathrm{Re}\\,\\lambda < <k>\\,\\lambda_{\\rm slow}",
+   "label": "\\mathrm{Re}\\,\\lambda < <k>\\,\\lambda_{\\mathrm{slow}}",
    "function_space": "C^<k> functions on a neighbourhood of the equilibrium in its basin",
    "multiplicity": "infinite",
    "description": "Re lambda < <k> lambda_slow, with lambda_slow = -b_lin/2",
@@ -382,14 +393,15 @@
      ]
     }
    ],
-   "conditions": "Unforced, the equilibrium attracting (damped, underdamped, at the bottom).",
+   "conditions": "Unforced and unbiased, the equilibrium attracting (damped, underdamped, at the bottom).",
    "derivation": "Non-polynomial C^k eigenfunctions exist exactly for Re mu < k lambda_slow (lambda_slow the largest real part of the linearization; functions of the slow principal coordinate, |psi|^nu with nu > k not an integer); off the lattice none has Re mu > k lambda_slow (Kvalheim and Revzen 2021, Prop. 6). The line Re mu = k lambda_slow is open. The lattice adds its points.",
    "references": [
     "kvalheim"
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "bias_torque_n_m"
     ],
     "positive": [
      "b_lin",
@@ -410,7 +422,7 @@
     "principal_conjugate"
    ],
    "function_space": "smooth (C^\\infty) functions on the basin",
-   "conditions": "Unforced, the equilibrium attracting with a complex pair (damped, underdamped, at the bottom).",
+   "conditions": "Unforced and unbiased, the equilibrium attracting with a complex pair (damped, underdamped, at the bottom).",
    "derivation": "Products psi^m conj(psi)^n of the principal pair are eigenfunctions with eigenvalue m lambda + n conj(lambda); every smooth eigenfunction is a polynomial in the principal ones when the pair is not resonant, which a focus never is (sums of n >= 2 rates have real part n Re lambda != Re lambda).",
    "references": [
     "mezic",
@@ -418,7 +430,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "bias_torque_n_m"
     ],
     "positive": [
      "b_lin",

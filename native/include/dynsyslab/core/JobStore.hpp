@@ -82,7 +82,7 @@ struct JobRecord {
 };
 
 // Why a queued job is not claimed now (JobStore::readiness, queue top).
-enum class JobWait { ready, dependency, backoff, arrayCap, specClaim, admission };
+enum class JobWait { ready, dependency, backoff, arrayCap, specClaim, admission, sweepOverlap };
 
 struct JobReadiness {
     JobRecord job;      // without its manifest
@@ -97,6 +97,7 @@ struct JobArrayCounts {
     std::size_t blocked{};            // cancelled because a dependency failed (resume requeues them)
     std::size_t completedLastHour{};  // throughput
     std::size_t completedLast10Minutes{};
+    std::optional<int> pendingPriority;
 };
 
 // Pool limits checked before a job is claimed. Zero means unlimited.

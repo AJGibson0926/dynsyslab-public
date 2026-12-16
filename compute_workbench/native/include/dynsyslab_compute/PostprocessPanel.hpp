@@ -28,12 +28,14 @@ constexpr int kDmdControlStageId = 5315;
 constexpr int kEdmdControlSettingsId = 5316;
 constexpr int kEdmdControlStageId = 5317;
 constexpr int kSpectralKoopmanSettingsId = 5318;
+constexpr int kPostSourceId = 5319;
 
 class PostprocessPanel {
 public:
     bool create(HWND parent, const dsl::theme::Fonts& fonts, const Registry* registry);
     void show(bool visible);
     void layout(int x, int y, int width, int height);
+    void layoutJobActions(int x, int y, int side, int gap);   // two square buttons, side by side
     void setSource(const std::filesystem::path& source);
     std::filesystem::path source() const;
     void command(int id, int notification);
@@ -79,6 +81,7 @@ private:
     std::string boundaryEigenfunctionSettingsJson_{"{\"spectrum\":\"\",\"observable\":\"state_0\",\"additional_sources\":[],\"mode_groups\":[],\"interpolation_neighbors\":8,\"gradient_relative_step\":1e-6,\"svd_tolerance\":1e-12}"};
     std::string eigenvalueOptimizationSettingsJson_{"{\"initial_spectrum\":\"\",\"observable\":\"state_0\",\"additional_sources\":[],\"mode_groups\":[],\"lower_bound\":-1.05,\"upper_bound\":1.05,\"max_iterations\":500,\"memory\":8,\"tolerance\":1e-10,\"preserve_conjugates\":true}"};
     void editKoopmanPipeline();
+    void updateSourceActions();
     void editKromModes();
     void editControlRegression();
     void editEstimation();

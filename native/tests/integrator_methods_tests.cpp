@@ -11,6 +11,7 @@
 #include <dynsyslab/core/PDE.hpp>
 #include <dynsyslab/core/TimeSeriesOperations.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -103,6 +104,48 @@ void testStiffRadau() {
     const auto nonstiff = harmonic(core::IntegrationMethod::lsoda, 1.0e-10);
     require(nonstiff.statistics.methodSwitches == 0, "LSODA stays on Adams for a nonstiff problem");
 #endif
+}
+
+// An ensemble on several threads is the ensemble integrated in order: samples, counts, failures, progress.
+void testEnsembleThreads() {
+    const auto run = [](std::size_t threads, bool truncate, bool controlled) {
+        auto model = system("duffing", "double_well_reference");
+        core::IntegrationOptions options;
+        options.finalTime = 5.0; options.outputStep = 0.05;
+        options.truncateOnFailure = truncate;
+        options.maximumStateMagnitude = 2.5;   // the larger orbits leave
+        options.systemCopy = [] { return std::shared_ptr<core::ODESystem>(system("duffing", "double_well_reference")); };
+        options.threads = threads;
+        core::ControlPolicy policy;
+        if (controlled) {
+            policy.value = [](std::size_t k, double time, const double* x) { return 0.01 * double(k) * std::sin(time) - 0.1 * x[1]; };
+            policy.independentTrajectories = true;
+        }
+        std::vector<double> initial;
+        for (int k = 0; k < 9; ++k) initial.insert(initial.end(), {0.3 * k, 0.1});
+        double last = 0.0;
+        auto solution = core::integrateControlled(*model, initial, 9, options, policy,
+            [&](const core::IntegrationProgress& progress) { require(progress.fraction >= last, "progress runs forward"); last = progress.fraction; });
+        require(last > 0.5, "progress is reported");   // a truncated last orbit never reaches its final sample
+        return solution;
+    };
+    for (const bool controlled : {false, true}) {
+        const auto one = run(1, true, controlled), many = run(3, true, controlled);
+        require(std::count_if(one.terminationReasons.begin(), one.terminationReasons.end(),
+                              [](const auto& reason) { return !reason.empty(); }) > 0, "some orbits leave");
+        const auto same = [](const std::vector<double>& a, const std::vector<double>& b) {
+            return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
+                [](double x, double y) { return x == y || (std::isnan(x) && std::isnan(y)); }); };
+        require(same(one.values, many.values) && same(one.controlValues, many.controlValues)
+            && one.completedSamples == many.completedSamples && one.terminationReasons == many.terminationReasons,
+            "threads do not change an ensemble");
+        require(one.statistics.acceptedSteps == many.statistics.acceptedSteps
+            && one.statistics.rightHandSideCalls == many.statistics.rightHandSideCalls, "threads do not change the counts");
+        std::string first, second;
+        try { (void)run(1, false, controlled); } catch (const std::exception& error) { first = error.what(); }
+        try { (void)run(3, false, controlled); } catch (const std::exception& error) { second = error.what(); }
+        require(!first.empty() && first == second, "the first failure ends the solve");
+    }
 }
 
 void testOutputTimesGuardsBudget() {
@@ -331,6 +374,7 @@ int main() {
         testMethodsAgree();
         testStiffRadau();
         testOutputTimesGuardsBudget();
+        testEnsembleThreads();
         testCheckpointPause();
         testAdditiveActuation();
         testDimensionalIntegration();

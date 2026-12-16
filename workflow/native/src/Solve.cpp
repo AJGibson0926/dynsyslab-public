@@ -254,6 +254,14 @@ SolveResult executeSolve(const json::Value& job,
         control = attachEstimator(std::move(control),
             buildEstimator(job.at("estimator"), job.at("solver"), *system, trajectoryCount, options.outputStep),
             trajectoryCount, usesEstimatedState(job) ? system->descriptor().stateDimension : 0);
+    if (!job.at("estimator").isNull()) control.policy.independentTrajectories = false;  // estimators share a clock
+    options.method = dynsyslab::core::integrationMethodFromName(detail::solverMethod(job,
+        control.policy.evaluation == dynsyslab::core::ControlEvaluationMode::continuousRhs));
+    // Independent trajectories are integrated on several threads (execution.max_threads caps them).
+    options.systemCopy = [configuration, coordinates = job.at("time").at("coordinate_system").string("automatic")]()
+        -> std::shared_ptr<dynsyslab::core::ODESystem> {
+        return dynsyslab::core::systemInCoordinates(dynsyslab::core::createSystem(configuration), coordinates);
+    };
     const std::string stamp = timestamp();
     const std::string runLabel = job.at("label").string("native-solve");
     const auto directory = archiveRoot / L"solutions" / dynsyslab::core::wide(configuration.identifier);
@@ -297,6 +305,7 @@ SolveResult executeSolve(const json::Value& job,
     if (execution && hasPreflight) {
         solveExecution.limits = execution->limits;
         solveExecution.cancellation = execution->cancellation;
+        solveExecution.trajectoryHeartbeat = execution->trajectoryHeartbeat;
         solveExecution.progress = [execution, solveProgressBase](
             dynsyslab::core::ExecutionProgress event) {
             event.fraction = solveProgressBase
@@ -384,6 +393,7 @@ SolveResult executeSolve(const json::Value& job,
         auto& metaObject = meta.object();
         metaObject["integration_method"] = dynsyslab::core::integrationMethodName(options.method);
         metaObject["integration_failure_policy"] = std::string(detail::failurePolicyName(settings.failure));
+        if (controlled) metaObject["control_signal"] = std::string(control.sharedInput ? "shared" : "per_trajectory");
         metaObject["control_input_dimension"] = static_cast<double>(solution.inputDimension);
         for (const auto& preset : system->descriptor().presets) {
             if (preset.key != configuration.preset) continue;

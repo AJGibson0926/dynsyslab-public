@@ -58,20 +58,22 @@ int wmain() {
         require(state.cameras3D.size() == 1, "paint did not initialize 3D camera state");
         const auto initial = state.cameras3D.at(0);
 
+        // A drag pans a 3-D plot and Ctrl+drag turns it (PlotGestures.hpp).
         drag(canvas.handle(), WM_LBUTTONDOWN, MK_LBUTTON,
-             {380, 360}, {440, 325}, WM_LBUTTONUP);
-        state = canvas.captureState();
-        require(state.cameras3D.at(0).azimuthDegrees != initial.azimuthDegrees
-            && state.cameras3D.at(0).elevationDegrees != initial.elevationDegrees,
-            "left drag did not orbit the true 3D plot");
-
-        const auto beforePan = state.cameras3D.at(0);
-        drag(canvas.handle(), WM_LBUTTONDOWN, MK_LBUTTON | MK_CONTROL,
              {380, 360}, {420, 330}, WM_LBUTTONUP);
         state = canvas.captureState();
-        require(state.cameras3D.at(0).panX != beforePan.panX
-            && state.cameras3D.at(0).panY != beforePan.panY,
-            "Ctrl+drag did not move the 3D camera frame");
+        require(state.cameras3D.at(0).panX != initial.panX
+            && state.cameras3D.at(0).panY != initial.panY
+            && state.cameras3D.at(0).azimuthDegrees == initial.azimuthDegrees,
+            "left drag did not pan the true 3D plot");
+
+        const auto beforeTurn = state.cameras3D.at(0);
+        drag(canvas.handle(), WM_LBUTTONDOWN, MK_LBUTTON | MK_CONTROL,
+             {380, 360}, {440, 325}, WM_LBUTTONUP);
+        state = canvas.captureState();
+        require(state.cameras3D.at(0).azimuthDegrees != beforeTurn.azimuthDegrees
+            && state.cameras3D.at(0).elevationDegrees != beforeTurn.elevationDegrees,
+            "Ctrl+drag did not orbit the 3D plot");
 
         const auto beforeZoom = state.cameras3D.at(0).zoom;
         drag(canvas.handle(), WM_RBUTTONDOWN, MK_RBUTTON,

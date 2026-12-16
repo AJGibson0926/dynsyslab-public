@@ -42,7 +42,7 @@ PlotTransform PlotCanvas::drawCachedPanel(Gdiplus::Graphics& g, std::size_t inde
     if (!rasterCache_) rasterCache_ = std::make_shared<RasterCache>();
     auto& cache = *rasterCache_;
     cache.pending.erase(index);
-    if (interactive && figure.kind == "sweep_bifurcation" && figure.sweepData) {
+    if (interactive && figure.kind == "sweep_bifurcation" && figure.sweepData && figure.interaction != "none") {
         auto& plot = cache.sweepPanels[index];
         if (plot.figure() != &figure) plot.load(figure, std::to_string(index));
         if (limits) plot.setView({limits->xMin, limits->xMax, limits->yMin, limits->yMax});
@@ -151,7 +151,7 @@ void PlotCanvas::warmPlotCache() {
     const auto found = axisLimits_.find(index);
     const auto limits = found == axisLimits_.end() ? std::nullopt : std::optional<AxisLimits>(found->second);
     Gdiplus::Bitmap scratch(1,1,PixelFormat32bppPARGB);Gdiplus::Graphics graphics(&scratch);
-    const auto camera = cameras3D_.find(index);
+    const auto camera = cameras3D_.find(cameraSlot(index));
     const auto hovered = hovered3DFigure_ && *hovered3DFigure_ == index
         ? hovered3DControl_ : Plot3DControl::none;
     drawCachedPanel(graphics,index,payload_->figures[index],{0,0,card.Width,card.Height},limits,

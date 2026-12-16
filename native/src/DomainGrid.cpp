@@ -1,3 +1,7 @@
+#include <thread>
+#include <mutex>
+#include <exception>
+#include <atomic>
 #include <dynsyslab/core/DomainGrid.hpp>
 #include <dynsyslab/core/FunctionRepresentation.hpp>
 
@@ -112,7 +116,30 @@ GridField GridField::output(std::size_t index) const {
     return out;
 }
 
-GridField evaluateOnGrid(const PointFunction& f, std::size_t outputs, DomainGrid grid) {
+void forEachPoint(const DomainGrid& grid, const std::function<void(std::size_t, const double*)>& visit, unsigned workers) {
+    const auto n = grid.size();
+    std::atomic<std::size_t> next{0};
+    std::exception_ptr failure;
+    std::mutex guard;
+    const auto work = [&] {
+        std::vector<double> q(grid.dimension());
+        try {
+            for (std::size_t first; (first = next.fetch_add(64)) < n;)
+                for (std::size_t k = first; k < std::min(first + 64, n); ++k) { grid.point(k, q.data()); visit(k, q.data()); }
+        } catch (...) {
+            const std::lock_guard lock(guard);
+            if (!failure) failure = std::current_exception();
+            next = n;
+        }
+    };
+    std::vector<std::thread> threads;
+    for (unsigned i = 1; i < workers; ++i) threads.emplace_back(work);
+    work();
+    for (auto& thread : threads) thread.join();
+    if (failure) std::rethrow_exception(failure);
+}
+
+GridField evaluateOnGrid(const PointFunction& f, std::size_t outputs, DomainGrid grid, unsigned workers) {
     grid.validate();
     if (!outputs) throw std::invalid_argument("A grid field needs at least one output");
     GridField out;
@@ -120,22 +147,20 @@ GridField evaluateOnGrid(const PointFunction& f, std::size_t outputs, DomainGrid
     out.outputs = outputs;
     out.values.assign(n * outputs, {});
     out.status.assign(n, GridStatus::valid);
-    std::vector<double> q(d);
     const auto nan = std::numeric_limits<double>::quiet_NaN();
-    for (std::size_t k = 0; k < n; ++k) {
-        grid.point(k, q.data());
+    forEachPoint(grid, [&](std::size_t k, const double* q) {
         std::vector<std::complex<double>> v;
         bool ok = true;
-        try { v = f(q.data()); } catch (const std::exception&) { ok = false; }
+        try { v = f(q); } catch (const std::exception&) { ok = false; }
         ok = ok && v.size() == outputs
              && std::all_of(v.begin(), v.end(), [](auto z) { return std::isfinite(z.real()) && std::isfinite(z.imag()); });
         if (!ok) {
             out.status[k] = GridStatus::undefined;
             std::fill_n(out.values.begin() + std::ptrdiff_t(k * outputs), outputs, std::complex<double>(nan, nan));
-            continue;
+            return;
         }
         std::copy(v.begin(), v.end(), out.values.begin() + std::ptrdiff_t(k * outputs));
-    }
+    }, workers);
     out.grid = std::move(grid);
     return out;
 }

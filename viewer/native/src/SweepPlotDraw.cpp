@@ -5,8 +5,9 @@
 // than 20 000 samples in view and 0.55 otherwise, in squares of 3, 2 or 1 px (fewer than 3 000,
 // fewer than 20 000, more) times the display scale.
 #include "SweepPlot.hpp"
+#include "dynsyslab_viewer/BoardButton.hpp"
 
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "SweepBoard.hpp"
 #include "dynsyslab_viewer/SweepLabels.hpp"
 
@@ -61,6 +62,13 @@ void drawViewIcon(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float s, Gdiplu
     const auto box = [&](float a, float b, float width, float height) {
         g.DrawRectangle(&pen, x + a * s, y + b * s, width * s, height * s);
     };
+    const auto curveStroke = [&](std::uint32_t vivid, std::uint32_t muted) {
+        Gdiplus::Pen curve(Gdiplus::Color(ink.GetValue() == kSub.GetValue() ? muted : vivid), 1.55f * s);
+        curve.SetStartCap(Gdiplus::LineCapRound);
+        curve.SetEndCap(Gdiplus::LineCapRound);
+        g.DrawBezier(&curve, x + 9*s, y + 12.6f*s, x + 13.6f*s, y + 13.4f*s,
+                     x + 12.1f*s, y + 3.1f*s, x + 17.4f*s, y + 3.4f*s);
+    };
     switch (action) {
     case -1:
         g.DrawArc(&pen, x + 2*s, y + 2*s, 12*s, 12*s, 210, 295);
@@ -88,10 +96,17 @@ void drawViewIcon(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float s, Gdiplu
         line({{3,3},{3,13},{14,13}}); line({{3,13},{11,5},{11,9}}); line({{7,5},{11,5}});
         break;
     case -22:
-        line({{1,12},{5,4},{9,10},{14,4}});
+        g.DrawEllipse(&pen, x + .5f*s, y + 2*s, 6.6f*s, 10.7f*s);
+        line({{4.4f,9.6f},{7.4f,13.8f}});
+        curveStroke(0xff783790, 0xff66517a);
         break;
     case -8:
-        line({{1,11},{4,7}}); line({{6,6},{9,9}}); line({{11,9},{15,4}});
+        line({{1,14},{1,2},{4.9f,2},{6.7f,3.5f},{6.7f,6.5f},{4.9f,8},{1,8}});
+        curveStroke(0xffac4032, 0xff805247);
+        break;
+    case -29:
+        line({{1,2},{1,14}}); line({{6.9f,2},{1,8},{6.9f,14}});
+        curveStroke(0xff186a58, 0xff46685f);
         break;
     case -9:
         if (on) {
@@ -110,6 +125,15 @@ void drawViewIcon(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float s, Gdiplu
         line({{4,2},{4,13},{7,10},{10,15}});
         line({{4,2},{13,10},{8,10}});
         break;
+    case -24:
+        line({{2,11},{5,9},{7,5},{10,4},{13,7}});
+        g.DrawEllipse(&pen, x + 8*s, y + 6*s, 5*s, 5*s);
+        line({{12,10},{15,13}});
+        break;
+    case -30:   // intervals that shrink by a constant ratio
+        line({{1,12},{15,12}}); line({{1,9},{1,15}}); line({{9,9},{9,15}}); line({{13,9},{13,15}}); line({{15,9},{15,15}});
+        line({{3,7},{6,1},{9,7},{3,7}});
+        break;
     case -21:
         line({{2,2},{2,14},{14,14}}); line({{4,4},{6,8},{9,10},{13,11}});
         break;
@@ -118,11 +142,34 @@ void drawViewIcon(Gdiplus::Graphics& g, const Gdiplus::RectF& r, float s, Gdiplu
 
 }  // namespace
 
-Gdiplus::Color sweepRunColour(const std::string& sweepId) {
-    return periodicColour(0, std::hash<std::string>{}(sweepId), 255);
+std::map<std::string, Gdiplus::Color> sweepRunColours(std::vector<std::string> ids) {
+    constexpr std::uint32_t palette[]{0x004da0,0xa12437,0x006d5e,0x7b37a0,0x994700,0x34651b,
+        0x805915,0xa62070,0x0b637f,0x4d4689,0x95462c,0x3b576d};
+    std::sort(ids.begin(), ids.end());
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    std::array<bool, std::size(palette)> claimed{};
+    std::map<std::string, Gdiplus::Color> result;
+    for (const auto& id : ids) {
+        const auto preferred = std::hash<std::string>{}(id) % std::size(palette);
+        auto index = preferred;
+        while (claimed[index]) {
+            index = (index+1) % std::size(palette);
+            if (index == preferred) break;
+        }
+        claimed[index] = true;
+        result.emplace(id, Gdiplus::Color(0xff000000u | palette[index]));
+    }
+    return result;
 }
 
-void styleSweepCurvePen(Gdiplus::Pen& pen, std::size_t period, std::size_t fallback, bool unstable) {
+void styleSweepCurvePen(Gdiplus::Pen& pen, std::size_t period, std::size_t fallback, bool unstable,
+                        bool reflectedCritical) {
+    if (reflectedCritical) {
+        const float dash[]{4.0f, 5.0f};
+        pen.SetColor(Gdiplus::Color(183, 95, 58, 143));
+        pen.SetDashPattern(dash, 2);
+        return;
+    }
     pen.SetColor(period ? periodicColour(period, fallback, unstable ? 146 : 185)
                         : Gdiplus::Color(175, 41, 44, 49));
     if (period) {
@@ -136,11 +183,20 @@ void SweepPlot::paint(Gdiplus::Graphics& g, std::uint32_t* pixels, int stride, c
     interactive_ = interactive;
     backgroundRaster_ = interactive || backgroundRaster;
     const float s = scale_;
-    Gdiplus::SolidBrush background(kBackground);
-    g.FillRectangle(&background, area);
+    if (pixels && area.X == 0 && area.Width == float(stride)) {
+        g.Flush(Gdiplus::FlushIntentionSync);
+        std::fill_n(pixels + std::size_t(area.Y) * stride, std::size_t(area.Height) * stride, kBackground.GetValue());
+    } else {
+        Gdiplus::SolidBrush background(kBackground);
+        g.FillRectangle(&background, area);
+    }
     hits_.clear();
     float top = area.Y;
-    drawBar(g, area, interactive, top);
+    if (bare_) { periodRowY_ = periodRowRight_ = 0; legendBounds_ = {}; top += 6 * s; }
+    else drawBar(g, area, interactive, top);
+    const float controlsBottom = top;
+    if (interactive && !bare_) drawCurveSearchClock(g);
+    drawProvenanceKey(g, area);
     if (toolbarFocus_) {
         const auto focused = std::find_if(hits_.begin(), hits_.end(), [&](const Hit& hit) {
             return hit.action == toolbarFocus_;
@@ -153,8 +209,11 @@ void SweepPlot::paint(Gdiplus::Graphics& g, std::uint32_t* pixels, int stride, c
             g.DrawRectangle(&focus, rect.X, rect.Y, rect.Width, rect.Height);
         }
     }
-    const float readout = 26 * s;
-    constexpr std::size_t maxCoverageRows = 6;
+    const float readout = interactive && spatialSweepShown() ? 22 * s : 0.f;
+    constexpr std::size_t maxCoverageRows = 8, bottomStart = 6;
+    constexpr std::size_t bottomRows = maxCoverageRows - bottomStart;
+    const bool stableSheet = interactive && figure_ && figure_->sweepVolumeSource && !spatialSweepShown();
+    const auto usableCoverageRows = stableSheet ? std::size_t{1} : bottomStart;
     std::vector<RunTrack> tracks;
     tracks.reserve(runs_.size());
     const bool spatial = interactive && spatialSweepShown();
@@ -169,7 +228,7 @@ void SweepPlot::paint(Gdiplus::Graphics& g, std::uint32_t* pixels, int stride, c
             if (!std::isfinite(left) || !std::isfinite(right) || right < trackView.x0 || left > trackView.x1) continue;
             const double middle = (std::max(trackView.x0, left) + std::min(trackView.x1, right)) * 0.5;
             const float centre = float((middle - trackView.x0) / (trackView.x1 - trackView.x0)) * trackWidth;
-            const float label = measurePlain(g, utf16(runs_[i].label), 11 * s) + 16 * s;
+            const float label = labels_.width(g, utf16(runs_[i].label), 11 * s) + 16 * s;
             tracks.push_back({i, maxCoverageRows, centre, std::min(trackWidth, std::max(46 * s, label))});
         }
     }
@@ -181,16 +240,34 @@ void SweepPlot::paint(Gdiplus::Graphics& g, std::uint32_t* pixels, int stride, c
     const bool inlineRow = interactive && periodRowRight_ > 0 && !tracks.empty()
         && tracks.back().width <= trackWidth - inlineLeft;
     const auto rowStart = [&](std::size_t row) { return inlineRow && row == 0 ? inlineLeft : 0.f; };
-    std::size_t rowCount = 0;
+    std::size_t rowCount = 0, bottomCount = 0;
     for (auto& track : tracks) {
-        for (std::size_t row = 0; row < maxCoverageRows; ++row) {
-            const float width = used[row] + (used[row] > 0 ? gap : 0) + track.width;
-            if (width > trackWidth - rowStart(row)) continue;
-            track.row = row;
-            used[row] = width;
-            rowCount = std::max(rowCount, row + 1);
-            break;
+        const auto& current = runs_[track.index];
+        bool overlapsTop = false, overlapsBottom = false;
+        for (const auto& placed : tracks) {
+            if (placed.row == maxCoverageRows) continue;
+            const auto& other = runs_[placed.index];
+            const double shared = std::min(current.x1, other.x1) - std::max(current.x0, other.x0);
+            const double span = std::max(current.x1, other.x1) - std::min(current.x0, other.x0);
+            if (shared <= .45 * span) continue;
+            if (placed.below) overlapsBottom = true;
+            else overlapsTop = true;
         }
+        const auto placeOnSide = [&](bool below) {
+            const auto begin = below ? bottomStart : 0;
+            const auto end = below ? maxCoverageRows : usableCoverageRows;
+            for (std::size_t row = begin; row < end; ++row) {
+                const float width = used[row] + (used[row] > 0 ? gap : 0) + track.width;
+                if (width > trackWidth - rowStart(row)) continue;
+                track.row = row; track.below = below; used[row] = width;
+                if (below) bottomCount = std::max(bottomCount, row - bottomStart + 1);
+                else rowCount = std::max(rowCount, row + 1);
+                return true;
+            }
+            return false;
+        };
+        const bool startBelow = !overlapsBottom || overlapsTop;
+        if (!placeOnSide(startBelow)) placeOnSide(!startBelow);
     }
     std::stable_sort(tracks.begin(), tracks.end(), [](const auto& a, const auto& b) {
         return a.row == b.row ? a.centre < b.centre : a.row < b.row;
@@ -203,22 +280,24 @@ void SweepPlot::paint(Gdiplus::Graphics& g, std::uint32_t* pixels, int stride, c
         const float first = offsets[row];
         const float last = std::max(first, trackWidth - used[row]);
         track.left = std::clamp(track.centre - track.width * 0.5f, first, last);
-        track.y = inlineRow && row == 0 ? area.Y + periodRowY_
-            : top + (7 + 15 * (row - (inlineRow ? 1 : 0))) * s;
+        track.y = track.below ? 18 * s + 15 * s * (row - bottomStart) : inlineRow && row == 0 ? area.Y + periodRowY_
+            : controlsBottom + (5 + 15 * (row - (inlineRow ? 1 : 0))) * s;
         offsets[row] = track.left + track.width + gap;
         used[row] -= track.width + gap;
     }
-    const auto belowBar = rowCount - (inlineRow ? 1 : 0);
-    const float pillY = top + (15 * belowBar + (rowCount && !inlineRow ? 8 : 0)) * s;
-    top = pillY + (jobs_.empty() || sliceTracks ? 0 : 20 * s);
+    const bool inlineRowUsed = inlineRow && rowCount > 0;
+    const auto belowBar = rowCount - (inlineRowUsed ? 1 : 0);
+    if (!spatial) top = controlsBottom + (36 + 13 * (stableSheet ? 1 : belowBar)) * s;
+    const auto reservedRows = stableSheet ? bottomRows : bottomCount;
+    const float bottomChrome = (spatial ? 52 : reservedRows ? 28 + (reservedRows - 1) * 15 : 10) * s;
     const Gdiplus::RectF wrap(area.X, top, area.Width, std::max(40.0f * s, area.GetBottom() - readout - top));
-    const float plotPadding = (inlineRow && !spatial ? 6 : 12) * s;
+    const float plotPadding = (spatial ? 12 : 2) * s;
     plot_ = Gdiplus::RectF(wrap.X + 83 * s, wrap.Y + plotPadding, std::max(10.0f, wrap.Width - 97 * s),
-                           std::max(10.0f, wrap.Height - 52 * s - plotPadding));
+                           std::max(10.0f, wrap.Height - bottomChrome - plotPadding));
     if (pixels && (plot_.GetRight() > stride || plot_.GetBottom() > area.GetBottom())) pixels = nullptr;
     if (spatial) {
         drawVolume(g);
-        if (!sliceTracks) drawStripLabels(g, tracks, rowCount, pillY, true);
+        if (interactive && volumeShown()) drawOrientation(g);
         if (box_ && !selectSweep_) {
             const auto& a = box_->start;
             const auto& b = box_->end;
@@ -233,94 +312,13 @@ void SweepPlot::paint(Gdiplus::Graphics& g, std::uint32_t* pixels, int stride, c
         return;
     }
     drawPoints(g, pixels, stride, pointsInView());
-    const auto visible = pointsInView();
     drawCurves(g);
-    drawAxes(g);
+    drawConstants(g);
+    for (auto& track : tracks) if (track.below) track.y += plot_.GetBottom();
+    std::vector<Gdiplus::RectF> axisText;
+    drawAxes(g, axisText);
+    drawStripLabels(g, tracks, plot_.Y - 40 * s, axisText);
     drawPointMarker(g);
-    drawStripLabels(g, tracks, rowCount, pillY, false);
-    drawReadout(g, {area.X, wrap.GetBottom(), area.Width, readout}, visible);
-}
-
-void SweepPlot::drawPointMarker(Gdiplus::Graphics& g) const {
-    float x{};
-    if (pointMarker_) {
-        const auto value = shownX(*pointMarker_);
-        if (!(value >= view_.x0 && value <= view_.x1)) return;
-        x = plot_.X + float((value - view_.x0) / (view_.x1 - view_.x0)) * plot_.Width;
-    } else {
-        if (!selectPoint_ || !cursor_ || !plot_.Contains(float(cursor_->x), float(cursor_->y))) return;
-        x = float(cursor_->x);
-    }
-    Gdiplus::Pen marker(Gdiplus::Color(225, 205, 43, 49), std::max(1.0f, scale_));
-    g.DrawLine(&marker, x, plot_.Y, x, plot_.GetBottom());
-}
-
-void SweepPlot::drawCurves(Gdiplus::Graphics& g) {
-    if ((!showCurves_ && !showQCurves_) || !figure_ || !figure_->sweepCurves) return;
-    const auto& overlay = *figure_->sweepCurves;
-    const auto saved = g.Save();
-    g.SetClip(plot_, Gdiplus::CombineModeIntersect);
-    const auto project = [&](double x, double y) {
-        return Gdiplus::PointF(plot_.X + float((x - view_.x0) / (view_.x1 - view_.x0)) * plot_.Width,
-            plot_.Y + float((view_.y1 - y) / (view_.y1 - view_.y0)) * plot_.Height);
-    };
-    const auto half = figure_->sweepWrapPeriod / 2.0;
-    for (std::size_t i = 0; i < overlay.series.size(); ++i) {
-        const auto& series = overlay.series[i];
-        if (series.period ? !showCurves_ : !showQCurves_) continue;
-        const auto& y = series.y;
-        const auto& radius = series.spectralRadius;
-        Gdiplus::Pen stable(kInk, scale_);
-        Gdiplus::Pen unstablePen(kInk, scale_);
-        styleSweepCurvePen(stable, series.period, i, false);
-        styleSweepCurvePen(unstablePen, series.period, i, true);
-        std::vector<Gdiplus::PointF> stroke;
-        bool unstable = false;
-        const auto flush = [&] {
-            if (stroke.size() > 1)
-                g.DrawLines(unstable ? &unstablePen : &stable, stroke.data(), static_cast<INT>(stroke.size()));
-            stroke.clear();
-        };
-        for (std::size_t j = 1; j < y.size(); ++j) {
-            const double a = shownX(series.x[j-1]), b = shownX(series.x[j]);
-            double c = y[j-1], d = y[j];
-            if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || !std::isfinite(d)
-                || std::max(a,b) < view_.x0 || std::min(a,b) > view_.x1) {
-                flush();
-                continue;
-            }
-            double otherCopy = 0;
-            if (half > 0) {
-                const double period = 2 * half;
-                const double step = std::remainder(d - c, period);
-                c = sweepWrappedValue(c, view_.y0, period);
-                d = c + step;
-                if (d < view_.y0) otherCopy = period;
-                else if (d >= view_.y0 + period) otherCopy = -period;
-            }
-            const auto p = project(a, c), q = project(b, d);
-            if (!(std::isfinite(p.X) && std::isfinite(p.Y) && std::isfinite(q.X) && std::isfinite(q.Y))) {
-                flush();
-                continue;
-            }
-            const bool nextUnstable = j < radius.size() && radius[j] > 1.0;
-            if (unstable != nextUnstable) flush();
-            unstable = nextUnstable;
-            if (otherCopy != 0) {
-                flush();
-                auto* pen = unstable ? &unstablePen : &stable;
-                g.DrawLine(pen, p, q);
-                g.DrawLine(pen, project(a, c + otherCopy), project(b, d + otherCopy));
-                continue;
-            }
-            if (!stroke.empty() && (std::abs(stroke.back().X - p.X) > 0.1f || std::abs(stroke.back().Y - p.Y) > 0.1f))
-                flush();
-            if (stroke.empty()) stroke.push_back(p);
-            stroke.push_back(q);
-        }
-        flush();
-    }
-    g.Restore(saved);
 }
 
 // Buttons (interactive only), then the colour modes as radio buttons and the two toggles. An export
@@ -329,7 +327,10 @@ void SweepPlot::drawBarContents(Gdiplus::Graphics& g, const Gdiplus::RectF& area
     const float s = scale_, text = 13 * s, rowHeight = 30 * s;
     float x = area.X + 10 * s, y = area.Y + 8 * s;
     float wrapX = x;
-    if (interactive) periodRowY_ = periodRowRight_ = 0;
+    if (interactive) {
+        periodRowY_ = periodRowRight_ = 0;
+        legendBounds_ = {};
+    }
     const auto place = [&](float width) {
         if (x + width > area.GetRight() - 10 * s && x > wrapX) { x = wrapX; y += rowHeight; }
         const Gdiplus::RectF r(x, y, width, rowHeight - 6 * s);
@@ -344,28 +345,26 @@ void SweepPlot::drawBarContents(Gdiplus::Graphics& g, const Gdiplus::RectF& area
                             area.Y + (8 + 26 * (cell / 4)) * s, 30 * s, 24 * s);
         r.X += s;
         r.Width -= 2 * s;
-        Gdiplus::GraphicsPath path;
-        roundRect(path, r, 5 * s);
-        Gdiplus::SolidBrush face(on ? Gdiplus::Color(255, 231, 243, 255) : kButton);
-        g.FillPath(&face, &path);
-        Gdiplus::Pen border(on ? kAccent : kFrame, s);
-        g.DrawPath(&border, &path);
+        boardbutton::drawFace(g, r, s, on);
         if (action == -23 && on) {
             Gdiplus::Pen shade(Gdiplus::Color(135, 28, 86, 148), s);
             g.DrawLine(&shade, r.X + 4 * s, r.Y + s, r.GetRight() - 4 * s, r.Y + s);
             g.DrawLine(&shade, r.X + s, r.Y + 4 * s, r.X + s, r.GetBottom() - 4 * s);
         }
-        drawViewIcon(g, {r.X, r.Y, 28 * s, r.Height}, s, enabled ? (on ? kAccent : kInk) : kSub, action, on);
+        const bool clock = action == -24 && curveSearchBusy_;
+        if (!clock)
+            drawViewIcon(g, {r.X, r.Y, 28 * s, r.Height}, s, enabled ? (on ? kAccent : kInk) : kSub, action, on);
         if (!caption.empty())
             drawMathTextPixels(g, caption, {r.X + 27 * s, r.Y, labelWidth, r.Height}, text,
                                enabled ? kInkRef : kSubRef, Gdiplus::StringAlignmentNear);
-        hits_.push_back({r, enabled ? action : 0, std::move(tooltip)});
+        hits_.push_back({r, enabled ? action : 0, std::move(tooltip), clock});
     };
     const std::wstring symbol = utf16(sweepMathSymbol(xLabel_));
     if (!interactive) {
         if (modes_.size() > 1) {
             std::wstring label = L"\\text{Colour: " + utf16(modes_[mode_].name) + L"}";
             if (stripes_) label += L"\\text{, }\\Psi\\text{-clock stripes}";
+            if (showConstants_) label += L"\\text{, cascade constants}";
             if (logAxis_) label += L"\\text{, log axis about }" + symbol + L"_{\\infty}";
             const auto size = measureMathTextPixels(g, label, text);
             const auto r = place(size.Width + 4 * s);
@@ -388,14 +387,19 @@ void SweepPlot::drawBarContents(Gdiplus::Graphics& g, const Gdiplus::RectF& area
     viewButton(1, -2, L"Back · Restore the previous view. Backspace.");
     viewButton(2, -3, spatialSweepShown() ? L"Box zoom · Drag a rectangle to zoom the camera."
         : L"Box zoom · Drag a rectangle to zoom. Wheel with Ctrl for x only or Alt for y only.", boxMode_);
-    if (!spatialSweepShown() && accumulation_)
+    if (accumulation_)
         viewButton(3, -21, L"Log distance · Show distance to the accumulation point on a log axis.", logAxis_);
-    if (!spatialSweepShown() && !clock_.empty())
+    if (!clock_.empty())
         viewButton(4, -20, L"Psi-clock · Shade the clock intervals.", stripes_);
+    if (figure_ && figure_->sweepCascade)
+        viewButton(11, -30, L"Constants · Mark the flips, band merges and accumulation point, and the intervals whose ratios tend to δ, ρ and α. Zoom in for the finer levels.",
+                   showConstants_, !spatialSweepShown());
     if (hasQCurves_)
         viewButton(5, -22, L"Q-curves · Show or hide validated critical-orbit images of the scalar return map.", showQCurves_);
     if (hasPCurves_)
         viewButton(6, -8, L"P-curves · Show or hide the periodic-orbit branches.", showCurves_);
+    if (hasKCurves_)
+        viewButton(7, -29, L"K-curves · Show or hide reflected critical images of the return map.", showKCurves_);
     if (figure_ && figure_->sweepWrapPeriod > 0.0)
         viewButton(8, -9, !circleAvailable() ? L"Domain · The selected third axis requires Cartesian coordinates."
             : circleDomain() ? L"Domain · Circle (T¹). Unwrap the angle onto the real axis."
@@ -417,7 +421,13 @@ void SweepPlot::drawBarContents(Gdiplus::Graphics& g, const Gdiplus::RectF& area
     const float topLine = y;
     x = wrapX = rightStart;
     y = topLine + 52 * s;
-    if (showCurves_ && hasPCurves_) {
+    if (figure_ && !figure_->sweepRefinementSource.empty() && figure_->sweepWrapPeriod > 0) {
+        button(-24, curveSearchBusy_ ? L"Find curves · Searching this sheet"
+               : L"Find curves · Search this sheet for periodic orbits and validated critical images.",
+               curveSearchBusy_, !curveSearchBusy_ && !spatialSweepShown() && !figure_->sweepRefinementSlice, L"Find curves");
+        x += 10 * s;
+    }
+    if (hasPCurves_ && x + 62 * s < area.GetRight()) {
         std::array<bool, 33> present{};
         for (const auto& series : figure_->sweepCurves->series)
             if (series.period < present.size()) present[series.period] = true;
@@ -425,23 +435,29 @@ void SweepPlot::drawBarContents(Gdiplus::Graphics& g, const Gdiplus::RectF& area
         const auto count = std::count(present.begin(), present.end(), true);
         const auto label = L"Period";
         const float labelWidth = measurePlain(g, label, 11 * s) + 5 * s;
-        const float cell = std::clamp((content.Width - labelWidth - 28 * s) / std::max(1.0f, float(count)), 12 * s, 19 * s);
-        const auto r = place(labelWidth + cell * count + 8 * s);
+        const float available = std::max(1.f, area.GetRight() - 18 * s - x - labelWidth);
+        const float cell = std::min(19 * s, available / std::max(1.0f, float(count)));
+        const Gdiplus::RectF r(x, y, labelWidth + cell * count + 8 * s, rowHeight - 6 * s);
+        x += r.Width;
         periodRowY_ = r.Y - area.Y + 12 * s;
         periodRowRight_ = r.GetRight() - area.X;
-        plainText(g, label, r.X, r.Y + 10 * s, 11 * s, kSub,
-                  Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentCenter);
-        float left = r.X + labelWidth;
-        for (std::size_t period = 1; period < present.size(); ++period) {
-            if (!present[period]) continue;
-            Gdiplus::SolidBrush swatch(periodicColour(period, 0, 220));
-            g.FillRectangle(&swatch, left, r.Y + 4 * s, cell, 5 * s);
-            plainText(g, std::to_wstring(period), left + cell / 2, r.Y + 16 * s, 9 * s, kSub,
-                      Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter);
-            left += cell;
+        // Keep the job-label row anchored while the overlay is hidden.
+        if (showCurves_) {
+            plainText(g, label, r.X, r.Y + 10 * s, 11 * s, kSub,
+                      Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentCenter);
+            float left = r.X + labelWidth;
+            for (std::size_t period = 1; period < present.size(); ++period) {
+                if (!present[period]) continue;
+                Gdiplus::SolidBrush swatch(periodicColour(period, 0, 220));
+                g.FillRectangle(&swatch, left, r.Y + 4 * s, cell, 5 * s);
+                if (cell >= 9 * s)
+                    plainText(g, std::to_wstring(period), left + cell / 2, r.Y + 16 * s, 9 * s, kSub,
+                              Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter);
+                left += cell;
+            }
         }
     }
-    const float overlayEnd = x, overlayBottom = y + rowHeight;
+    const float overlayBottom = y + rowHeight;
     y = topLine;
     x = rightStart;
     if (figure_ && !figure_->sweepRefinementSource.empty()) {
@@ -478,9 +494,8 @@ void SweepPlot::drawBarContents(Gdiplus::Graphics& g, const Gdiplus::RectF& area
             hits_.push_back({r, -10 - static_cast<int>(m)});
             x += 10 * s;
         }
-    const bool intersectsPeriodKey = radioStart < overlayEnd && overlayEnd > rightStart;
     float keyY = y + 26 * s;
-    if (intersectsPeriodKey && y > topLine) keyY = std::max(keyY, overlayBottom);
+    if (y > topLine) keyY = std::max(keyY, overlayBottom);
     auto keyArea = content;
     if (area.GetRight() - radioStart >= 210 * s) {
         keyArea.X = radioStart - 10 * s;
@@ -490,13 +505,70 @@ void SweepPlot::drawBarContents(Gdiplus::Graphics& g, const Gdiplus::RectF& area
     if (modes_.size() > 1)
         for (std::size_t mode = 0; mode < modes_.size(); ++mode) {
             float keyX = keyArea.X + 10 * s, row = keyY;
-            drawKey(g, keyArea, keyX, row, rowHeight, mode, mode == mode_,
-                intersectsPeriodKey ? overlayBottom : 0.0f);
+            if (mode == 0 && modes_[mode].name == "Sweep") {
+                if (mode == mode_)
+                    layoutProvenanceKey(g, {keyX - area.X, row - area.Y,
+                        std::max(0.f, keyArea.GetRight() - keyX - 10 * s), rowHeight - 6 * s});
+            } else drawKey(g, keyArea, keyX, row, rowHeight, mode, mode == mode_, overlayBottom);
             bottom = std::max(bottom, row + rowHeight);
             const float period = area.Y + periodRowY_;
             if (periodRowRight_ > 0 && keyY + 12 * s <= period + 8 * s && row + 12 * s >= period - 8 * s)
                 periodRowRight_ = 0;
         }
+}
+
+void SweepPlot::layoutProvenanceKey(Gdiplus::Graphics& g, const Gdiplus::RectF& bounds) {
+    legendBounds_ = bounds;
+    legendEntries_.clear();
+    const auto& mode = modes_.front();
+    const float s = scale_;
+    float width = 0;
+    for (const auto index : mode.legend) {
+        if (index >= mode.labels.size() || index >= mode.colors.size() || mode.labels[index].empty()) continue;
+        auto label = utf16(mode.labels[index]);
+        const float next = width + measurePlain(g, label, 12 * s) + 26 * s;
+        legendEntries_.push_back({std::move(label), mode.colors[index], width, next});
+        width = next;
+    }
+    const auto maximum = L"+" + std::to_wstring(legendEntries_.size()) + L" more";
+    const float counter = std::min(bounds.Width * 0.55f, measurePlain(g, maximum, 12 * s) + 8 * s);
+    legendWidth_ = width > bounds.Width ? bounds.Width - counter : bounds.Width;
+    legendLimit_ = std::max(0.f, width - legendWidth_);
+    legendOffset_ = std::clamp(legendOffset_, 0.f, legendLimit_);
+}
+
+void SweepPlot::drawProvenanceKey(Gdiplus::Graphics& g, const Gdiplus::RectF& plotArea) {
+    legendHit_ = {};
+    if (!interactive_ || legendBounds_.Width <= 0 || legendEntries_.empty()) return;
+    auto bounds = legendBounds_;
+    bounds.X += plotArea.X;
+    bounds.Y += plotArea.Y;
+    legendHit_ = bounds;
+    const float s = scale_, mid = bounds.Y + bounds.Height / 2;
+    const auto saved = g.Save();
+    g.SetClip(Gdiplus::RectF(bounds.X, bounds.Y, legendWidth_, bounds.Height), Gdiplus::CombineModeIntersect);
+    const float last = legendOffset_ + legendWidth_;
+    const auto start = std::upper_bound(legendEntries_.begin(), legendEntries_.end(), legendOffset_,
+        [](float offset, const auto& entry) { return offset < entry.end; });
+    std::size_t visible = 0;
+    for (auto entry = start; entry != legendEntries_.end() && entry->start < last; ++entry) {
+        const float x = bounds.X + entry->start - legendOffset_;
+        Gdiplus::SolidBrush fill(Gdiplus::Color(0xff000000u | entry->color));
+        g.FillRectangle(&fill, x, mid - 4.5f * s, 9 * s, 9 * s);
+        plainText(g, entry->label, x + 14 * s, mid, 12 * s, kSub,
+            Gdiplus::StringAlignmentNear, Gdiplus::StringAlignmentCenter);
+        if (entry->start >= legendOffset_ && entry->end - 12 * s <= last) ++visible;
+    }
+    g.Restore(saved);
+    if (legendLimit_ > 0) {
+        const auto counterClip = g.Save();
+        g.SetClip(Gdiplus::RectF(bounds.X + legendWidth_, bounds.Y, bounds.Width - legendWidth_, bounds.Height),
+            Gdiplus::CombineModeIntersect);
+        const auto label = L"+" + std::to_wstring(legendEntries_.size() - visible) + L" more";
+        plainText(g, label, bounds.GetRight(), mid, 12 * s, kSub,
+            Gdiplus::StringAlignmentFar, Gdiplus::StringAlignmentCenter);
+        g.Restore(counterClip);
+    }
 }
 
 // The selected mode's compact key, continuing the bar's rows: per item its swatches side by side (a
@@ -539,56 +611,71 @@ void SweepPlot::drawKey(Gdiplus::Graphics& g, const Gdiplus::RectF& area, float&
 // short host tag for a remote worker ("starloom 42%"). A label that would overlap the previous one is
 // left out; the job board lists every chunk.
 void SweepPlot::drawStripLabels(Gdiplus::Graphics& g, const std::vector<RunTrack>& tracks,
-    std::size_t rowCount, float pillY, bool spatial) {
-    if (!rowCount && jobs_.empty()) return;
-    const double first = spatial && spatialParameterAxis_ ? spatialParameterAxis_->first : view_.x0;
-    const double last = spatial && spatialParameterAxis_ ? spatialParameterAxis_->last : view_.x1;
+    float pillY, const std::vector<Gdiplus::RectF>& axisText) {
+    if (tracks.empty() && jobs_.empty()) return;
+    const double first = view_.x0, last = view_.x1;
     if (!(last > first)) return;
     const float s = scale_, text = 11 * s;
     const auto project = [&](double x) {
-        return plot_.X + float(((spatial ? x : shownX(x)) - first) / (last - first)) * plot_.Width;
+        return plot_.X + float((shownX(x) - first) / (last - first)) * plot_.Width;
     };
     const auto saved = g.Save();
-    const float top = rowCount ? tracks.front().y - 8 * s : pillY;
-    g.SetClip(Gdiplus::RectF(plot_.X, top, plot_.Width, plot_.GetBottom() - top),
-        Gdiplus::CombineModeIntersect);
+    float top = pillY, bottom = plot_.GetBottom();
+    std::vector<std::string> ids;
+    for (const auto& track : tracks) {
+        if (track.row >= 8) continue;
+        top = std::min(top, track.y - 8 * s);
+        bottom = std::max(bottom, track.y + 8 * s);
+        ids.push_back(runs_[track.index].sweepId);
+    }
+    const auto colours = sweepRunColours(std::move(ids));
+    g.SetClip(Gdiplus::RectF(plot_.X, top, plot_.Width, bottom - top), Gdiplus::CombineModeIntersect);
+    const auto leaders = g.Save();
+    for (const auto& label : axisText) g.ExcludeClip(label);
     std::size_t leaderIndex = 0;
     for (const auto& track : tracks) {
+        if (track.row >= 8) continue;
         const auto& run = runs_[track.index];
         const float rawLeft = project(run.x0), rawRight = project(run.x1);
         if (rawRight < plot_.X || rawLeft > plot_.GetRight()) continue;
-        const auto colour = sweepRunColour(run.sweepId);
+        const auto colour = colours.at(run.sweepId);
         Gdiplus::Pen edge(Gdiplus::Color(136, colour.GetR(), colour.GetG(), colour.GetB()), s);
         Gdiplus::Pen leader(Gdiplus::Color(147, colour.GetR(), colour.GetG(), colour.GetB()), 1.1f * s);
+        const float attachment = track.below ? plot_.GetBottom() : plot_.Y;
         for (const float x : {rawLeft, rawRight})
             if (x >= plot_.X && x <= plot_.GetRight()) {
-                if (!spatial) {
-                    edge.SetDashStyle(Gdiplus::DashStyleDot);
-                    g.DrawLine(&edge, x, plot_.Y, x, plot_.GetBottom());
-                    edge.SetDashStyle(Gdiplus::DashStyleSolid);
-                }
-                g.DrawLine(&edge, x, plot_.Y - 3 * s, x, plot_.Y + 3 * s);
+                // Antialiasing dots over the full height costs more than the rest of a frame.
+                const auto previous = g.GetSmoothingMode();
+                if (interactive_) g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+                edge.SetDashStyle(Gdiplus::DashStyleDot);
+                g.DrawLine(&edge, x, plot_.Y, x, plot_.GetBottom());
+                edge.SetDashStyle(Gdiplus::DashStyleSolid);
+                g.SetSmoothingMode(previous);
+                g.DrawLine(&edge, x, attachment - 3 * s, x, attachment + 3 * s);
             }
-        if (track.row < rowCount) {
-            const float fromY = track.y + 6 * s;
+        {
+            const float fromY = track.y + (track.below ? -7 : 6) * s;
             const float centre = plot_.X + track.left + track.width * 0.5f;
             const float left = std::max(plot_.X, rawLeft), right = std::min(plot_.GetRight(), rawRight);
             const float fraction = (static_cast<float>(leaderIndex++) + 0.5f) / std::max(1.f, float(tracks.size()));
-            const float branchY = fromY + (plot_.Y - fromY) * (0.23f + 0.54f * fraction);
+            const float branchY = track.below
+                ? fromY + (attachment - fromY) * (0.23f + 0.54f * fraction)
+                : fromY + std::max(0.f, attachment - 37 * s - fromY) * fraction;
             g.DrawLine(&leader, centre, fromY, centre, branchY);
             g.DrawLine(&leader, std::min(left, centre), branchY, std::max(right, centre), branchY);
-            g.DrawLine(&leader, left, branchY, left, plot_.Y);
-            g.DrawLine(&leader, right, branchY, right, plot_.Y);
+            g.DrawLine(&leader, left, branchY, left, attachment);
+            g.DrawLine(&leader, right, branchY, right, attachment);
         }
     }
+    g.Restore(leaders);
     for (const auto& track : tracks) {
-        if (track.row >= rowCount) break;
+        if (track.row >= 8) break;
         const auto& run = runs_[track.index];
         const float left = plot_.X + track.left;
         const float trackY = track.y;
         Gdiplus::SolidBrush face(Gdiplus::Color(250, 255, 255, 255));
         g.FillRectangle(&face, left, trackY - 7 * s, track.width, 13 * s);
-        const auto colour = sweepRunColour(run.sweepId);
+        const auto colour = colours.at(run.sweepId);
         Gdiplus::Pen pending(Gdiplus::Color(150, 111, 122, 135), 2 * s);
         Gdiplus::Pen published(colour, 2 * s);
         const float start = left + 3 * s, end = std::max(start, left + track.width - 3 * s);
@@ -603,7 +690,9 @@ void SweepPlot::drawStripLabels(Gdiplus::Graphics& g, const std::vector<RunTrack
         }
         const auto card = g.Save();
         g.SetClip(Gdiplus::RectF(left, trackY - 7 * s, track.width, 12 * s), Gdiplus::CombineModeIntersect);
-        plainText(g, utf16(run.label), left + track.width * 0.5f, trackY - 2 * s, text, kInk,
+        if (interactive_) labels_.plain(g, utf16(run.label), left + track.width * 0.5f, trackY - 2 * s, text, colour,
+            Gdiplus::StringAlignmentCenter);
+        else plainText(g, utf16(run.label), left + track.width * 0.5f, trackY - 2 * s, text, colour,
             Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter);
         g.Restore(card);
     }
@@ -623,8 +712,10 @@ void SweepPlot::drawStripLabels(Gdiplus::Graphics& g, const std::vector<RunTrack
         const float w = measurePlain(g, label, text) + 8 * s, h = 15 * s;
         const float left = std::clamp(x - w / 2, plot_.X + 1, std::max(plot_.X + 1, plot_.GetRight() - w - 1));
         if (left < lastPill + 3 * s) continue;
-        lastPill = left + w;
         const Gdiplus::RectF pill(left, pillY + 3 * s, w, h);
+        if (std::any_of(axisText.begin(), axisText.end(), [&](const auto& bounds) { return bounds.IntersectsWith(pill); }))
+            continue;
+        lastPill = left + w;
         Gdiplus::GraphicsPath path; roundRect(path, pill, 4 * s);
         Gdiplus::SolidBrush face(Gdiplus::Color(225, 255, 255, 255)); g.FillPath(&face, &path);
         Gdiplus::Pen border(job->failed ? palette.failing : palette.running, 1.0f * s); g.DrawPath(&border, &path);
@@ -764,7 +855,7 @@ void SweepPlot::drawPoints(Gdiplus::Graphics& g, std::uint32_t* pixels, int stri
     if (sweepData_) drawLodPoints(g, pixels, stride);
 }
 
-void SweepPlot::drawAxes(Gdiplus::Graphics& g) {
+void SweepPlot::drawAxes(Gdiplus::Graphics& g, std::vector<Gdiplus::RectF>& horizontalText) {
     const float s = scale_, tick = 12 * s;
     const auto smoothing = g.GetSmoothingMode();
     g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
@@ -774,6 +865,10 @@ void SweepPlot::drawAxes(Gdiplus::Graphics& g) {
     tickFormat.SetLineAlignment(Gdiplus::StringAlignmentCenter);
     tickFormat.SetFormatFlags(Gdiplus::StringFormatFlagsNoWrap);
     const auto tickText = [&](const std::wstring& label, float x, float y, Gdiplus::StringAlignment alignment) {
+        if (interactive_) {
+            labels_.plain(g, label, alignment == Gdiplus::StringAlignmentFar ? x + 400 : x, y, tick, kSub, alignment);
+            return;
+        }
         tickFormat.SetAlignment(alignment);
         const Gdiplus::RectF labelArea(x - 400, y - 40, 800, 80);
         g.DrawString(label.c_str(), -1, &tickFont, labelArea, &tickFormat, &tickInk);
@@ -788,7 +883,12 @@ void SweepPlot::drawAxes(Gdiplus::Graphics& g) {
             label = std::abs(v) < 1e-9 ? sweepNumberText(*accumulation_, 7)
                 : (v < 0 ? L"\u2212" : L"+") + std::wstring(L"1e") + sweepNumberText(decades, decimals(xs));
         }
-        tickText(label, x, bottom + 14 * s, Gdiplus::StringAlignmentCenter);
+        const float tickY = top - 10 * s;
+        if (!runs_.empty() || !jobs_.empty()) {
+            const float width = measurePlain(g, label, tick) + 4 * s;
+            horizontalText.emplace_back(x - width / 2, tickY - 8 * s, width, 16 * s);
+        }
+        tickText(label, x, tickY, Gdiplus::StringAlignmentCenter);
     });
     forSweepTicks(view_.y0, view_.y1, plot_.Height + 10 * s, 60 * s, [&](double v, double ys) {
         const float y = static_cast<float>(top + (view_.y1 - v) / (view_.y1 - view_.y0) * plot_.Height);
@@ -803,9 +903,19 @@ void SweepPlot::drawAxes(Gdiplus::Graphics& g) {
         ? L"\\text{log scale: }" + utf16(sweepMathSymbol(xLabel_)) + L" - " + utf16(sweepMathSymbol(xLabel_)) + L"_{\\infty}"
         : xLabel_ == "gamma" ? L"\\text{Normalized driving amplitude }\\gamma"
         : utf16(sweepMathLabel(xLabel_));
-    const auto yName = yLabel_ == "theta (wrapped)" ? L"\\text{Wrapped angle }\\theta\\text{ (rad)}"
+    const auto yName = yLabel_ == "theta (wrapped)" ? L"\\text{Angle }\\theta\\text{ (rad)}"
                                                    : utf16(sweepMathLabel(yLabel_));
-    drawMathTextPixels(g, xName, {left, bottom + 23 * s, plot_.Width, 22 * s},
+    const float titleTop = top - 36 * s;
+    if (!runs_.empty() || !jobs_.empty()) {
+        const auto textSize = measureMathTextPixels(g, xName, 14 * s);
+        const float width = std::min(plot_.Width, textSize.Width + 8 * s);
+        horizontalText.emplace_back(left + (plot_.Width - width) / 2, titleTop, width, 18 * s);
+    }
+    if (interactive_) {
+        labels_.math(g, xName, {left, titleTop, plot_.Width, 18 * s}, 14 * s, kInkRef, Gdiplus::StringAlignmentCenter);
+        labels_.math(g, yName, {left - 74 * s, top, 20 * s, plot_.Height}, 14 * s, kInkRef, Gdiplus::StringAlignmentCenter, true);
+    } else {
+    drawMathTextPixels(g, xName, {left, titleTop, plot_.Width, 18 * s},
                        14 * s, kInkRef, Gdiplus::StringAlignmentCenter);
     const auto labelTransform = g.Save();
     g.TranslateTransform(left - 64 * s, top + plot_.Height / 2);
@@ -813,6 +923,7 @@ void SweepPlot::drawAxes(Gdiplus::Graphics& g) {
     drawMathTextPixels(g, yName, {-plot_.Height / 2, -10 * s, plot_.Height, 20 * s}, 14 * s,
                        kInkRef, Gdiplus::StringAlignmentCenter);
     g.Restore(labelTransform);
+    }
     if (box_) {
         Gdiplus::Pen dashed(kAccent, 1.0f * s);
         const Gdiplus::REAL pattern[]{4.0f, 3.0f};
@@ -827,31 +938,6 @@ void SweepPlot::drawAxes(Gdiplus::Graphics& g) {
         }
         g.DrawRectangle(&dashed, bx, by, ex - bx, ey - by);
     }
-}
-
-void SweepPlot::drawReadout(Gdiplus::Graphics& g, const Gdiplus::RectF& strip, std::size_t visible) {
-    const float s = scale_, text = 13 * s;
-    const auto gamma = utf16(sweepMathSymbol(xLabel_)), theta = utf16(sweepMathSymbol(yLabel_));
-    const double span = view_.x1 - view_.x0;
-    const int rd = decimals(span / 10) + 1;
-    const double p0 = parameterOf(view_.x0), p1 = parameterOf(view_.x1);
-    const int pd = decimals(std::max(std::abs(p1 - p0), 1e-12) / 10) + 1;
-    std::wstring line = gamma + L" " + sweepNumberText(p0, logAxis_ ? pd : rd) + L" to " + sweepNumberText(p1, logAxis_ ? pd : rd)
-        + L"  \u00b7  " + sweepCountText(visible) + L" points in view";
-    if (detailPending()) line = gamma + L" " + sweepNumberText(p0, rd) + L" to " + sweepNumberText(p1, rd) + L"  \u00b7  refining detail";
-    if (raster_ && !raster_->error.empty()) line += L"  \u00b7  " + utf16(raster_->error);
-    if (cursor_ && plot_.Contains(static_cast<float>(cursor_->x), static_cast<float>(cursor_->y))) {
-        const double period = figure_ ? figure_->sweepWrapPeriod : 0;
-        line = gamma + L" = " + sweepNumberText(parameterOf(dataX(cursor_->x)), logAxis_ ? 10 : decimals(span / 1000)) + L", " + theta + L" = "
-            + sweepNumberText(sweepWrappedValue(dataY(cursor_->y), -period / 2, period),
-                decimals((view_.y1 - view_.y0) / 1000)) + L"  \u00b7  " + line;
-    }
-    if (!notice_.empty()) line = L"\\text{" + notice_ + L"}";
-    if (selectSweep_) line = L"\\text{Drag horizontally to select a sweep range. Esc cancels.}";
-    const Gdiplus::RectF left(strip.X + 10 * s, strip.Y, strip.Width * 0.62f, strip.Height);
-    drawMathTextPixels(g, line, left, text, kSubRef);
-    drawReadoutTitle(g, {strip.X + strip.Width * 0.6f, strip.Y, strip.Width * 0.4f - 10 * s, strip.Height}, text);
-    (void)kInk;
 }
 
 void drawSweepFigure(Gdiplus::Graphics& graphics, const Figure& figure, const Gdiplus::RectF& card,

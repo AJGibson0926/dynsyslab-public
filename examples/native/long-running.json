@@ -5,10 +5,13 @@
     "experiments/rpe-coordinate-dynamics/study.json",
     "experiments/rpe-echo-jet-klqr-rediscovery/20kpa.json",
     "experiments/rpe-klqe/echo-to-state.json",
+    "experiments/rpe-psi-pushforward/psi-pushforward.json",
     "experiments/rpe-viscous-klqr-multisine/base-r-eigenfunction-views.json",
     "experiments/rpe-viscous-klqr-multisine/base-r.json",
     "experiments/rpe-viscous-klqr-multisine/echo-jet.json",
     "experiments/rpe-viscous-klqr-multisine/xi4-history-exact.json",
-    "experiments/rpe-viscous-klqr-multisine/xi4-history-regressed.json"
+    "experiments/rpe-viscous-klqr-multisine/xi4-history-regressed.json",
+    "pendulum-cascade-sweep.json",
+    "pendulum-multistart-sweep.json"
   ]
 }

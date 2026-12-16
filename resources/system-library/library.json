@@ -1,0 +1,247 @@
+{
+ "schema": "dynsyslab.system-library/v1",
+ "note": "The Solver's system library. Each system's description is <system>.md beside this file and references.txt holds the citations. The app reads these files when it shows them and again whenever they change, so edits appear without rebuilding. Sections are shown in this order; a section is a family of equations and an optional class within it. Systems are listed in this order within their class; a system not listed here goes to its family's last section.",
+ "class_note": "A Hamiltonian system with one degree of freedom is integrable: its energy is the one invariant it needs. Kepler, Euler's top and the Toda chain have enough further invariants (Arnold, Mathematical Methods of Classical Mechanics, ch. 10; Flaschka, Phys. Rev. B 9, 1924 (1974)). The Fermi-Pasta-Ulam-Tsingou chain and Henon-Heiles are close to integrable systems at low energy (Henon and Heiles, Astron. J. 69, 73 (1964)).",
+ "sections": [
+  {
+   "family": "map",
+   "class": "",
+   "family_title": "Discrete-time maps",
+   "title": ""
+  },
+  {
+   "family": "lattice",
+   "class": "",
+   "family_title": "Lattice and spin models",
+   "title": ""
+  },
+  {
+   "family": "ode",
+   "class": "integrable",
+   "family_title": "Ordinary differential equations (ODEs)",
+   "title": "Integrable Hamiltonian systems"
+  },
+  {
+   "family": "ode",
+   "class": "nonintegrable",
+   "family_title": "Ordinary differential equations (ODEs)",
+   "title": "Nearly integrable and chaotic Hamiltonian systems"
+  },
+  {
+   "family": "ode",
+   "class": "oscillator",
+   "family_title": "Ordinary differential equations (ODEs)",
+   "title": "Damped and driven oscillators"
+  },
+  {
+   "family": "ode",
+   "class": "bubble",
+   "family_title": "Ordinary differential equations (ODEs)",
+   "title": "Bubble dynamics"
+  },
+  {
+   "family": "ode",
+   "class": "cycle",
+   "family_title": "Ordinary differential equations (ODEs)",
+   "title": "Limit cycles, synchronization and excitable cells"
+  },
+  {
+   "family": "ode",
+   "class": "attractor",
+   "family_title": "Ordinary differential equations (ODEs)",
+   "title": "Dissipative chaotic flows"
+  },
+  {
+   "family": "ode",
+   "class": "normal_form",
+   "family_title": "Ordinary differential equations (ODEs)",
+   "title": "Bifurcation normal forms and solvable models"
+  },
+  {
+   "family": "ode",
+   "class": "",
+   "family_title": "Ordinary differential equations (ODEs)",
+   "title": "Other"
+  },
+  {
+   "family": "dde",
+   "class": "",
+   "family_title": "Delay differential equations (DDEs)",
+   "title": ""
+  },
+  {
+   "family": "pde",
+   "class": "parabolic",
+   "family_title": "Partial differential equations (PDEs)",
+   "title": "Parabolic (diffusion)"
+  },
+  {
+   "family": "pde",
+   "class": "hyperbolic",
+   "family_title": "Partial differential equations (PDEs)",
+   "title": "Hyperbolic (waves and transport)"
+  },
+  {
+   "family": "pde",
+   "class": "elliptic",
+   "family_title": "Partial differential equations (PDEs)",
+   "title": "Elliptic (equilibrium)"
+  },
+  {
+   "family": "pde",
+   "class": "dispersive",
+   "family_title": "Partial differential equations (PDEs)",
+   "title": "Dispersive"
+  },
+  {
+   "family": "pde",
+   "class": "",
+   "family_title": "Partial differential equations (PDEs)",
+   "title": "Other"
+  },
+  {
+   "family": "misc",
+   "class": "",
+   "family_title": "Miscellaneous",
+   "title": ""
+  }
+ ],
+ "systems": [
+  {
+   "id": "harmonic_oscillator",
+   "class": "integrable"
+  },
+  {
+   "id": "cosh_oscillator",
+   "class": "integrable"
+  },
+  {
+   "id": "isotonic_oscillator",
+   "class": "integrable"
+  },
+  {
+   "id": "morse_oscillator",
+   "class": "integrable"
+  },
+  {
+   "id": "poschl_teller",
+   "class": "integrable"
+  },
+  {
+   "id": "radial_twist",
+   "class": "integrable"
+  },
+  {
+   "id": "three_leaf_hamiltonian_clover",
+   "class": "integrable"
+  },
+  {
+   "id": "kepler_planar",
+   "class": "integrable"
+  },
+  {
+   "id": "euler_top",
+   "class": "integrable"
+  },
+  {
+   "id": "toda_lattice",
+   "class": "integrable"
+  },
+  {
+   "id": "henon_heiles",
+   "class": "nonintegrable"
+  },
+  {
+   "id": "fput",
+   "class": "nonintegrable"
+  },
+  {
+   "id": "coupled_duffing_hamiltonian",
+   "class": "nonintegrable"
+  },
+  {
+   "id": "double_pendulum",
+   "class": "nonintegrable"
+  },
+  {
+   "id": "spring_coupled_pendulums",
+   "class": "nonintegrable"
+  },
+  {
+   "id": "nonlinear_pendulum",
+   "class": "oscillator"
+  },
+  {
+   "id": "duffing",
+   "class": "oscillator"
+  },
+  {
+   "id": "triple_well_duffing",
+   "class": "oscillator"
+  },
+  {
+   "id": "rpe",
+   "class": "bubble"
+  },
+  {
+   "id": "reddy_szeri",
+   "class": "bubble"
+  },
+  {
+   "id": "marmottant",
+   "class": "bubble"
+  },
+  {
+   "id": "liu",
+   "class": "bubble"
+  },
+  {
+   "id": "van_der_pol",
+   "class": "cycle"
+  },
+  {
+   "id": "radial_limit_cycle",
+   "class": "cycle"
+  },
+  {
+   "id": "kuramoto",
+   "class": "cycle"
+  },
+  {
+   "id": "hodgkin_huxley",
+   "class": "cycle"
+  },
+  {
+   "id": "hindmarsh_rose",
+   "class": "cycle"
+  },
+  {
+   "id": "lorenz",
+   "class": "attractor"
+  },
+  {
+   "id": "rossler",
+   "class": "attractor"
+  },
+  {
+   "id": "chua",
+   "class": "attractor"
+  },
+  {
+   "id": "cubic_bifurcation",
+   "class": "normal_form"
+  },
+  {
+   "id": "quadratic_saddle_node",
+   "class": "normal_form"
+  },
+  {
+   "id": "quadratic_triangular",
+   "class": "normal_form"
+  },
+  {
+   "id": "heat_equation_1d",
+   "class": "parabolic"
+  }
+ ]
+}

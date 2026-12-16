@@ -1,0 +1,15 @@
+{
+  "schema": "dynsyslab.analytic-query/v1",
+  "operation": "interval_map_diagram",
+  "map": {
+    "name": "circle_map",
+    "parameters": {
+      "k": 1
+    }
+  },
+  "parameter": "omega",
+  "first": 0,
+  "last": 1,
+  "points": 400,
+  "samples": 100
+}

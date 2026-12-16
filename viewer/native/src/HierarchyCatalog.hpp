@@ -2,6 +2,7 @@
 
 #include "dynsyslab_viewer/Model.hpp"
 #include <dynsyslab/core/ArchiveIndex.hpp>
+#include <dynsyslab/core/ArchiveLinks.hpp>
 
 #include <filesystem>
 #include <set>
@@ -13,7 +14,8 @@ void appendHierarchyCatalog(Catalog& catalog, const std::filesystem::path& proje
                             const std::filesystem::path& archiveRoot,
                             std::set<std::string>& ownedSources,
                             const std::vector<dynsyslab::core::ArchiveIndexEntry>*
-                                indexEntries = nullptr);
+                                indexEntries = nullptr,
+                            const dynsyslab::core::ArchiveLinks* without = nullptr);   // leave out what lies behind links
 
 
 [[nodiscard]] std::filesystem::path resolveHierarchySource(

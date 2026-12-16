@@ -22,7 +22,9 @@ struct ControllerLoopSource {
     std::size_t n{};
 };
 
-// controller / solver / initial_state from the settings, else those the source run recorded; refuses laws with their own state.
-ControllerLoopSource prepareControllerLoopSource(const std::vector<std::filesystem::path>& sources, const dynsyslab::core::json::Value& settings);
+// controller / solver / initial_state from the settings, else those the source run recorded. A law with states of its own
+// (integral action, PID, KPID) is accepted when `dynamicLaw` is set and then read through setup.frozenFeedback.
+ControllerLoopSource prepareControllerLoopSource(const std::vector<std::filesystem::path>& sources, const dynsyslab::core::json::Value& settings,
+                                                 bool dynamicLaw = false);
 
 }  // namespace dynsyslab::workflow::postprocess_detail

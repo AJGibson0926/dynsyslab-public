@@ -19,41 +19,34 @@ std::wstring coordinates(const Figure& figure, const CurveProbe& probe) {
     return text.str();
 }
 
+// The coordinates as plain text beside the dot, on no backing: they cover as little of the data as text can.
 void tooltip(Gdiplus::Graphics& graphics, const Figure& figure, const PlotTransform& transform,
              const CurveProbe& probe, const theme::Fonts& fonts) {
-    constexpr float height = 28.0f, gap = 10.0f;
-    const float desiredWidth = probe.z ? 240.0f : 178.0f;
-    const float width = std::max(1.0f,
-        std::min(desiredWidth, static_cast<float>(transform.width)));
-    float left = static_cast<float>(probe.pixelX) + gap;
-    float top = static_cast<float>(probe.pixelY) - height - gap;
-    const float right = static_cast<float>(transform.left + transform.width);
-    const float bottom = static_cast<float>(transform.top + transform.height);
-    if (left + width > right) left = static_cast<float>(probe.pixelX) - width - gap;
-    if (top < transform.top) top = static_cast<float>(probe.pixelY) + gap;
-    left = std::clamp(left, static_cast<float>(transform.left),
-                      std::max(static_cast<float>(transform.left), right - width));
-    top = std::clamp(top, static_cast<float>(transform.top),
-                     std::max(static_cast<float>(transform.top), bottom - height));
-    Gdiplus::SolidBrush fill(theme::color(theme::panelRaised, 242));
-    Gdiplus::Pen outline(theme::color(theme::accent, 220), 1.0f);
-    const Gdiplus::RectF area(left, top, width, height);
-    graphics.FillRectangle(&fill, area); graphics.DrawRectangle(&outline, area);
     HDC dc = graphics.GetHDC(); Gdiplus::Font font(dc, fonts.caption);
     graphics.ReleaseHDC(dc);
-    Gdiplus::SolidBrush textBrush(theme::color(theme::text));
-    Gdiplus::StringFormat format;
-    format.SetAlignment(Gdiplus::StringAlignmentCenter);
-    format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
     const auto label = coordinates(figure, probe);
-    graphics.DrawString(label.c_str(), -1, &font, area, &format, &textBrush);
+    Gdiplus::RectF size;
+    graphics.MeasureString(label.c_str(), -1, &font, Gdiplus::PointF(0, 0), &size);
+    constexpr float gap = 6.0f;
+    float left = static_cast<float>(probe.pixelX) + gap;
+    float top = static_cast<float>(probe.pixelY) - size.Height - 2.0f;
+    const float right = static_cast<float>(transform.left + transform.width);
+    const float bottom = static_cast<float>(transform.top + transform.height);
+    if (left + size.Width > right) left = static_cast<float>(probe.pixelX) - size.Width - gap;
+    if (top < transform.top) top = static_cast<float>(probe.pixelY) + 2.0f;
+    left = std::clamp(left, static_cast<float>(transform.left), std::max(static_cast<float>(transform.left), right - size.Width));
+    top = std::clamp(top, static_cast<float>(transform.top), std::max(static_cast<float>(transform.top), bottom - size.Height));
+    Gdiplus::SolidBrush textBrush(theme::color(theme::plotText));
+    graphics.DrawString(label.c_str(), -1, &font, Gdiplus::PointF(left, top), &textBrush);
 }
 
 }  // namespace
 
+std::wstring probeCoordinates(const Figure& figure, const CurveProbe& probe) { return coordinates(figure, probe); }
+
 void drawCurveProbe(Gdiplus::Graphics& graphics, const Figure& figure,
                     const PlotTransform& transform, const CurveProbe& probe,
-                    bool pinned, const theme::Fonts& fonts) {
+                    bool pinned, const theme::Fonts& fonts, bool selected) {
     const auto color = probe.traceIndex < figure.traces.size()
         ? plotSeriesColor(figure.traces[probe.traceIndex], probe.traceIndex)
         : theme::color(theme::accent);
@@ -68,6 +61,10 @@ void drawCurveProbe(Gdiplus::Graphics& graphics, const Figure& figure,
     const float radius = pinned ? 4.2f : 3.5f;
     graphics.FillEllipse(&fill, x - radius, y - radius, radius * 2, radius * 2);
     graphics.DrawEllipse(&ring, x - radius, y - radius, radius * 2, radius * 2);
+    if (selected) {   // Delete, or the point's own menu, removes it
+        Gdiplus::Pen mark(theme::color(theme::accent), 1.6f);
+        graphics.DrawEllipse(&mark, x - 7.5f, y - 7.5f, 15.0f, 15.0f);
+    }
     if (pinned) tooltip(graphics, figure, transform, probe, fonts);
 }
 

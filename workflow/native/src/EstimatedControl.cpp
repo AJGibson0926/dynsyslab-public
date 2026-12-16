@@ -1,5 +1,6 @@
 #include "KlqrAugmentation.hpp"
 #include "EstimatedControl.hpp"
+#include "EstimatorAccuracy.hpp"
 #include "ModelBindingOptions.hpp"
 #include "BalancedTruncationSettings.hpp"
 #include "BilinearCertificateBinding.hpp"
@@ -34,9 +35,10 @@ std::vector<double> square(const json::Value& v,std::size_t n,const char* label)
     return result;
 }
 struct Trace {
-    std::vector<double> time,lifted,output,measured,predicted,innovation,requested,applied,previous;
-    void append(const KoopmanFeedbackSample& sample,double actual) {
+    std::vector<double> time,lifted,output,measured,predicted,innovation,requested,applied,previous,truth;
+    void append(const KoopmanFeedbackSample& sample,double actual,const double* state,std::size_t states) {
         time.push_back(sample.estimate.time);
+        truth.insert(truth.end(),state,state+states);
         const auto add=[](auto& a,const auto& b){a.insert(a.end(),b.begin(),b.end());};
         add(lifted,sample.estimate.lifted);add(output,sample.estimate.output);
         add(measured,sample.measured);add(predicted,sample.estimate.measurement);
@@ -170,7 +172,8 @@ ControllerSetup buildEstimatedController(const json::Value& source,
         stream.derivative=SensorDifferentiator(bound,std::size_t(&stream-&streams->front()));
     }
     const bool shadow=static_cast<bool>(appliedOverride);
-    result.policy.value=[streams,sensor=std::move(sensor),lowLimit,highLimit,window,lift,liftModel,p,
+    const std::size_t states=system.descriptor().stateDimension;
+    result.policy.value=[streams,states,sensor=std::move(sensor),lowLimit,highLimit,window,lift,liftModel,p,
         appliedOverride=std::move(appliedOverride)](
         std::size_t trajectory,double time,const double* state) {
         auto& stream=streams->at(trajectory);
@@ -186,11 +189,13 @@ ControllerSetup buildEstimatedController(const json::Value& source,
         // applied_controller (shadow mode): the plant receives the reference drive instead; the
         // KLQE predicts with that drive and the KLQR command is only archived (commanded_input).
         if(appliedOverride)applied=appliedOverride(trajectory,time,state);
-        stream.trace.append(sample,applied);stream.applied=applied;
+        stream.trace.append(sample,applied,state,states);stream.applied=applied;
         return applied;
     };
     result.appendDiagnostics=[streams,design,n,p](std::size_t trajectory,core::NpzRecord& archive) {
-        streams->at(trajectory).trace.store(archive);
+        const auto& trace=streams->at(trajectory).trace;
+        trace.store(archive);
+        storeEstimatorAccuracy(design,trace.truth,trace.output,trace.time.size(),archive);
         storeKlqrReduction(streams->at(trajectory).feedback->controller(),archive);
         archive.arrays["estimator_gain"]=core::NpyArray::fromDoubles({n,p},design.solution.gain);
         archive.arrays["observer_poles"]=core::NpyArray::fromComplex({n},design.solution.observerPoles);

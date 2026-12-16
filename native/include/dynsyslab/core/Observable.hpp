@@ -80,6 +80,8 @@ public:
         ObservableJacobianBackend backend = ObservableJacobianBackend::automatic,
         double relativeStep = 1.0e-6) const;
     [[nodiscard]] std::vector<double> evaluateReal(const double* state) const;
+    // Values and Jacobian (outputs x states) of a real observable; formulas give both in one pass.
+    void evaluateWithJacobian(const double* state, std::vector<double>& values, std::vector<double>& jacobian) const;
     [[nodiscard]] std::vector<double> evaluateRealBatch(
         const std::vector<double>& states, std::size_t samples) const;
 
@@ -130,6 +132,7 @@ private:
     std::size_t outputDimension_{};
     Evaluator evaluator_;
     Jacobian analyticJacobian_;
+    AnalyticExpression::RealFunction valuesAndJacobian_;  // values, then partials; empty when they are evaluated apart
     std::vector<std::optional<std::size_t>> stateComponents_;
     std::shared_ptr<const FunctionRepresentation> representation_;
     std::string representationName_;  // of the default; empty for an evaluator

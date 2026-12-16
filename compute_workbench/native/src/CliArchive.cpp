@@ -4,6 +4,7 @@
 #include <dynsyslab/core/ArchiveAudit.hpp>
 #include <dynsyslab/core/ArchiveDeduplication.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
+#include <dynsyslab/core/ArchiveLinks.hpp>
 #include <dynsyslab/core/ArchiveMaintenance.hpp>
 #include <dynsyslab/core/CampaignCatalog.hpp>
 #include <dynsyslab/core/Json.hpp>
@@ -121,12 +122,19 @@ void archiveCommand(const Arguments& args) {
 }
 
 void storageCommand(const Arguments& args) {
-    constexpr const char* usage = "storage requires list, register, copy, relocate or append";
+    constexpr const char* usage = "storage requires list, remote, register, copy, relocate or append";
     if (args.positional.size() < 2) throw std::invalid_argument(usage);
     const auto& operation = args.positional[1];
     const auto& root = args.archiveRoot;
     if (operation == L"list") {
         std::cout << core::storageLocationsJson(core::storageLocations(root)) << '\n';
+    } else if (operation == L"remote") {
+        json::Value::Array places;
+        for (const auto& place : core::remoteStorage(root))
+            places.push_back(json::Value(json::Value::Object{{"name", json::Value(place.name)},
+                {"root", json::Value(place.root.generic_u8string())}, {"linked_folders", json::Value(static_cast<double>(place.linkedFolders))}}));
+        std::cout << json::dump(json::Value(json::Value::Object{{"schema", json::Value("dynsyslab.remote-storage/v1")},
+            {"places", json::Value(std::move(places))}})) << '\n';
     } else if (operation == L"register") {
         constexpr const char* need = "storage register needs <name> <folder>";
         core::StorageLocation location{core::narrow(positional(args, 2, need).wstring()),

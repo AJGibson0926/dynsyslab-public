@@ -139,7 +139,6 @@ const std::vector<SystemDescriptor>& systemCatalog() {
         const auto shortNames = [](std::vector<SystemDescriptor> catalog) {   // titles' short names
             for (auto& d : catalog) {
                 if (d.identifier == "rpe") d.shortLabel = "RPE";
-                if (d.identifier == "rayleigh-plesset-dimensional-baseline") d.shortLabel = "RPE (dimensional)";
             }
             return catalog;
         };
@@ -154,11 +153,6 @@ const std::vector<SystemDescriptor>& systemCatalog() {
          {"air_glycerol_water_50pct_20c", "Air in 50% glycerol-water at 20 C"},
          {"air_silicone_oil_100cst_25c", "Air in 100 cSt silicone oil at 25 C"},
          {"co2_water_20c", "CO2 in water at 20 C"}, {"co2_honey_25c", "CO2 in honey at 25 C"}}},
-        // The frozen dimensional baseline: the RPE model integrated in SI units
-        // (SystemsRPEBaseline.cpp).
-        {"rayleigh-plesset-dimensional-baseline", "Rayleigh-Plesset (dimensional baseline)", 2,
-         "dimensional", {"radius", "radial_velocity"}, {"R [m]", "dR/dt [m/s]"},
-         {{"air_water_20c", "Air in water at 20 C"}}},
         {"duffing", "Duffing", 2, "dimensionless", {"position", "velocity"},
          {"x", "dx/dt"}, {{"double_well_reference", "Canonical double well"},
          {"hardening_single_well", "Hardening single well"},

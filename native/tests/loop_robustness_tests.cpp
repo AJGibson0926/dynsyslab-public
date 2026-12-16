@@ -70,6 +70,11 @@ void givenControllers() {
         c.inputDelay = delay;
         const auto d = analyzeFeedback(unstable, c);
         check(d.closedLoopUnstablePoles == (delay < pi / 3 / root3 ? 0u : 2u), "unstable plant with delay");
+        // The listed pole is a root of s - 1 + 2 exp(-s T), on the side the count gives.
+        // At either delay the real pole has met the one from -infinity and become a complex pair.
+        check(d.closedLoopPoles.size() == 2, "a delayed loop lists its poles");
+        for (const auto& p : d.closedLoopPoles) check((p.real() > 0) == (d.closedLoopUnstablePoles > 0), "the listed poles agree with the count");
+        for (const auto& p : d.closedLoopPoles) check(std::abs(p - 1.0 + 2.0 * std::exp(-p * delay)) < 1e-9, "pole of the delayed loop");
     }
     // Integrator P = 1/s with K = 1: delay margin pi / 2, counted with the indented origin.
     for (double delay : {1.5, 1.65}) {
@@ -77,6 +82,14 @@ void givenControllers() {
         c.inputDelay = delay;
         const auto d = analyzeFeedback(ss({0}, {1}, {1}, 1), c);
         check(d.closedLoopUnstablePoles == (delay < pi / 2 ? 0u : 2u), "integrator plant with delay");
+    }
+    // Slow integral action K_i / s beside a large proportional gain: (50 s + K_i) / (s (s + 1)). The proportional part hides the
+    // integrator until far below the corner; the count must close all the same (either sign of K_i: the slow pole is about -K_i / 51).
+    for (double integral : {1.0, 0.05, -0.05}) {
+        auto c = staticController({1});
+        c.inputDelay = 0.001;
+        const auto d = analyzeFeedback(ss({0, 1, 0, -1}, {0, 1}, {integral, 50}, 2), c);
+        check(d.closedLoopUnstablePoles == (integral > 0 ? 0u : 1u), "integrator hidden by the proportional gain");
     }
     // Root locus of 1/(s+1)^3: stable up to k = 8.
     const auto cubic = transferFunctionModel({1}, {1, 3, 3, 1});

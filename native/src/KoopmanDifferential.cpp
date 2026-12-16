@@ -4,28 +4,39 @@
 namespace dynsyslab::core {
 // Chain rule on the existing frozen observable and polynomial contracts.
 // See Goswami/Paley (CDC 2017), lifted input map; no new derivative backend.
-std::vector<std::complex<double>>
-KoopmanModel::stateJacobian(const double *x) const {
+void KoopmanModel::evaluateWithJacobian(
+    const double *x, std::vector<std::complex<double>> &values,
+    std::vector<std::complex<double>> &jacobian) const {
   if (requiresExternalCoordinates())
     throw std::invalid_argument(
         "Instantaneous state Jacobian is unavailable for history coordinates");
   if (scattered_) {
     if (!scattered_->data().coordinateObservable.empty())
       throw std::logic_error("an observable-bound scattered KROM has no state Jacobian");
-    return scattered_->gradient(x);
+    values = evaluate(x);
+    jacobian = scattered_->gradient(x);
+    return;
   }
-  const auto q = coordinateObservable().evaluateReal(x);
-  const auto h = coordinateObservable().jacobian(x);
-  const auto d = stateDimension(), k = coordinateDimension(),
-             m = liftedDimension();
-  std::vector<std::complex<double>> result(m * d);
-  for (std::size_t i = 0; i < m; ++i) {
-    const auto row = expansion().gradient(i, q.data());
-    for (std::size_t a = 0; a < d; ++a)
-      for (std::size_t b = 0; b < k; ++b)
-        result[i * d + a] += row[b] * h[b * d + a];
+  const auto d = stateDimension(), k = coordinateDimension(), m = liftedDimension();
+  if (coordinates().isPhysicalState()) {
+    expansion().evaluate(x, values, jacobian);
+    return;
   }
-  return result;
+  std::vector<double> q, h;
+  coordinateObservable().evaluateWithJacobian(x, q, h);
+  std::vector<std::complex<double>> rows;
+  expansion().evaluate(q.data(), values, rows);
+  jacobian.assign(m * d, {});
+  for (std::size_t i = 0; i < m; ++i)
+    for (std::size_t b = 0; b < k; ++b)
+      for (std::size_t a = 0; a < d; ++a)
+        jacobian[i * d + a] += rows[i * k + b] * h[b * d + a];
+}
+std::vector<std::complex<double>>
+KoopmanModel::stateJacobian(const double *x) const {
+  std::vector<std::complex<double>> values, jacobian;
+  evaluateWithJacobian(x, values, jacobian);
+  return jacobian;
 }
 std::vector<double> KoopmanModel::stateJacobianSplit(const double *x) const {
   const auto complex = stateJacobian(x);

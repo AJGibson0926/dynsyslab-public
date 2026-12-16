@@ -26,6 +26,7 @@ public:
     }
 
     void resetRuntimeState() override { model_->resetRuntimeState(); }
+    [[nodiscard]] bool hasRuntimeState() const override { return model_->hasRuntimeState(); }
     const SystemDescriptor& descriptor() const override { return descriptor_; }
     const SystemConfiguration& configuration() const override { return configuration_; }
     std::vector<double> initialState() const override { return physical(model_->initialState()); }

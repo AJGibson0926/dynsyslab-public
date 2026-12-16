@@ -1,6 +1,7 @@
 // Running chunk jobs and sweep progress from status files (SweepActivity.hpp).
 #include "SweepActivity.hpp"
 #include "Sweep3D.hpp"
+#include "DocumentPayload.hpp"
 
 #include <dynsyslab/core/JobStore.hpp>
 #include <dynsyslab/core/CampaignRegistry.hpp>
@@ -22,6 +23,16 @@ namespace json = dynsyslab::core::json;
 namespace fs = std::filesystem;
 
 constexpr double kStaleSeconds = 120.0;   // the queue's own rule for a remote worker's heartbeat
+
+void accumulateEta(Figure::SweepEta& eta, const Figure::SweepRun& run) {
+    if (!run.workers) return;
+    ++eta.active;
+    if (!std::isfinite(run.eta) || run.eta < 0) return;
+    // Each sweep's estimate already reflects its observed rate while other
+    // work runs. Use the latest estimated finish across the concurrent sweeps.
+    eta.seconds = std::max(eta.seconds, run.eta);
+    ++eta.estimated;
+}
 
 std::string axisKey(const json::Value& status) {
     const auto& sweep = status.at("sweep");
@@ -177,8 +188,10 @@ void addStatus(Figure& figure, const json::Value& status, const std::string& loc
     const auto& workers = status.at("workers").array();
     const bool paused = counts && counts->paused && !counts->queued && !counts->running;
     const auto stopped = counts ? counts->failed + counts->quarantined : 0;
+    // Every submitted chunk is done but the plan has more: the submission was cut short (SweepStatus.cpp).
+    const bool unsubmitted = workers.empty() && state == "incomplete";
     if (workers.empty() && !paused && !stopped &&
-        state != "queued" && state != "running" && state != "stalled") return;
+        !unsubmitted && state != "queued" && state != "running" && state != "stalled") return;
     const auto& axes = status.at("sweep").at("axes").array();
     if (axes.empty()) return;
     const auto& axis = axes.front();
@@ -256,6 +269,7 @@ void addStatus(Figure& figure, const json::Value& status, const std::string& loc
     run.fraction = total > 0 ? published / total : 0.0;
     run.eta = status.at("eta_seconds").number(-1.0);
     run.chunks = workers.size();
+    if (counts) run.priority = counts->pendingPriority.value_or(0);
     run.workers = names.size();
     run.x0 = *min - half; run.x1 = *max + half;
     run.published = publishedRanges(status, coordinates);
@@ -264,6 +278,10 @@ void addStatus(Figure& figure, const json::Value& status, const std::string& loc
         run.status = std::to_string(attention) + (attention == 1 ? " chunk needs attention" : " chunks need attention");
     }
     else if (paused) { run.status = "paused"; run.eta = -1.0; }
+    else if (unsubmitted) {
+        run.status = "stopped: " + std::to_string(static_cast<long long>(total - published)) + " points not submitted";
+        run.eta = -1.0;
+    }
     else if (state == "stalled") run.status = "stalled";
     else if (state == "queued") run.status = "queued";
     figure.sweepRuns.push_back(run);
@@ -275,12 +293,17 @@ void addSweepActivitySnapshot(Figure& figure, const json::Value& status, const f
     if (!root.empty()) figure.sweepQueueDatabase = (root / L"job_manager" / L"state.sqlite").u8string();
     try {
         addStatus(figure, status, dynsyslab::core::currentHost(), nullptr, nullptr);
+        for (const auto& run : figure.sweepRuns) accumulateEta(figure.sweepPageEta, run);
+        figure.sweepSystemEta = figure.sweepPageEta;
     } catch (const std::exception&) {}
 }
 
 void addSweepActivity(Figure& figure, const json::Value& status, const fs::path& root, bool group,
-                      const std::string& localHost, const SweepSheetCatalog* sheet) {
+                      const std::string& localHost, const SweepSheetCatalog* sheet, bool allSheets,
+                      SweepSchedulerSnapshot* scheduler) {
     try {
+        figure.sweepPageEta = {};
+        figure.sweepSystemEta = {};
         const auto host = localHost.empty() ? dynsyslab::core::currentHost() : localHost;
         std::optional<RemoteWorkers> live;
         std::map<std::string, dynsyslab::core::JobArrayCounts> counts;
@@ -295,23 +318,87 @@ void addSweepActivity(Figure& figure, const json::Value& status, const fs::path&
                 for (auto& array : store.arrayCounts()) counts.emplace(array.arrayId, std::move(array));
             } catch (const std::exception&) {}
         }
-        const auto add = [&](const json::Value& document) {
+        const auto add = [&](Figure& target, const json::Value& document) {
             const auto array = counts.find("array-" + document.at("sweep_id").string());
-            addStatus(figure, live ? withCurrentLeases(document, *live) : document, host,
+            addStatus(target, live ? withCurrentLeases(document, *live) : document, host,
                 registry ? &*registry : nullptr, array == counts.end() ? nullptr : &array->second);
         };
-        if (!group || root.empty()) { add(status); return; }
+        const auto observe = [&](const json::Value& document) {
+            if (!scheduler) return;
+            const auto id = document.at("sweep_id").string();
+            if (id.empty()) return;
+            auto& entry = scheduler->sweeps[id];
+            entry.label = document.at("label").string(id);
+            entry.state = document.at("state").string();
+            const auto& points = document.at("points");
+            entry.publishedPoints = static_cast<std::size_t>(std::max(0., points.at("done").number()));
+            entry.totalPoints = static_cast<std::size_t>(std::max(0., points.at("total").number()));
+            entry.publishedChunks = static_cast<std::size_t>(std::max(0., document.at("chunks").at("done").number()));
+            const auto track = [&](const json::Value& worker) {
+                const auto age = std::max(worker.at("heartbeat_age_seconds").number(-1.0),
+                    ageOf(worker.at("heartbeat_utc").string()));
+                if (!worker.at("alive").boolean(false) || age > kStaleSeconds) return;
+                ++entry.running;
+                const double total = worker.at("point_count").number();
+                const double done = worker.at("points_done").number() + worker.at("current_point_fraction").number();
+                if (total > 0 && done >= total) ++entry.publishing;
+                const auto job = worker.at("job_id").string();
+                const double attempt = worker.at("attempts").number();
+                if (!job.empty() && attempt > 1) entry.retryAttempts.emplace(job, static_cast<std::size_t>(attempt));
+            };
+            for (const auto& worker : document.at("workers").array())
+                if (!live || worker.at("worker").string().rfind("remote:", 0) != 0) track(worker);
+            if (live) {
+                const auto leases = live->find(id);
+                if (leases != live->end()) for (const auto& worker : leases->second) track(worker);
+            }
+            if (entry.running && entry.state != "completed") entry.state = "running";
+        };
+        if (root.empty()) {
+            observe(status);
+            add(figure, status);
+            for (const auto& run : figure.sweepRuns) accumulateEta(figure.sweepPageEta, run);
+            figure.sweepSystemEta = figure.sweepPageEta;
+            return;
+        }
+        const auto anchorId = status.at("sweep_id").string();
+        const auto systems = sweepSystemsBySettings(root);
+        const auto anchorSystem = sweepSystemIdentifier(status, dynsyslab::core::sweepStatusPath(root, anchorId), &systems);
+        const auto read = [&](const json::Value& document, const fs::path& path, bool sameAxis) {
+            observe(document);
+            const auto id = document.at("sweep_id").string();
+            const bool anchor = id == anchorId;
+            const bool onPage = anchor || (group && sameAxis
+                && (!sheet || sheet->currentSweepIds.empty() || sheet->currentSweepIds.count(id))
+                && (anchorSystem.empty() || sweepSystemIdentifier(document, path, &systems) == anchorSystem));
+            const bool onBoard = onPage || (allSheets && sameAxis && !anchorSystem.empty()
+                && sweepSystemIdentifier(document, path, &systems) == anchorSystem);
+            if (onBoard) {
+                const auto previous = figure.sweepRuns.size();
+                add(figure, document);
+                if (figure.sweepRuns.size() == previous) return;
+                const auto& run = figure.sweepRuns.back();
+                if (onPage) accumulateEta(figure.sweepPageEta, run);
+                accumulateEta(figure.sweepSystemEta, run);
+            } else if (!anchorSystem.empty() && (document.at("state").string() == "running"
+                || !document.at("workers").array().empty() || (live && live->count(id)))
+                && sweepSystemIdentifier(document, path, &systems) == anchorSystem) {
+                Figure activity;
+                add(activity, document);
+                for (const auto& run : activity.sweepRuns) accumulateEta(figure.sweepSystemEta, run);
+            }
+        };
         const auto key = axisKey(status);
         std::error_code error;
         std::vector<fs::path> files;
         for (const auto& entry : fs::directory_iterator(root / L"sweeps", error)) files.push_back(entry.path() / L"status.json");
         std::sort(files.begin(), files.end());
+        read(status, dynsyslab::core::sweepStatusPath(root, anchorId), true);
         for (const auto& file : files) {
             if (!fs::exists(file, error)) continue;
             try {
                 const auto other = json::load(file.wstring());
-                if (axisKey(other) == key && (!sheet || sheet->currentSweepIds.empty()
-                    || sheet->currentSweepIds.count(other.at("sweep_id").string()))) add(other);
+                if (other.at("sweep_id").string() != anchorId) read(other, file, axisKey(other) == key);
             } catch (const std::exception&) {}
         }
         std::stable_partition(figure.sweepRuns.begin(), figure.sweepRuns.end(),

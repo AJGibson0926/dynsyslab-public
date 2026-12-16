@@ -2,6 +2,7 @@
 
 #include "dynsyslab_viewer/Model.hpp"
 
+#include <array>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -38,6 +39,7 @@ struct Plot3DCameraState {
     Plot3DProjection projection = Plot3DProjection::perspective;
     bool boxAxes = false;  // independent per-axis scaling (stem plots)
     bool equalHorizontalAxes = false;
+    double xScale = 1.0, yScale = 1.0, zScale = 1.0;   // of each axis about the middle of the box, on top of the zoom
 
     bool operator==(const Plot3DCameraState& other) const;
     bool operator!=(const Plot3DCameraState& other) const { return !(*this == other); }
@@ -54,6 +56,7 @@ struct Plot3DCameraState {
             state.zoom = 0.7;
             state.projection = Plot3DProjection::orthographic;
         }
+        if (figure.cameraZoom) state.zoom = *figure.cameraZoom;
         return state;
     }
 };
@@ -87,7 +90,10 @@ enum class Plot3DControl {
     zoom_in,
     zoom_out,
     toggle_projection,
-    reset
+    reset,
+    align_x,
+    align_y,
+    align_z
 };
 
 struct Plot3DControlBounds {
@@ -108,10 +114,12 @@ public:
     [[nodiscard]] const Plot3DCameraState& state() const { return state_; }
     void setState(Plot3DCameraState state);
     void reset();
+    void alignAxis(int axis);
     void orbit(double pixelDeltaX, double pixelDeltaY, bool constrainAxis = false);
     void pan(double pixelDeltaX, double pixelDeltaY, const Plot3DViewport& viewport);
     void zoomBy(double factor);
     void zoomAt(double factor, double pixelX, double pixelY, const Plot3DViewport& viewport);
+    void scaleAxes(double x, double y, double z);
     void zoomDrag(double pixelDeltaY);
     void toggleProjection();
     void apply(Plot3DControl control);
@@ -151,10 +159,9 @@ struct Plot3DHeightScale {
     const Plot3DViewport& viewport, std::size_t traceIndex,
     std::size_t segmentIndex, double segmentFraction);
 
-[[nodiscard]] std::vector<Plot3DControlBounds> plot3DControls(
-    const Plot3DViewport& viewport);
-[[nodiscard]] Plot3DControl hitPlot3DControl(
-    const Plot3DViewport& viewport, double x, double y);
-[[nodiscard]] std::string plot3DControlName(Plot3DControl control);
+[[nodiscard]] std::array<Plot3DControlBounds, 4> plot3DOrientationControls(
+    const Plot3DViewport& viewport, float scale = 1.0f);
+[[nodiscard]] Plot3DControl hitPlot3DOrientation(
+    const Plot3DViewport& viewport, double x, double y, float scale = 1.0f);
 
 }  // namespace dsl

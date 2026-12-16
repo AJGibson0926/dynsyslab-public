@@ -1,31 +1,23 @@
 #include "dynsyslab_compute/SolveContextPanel.hpp"
 
 #include "dynsyslab_compute/PanelCommon.hpp"
+#include "dynsyslab_viewer/PointBoard.hpp"
 #include "dynsyslab_viewer/Json.hpp"
 
+#include <dynsyslab/workflow/CurveCluster.hpp>
 #include <dynsyslab/workflow/Solve.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <iomanip>
+#include <numeric>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace dsl::compute {
 namespace {
-
-std::wstring stateText(const dynsyslab::workflow::OdeInitialConditionSet& set,
-                       std::size_t trajectory) {
-    std::wostringstream text;
-    text << L"(" << std::setprecision(7);
-    for (std::size_t axis = 0; axis < set.stateDimension; ++axis) {
-        if (axis) text << L", ";
-        const std::string label = axis < set.stateLabels.size()
-            ? set.stateLabels[axis] : "x" + std::to_string(axis + 1);
-        text << dsl::wide(label) << L" = "
-             << set.values[trajectory * set.stateDimension + axis];
-    }
-    return text.str() + L")";
-}
 
 const dsl::json::Value& clusterSpec(const dsl::json::Value& initial,
                                     std::size_t cluster) {
@@ -37,10 +29,7 @@ const dsl::json::Value& clusterSpec(const dsl::json::Value& initial,
 std::wstring clusterDetail(const dsl::json::Value& job,
                            const dynsyslab::workflow::OdeInitialConditionSet& set,
                            const SolveSystemDraft& draft, std::size_t cluster) {
-    std::size_t members = 0;
-    for (std::size_t trajectory = 0; trajectory < set.trajectoryCount; ++trajectory)
-        if (assignedCluster(trajectory, set.trajectoryCount, draft.clusters) == cluster)
-            ++members;
+    const std::size_t members = firstClusterTrajectory(draft, cluster + 1) - firstClusterTrajectory(draft, cluster);
     const auto& initial = job.at("initial_conditions");
     const auto& spec = clusterSpec(initial, cluster);
     std::wostringstream detail;
@@ -82,8 +71,9 @@ std::shared_ptr<dsl::Payload> clusterInitialConditionPayload(
     points.role = "initial_conditions";
     points.color = "#4FC3F7";
     points.marker = true;
-    for (std::size_t trajectory = 0; trajectory < set.trajectoryCount; ++trajectory) {
-        if (assignedCluster(trajectory, set.trajectoryCount, clusters) != cluster) continue;
+    const auto sizes = dynsyslab::workflow::clusterSizes(job.at("initial_conditions"), set.trajectoryCount);
+    const auto first = std::accumulate(sizes.begin(), sizes.begin() + std::ptrdiff_t(cluster), std::size_t(0));
+    for (std::size_t trajectory = first; trajectory < first + sizes.at(cluster); ++trajectory) {
         const std::size_t offset = trajectory * set.stateDimension;
         points.x.push_back(set.values[offset]);
         points.y.push_back(set.values[offset + 1]);
@@ -107,20 +97,25 @@ bool SolveContextPanel::create(HWND parent, const dsl::theme::Fonts& fonts) {
     seed_ = makeEdit(parent, kClusterIcSeedId, L"0", fonts.body);
     dataLabel_ = makeLabel(parent, L"Distribution data", fonts.caption);
     data_ = makeEdit(parent, kClusterIcDataId, L"[]", fonts.mono, true);
-    apply_ = makeButton(parent, kClusterIcApplyId, L"Apply and regenerate preview", fonts.body);
+    apply_ = makeButton(parent, kClusterIcApplyId, L"Apply", fonts.body);
     SendMessageW(detail_, EM_SETREADONLY, TRUE, 0);
+    board_ = dsl::createPointBoard(parent, fonts, [this](const dsl::PointSet& points) {
+        pendingPoints_ = points;
+        SendMessageW(parent_, WM_COMMAND, MAKEWPARAM(kClusterIcApplyId, 1), 0);   // the board edits in place
+    }, kScopedPhaseSlicesId);
     return kind_ && title_ && detail_ && hint_ && modeLabel_ && mode_ && seedLabel_
-        && seed_ && dataLabel_ && data_ && apply_ && plot_.create(parent, fonts);
+        && seed_ && dataLabel_ && data_ && apply_ && board_;
 }
 
 void SolveContextPanel::show(bool visible) {
     visible_ = visible;
+    if (!visible) previewRequest_.reset();
     for (HWND control : {kind_, title_, detail_, hint_})
         ShowWindow(control, visible ? SW_SHOW : SW_HIDE);
     const bool clusterControls = visible && selectionKind_ == SolveNodeKind::cluster;
     for (HWND control : {modeLabel_, mode_, seedLabel_, seed_, dataLabel_, data_, apply_})
         ShowWindow(control, clusterControls ? SW_SHOW : SW_HIDE);
-    ShowWindow(plot_.handle(), visible && plotVisible_ ? SW_SHOW : SW_HIDE);
+    ShowWindow(board_, visible && plotVisible_ ? SW_SHOW : SW_HIDE);
 }
 
 void SolveContextPanel::layout(int x, int y, int width, int height) {
@@ -131,7 +126,7 @@ void SolveContextPanel::layout(int x, int y, int width, int height) {
     const int top = y + kindHeight + titleHeight + gap;
     const int available = std::max(scalePixels(parent_, 120), height - (top - y));
     int textWidth = width;
-    if (selectionKind_ == SolveNodeKind::cluster && plotVisible_)
+    if (plotVisible_)
         textWidth = std::max(scalePixels(parent_, 210), width * 34 / 100);
     MoveWindow(kind_, x, y, textWidth, kindHeight, TRUE);
     MoveWindow(title_, x, y + kindHeight, textWidth, titleHeight, TRUE);
@@ -156,7 +151,7 @@ void SolveContextPanel::layout(int x, int y, int width, int height) {
         available - scalePixels(parent_, 30), TRUE);
     MoveWindow(hint_, x, top + available - scalePixels(parent_, 24), textWidth,
         scalePixels(parent_, 22), TRUE);
-    if (plotVisible_) MoveWindow(plot_.handle(), x + textWidth + gap, y,
+    if (plotVisible_) MoveWindow(board_, x + textWidth + gap, y,
         std::max(1, width - textWidth - gap), height, TRUE);
 }
 
@@ -166,6 +161,7 @@ void SolveContextPanel::setSelection(const SolveNodeAddress& node,
                                      const std::string& jobName) {
     selectionKind_ = node.kind;
     plotVisible_ = false;
+    previewRequest_.reset();
     jobJson_.clear(); cluster_ = node.cluster;
     std::wstring kind, title, detail, hint;
     if (node.kind == SolveNodeKind::batch) {
@@ -186,54 +182,56 @@ void SolveContextPanel::setSelection(const SolveNodeAddress& node,
         kind = L"System"; title = L"New System";
         detail = L"This proposed System has not been configured.";
         hint = L"Select the System node to configure it.";
+    } else if (preview_.source != system->jobJson) {
+        previewRequest_ = PreviewRequest{node, *system, jobName};
+        kind = L"Initial-condition board";
+        title = L"Cluster " + std::to_wstring(node.cluster + 1);
+        detail = L"Resolving initial conditions…";
     } else try {
+        if (!preview_.states) throw std::invalid_argument(preview_.error);
         jobJson_ = system->jobJson;
         const auto job = dsl::json::parse(jobJson_);
-        const auto set = dynsyslab::workflow::resolveOdeInitialConditions(job);
-        if (node.kind == SolveNodeKind::cluster) {
-            kind = L"Initial-condition cluster";
-            title = L"Cluster " + std::to_wstring(node.cluster + 1);
-            detail = clusterDetail(job, set, *system, node.cluster);
-            hint = L"Axes are fitted automatically to the proposed ICs.";
-            plotVisible_ = true;
-            const auto& initial = job.at("initial_conditions");
-            const auto& spec = clusterSpec(initial, node.cluster);
-            const std::string mode = spec.at("mode").string("default");
-            const auto modeText = dsl::wide(mode);
-            const LRESULT modeIndex = SendMessageW(mode_, CB_FINDSTRINGEXACT,
-                static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(modeText.c_str()));
-            if (modeIndex != CB_ERR) SendMessageW(mode_, CB_SETCURSEL, modeIndex, 0);
-            SetWindowTextW(seed_, dsl::wide(dsl::json::dump(spec.at("seed"))).c_str());
-            const auto& data = mode == "explicit" ? spec.at("values")
-                : (mode == "sphere" || mode == "ellipsoid")
-                    ? spec.at("distribution") : spec.at("ranges");
-            SetWindowTextW(data_, dsl::wide(dsl::json::dump(data)).c_str());
-            updateModeHelp();
-            try { plot_.setPayload(clusterInitialConditionPayload(system->jobJson, node.cluster)); }
-            catch (const std::exception& error) {
-                plot_.setMessage(L"IC plot unavailable", dsl::wide(error.what()));
-            }
-        } else {
-            kind = L"Trajectory";
-            title = L"Trajectory " + std::to_wstring(node.trajectory + 1);
-            detail = L"System\r\n" + dsl::wide(system->label)
-                + L"\r\n\r\nCluster\r\nCluster " + std::to_wstring(node.cluster + 1)
-                + L"\r\n\r\nInitial condition\r\n"
-                + stateText(set, node.trajectory);
-            hint = L"Select the owning Cluster to inspect all of its ICs.";
+        const auto& set = *preview_.states;
+        std::vector<std::string> labels;
+        for (std::size_t axis = 0; axis < set.stateDimension; ++axis)
+            labels.push_back(axis < set.stateLabels.size() ? set.stateLabels[axis] : "x" + std::to_string(axis + 1));
+        dsl::PointSet points;
+        for (std::size_t row = firstClusterTrajectory(*system, node.cluster); row < firstClusterTrajectory(*system, node.cluster + 1); ++row) {
+            auto first = set.values.begin() + row * set.stateDimension;
+            points.emplace_back(first, first + set.stateDimension);
         }
+        if (!points.empty()) {
+            auto defaults = points.front();
+            std::vector<std::size_t> colors(points.size(), node.cluster);
+            dsl::setPointBoard(board_, {std::move(labels), std::move(defaults), std::move(points), {}, std::move(colors),
+                system->clusters == 1});
+            plotVisible_ = true;
+        }
+        kind = L"Initial-condition cluster";
+        title = L"Cluster " + std::to_wstring(node.cluster + 1);
+        detail = clusterDetail(job, set, *system, node.cluster);
+        hint = system->clusters == 1 ? L"Click to add a point. Drag markers to edit."
+            : L"Drag markers to edit. Select the System to add initial conditions.";
+        const auto& initial = job.at("initial_conditions");
+        const auto& spec = clusterSpec(initial, node.cluster);
+        const std::string mode = spec.at("mode").string("default");
+        const auto modeText = dsl::wide(mode);
+        const LRESULT modeIndex = SendMessageW(mode_, CB_FINDSTRINGEXACT,
+            static_cast<WPARAM>(-1), reinterpret_cast<LPARAM>(modeText.c_str()));
+        if (modeIndex != CB_ERR) SendMessageW(mode_, CB_SETCURSEL, modeIndex, 0);
+        SetWindowTextW(seed_, dsl::wide(dsl::json::dump(spec.at("seed"))).c_str());
+        const auto& data = mode == "curve" ? spec : mode == "explicit" ? spec.at("values")
+            : (mode == "sphere" || mode == "ellipsoid")
+                ? spec.at("distribution") : spec.at("ranges");
+        SetWindowTextW(data_, dsl::wide(dsl::json::dump(data)).c_str());
+        updateModeHelp();
     } catch (const std::exception& error) {
-        kind = node.kind == SolveNodeKind::cluster ? L"Initial-condition cluster" : L"Trajectory";
-        title = node.kind == SolveNodeKind::cluster
-            ? L"Cluster " + std::to_wstring(node.cluster + 1)
-            : L"Trajectory " + std::to_wstring(node.trajectory + 1);
+        kind = L"Initial-condition cluster";
+        title = L"Cluster " + std::to_wstring(node.cluster + 1);
         detail = L"The proposed configuration could not be previewed.\r\n\r\n"
             + dsl::wide(error.what());
         hint = L"Correct the owning System or IC configuration before execution.";
-        if (node.kind == SolveNodeKind::cluster) {
-            plotVisible_ = true;
-            plot_.setMessage(L"IC plot unavailable", dsl::wide(error.what()));
-        }
+
     }
     SetWindowTextW(kind_, kind.c_str()); SetWindowTextW(title_, title.c_str());
     SetWindowTextW(detail_, detail.c_str()); SetWindowTextW(hint_, hint.c_str());
@@ -242,7 +240,9 @@ void SolveContextPanel::setSelection(const SolveNodeAddress& node,
 }
 
 std::optional<std::string> SolveContextPanel::applyClusterConfiguration() {
-    if (selectionKind_ != SolveNodeKind::cluster || jobJson_.empty()) return std::nullopt;
+    const auto points = std::exchange(pendingPoints_, {});
+    if (jobJson_.empty() || selectionKind_ != SolveNodeKind::cluster)
+        return std::nullopt;
     auto job = dsl::json::parse(jobJson_);
     auto& initial = job.at("initial_conditions");
     const std::size_t clusterCount = static_cast<std::size_t>(std::max(
@@ -251,8 +251,38 @@ std::optional<std::string> SolveContextPanel::applyClusterConfiguration() {
     while (specs.size() < clusterCount) specs.emplace_back();
     specs.resize(clusterCount);
     if (cluster_ >= specs.size()) throw std::invalid_argument("selected cluster is unavailable");
+    if (!points.empty() && (!preview_.states || preview_.source != jobJson_))
+        return std::nullopt;
     auto& spec = specs[cluster_];
     spec = dsl::json::Value(dsl::json::Value::Object{});
+    if (!points.empty()) {
+        const auto& states = *preview_.states;
+        dsl::json::Value::Array values;
+        if (clusterCount == 1 && points.size() > states.trajectoryCount) {
+            for (const auto& point : points) {
+                dsl::json::Value::Array row;
+                for (const auto value : point) row.emplace_back(value);
+                values.emplace_back(std::move(row));
+            }
+            initial.at("count") = static_cast<double>(points.size());
+            initial.at("mode") = "explicit";
+            initial.at("values") = dsl::json::Value(std::move(values));
+            initial.at("cluster_specs") = dsl::json::Value::Array{};
+            return dsl::json::dump(job);
+        }
+        std::size_t edited = 0;
+        const auto sizes = dynsyslab::workflow::clusterSizes(initial, states.trajectoryCount);
+        for (std::size_t row = 0; row < sizes.at(cluster_); ++row) {
+            dsl::json::Value::Array point;
+            for (std::size_t axis = 0; axis < states.stateDimension; ++axis) point.emplace_back(points.at(edited).at(axis));
+            ++edited;
+            values.emplace_back(std::move(point));
+        }
+        spec.at("mode") = "explicit";
+        spec.at("values") = dsl::json::Value(std::move(values));
+        initial.at("cluster_specs") = dsl::json::Value(std::move(specs));
+        return dsl::json::dump(job);
+    }
     const std::string mode = selectedText(mode_);
     spec.at("mode") = mode;
     spec.at("seed") = dsl::json::parse(utf8Text(seed_));
@@ -260,14 +290,53 @@ std::optional<std::string> SolveContextPanel::applyClusterConfiguration() {
     spec.at("ranges") = dsl::json::Value(dsl::json::Value::Array{});
     spec.at("distribution") = dsl::json::Value();
     const auto data = dsl::json::parse(utf8Text(data_).empty() ? "[]" : utf8Text(data_));
-    if (mode == "explicit") spec.at("values") = data;
+    if (mode == "curve") {             // the whole curve and its law, with the seed beside it
+        spec = data;
+        spec.at("mode") = mode;
+        spec.at("seed") = dsl::json::parse(utf8Text(seed_));
+    } else if (mode == "explicit") spec.at("values") = data;
     else if (mode == "uniform" || mode == "normal") spec.at("ranges") = data;
     else if (mode == "sphere" || mode == "ellipsoid") spec.at("distribution") = data;
     else if (mode != "default") throw std::invalid_argument("unsupported IC generation mode");
     initial.at("cluster_specs") = dsl::json::Value(std::move(specs));
-    (void)dynsyslab::workflow::resolveOdeInitialConditions(job);
+    const auto states = dynsyslab::workflow::resolveOdeInitialConditions(job);
+    if (initial.at("mode").string() == "explicit") {   // "values" holds every state there is, so the boards show them at once
+        dsl::json::Value::Array rows;
+        for (std::size_t row = 0; row < states.trajectoryCount; ++row) {
+            const auto first = states.values.begin() + std::ptrdiff_t(row * states.stateDimension);
+            rows.emplace_back(dsl::json::Value::Array(first, first + std::ptrdiff_t(states.stateDimension)));
+        }
+        initial.at("values") = dsl::json::Value(std::move(rows));
+    }
     jobJson_ = dsl::json::dump(job);
     return jobJson_;
+}
+
+void SolveContextPanel::pollPreview() {
+    using namespace std::chrono_literals;
+    if (previewTask_.valid()) {
+        if (previewTask_.wait_for(0ms) != std::future_status::ready) return;
+        preview_ = previewTask_.get();
+        if (previewRequest_ && previewRequest_->system.jobJson == preview_.source) {
+            auto request = std::exchange(previewRequest_, {});
+            setSelection(request->node, nullptr, &request->system, request->jobName);
+            return;
+        }
+    }
+    if (!previewRequest_) return;
+    std::packaged_task<Preview()> prepare([source = previewRequest_->system.jobJson] {
+        Preview preview;
+        preview.source = source;
+        try {
+            preview.states = std::make_shared<dynsyslab::workflow::OdeInitialConditionSet>(
+                dynsyslab::workflow::resolveOdeInitialConditions(dsl::json::parse(source)));
+        } catch (const std::exception& error) {
+            preview.error = error.what();
+        }
+        return preview;
+    });
+    previewTask_ = prepare.get_future();
+    std::thread(std::move(prepare)).detach();
 }
 
 void SolveContextPanel::command(int id, int notification) {

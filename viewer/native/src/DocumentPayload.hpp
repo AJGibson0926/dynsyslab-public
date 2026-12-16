@@ -12,11 +12,14 @@
 //       ResearchFigurePayload.cpp (finite-cycle spectra, cocycles, coordinate reconstruction,
 //       clock changes).
 //   dynsyslab.resolvent-plot/v1: finite normal spectrum, plotted at two scales on the complex plane.
+//   dynsyslab.interval-map-orbit/v1, interval-map-diagram/v1, invariant-density/v1: one-dimensional maps and their
+//       ergodic theory (IntervalMapPayload.cpp).
 #include "dynsyslab_viewer/Model.hpp"
 
 #include <dynsyslab/core/Json.hpp>
 
 #include <filesystem>
+#include <map>
 #include <string>
 
 namespace dsl {
@@ -26,8 +29,11 @@ namespace dsl {
 [[nodiscard]] Payload buildDocumentPayload(const std::filesystem::path& source, const std::string& view);
 [[nodiscard]] Payload buildDocumentPayload(const dynsyslab::core::json::Value& document, const std::string& view,
                                            const std::string& source = {});
-// Adds a document outside the archive tree to the catalog (so the window can show it) and returns its
-// index, an existing one if it is already there; -1 when the file is not such a document.
+// Resolve a sweep's registered model without inferring it from the job label.
+std::map<std::string, std::string> sweepSystemsBySettings(const std::filesystem::path& root);
+std::string sweepSystemIdentifier(const dynsyslab::core::json::Value& status, const std::filesystem::path& source,
+    const std::map<std::string, std::string>* systems = nullptr);
+// Adds a document or selects its existing system entry. Returns its index, or -1 if unsupported.
 int addDocument(Catalog& catalog, const std::filesystem::path& path);
 // dynsyslab.research-figure/v1 documents (ResearchFigurePayload.cpp).
 [[nodiscard]] Payload buildResearchFigurePayload(const dynsyslab::core::json::Value& document);

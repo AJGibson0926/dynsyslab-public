@@ -41,6 +41,7 @@ public:
     }
 
     void resetRuntimeState() override { ruptured_ = false; }
+    [[nodiscard]] bool hasRuntimeState() const override { return true; }
     const SystemDescriptor& descriptor() const override { return descriptor_; }
     const SystemConfiguration& configuration() const override { return configuration_; }
     std::vector<double> initialState() const override { return initial_; }

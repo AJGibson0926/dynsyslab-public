@@ -15,20 +15,17 @@ struct SweepSampleSource {
     SweepChunkPtr metadata;
     struct Row { std::size_t row{}, group{}, first{}; SweepOrbitStyle style; };
     std::vector<Row> rows;
-    std::string packedSha256;
+    std::string packedIdentity;   // of a packed chunk: no file is examined
 };
 struct SweepDisplayPage {
     std::map<std::size_t, Trace> traces;
     std::shared_ptr<SweepLodData> data = std::make_shared<SweepLodData>();
 };
+// The identity a packed chunk had as a loose file (size and time), so packing keeps its display copy; else its digest.
+std::string sweepPackedIdentity(const std::string& sha256, std::uint64_t bytes, std::int64_t modifiedUnixNanoseconds);
 using SweepDisplayPages = std::map<double, SweepDisplayPage>;
-using SweepDisplayProgress = std::function<void(SweepDisplayPages)>;
+// The samples of every source, by page (the value of a second axis). Angles are not read here: their chunks open from
+// metadata and the plot reads them when a view needs them.
 SweepDisplayPages buildSweepDisplay(const std::vector<SweepSampleSource>&, std::size_t component,
-    double wrap, std::vector<std::string>& warnings, const SweepDisplayProgress& progress = {});
-// Stream the archived section values into a ready-to-paint fit, without building
-// the exact spatial index needed for subsequent deep zooms.
-std::shared_ptr<SweepRaster> buildWrappedSweepFit(const std::vector<SweepSampleSource>&,
-    std::size_t component, double wrap, const std::array<std::vector<std::uint32_t>, 5>& palettes,
-    const std::string& overviewKey, SweepView& bounds, const SweepView* previousBounds = nullptr,
-    const SweepRasterProgress& preview = {});
+    double wrap, std::vector<std::string>& warnings);
 } // namespace dsl

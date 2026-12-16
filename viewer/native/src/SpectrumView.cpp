@@ -1,14 +1,18 @@
 // The "spectrum" view (SpectrumView.hpp): any archive's Spectrum, whatever produced it.
 #include "SpectrumView.hpp"
+#include "dynsyslab_viewer/MathText.hpp"
 
 #include <dynsyslab/core/DataObject.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/SpectrumArchive.hpp>
-#include <dynsyslab/core/DomainGrid.hpp>
 #include <dynsyslab/core/Integrator.hpp>
 
 #include "dynsyslab_viewer/PlotPresentation.hpp"
+#include "ComplexHeatmap.hpp"
+#include "EigenfunctionPanel.hpp"
+#include "SpectrumEigenfunctions.hpp"
+#include "KromParentSpectrum.hpp"
 #include "KromTraining.hpp"
 #include "SpectrumPseudospectrum.hpp"
 
@@ -17,32 +21,22 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <deque>
 #include <limits>
+#include <mutex>
+#include <numeric>
 #include <regex>
 
 namespace dsl {
 namespace {
 namespace c = dynsyslab::core;
 constexpr double pi = 3.14159265358979323846;
+constexpr double kDefaultStep = 0.01;   // the step of multipliers e^{lambda dt} when the spectrum has none of its own
 // Regions are coloured by function space, the first in red (its boundary, such as Re lambda = nu/2, reads at once); the
 // outermost point region is a pale neutral area. Fitted eigenvalues are blue and exact pairs black.
 const char* regionColors[] = {"#D8242A", "#3E9B57", "#8E5CC2", "#D9921E", "#2A9D9A", "#7A7A7A"};
 const char* regionFill = "#8FA8CC";
 const char* fittedColor = "#1F5FBF";
-const char* pairColors[] = {"#3bbfb8", "#e8745b", "#4e8bdd", "#b384e0", "#e9ba51", "#64be7a"};
-
-c::Spectrum loadSpectrum(const std::filesystem::path& source) {
-    const auto archive = c::readNpz(source);
-    if (c::dataObjectKind(archive.metadataJson()) == c::object_kind::krom) return c::loadKoopmanModel(source).spectrum();
-    if (!c::hasSpectrumArrays(archive)) throw std::invalid_argument("This archive holds no spectrum");
-    return c::readSpectrumArrays(archive);
-}
-
-std::string number(double v) {
-    char text[32];
-    std::snprintf(text, sizeof text, "%.4g", v);
-    return text;
-}
 
 // The plotted plane: lambda (continuous) or z = exp(lambda dt) (discrete).
 struct Plane {
@@ -63,130 +57,6 @@ struct Plane {
 
 Trace line(std::string label, const std::string& color, const std::string& style) {
     Trace t; t.label = std::move(label); t.color = color; t.lineStyle = style; return t;
-}
-
-// Pairs (options.modes) and lattice members (options.latticeFunctions) as complex fields on a box of the state. A lattice
-// member is the product of its generators' eigenfunctions, psi = prod_j psi_j^{n_j}, with eigenvalue sum_j n_j lambda_j.
-void appendEigenfunctions(const std::filesystem::path& source, const c::Spectrum& spectrum, const KromWorkspaceOptions& options, Payload& payload) {
-    const bool pairs = options.modes && !options.modes->empty();
-    if (!pairs && !options.allModes && options.latticeFunctions.empty()) return;
-    const auto archive = composedKrom(source, c::readNpz(source));
-    if (c::dataObjectKind(archive.metadataJson()) != c::object_kind::krom)
-        throw std::invalid_argument("Eigenfunctions are drawn from a K-ROM; this spectrum archive holds none");
-    const auto metadata = json::parse(archive.metadataJson());
-    const auto model = loadKromEigenfunctions(source, archive, metadata);
-    if (model.stateDimension() != 2 || model.requiresExternalCoordinates())
-        throw std::invalid_argument("Eigenfunction fields need a K-ROM of a two-state system");
-    std::vector<double> box = options.domain;
-    if (box.size() == 2) {
-        // Only the first axis given: the second spans what the free dynamics spend most of their time in. Runs start at rest at
-        // its ends and its middle and last two periods of the fastest pair (or 20 time units). The box holds half the time the
-        // runs spend, rounded up to 1, 2 or 5 times a power of ten: brief excursions (a bubble's collapse) do not set it.
-        if (model.systemConfiguration().identifier.empty())
-            throw std::invalid_argument("A first-axis domain needs the K-ROM's system to find the second axis; give x0:x1,y0:y1");
-        auto plant = c::createSystem(model.systemConfiguration());
-        double period = 20;
-        for (const auto rate : spectrum.continuousRates()) if (std::abs(rate.imag()) > 0) period = std::min(period, 4 * 3.14159265358979 / std::abs(rate.imag()));
-        c::IntegrationOptions run;
-        run.finalTime = period; run.outputStep = period / 400; run.method = c::IntegrationMethod::dormandPrince45;
-        run.relativeTolerance = 1e-8; run.absoluteTolerance = 1e-10; run.truncateOnFailure = true;
-        const std::vector<double> starts{box[0], 0, 0.5 * (box[0] + box[1]), 0, box[1], 0};
-        const auto solved = c::integrate(*plant, starts, 3, run);
-        std::vector<double> speeds;
-        for (std::size_t k = 0; k + 1 < solved.values.size(); k += 2)
-            if (std::isfinite(solved.values[k + 1])) speeds.push_back(std::abs(solved.values[k + 1]));
-        if (speeds.empty()) throw std::invalid_argument("The free runs from the first axis reach no range of the second; give x0:x1,y0:y1");
-        std::nth_element(speeds.begin(), speeds.begin() + speeds.size() / 2, speeds.end());
-        const double held = speeds[speeds.size() / 2];
-        if (!(held > 0)) throw std::invalid_argument("The free runs from the first axis stay at rest; give x0:x1,y0:y1");
-        const double decade = std::pow(10.0, std::floor(std::log10(held)));
-        const double reach = (held <= decade ? 1 : held <= 2 * decade ? 2 : held <= 5 * decade ? 5 : 10) * decade;
-        box = {box[0], box[1], -reach, reach};
-    }
-    if (box.empty()) {   // the training states, padded
-        const auto training = readKromTraining(source, archive, metadata, model);
-        const auto states = training.states.doubles();
-        box = {INFINITY, -INFINITY, INFINITY, -INFINITY};
-        for (std::size_t k = 0; k + 1 < states.size(); k += 2) {
-            box[0] = std::min(box[0], states[k]); box[1] = std::max(box[1], states[k]);
-            box[2] = std::min(box[2], states[k + 1]); box[3] = std::max(box[3], states[k + 1]);
-        }
-        if (!(box[1] > box[0]) || !(box[3] > box[2])) throw std::invalid_argument("Give --domain x0:x1,y0:y1 for the eigenfunction fields");
-        const double px = 0.06 * (box[1] - box[0]), py = 0.06 * (box[3] - box[2]);
-        box = {box[0] - px, box[1] + px, box[2] - py, box[3] + py};
-    }
-    if (box.size() != 4 || !(box[1] > box[0]) || !(box[3] > box[2])) throw std::invalid_argument("domain is x0:x1 or x0:x1,y0:y1 with x0 < x1, y0 < y1");
-    struct Wanted { std::string name; std::complex<double> rate; std::vector<std::pair<std::size_t, std::size_t>> factors; };  // (position, power)
-    std::vector<Wanted> wanted;
-    std::vector<std::size_t> modes = options.modes.value_or(std::vector<std::size_t>{});
-    if (options.allModes) { modes.clear(); for (std::size_t j = 0; j < spectrum.size(); ++j) modes.push_back(j); }
-    for (const auto j : modes) {
-        if (j >= spectrum.size()) throw std::out_of_range("A mode index is outside the spectrum");
-        wanted.push_back({"\\psi_{" + std::to_string(spectrum.modeId(j)) + "}", spectrum.continuousRates().at(j), {{j, 1}}});
-    }
-    if (!options.latticeFunctions.empty()) {
-        if (spectrum.lattices().empty()) throw std::invalid_argument("This spectrum has no lattice");
-        const auto& lattice = spectrum.lattices().front();
-        for (const auto& n : options.latticeFunctions) {
-            if (n.size() != lattice.generators.size())
-                throw std::invalid_argument("Give one exponent per lattice generator (" + std::to_string(lattice.generators.size()) + ")");
-            Wanted w{"", spectrum.latticeRate(lattice, n), {}};
-            for (std::size_t g = 0; g < n.size(); ++g) {
-                if (!n[g]) continue;
-                const auto at = *spectrum.modeIndex(lattice.generators[g]);
-                w.factors.push_back({at, n[g]});
-                w.name += "\\psi_{" + std::to_string(lattice.generators[g]) + "}" + (n[g] > 1 ? "^{" + std::to_string(n[g]) + "}" : "");
-            }
-            if (w.factors.empty()) w.name = "1";
-            wanted.push_back(std::move(w));
-        }
-    }
-    // Axis labels: the system's display symbols (r, \dot{r}), else its state names.
-    std::vector<std::string> axes{"x_1", "x_2"};
-    try {
-        const auto labels = readKromTraining(source, archive, metadata, model).coordinates.stateLabels;
-        if (labels.size() == 2) axes = labels;
-    } catch (const std::exception&) {
-        if (!model.systemConfiguration().identifier.empty()) axes = c::createSystem(model.systemConfiguration())->descriptor().stateNames;
-    }
-    const auto grid = c::DomainGrid::box(c::FunctionDomain::physicalState(2), {box[0], box[2]}, {box[1], box[3]}, 101);
-    const auto field = c::evaluateOnGrid([&](const double* x) { return model.evaluate(x); }, model.liftedDimension(), grid);
-    const auto xs = field.grid.axisValues(0), ys = field.grid.axisValues(1);
-    const auto display = options.complexDisplay.empty() ? std::string("domain-coloring") : options.complexDisplay;
-    for (const auto& w : wanted) {
-        std::vector<std::complex<double>> values(field.grid.size());
-        std::vector<double> sizes;  // brightness saturates at the 95th percentile of |psi|, so a corner where it grows fast
-        for (std::size_t k = 0; k < field.grid.size(); ++k) {  // does not darken the rest of the box
-            std::complex<double> v = 1;
-            for (const auto& [at, power] : w.factors) v *= std::pow(field.value(k, at), double(power));
-            values[k] = v;
-            if (std::isfinite(std::abs(v))) sizes.push_back(std::abs(v));
-        }
-        double scale = 1;
-        if (!sizes.empty()) {
-            std::nth_element(sizes.begin(), sizes.begin() + (sizes.size() - 1) * 95 / 100, sizes.end());
-            if (const double s = sizes[(sizes.size() - 1) * 95 / 100]; s > 0) scale = s;
-        }
-        const auto title = w.name + ":   \\lambda = " + number(w.rate.real())
-                         + (std::abs(w.rate.imag()) < 1e-12 * std::max(1.0, std::abs(w.rate)) ? std::string{}
-                            : (w.rate.imag() < 0 ? " − " : " + ") + number(std::abs(w.rate.imag())) + "\\,i");
-        for (unsigned part = 0; part < (display == "domain-coloring" ? 1u : 2u); ++part) {
-            Figure f{"krom_heatmap", display == "domain-coloring" ? title : (part ? "\\mathrm{Im}\\," : "\\mathrm{Re}\\,") + w.name + ":   " + title.substr(title.find("\\lambda")),
-                     axes[0], axes[1], false};
-            f.colorLabel = display == "domain-coloring" ? "arg \\psi" : (part ? "\\mathrm{Im}\\,\\psi" : "\\mathrm{Re}\\,\\psi");
-            Trace t; t.label = w.name; t.heatmap = true; t.x = xs; t.y = ys;
-            t.zShape = {int(ys.size()), int(xs.size())};
-            t.encoding = display == "domain-coloring" ? "domain-color" : "scalar";
-            for (const auto v : values) {
-                t.z.push_back(display == "domain-coloring" ? std::arg(v) : part ? v.imag() : v.real());
-                if (display == "domain-coloring") t.magnitudes.push_back(std::abs(v) / scale);
-            }
-            f.traces.push_back(std::move(t));
-            payload.figures.push_back(std::move(f));
-        }
-    }
-    if (const auto blank = field.count(c::GridStatus::undefined))
-        payload.warnings.push_back(std::to_string(blank) + " grid points could not be evaluated and are left blank.");
 }
 
 // A region's statement about lambda as one about the multiplier mu = e^{lambda dt}: Re lambda (<, =, >) c becomes
@@ -226,24 +96,33 @@ void appendFitted(const c::Spectrum& own, const Plane& plane, std::array<double,
     std::vector<std::size_t> leading{0};   // the first listed and, for a pair, its conjugate
     for (std::size_t j = 1; j < own.size(); ++j)
         if (std::abs(at(j) - std::conj(at(0))) < 1e-9 * std::max(1.0, std::abs(at(0))) && std::abs(at(0).imag()) > 0) { leading.push_back(j); break; }
-    Trace dots; dots.label = "fitted eigenvalues"; dots.color = fittedColor; dots.marker = true; dots.opacity = 0.55; dots.lineStyle = "none";
-    Trace crosses; crosses.label = many ? "leading fitted pair" : "fitted eigenvalues"; crosses.color = fittedColor; crosses.marker = true;
+    Trace dots; dots.label = "Fitted eigenvalues"; dots.color = fittedColor; dots.marker = true; dots.opacity = 0.55; dots.lineStyle = "none";
+    Trace crosses; crosses.label = many ? "Leading fitted pair" : "Fitted eigenvalues"; crosses.color = fittedColor; crosses.marker = true;
     crosses.markerShape = "large-cross"; crosses.lineStyle = "none";
     for (const auto j : shown) {
         const auto z = at(j);
         auto& t = !many || std::find(leading.begin(), leading.end(), j) != leading.end() ? crosses : dots;
         t.x.push_back(z.real()); t.y.push_back(z.imag());
+        t.selectionIds.push_back(int(payload.spectralChoices.size()));
+        payload.spectralChoices.push_back({payload.source, j, {}, 0});
     }
     if (!dots.x.empty()) figure.traces.push_back(std::move(dots));
     if (!crosses.x.empty()) figure.traces.push_back(std::move(crosses));
     if (outside) payload.warnings.push_back(std::to_string(outside) + " fitted eigenvalues lie outside the window and are not drawn.");
-    // The note: the leading eigenvalue (upper half plane) and its residual.
+    // The note: the non-constant eigenvalue of least residual, else the leading one (upper half plane), and its residual.
     std::size_t lead = leading[0];
     for (const auto j : leading) if (at(j).imag() > at(lead).imag()) lead = j;
+    bool least = false;
+    if (own.hasResiduals()) {
+        const std::complex<double> constant = plane.discrete ? 1.0 : 0.0;
+        double best = INFINITY;
+        for (std::size_t j = 0; j < own.size(); ++j)
+            if (const auto& r = own.residual(j); r && r->value < best && at(j).imag() >= 0 && std::abs(at(j) - constant) > 1e-6) { best = r->value; lead = j; least = true; }
+    }
     const auto z = at(lead);
     char text[160];
-    if (plane.discrete) std::snprintf(text, sizeof text, "fitted \\mu = %.5f %s %.5f\\,i", z.real(), z.imag() < 0 ? "−" : "+", std::abs(z.imag()));
-    else std::snprintf(text, sizeof text, "fitted \\lambda = %.4g %s %.4g\\,i", z.real(), z.imag() < 0 ? "−" : "+", std::abs(z.imag()));
+    if (plane.discrete) std::snprintf(text, sizeof text, "%s\\mu = %.5f %s %.5f\\,i", least ? "lowest-residual non-constant:  " : "fitted ", z.real(), z.imag() < 0 ? "−" : "+", std::abs(z.imag()));
+    else std::snprintf(text, sizeof text, "%s\\lambda = %.4g %s %.4g\\,i", least ? "lowest-residual non-constant:  " : "fitted ", z.real(), z.imag() < 0 ? "−" : "+", std::abs(z.imag()));
     std::string note = text;
     if (const auto& r = own.residual(lead)) { std::snprintf(text, sizeof text, ",  residual %.3g", r->value); note += text; }
     figure.notes.push_back(note);
@@ -261,23 +140,36 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
     Payload payload{source.u8string(), "spectrum", source.stem().u8string(), 1};
     Plane plane;
     plane.dt = options.deltaT > 0 ? options.deltaT : own.sampleInterval() > 0 ? own.sampleInterval() : spectrum.sampleInterval();
-    plane.discrete = options.timeDomain == "discrete" || (options.timeDomain.empty() && own.sampleInterval() > 0);
+    // Multipliers are the default, over the spectrum's own step or, for rates known in closed form, over kDefaultStep. A
+    // pseudospectrum computed in rates keeps its plane.
+    const bool ratesComputed = own.pseudospectrum() && !own.pseudospectrum()->empty() && !(own.sampleInterval() > 0);
+    plane.discrete = options.timeDomain == "discrete" || (options.timeDomain.empty() && !ratesComputed);
+    if (!(plane.dt > 0)) plane.dt = kDefaultStep;
     if (options.timeDomain != "" && options.timeDomain != "continuous" && options.timeDomain != "discrete")
         throw std::invalid_argument("time-domain must be continuous or discrete");
-    if (plane.discrete && !(plane.dt > 0)) throw std::invalid_argument("A discrete-time view needs a sample interval: give --delta-t");
     std::vector<std::complex<double>> rates;
     if (spectrum.hasContinuousRates()) rates = spectrum.continuousRates();
     else if (!plane.discrete) throw std::invalid_argument("This spectrum has no continuous rates; view it in discrete time");
     // Lattice points sum_j n_j lambda_j up to the requested order.
-    struct LatticePoint { std::string label; std::complex<double> rate; std::size_t lattice; };
+    struct LatticePoint { std::vector<std::size_t> exponents; std::complex<double> rate; std::size_t lattice; };
     std::vector<LatticePoint> lattice;
+    // A lattice of g generators has (order + g choose g) members: the order is lowered until they can be drawn.
+    auto latticeOrder = std::max<std::size_t>(1, options.latticeOrder);
+    const auto members = [&](std::size_t order) {
+        double total = 0;
+        for (const auto& L : spectrum.lattices()) {
+            double count = 1;
+            for (std::size_t g = 1; g <= L.generators.size(); ++g) count *= double(order + g) / double(g);
+            total += count;
+        }
+        return total;
+    };
+    while (latticeOrder > 1 && members(latticeOrder) > 20000) --latticeOrder;
+    if (!spectrum.lattices().empty() && latticeOrder < options.latticeOrder)
+        payload.warnings.push_back("The lattice is drawn to order " + std::to_string(latticeOrder) + ": a higher one has more than 20000 members");
     for (std::size_t l = 0; l < spectrum.lattices().size(); ++l) {
         const auto& L = spectrum.lattices()[l];
-        for (const auto& n : L.exponents(options.latticeOrder)) {
-            std::string label = "(";
-            for (std::size_t j = 0; j < n.size(); ++j) label += (j ? "," : "") + std::to_string(n[j]);
-            lattice.push_back({label + ")", spectrum.latticeRate(L, n), l});
-        }
+        for (const auto& n : L.exponents(latticeOrder)) lattice.push_back({n, spectrum.latticeRate(L, n), l});
     }
     // The window: the pairs, the lattice points and the regions' finite bounds (continuous); the unit disc and beyond (discrete).
     double xLow = 0, xHigh = 0, yReach = 1;
@@ -297,6 +189,22 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
             for (const auto& piece : region.pieces) if (std::isfinite(piece.realHigh)) reach = std::max(reach, std::exp(piece.realHigh * plane.dt));
         reach *= 1.2;
     }
+    // Multipliers of a short step crowd near 1: the plot opens on them, not on the whole circle (a double click resets). The
+    // box is square; its scales differ.
+    std::optional<std::array<double, 4>> focus;
+    if (plane.discrete) {
+        double low = 1, high = 1, side = 0;
+        const auto include = [&](std::complex<double> rate) {
+            const auto z = plane.map(rate);
+            low = std::min(low, z.real()); high = std::max(high, z.real()); side = std::max(side, std::abs(z.imag()));
+        };
+        for (const auto r : rates) include(r);
+        for (const auto& p : lattice) include(p.rate);
+        if (high - low < 0.4 && side < 0.5 && low > 0) {
+            const double width = std::max({1.25 * (high - low), 0.8 * side, 0.004}), half = std::max(1.08 * side, 0.5 * width);
+            focus = {high - 0.9 * width, high + 0.1 * width, -half, half};
+        }
+    }
     const double x0 = plane.discrete ? -reach : xLow, x1 = plane.discrete ? reach : xHigh;
     const double y0 = plane.discrete ? -reach : -yReach, y1 = plane.discrete ? reach : yReach;
 
@@ -309,37 +217,54 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
                 if (d.identifier == id) system = d.shortLabel.empty() ? d.label : d.shortLabel;
         }
     } catch (const std::exception&) {}
-    const auto title = (system.empty() ? std::string("Spectrum") : system + " spectrum")
-                     + (plane.discrete ? " (discrete time:  \\mu = e^{\\lambda\\Delta t},  \\Delta t = " + number(plane.dt) + ")" : " (continuous time)");
+    // Known in closed form (a library load, or the reference), not computed from data: its pairs are exact, and with a lattice
+    // so is the pseudospectrum on the span of the lattice's eigenfunctions.
+    const bool exact = referenced || !spectrum.regions().empty() || !spectrum.lattices().empty();
+    const bool computed = own.pseudospectrum() && !own.pseudospectrum()->empty(), analytic = !computed && !referenced && exact && rates.size();
+    const bool shade = (computed || analytic) && options.pseudospectrum.value_or(computed);
+    const auto title = (system.empty() ? std::string{} : system + " ") + (shade ? system.empty() ? "Pseudospectrum" : "pseudospectrum" : "Koopman spectrum")
+                     + (plane.discrete ? ",  \\Delta t = " + shortNumber(plane.dt) : "");
     Figure figure{"spectrum", title,
-                  plane.discrete ? "\\mathrm{Re}\\,\\mu" : "\\mathrm{Re}\\,\\lambda", plane.discrete ? "\\mathrm{Im}\\,\\mu" : "\\mathrm{Im}\\,\\lambda", plane.discrete};
+                  plane.discrete ? "\\mathrm{Re}\\,\\mu" : "\\mathrm{Re}\\,\\lambda", plane.discrete ? "\\mathrm{Im}\\,\\mu" : "\\mathrm{Im}\\,\\lambda",
+                  false};   // not square: the plot takes the card's width, the legend sits below it in columns
     figure.automaticInset = false;
     double shownX0 = x0, shownX1 = x1, shownY0 = y0, shownY1 = y1;   // the window and the pseudospectrum's grid
     // The pseudospectrum beneath everything, in banded viridis (SpectrumPseudospectrum.hpp); regions then show as edges only.
     bool shaded = false;
-    if (const auto& p = own.pseudospectrum(); p && !p->empty() && options.pseudospectrum) {
+    if (shade) {
         std::string why;
-        if (auto t = pseudospectrumTrace(own, plane.discrete, plane.dt, why)) {
+        std::optional<Trace> t;
+        if (computed) t = pseudospectrumTrace(own, plane.discrete, plane.dt, why);
+        else {
+            std::vector<std::complex<double>> values;
+            for (const auto r : rates) values.push_back(plane.map(r));
+            for (const auto& p : lattice) values.push_back(plane.map(p.rate));
+            t = exactPseudospectrumTrace(std::move(values), focus.value_or(std::array<double, 4>{x0, x1, y0, y1}));
+        }
+        if (t) {
             shownX0 = std::min(shownX0, t->x.front()); shownX1 = std::max(shownX1, t->x.back());
             shownY0 = std::min(shownY0, t->y.front()); shownY1 = std::max(shownY1, t->y.back());
-            figure.colorLabel = "\\log_{10} res.";
+            figure.colorLabel = "\\log_{10} smallest residual (pseudospectrum)";
             figure.traces.push_back(std::move(*t));
+            figure.traces.push_back(pseudospectrumContourKey());
             shaded = true;
         } else payload.warnings.push_back(why);
     }
     figure.legendPlacement = "bottom";
-    figure.legendColumns = 2;
+    figure.legendColumns = 2;   // as with the pseudospectrum, so the plot keeps its size when that is turned off
+    if (focus) { figure.focusX = {(*focus)[0], (*focus)[1]}; figure.focusY = {(*focus)[2], (*focus)[3]}; }
     if (plane.discrete) {
-        auto circle = line("unit circle", "#777777", "dash");
+        auto circle = line("Unit circle", "#777777", "dash");
         for (int i = 0; i <= 360; ++i) { circle.x.push_back(std::cos(2 * pi * i / 360)); circle.y.push_back(std::sin(2 * pi * i / 360)); }
         figure.traces.push_back(std::move(circle));
     } else {
-        auto axis = line("imaginary axis", "#777777", "dash");
+        auto axis = line("Imaginary axis", "#777777", "dash");
         axis.x = {0, 0}; axis.y = {y0, y1};
         figure.traces.push_back(std::move(axis));
     }
-    // Regions: the first point region as a pale area (nested ones, C0 inside L2, would muddy it), every region's edges and
-    // the continuous ones as solid lines, one colour per function space in order of first appearance.
+    // Regions: the first function space's point region as a pale hatched area in a heavy edge, and the continuous ones as
+    // solid lines, one colour per function space. Another space's point region (C0 inside L2) would cover both; it is listed
+    // with the payload's messages. Over a pseudospectrum, whose contours are red too, none is drawn.
     bool filled = false;
     std::vector<std::string> spaces;
     for (const auto& region : spectrum.regions())
@@ -349,6 +274,7 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
         const auto spaceIndex = std::size_t(std::find(spaces.begin(), spaces.end(), region.functionSpace) - spaces.begin());
         const auto color = regionColors[spaceIndex % 6];
         const bool point = region.part == c::region_part::point;
+        if (shaded || (point && spaceIndex > 0)) continue;
         // Short: the space up to its qualifiers, and the description up to its comment.
         const auto space = region.functionSpace.substr(0, std::min({region.functionSpace.find(" ("), region.functionSpace.find(" of "), region.functionSpace.find(" on "), region.functionSpace.find(" with ")}));
         const auto what = region.description.substr(0, std::min(region.description.find(':'), region.description.find(" (")));
@@ -357,11 +283,11 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
                         + (region.label.empty() ? what : plane.discrete ? multiplierLabel(region.label) : region.label);
         // A point region (every point an eigenvalue) is a pale solid area when nothing covers the plane; each piece, a
         // rectangle in lambda, is outlined through the map (a disc or annulus in mu).
-        Trace fill; fill.label = name; fill.color = regionFill; fill.opacity = 0.22; fill.lineStyle = "none"; fill.fillArea = true;
+        Trace fill; fill.label = name; fill.color = regionFill; fill.opacity = 0.22; fill.lineStyle = "none"; fill.fillArea = true; fill.hatched = true;
         const auto clip = [&](double v, double lo, double hi) { return std::clamp(v, lo, hi); };
         const double realFloor = plane.discrete ? std::log(1e-3) / plane.dt : x0, realCeiling = plane.discrete ? std::log(reach) / plane.dt : x1;
         const double reachImag = plane.discrete ? pi / plane.dt : yReach;
-        if (point && !shaded && !filled)
+        if (point && !filled)
             for (const auto& piece : region.pieces) {
                 if (piece.realLow == piece.realHigh || piece.imagLow == piece.imagHigh) continue;   // a point or a line: nothing to fill
                 const double rl = clip(piece.realLow, realFloor, realCeiling), rh = clip(piece.realHigh, realFloor, realCeiling);
@@ -379,6 +305,7 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
             const double il = clip(piece.imagLow, -reachImag, reachImag), ih = clip(piece.imagHigh, -reachImag, reachImag);
             const auto edge = [&](std::complex<double> a, std::complex<double> b, const std::string& label, const std::string& style) {
                 auto t = line(label, color, style);
+                t.lineWidthPoints = 2.2;
                 for (int k = 0; k <= 240; ++k) { const auto z = plane.map(a + (b - a) * (k / 240.0)); t.x.push_back(z.real()); t.y.push_back(z.imag()); }
                 figure.traces.push_back(std::move(t));
             };
@@ -410,6 +337,20 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
         }
         figure.traces.push_back(std::move(t));
     }
+    // Every eigenvalue drawn below is selectable: what each stands for is in payload.spectralChoices.
+    const auto shownSource = referenced ? options.referenceSpectrum.u8string() : source.u8string();
+    if (!referenced) {   // the eigenvalues left in the K-ROM this one was extracted from
+        std::vector<std::complex<double>> own;
+        for (const auto r : rates) own.push_back(plane.map(r));
+        try {
+            auto left = parentEigenvalues(json::parse(c::readNpz(source).metadataJson()), own, [&](const std::filesystem::path& parent) {
+                std::vector<std::complex<double>> out;
+                for (const auto r : loadSpectrum(parent).continuousRates()) out.push_back(plane.map(r));
+                return out;
+            });
+            if (!left.x.empty()) figure.traces.push_back(std::move(left));
+        } catch (const std::exception&) {}
+    }
     // Lattice points (smooth eigenfunctions), then the pairs.
     for (std::size_t l = 0; l < spectrum.lattices().size(); ++l) {
         const auto& space = spectrum.lattices()[l].functionSpace;
@@ -420,31 +361,46 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
             sum += plane.discrete ? std::string(g ? "\\," : "") + "\\mu_{" + id + "}^{n_{" + n + "}}"
                                   : std::string(g ? " + " : "") + "n_{" + n + "}\\lambda_{" + id + "}";
         }
-        Trace t; t.label = (L.spaceLabel.empty() ? space.substr(0, space.find(" (")) : L.spaceLabel) + " lattice:  " + sum
-                         + "  (Σn ≤ " + std::to_string(options.latticeOrder) + ")";
-        t.color = shaded ? "#FFFFFF" : "#111827"; t.marker = true; t.markerShape = "open-circle"; t.lineStyle = "none";
-        for (const auto& p : lattice) if (p.lattice == l) { const auto z = plane.map(p.rate); t.x.push_back(z.real()); t.y.push_back(z.imag()); }
+        Trace t; t.label = "Other exact " + (L.spaceLabel.empty() ? space.substr(0, space.find(" (")) : L.spaceLabel) + " lattice modes " + sum
+                         + ",  \\Sigma n \\leq " + std::to_string(latticeOrder);
+        t.color = "#111111"; t.marker = true; t.markerShape = "open-circle"; t.lineStyle = "none";
+        for (const auto& p : lattice) if (p.lattice == l) {
+            const auto z = plane.map(p.rate);
+            t.x.push_back(z.real()); t.y.push_back(z.imag());
+            const auto order = std::accumulate(p.exponents.begin(), p.exponents.end(), std::size_t{0});
+            t.selectionIds.push_back(order ? int(payload.spectralChoices.size()) : -1);   // the constant function is no choice
+            if (!order) continue;
+            SpectralChoice choice{shownSource, 0, p.exponents, l};
+            if (order == 1) {   // a generator is the pair itself
+                const auto g = std::size_t(std::find(p.exponents.begin(), p.exponents.end(), std::size_t{1}) - p.exponents.begin());
+                if (const auto mode = spectrum.modeIndex(L.generators.at(g))) choice = {shownSource, *mode, {}, 0};
+            }
+            payload.spectralChoices.push_back(std::move(choice));
+        }
         if (!t.x.empty()) figure.traces.push_back(std::move(t));
     }
-    for (std::size_t j = 0; j < spectrum.size(); ++j) {
-        const auto z = plane.discrete ? (spectrum.sampleInterval() > 0 && std::abs(plane.dt - spectrum.sampleInterval()) < 1e-12 * plane.dt
-                                         ? spectrum.discreteMultipliers()[j] : plane.map(rates.at(j)))
-                                      : rates.at(j);
-        const auto id = std::to_string(spectrum.modeId(j));
-        // Beside a fit the reference's pairs are the exact ones: black stars, named in the legend. Alone, each pair is a
-        // selectable point in its own colour, named beside it.
-        Trace t; t.label = (referenced ? std::string("exact ") : std::string{}) + "\\psi_{" + id + "}:  " + (plane.discrete ? "\\mu_{" + id + "}" : "\\lambda_{" + id + "}");
-        t.marker = true; t.markerShape = referenced ? "star" : "filled"; t.selectionId = referenced ? -1 : int(j);
-        if (!referenced)
-            figure.annotations.push_back({z.real(), z.imag(), std::string(plane.discrete ? "\\mu_{" : "\\lambda_{") + std::to_string(spectrum.modeId(j)) + "}"});
-        t.color = referenced ? "#111111" : pairColors[j % 6]; t.lineStyle = "none"; t.x = {z.real()}; t.y = {z.imag()};
+    // Exact pairs are black stars; a fit's eigenvalues blue crosses.
+    if (exact && spectrum.size()) {
+        Trace t; t.color = "#111111"; t.marker = true; t.markerShape = "star"; t.lineStyle = "none";
+        std::string names;
+        for (std::size_t j = 0; j < spectrum.size(); ++j) {
+            const auto z = !plane.discrete ? rates.at(j) : spectrum.sampleInterval() > 0 && std::abs(plane.dt - spectrum.sampleInterval()) < 1e-12 * plane.dt
+                ? spectrum.discreteMultipliers()[j] : plane.map(rates.at(j));
+            t.x.push_back(z.real()); t.y.push_back(z.imag());
+            t.selectionIds.push_back(int(payload.spectralChoices.size()));
+            payload.spectralChoices.push_back({shownSource, j, {}, 0});
+            if (j < 4) names += (j ? ", " : "") + std::string(plane.discrete ? "\\mu_{" : "\\lambda_{") + std::to_string(spectrum.modeId(j)) + "}";
+        }
+        const bool pair = spectrum.size() == 2 && !spectrum.lattices().empty() && std::abs(rates.at(0) - std::conj(rates.at(1))) < 1e-9 * std::abs(rates.at(0));
+        t.label = (pair ? "Exact principal pair " : "Exact eigenvalues ") + names + (spectrum.size() > 4 ? ", ..." : "");
         figure.traces.push_back(std::move(t));
     }
     if (referenced && own.size()) appendFitted(own, plane, {shownX0, shownX1, shownY0, shownY1}, figure, payload);
+    else if (!exact && own.size()) appendFitted(own, plane, {-INFINITY, INFINITY, -INFINITY, INFINITY}, figure, payload);
     // The eigenvalues a K-ROM keeps (the pair used for control): small diamonds above everything.
     if (!options.keptSpectrum.empty()) {
         const auto kept = loadSpectrum(options.keptSpectrum);
-        Trace t; t.label = "kept by the K-ROM"; t.color = "#D2691E"; t.marker = true; t.markerShape = "diamond"; t.lineStyle = "none";
+        Trace t; t.label = "Kept by the K-ROM"; t.color = "#D2691E"; t.marker = true; t.markerShape = "diamond"; t.lineStyle = "none";
         for (std::size_t j = 0; j < kept.size(); ++j) {
             const auto z = plane.map(kept.sampleInterval() > 0
                 ? std::log(kept.discreteMultipliers()[j]) / kept.sampleInterval() : kept.continuousRates().at(j));
@@ -474,7 +430,45 @@ Payload buildSpectrumPayload(const std::filesystem::path& source, const KromWork
         figure.traces.push_back(std::move(t));
     }
     payload.figures.push_back(std::move(figure));
-    appendEigenfunctions(source, own, options, payload);
+    payload.eigenpairView.emplace();
+    payload.eigenpairView->discrete = plane.discrete; payload.eigenpairView->deltaT = plane.dt;
+    payload.eigenpairView->latticeOrder = spectrum.lattices().empty() ? 0 : latticeOrder;
+    payload.eigenpairView->hasContinuous = spectrum.hasContinuousRates(); payload.eigenpairView->hasDiscrete = true;
+    payload.eigenpairView->hasPseudospectrum = computed || analytic; payload.eigenpairView->pseudospectrum = shaded;
+    payload.eigenpairView->pseudospectrumNote = computed ? "The smallest residual at each point, as the method computed it: " + own.pseudospectrum()->definition
+        : analytic ? "The exact pseudospectrum on the span of the eigenfunctions drawn, where they are orthonormal: the distance to the nearest eigenvalue"
+        : "Not available: the method that made this spectrum computed none (ResDMD with a residual grid does), and its eigenvalues are not known in closed form";
+    describeMeasures("select an eigenvalue", *payload.eigenpairView);
+    payload.eigenpairView->measure = options.measure;   // kept while nothing is selected
+    if (options.eigenpairs) {
+        payload.layout = "eigenpairs";
+        payload.complexDisplay = options.complexDisplay;
+        // An id stands for another eigenvalue once the lattice order changed: `chosen` says which one was meant.
+        const auto same = [](const SpectralChoice& a, const SpectralChoice& b) {
+            return a.source == b.source && a.mode == b.mode && a.exponents == b.exponents && a.lattice == b.lattice;
+        };
+        const auto& choices = payload.spectralChoices;
+        for (std::size_t k = 0; k < options.selection.size(); ++k) {
+            auto id = options.selection[k];
+            if (k < options.chosen.size() && !(id < choices.size() && same(choices[id], options.chosen[k])))
+                id = std::size_t(std::find_if(choices.begin(), choices.end(), [&](const auto& c) { return same(c, options.chosen[k]); }) - choices.begin());
+            if (id < choices.size()) payload.selectedModes.push_back(id);
+        }
+        const auto chosen = [&](int id) { return id >= 0 && std::find(payload.selectedModes.begin(), payload.selectedModes.end(), std::size_t(id)) != payload.selectedModes.end(); };
+        for (auto& t : payload.figures.front().traces) {
+            t.selected = chosen(t.selectionId);
+            t.selectedPoints.clear();
+            for (std::size_t k = 0; k < t.selectionIds.size(); ++k) {
+                const int id = t.selectionIds[k];
+                t.selectedPoints.push_back(chosen(id));
+                if (!t.selectedPoints.back() || !payload.spectralChoices[std::size_t(id)].exponents.empty()) continue;
+                const auto& of = payload.spectralChoices[std::size_t(id)].source == shownSource ? spectrum : own;
+                payload.figures.front().annotations.push_back({t.x[k], t.y[k], (plane.discrete ? "\\mu_{" : "\\lambda_{") + std::to_string(of.modeId(payload.spectralChoices[std::size_t(id)].mode)) + "}"});
+            }
+        }
+        appendEigenpairs(payload.selectedModes, options, payload);
+        shareColorKey(payload);
+    } else appendEigenfunctions(source, own, options, payload);
     // Each figure on its own page: the plane, then every eigenfunction field.
     for (std::size_t k = 0; k < payload.figures.size(); ++k) payload.figures[k].dashboardPage = int(k);
     payload.figures.front().gridSpan = 2;

@@ -1,0 +1,10 @@
+{
+  "schema": "dynsyslab.analytic-query/v1",
+  "operation": "invariant_density",
+  "map": {
+    "name": "logistic_map",
+    "parameters": {
+      "r": 4
+    }
+  }
+}

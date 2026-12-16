@@ -21,18 +21,29 @@ hours on 2026-12-10:
   machine is an i7-1260U: 15 W, with 2 performance and 8 efficiency cores.
   - bulk runs (sweeps): at most half the logical cores (6 of 12 here), at BelowNormal priority, never High;
   - each research run: at most 2 threads, at Normal priority;
-  - builds: at most 4 jobs.
+  - builds: 6 jobs at Normal priority (`build.sh` sets both), compiled through sccache.
 - **2–4 streams at a time,** not 8. More streams mean more hand-backs, messages and coordinator
   context than the parallelism gains.
 
 ## 2. One worktree and build directory per code stream
 ```
 bash tools/streams/new.sh <name>        # .claude/worktrees/stream-<name>, branch stream/<name>, build dir build/sf
+bash tools/streams/reuse.sh <name> <old> # small fix: take over finished stream <old>'s built worktree
 bash tools/streams/build.sh <name> build/<name>-1.log "own_test_target dynsyslab_cli" "own_test_regex"
 bash tools/streams/status.sh            # ahead/behind/dirty/last build/size per stream
 bash tools/streams/land.sh <name>       # merge a green branch into main; refuses when main is dirty in the same files
 bash tools/streams/remove.sh <name>     # after landing: delete worktree, build dir and branch
 ```
+- **sccache.** Every stream build compiles through sccache (`winget install Mozilla.sccache` once;
+  `common.sh` finds it). Each build strips its own worktree path before hashing (`SCCACHE_BASEDIRS`),
+  so a new stream's first build reuses the objects any other stream compiled and recompiles only the
+  files that differ. Without it each new worktree compiled all ~980 steps, about an hour. The cache
+  holds 10 GB in `%LOCALAPPDATA%\Mozilla\sccache`; `build.sh` logs the hit rate.
+  sccache cannot cache a compile that uses a precompiled header, so `new.sh` configures streams with
+  `CMAKE_DISABLE_PRECOMPILE_HEADERS=ON`; the Eigen modules' header only helps a build that never repeats.
+- **Small fixes.** `reuse.sh NEW OLD` starts NEW in finished stream OLD's worktree and build directory
+  (OLD must be clean and merged into main; its branch is deleted). Only what changed since OLD's build
+  recompiles. Never reuse a worktree another session is still using.
 - **No locks.** Builds run in parallel. Configuring reuses main's installed vcpkg packages with
   `VCPKG_MANIFEST_INSTALL=OFF`, and takes about 2 minutes. A stream build of a few targets uses
   2–3 GB of disk.

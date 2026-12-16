@@ -5,6 +5,7 @@
 #include <dynsyslab/core/PDE.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/workflow/Campaign.hpp>
+#include <dynsyslab/workflow/CurveCluster.hpp>
 #include <dynsyslab/workflow/DelaySolve.hpp>
 #include <dynsyslab/workflow/LatticeSolve.hpp>
 #include <dynsyslab/workflow/KromControlSearch.hpp>
@@ -69,7 +70,7 @@ void validateController(const json::Value& job) {
     static const std::set<std::string> supported{
         "none", "waveform", "random_pulse", "tabulated", "command_tape",
         "telegraph_multisine", "symmetric_pulse", "pulse_branches", "pid", "lqr", "sdre",
-        "mpc", "klqr", "kmpc", "io_delay_lqr",
+        "mpc", "klqr", "kpid", "kmpc", "io_delay_lqr",
     };
     const std::string kind = job.at("controller").at("kind").string("none");
     if(!job.at("controller").at("settings").at("estimator").isNull()&&kind!="klqr")
@@ -146,13 +147,15 @@ json::Value solvePlan(const json::Value& job) {
         "initial_conditions.clusters");
     if (clusters > trajectories)
         throw std::invalid_argument("initial_conditions.clusters exceeds trajectory count");
+    (void)clusterSizes(initial, trajectories);
     const std::string initialMode = initial.at("mode").string("default");
     static const std::set<std::string> continuousModes{
         "default", "explicit", "uniform", "normal", "sphere", "ellipsoid",
-        "stratified", "grid", "target_tube", "concatenate", "continue_from", "archive_states", "file"};
+        "stratified", "grid", "target_tube", "concatenate", "continue_from", "archive_states", "file", "curve"};
     static const std::set<std::string> latticeModes{"default", "explicit", "uniform"};
-    const auto& modes = system.descriptor.family == "lattice"
-        ? latticeModes : continuousModes;
+    static const std::set<std::string> mapModes{"default", "explicit", "uniform", "random"};
+    const auto& modes = system.descriptor.family == "lattice" ? latticeModes
+        : system.descriptor.family == "map" ? mapModes : continuousModes;
     if (!modes.count(initialMode))
         throw std::invalid_argument("unknown initial-condition mode");
     validateController(job);
@@ -265,10 +268,11 @@ json::Value postprocessPlan(const json::Value& job) {
         json::Value::Array methods;
         for (const auto& stage : job.at("methods").array()) {
             if (!stage.at("enabled").boolean(true)) continue;
-            if (stage.at("name").string() != "eigenfunction_expansion" || stage.at("settings").at("library").isNull())
-                throw std::invalid_argument("without sources only eigenfunction_expansion with \"library\" runs on a named system");
-            methods::checkSettings("eigenfunction_expansion", stage.at("settings"));
-            methods.emplace_back("eigenfunction_expansion");
+            const auto name = stage.at("name").string();
+            if (name != "controller_loops" && (name != "eigenfunction_expansion" || stage.at("settings").at("library").isNull()))
+                throw std::invalid_argument("without sources only eigenfunction_expansion with \"library\" and controller_loops run on a named system");
+            methods::checkSettings(name, stage.at("settings"));
+            methods.emplace_back(name);
         }
         if (methods.empty()) throw std::invalid_argument("post-processing needs enabled stages");
         json::Value::Object result;

@@ -20,6 +20,7 @@ struct SystemDefinition {
     std::string preferredCoordinates;
     std::vector<std::string> stateLabels;
     std::vector<PresetDefinition> presets;
+    std::string description;
 };
 
 struct KromDefinition {

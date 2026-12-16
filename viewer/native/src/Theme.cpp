@@ -3,6 +3,7 @@
 #include "dynsyslab_viewer/OrnamentalComboBox.hpp"
 #include "TrajectoryColors.hpp"
 
+#include <commctrl.h>
 #include <dwmapi.h>
 #include <uxtheme.h>
 
@@ -72,6 +73,16 @@ void configureTitleBar(HWND window) {
     const COLORREF captionText = text;
     DwmSetWindowAttribute(window, 35, &caption, sizeof(caption));
     DwmSetWindowAttribute(window, 36, &captionText, sizeof(captionText));
+}
+
+void beginModal(HWND dialog, HWND owner) {
+    owner = GetAncestor(owner, GA_ROOT);   // a pane's dialog blocks the whole window
+    EnableWindow(owner, FALSE);
+    SetWindowSubclass(dialog, [](HWND window, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR data) -> LRESULT {
+        if (message == WM_WINDOWPOSCHANGING && (reinterpret_cast<const WINDOWPOS*>(lparam)->flags & SWP_HIDEWINDOW))
+            EnableWindow(reinterpret_cast<HWND>(data), TRUE);
+        return DefSubclassProc(window, message, wparam, lparam);
+    }, 0x444d, reinterpret_cast<DWORD_PTR>(owner));
 }
 
 void styleControl(HWND control, HFONT font) {

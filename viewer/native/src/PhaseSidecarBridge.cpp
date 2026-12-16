@@ -20,9 +20,11 @@ struct Bridge {
     using Read = int (*)(const void *, char *, size_t, size_t *);
     using Error = int (*)(char *, size_t, size_t *);
     using Destroy = void (*)(void *);
-    Query query{};
+    using Run = int (*)(const char *, const char *, const char *, const Callbacks *, void **);
+    Query query{}, curvesWithProgress{};
+    Run run{};
     Submit submit{};
-    Submit trajectory{};
+    Submit trajectory{}, curves{}, campaign{};
     Read read{};
     Error error{};
     Destroy destroy{};
@@ -41,8 +43,12 @@ struct Bridge {
             throw std::runtime_error(
                 "This action requires the installed DynSysLab solver module");
         query = reinterpret_cast<Query>(GetProcAddress(module, "dsl_workflow_phase_space_json"));
+        run = reinterpret_cast<Run>(GetProcAddress(module, "dsl_workflow_run_json"));
         submit = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_submit_sweep_refinement_json"));
         trajectory = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_sweep_trajectory_json"));
+        curves = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_sweep_find_curves_json"));
+        curvesWithProgress = reinterpret_cast<Query>(GetProcAddress(module, "dsl_workflow_sweep_find_curves_ex_json"));
+        campaign = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_campaign_control_json"));
         read = reinterpret_cast<Read>(GetProcAddress(module, "dsl_workflow_result_json"));
         error = reinterpret_cast<Error>(GetProcAddress(module, "dsl_workflow_last_error"));
         destroy = reinterpret_cast<Destroy>(GetProcAddress(module, "dsl_workflow_result_destroy"));
@@ -102,11 +108,54 @@ json::Value callPhaseSidecar(const json::Value &request, const std::filesystem::
     return readReply(bridge, status, raw);
 }
 
+json::Value callWorkflowJob(const json::Value& job, const std::filesystem::path& archives, const std::atomic_bool* cancelled) {
+    const auto& bridge = workflowBridge();
+    if (!bridge.run) throw std::runtime_error("Installed solver does not support compute jobs");
+    Callbacks callbacks{};
+    callbacks.userData = const_cast<std::atomic_bool*>(cancelled);
+    callbacks.cancellation = [](void* state) {
+        return state && static_cast<std::atomic_bool*>(state)->load() ? 1 : 0;
+    };
+    callbacks.maximumThreads = 2;
+    void* raw = nullptr;
+    const auto status = bridge.run(json::dump(job).c_str(), archives.u8string().c_str(), nullptr, &callbacks, &raw);
+    return readReply(bridge, status, raw);
+}
+
 json::Value callSweepSidecar(const json::Value& request, const std::filesystem::path& archives) {
     const auto& bridge = workflowBridge();
     if (!bridge.submit) throw std::runtime_error("Installed solver does not support sweep refinement");
     void* raw = nullptr;
     const auto status = bridge.submit(json::dump(request).c_str(), archives.u8string().c_str(), &raw);
+    return readReply(bridge, status, raw);
+}
+
+json::Value callCampaignControl(const std::string& campaign, const std::string& action, const std::filesystem::path& archives) {
+    const auto& bridge = workflowBridge();
+    if (!bridge.campaign) throw std::runtime_error("Installed solver does not support sweep control");
+    const json::Value request(json::Value::Object{{"campaign_id", campaign}, {"action", action}});
+    void* raw = nullptr;
+    const auto status = bridge.campaign(json::dump(request).c_str(), archives.u8string().c_str(), &raw);
+    return readReply(bridge, status, raw);
+}
+
+json::Value callSweepCurvesSidecar(const json::Value& request, const std::filesystem::path& archives,
+                                   const SweepCurveProgressSink& progress) {
+    const auto& bridge = workflowBridge();
+    void* raw = nullptr;
+    if (bridge.curvesWithProgress && progress) {
+        Callbacks callbacks{};
+        callbacks.userData = const_cast<SweepCurveProgressSink*>(&progress);
+        callbacks.progress = [](const char*, const char* message, double, std::size_t done, std::size_t total, void* data) {
+            try { (*static_cast<const SweepCurveProgressSink*>(data))(message ? message : "", done, total); }
+            catch (...) { /* progress is best effort and cannot cross the C ABI */ }
+        };
+        const auto status = bridge.curvesWithProgress(json::dump(request).c_str(), archives.u8string().c_str(),
+            &callbacks, &raw);
+        return readReply(bridge, status, raw);
+    }
+    if (!bridge.curves) throw std::runtime_error("Installed solver does not support curve searches");
+    const auto status = bridge.curves(json::dump(request).c_str(), archives.u8string().c_str(), &raw);
     return readReply(bridge, status, raw);
 }
 

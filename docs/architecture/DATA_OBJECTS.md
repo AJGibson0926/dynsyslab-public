@@ -115,7 +115,7 @@ asking it for a state value or a state-Jacobian map is refused.
 | `sindy` given a krom, `eigenfunction_polynomial_degree` | a child adding its polynomial (the evaluated representation by default) |
 | `observable_reconstruction` | a child adding a readout C |
 | `input_map`, `control_regression`, `history_control_regression` | a child adding input maps B |
-| `krom_extract`, `krom_readout`, K-ROM validation links | a child with the selected modes (their eigenpairs keep their residuals; and any refitted readouts) |
+| `krom_extract`, `krom_readout`, K-ROM validation links | a child with the selected modes (their eigenpairs keep their residuals; and any refitted readouts); `krom_readout` kind `fit` adds a system observable fitted over free runs of the plant |
 | `mode_selection` | a whole krom (its conjugate pairs are rewritten; a rewritten lower mode takes its partner's residual), with readouts and B |
 | DMDc/EDMDc `export_krom` | a whole krom with its samples, B and consistency |
 | `krom_recenter` | a whole krom (re-expanded eigenfunctions) |

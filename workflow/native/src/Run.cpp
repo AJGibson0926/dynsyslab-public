@@ -56,7 +56,8 @@ RunResult executeJob(const json::Value& submitted,
         std::vector<std::string> sweeps, runs;
         for (const auto& sweep : submitted.at("sweep_labels").at("sweeps").array()) sweeps.push_back(sweep.string());
         for (const auto& run : submitted.at("sweep_labels").at("runs").array()) runs.push_back(run.string());
-        const auto summary = labelSweeps(requestedArchiveRoot, sweeps, runs);
+        const auto threads = submitted.at("sweep_labels").at("threads").number(1.0);
+        const auto summary = labelSweeps(requestedArchiveRoot, sweeps, runs, threads >= 1 ? static_cast<std::size_t>(threads) : 1);
         const auto text = json::dump(summary);
         return {"sweep_labels", std::wstring(text.begin(), text.end()), {}, {}};
     }

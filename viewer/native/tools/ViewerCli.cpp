@@ -181,7 +181,7 @@ int wmain(int argc, wchar_t** argv) {
     if (command == L"parse-math") return parseMath(argc, argv);
     if (command == L"report") return viewerReportCommand(argc, argv);
     if (command == L"sweep-board") return viewerSweepBoardCommand(argc, argv);
-    if (command == L"time-series" || command == L"tree" || command == L"inspect" || command == L"panels" || command == L"render" || command == L"animate" || command == L"phase-space")
+    if (command == L"time-series" || command == L"tree" || command == L"inspect" || command == L"plot-settings" || command == L"panels" || command == L"render" || command == L"animate" || command == L"phase-space")
         return viewerSessionCommand(argc, argv);
     usage(); return 2;
 }

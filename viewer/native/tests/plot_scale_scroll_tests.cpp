@@ -57,6 +57,8 @@ void scales() {
         t.yMin=mode==dsl::ValueScaleKind::logarithmic ? 1 : -100;
         const auto anchor=dsl::plotDataY(t,74);
         const auto z=dsl::zoomPlotLimits(t,21,74,0.8);
+        const auto onlyX=dsl::zoomPlotLimits(t,21,74,0.8,1.0);
+        if(!onlyX || onlyX->xMin!=z->xMin || onlyX->yMin!=t.yMin || onlyX->yMax!=t.yMax) throw std::runtime_error("one axis by itself");
         require(bool(z),"wheel limits missing");
         auto zoomed=t;
         zoomed.xMin=z->xMin; zoomed.xMax=z->xMax; zoomed.yMin=z->yMin; zoomed.yMax=z->yMax;

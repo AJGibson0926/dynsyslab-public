@@ -1,4 +1,5 @@
 #include <dynsyslab/core/DataObject.hpp>
+#include "SystemGraphics.hpp"
 #include "ObservablePhasePayload.hpp"
 #include "ArchiveCatalog.hpp"
 #include "HierarchyCatalog.hpp"
@@ -6,6 +7,7 @@
 #include "ModeWeightPayload.hpp"
 #include "SpectralBandPayload.hpp"
 #include "ComparisonGridPayload.hpp"
+#include "LoopAlongTargetPayload.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/Json.hpp>
@@ -246,6 +248,9 @@ void enrichArchiveCatalogItem(CatalogItem& item,
                 for(const char* view:{"nyquist","loop_bode","sensitivity"})appendUnique(item.views,view);
             const auto hasArray=[&](const std::string& tail){return std::any_of(archive.arrays.begin(),archive.arrays.end(),
                 [&](const std::string& a){return a.rfind("loop__",0)==0&&a.find(tail)!=std::string::npos;});};
+            if(isAlongTarget(metadata)){const auto views=item.views;item.views.clear();
+                for(const auto& view:alongTargetViews())appendUnique(item.views,view);
+                for(const auto& view:views)appendUnique(item.views,view);}
             if(hasArray("__load_sensitivity"))appendUnique(item.views,"gang_of_four");
             if(hasArray("__root_locus_poles"))appendUnique(item.views,"root_locus");
             if(hasArray("__step_output"))appendUnique(item.views,"step_response");
@@ -346,6 +351,7 @@ void enrichArchiveCatalogItem(CatalogItem& item,
             appendUnique(item.views, "fourier");
             appendUnique(item.views, "spectrogram");
             appendUnique(item.views, "time_frequency");
+            if (hasSystemGraphics(metadata.at("system").string())) appendUnique(item.views, "system_graphics");
             appendUnique(item.views, "observable_time");
             if (observableDimension == 2) appendUnique(item.views, "observable_heatmap");
             orderViewsForSystem(metadata.at("system").string(), item.views);

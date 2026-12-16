@@ -20,6 +20,12 @@ skill for DMD/Koopman/spectral KROM work.
 The `dynsyslab-harness` MCP server (`codex_harness/server.py`) is agent-neutral
 despite its name; it is read-only orientation only.
 
+## Math in Markdown and chat
+
+Follow `docs/WRITING_MATH.md`. Before delivering any Markdown file with LaTeX, run
+`py -3.12 tools/maintenance/mathlint.py FILE...` (with `--fix` for the mechanical cases) until it is clean, and add
+any new render failure to that file's log. Write chat math by the same rules.
+
 ## Working alongside Codex (author's setup)
 
 This section describes the author's own machine; in a public clone there is no Hub and no

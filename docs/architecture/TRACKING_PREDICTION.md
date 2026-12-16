@@ -23,33 +23,39 @@ computed run does), `predicted, not attracting`, `predicted to first order` (wit
 
 ## The statements behind it
 
-Plant $\dot x=f(x)+g(x)u$, target $x_d(t)$, $e=x-x_d$, law $u(t,x)$.
+Plant $\dot x=f(x)+g(x)u$, target $x_d(t)$, $e=x-x_d$, law $u(t,x){}$.
 
-1. **First order.** Let $k=-\partial u/\partial x$ and $d=f(x_d)+g\,u(t,x_d)-\dot x_d$ on the target. Then
-   $\dot e=A e+d+O(|e|^2)$ with $A=\partial_x(f+gu)|_{u\ \mathrm{held}}-g k$. Everything the eigenpairs, $Q$ and $R$ do to first order
-   is in $k$ and in the law's input on the target. For a reachable target $d=g\,\Delta u$: the law's input minus the one that keeps
+1. **First order.** Let $k=-\partial u/\partial x$ and $d=f(x_d)+g\thinspace u(t,x_d)-\dot x_d$ on the target. Then
+   $\dot e=A e+d+O(|e|^2)$ with $A=\partial_x(f+gu)|_{u\space\mathrm{held}}-g k$. Everything the eigenpairs, $Q$ and $R$ do to first order
+   is in $k$ and in the law's input on the target. For a reachable target $d=g\thinspace\Delta u$: the law's input minus the one that keeps
    $x_d$. Without feedforward $\Delta u=-u_d$, whatever the eigenpair.
 2. **One conjugate pair, scalar $Q$ and $R$, exact $B$.** With $b=\nabla\psi\cdot g$, $\rho=2Q|b|^2/R$ (half that when the K-ROM holds
    one member of the pair), $\lambda=\sigma+i\omega$, $\omega>0$, $a_0=|\lambda|\sqrt{|\lambda|^2+\rho}$,
    $a_1=\sqrt{\rho+2a_0+2(\sigma^2-\omega^2)}$:
    $u=u_{\rm ff}-\mathrm{Re}[(p-im)(\psi-\psi_d)/b]$, $p=a_1+2\sigma$, $m=(a_0-|\lambda|^2+\sigma p)/\omega$. The design's closed loop
    is $s^2+a_1 s+a_0$ (symmetric root locus; Kalman 1964, J. Basic Eng. 86:51-60; Anderson & Moore 1990). So
-   $k=\mathrm{Re}[(p-im)\nabla\psi/b]$ on the target. For $\dot r=v$, $\dot v=a(r,v)+g\,u$ and $\chi=\psi_r/\psi_v$: $g k_v=p$ exactly and
-   $g k_r=p\,\mathrm{Re}\chi+m\,\mathrm{Im}\chi$. The pair enters the feedback only through $|b|$, $\chi$ and $\lambda$.
+   $k=\mathrm{Re}[(p-im)\nabla\psi/b]$ on the target. For $\dot r=v$, $\dot v=a(r,v)+g\thinspace u$ and $\chi=\psi_r/\psi_v$: $g k_v=p$ exactly and
+   $g k_r=p\thinspace\mathrm{Re}\chi+m\thinspace\mathrm{Im}\chi$. The pair enters the feedback only through $|b|$, $\chi$ and $\lambda$.
 3. **Feedforward.** $\Delta u=\mathrm{Re}[(\nabla\psi\cdot f-\lambda\psi)/b]$ at $x_d$: the equation's residual, in input units, in
    phase with $b$.
 4. **Rates.** $D=\mathrm{tr}(g k)$ is the fast rate; $w=K/D$ the slow rate, $K$ and $D$ the stiffness and damping of
-   $\ddot e+D\dot e+Ke=d$ (the plant's own included). At high gain $D\to\sqrt\rho$, $w\to\mathrm{Re}\chi+\frac{|\lambda|+\sigma}{\omega}\,\mathrm{Im}\chi$.
+   $\ddot e+D\dot e+Ke=d$ (the plant's own included). At high gain $D\to\sqrt\rho$ and
+
+   $$w\to\mathrm{Re}\chi+\frac{|\lambda|+\sigma}{\omega}\,\mathrm{Im}\chi.$$
+
 5. **Sufficient condition by hand.** With $\sigma=\dot e+we$: $\dot e=-we+\sigma$, $\dot\sigma=-(D-w)\sigma+(\dot w-w^2)e+d$ exactly. If
    $w\ge w_0>0$, $D-w\ge\Delta>0$ and $|\dot w-w^2|\le c<w_0\Delta$, then $\limsup|e|\le\sup|d|/(w_0\Delta-c)$ for the linear equation
    (comparison with a Metzler system; Khalil 2002, Nonlinear Systems, ch. 9). When the target is slow, $e\approx d/K$.
-6. **Bound on the first order.** Let $e_1$ solve 1 without the remainder and $N(t,e)$ be the remainder. Variation of constants gives
-   $e-e_1=\Phi(t,0)(e-e_1)(0)+\int\Phi(t,s)N(s,e)\,ds$. Let $M(s,r)$ be the largest $|N(s,e_1+y)|$ over $|y|\le r$ and
-   $\delta=|\Phi(t,0)|\,r_0+\int|\Phi(t,s)|\,M(s,\delta)\,ds$, componentwise. While $\delta$ is finite the run exists and $|e-e_1|\le\delta$, because
-   $M$ grows with $r$ (Volterra comparison; Gripenberg, Londen & Staffans 1990, ch. 9). A bounded unknown input adds $|g|\,\bar w$ to $M$. No
+6. **Bound on the first order.** Let $e_1$ solve 1 without the remainder and $N(t,e){}$ be the remainder. Variation of constants gives
+   $e-e_1=\Phi(t,0)(e-e_1)(0)+\int\Phi(t,s)N(s,e)\thinspace ds$. Let $M(s,r){}$ be the largest $|N(s,e_1+y)|$ over $|y|\le r$ and
+
+   $$\delta=|\Phi(t,0)|\,r_0+\int|\Phi(t,s)|\,M(s,\delta)\,ds,$$
+
+   componentwise. While $\delta$ is finite the run exists and $|e-e_1|\le\delta$, because
+   $M$ grows with $r$ (Volterra comparison; Gripenberg, Londen & Staffans 1990, ch. 9). A bounded unknown input adds $|g|\thinspace\bar w$ to $M$. No
    run is computed. The output is `first_order_bound` and the array `first_order_offset`.
-   By hand: with 5, $G=1/(w_0\Delta-c)$, $\|e\|=\max(|e|,|\dot e|/(w_0+w_{\max}))$, a run that starts on the target and $|N|\le L\|e\|^2$ up to
-   $2G\sup|d|$: if $4G^2L\sup|d|<1$, then $\|e\|\le 2G\sup|d|$ for all time. (While it holds, $\|e\|\le G(\sup|d|+4LG^2\sup|d|^2)<2G\sup|d|$.)
+   By hand: with 5, $G=1/(w_0\Delta-c)$, $\Vert e\Vert=\max(|e|,|\dot e|/(w_0+w_{\max}))$, a run that starts on the target and $|N|\le L\Vert e\Vert^2$ up to
+   $2G\sup|d|$: if $4G^2L\sup|d|<1$, then $\Vert e\Vert\le 2G\sup|d|$ for all time. (While it holds, $\Vert e\Vert\le G(\sup|d|+4LG^2\sup|d|^2)<2G\sup|d|$.)
 7. **Clock.** For a double integrator under a held PD input with constant $D$ and $K=wD$, stability is $DT<2$ and $0<wT<2$ (Jury 1964, Theory and
    Application of the z-Transform Method). Along a target $D(t)T<2$ is the frozen form: a guide, since a short excess need not be fatal. With a
    constant `loop_rate` and frozen $B$ the sampled loop of one pair depends on $\lambda$, the rate and $T$ only. On a periodic target whose period is a
@@ -63,7 +69,7 @@ Plant $\dot x=f(x)+g(x)u$, target $x_d(t)$, $e=x-x_d$, law $u(t,x)$.
 6 and 9 are theorems; what is computed is a numerical certificate, not an interval-arithmetic proof: the largest values are searched over
 sampled points of the box or boundary (`directions` and refined peaks for the tube), time is stepped, and derivatives are differences.
 
-10. **Scale.** With a constant `loop_rate` and scalar $Q$, $R$, the law of one pair is unchanged by $\psi\to c\,\psi$ for any complex $c\ne0$.
+10. **Scale.** With a constant `loop_rate` and scalar $Q$, $R$, the law of one pair is unchanged by $\psi\to c\thinspace\psi$ for any complex $c\ne0$.
 11. **A fitted input map.** With $b$ fitted rather than exact, statement 2 holds with $\beta=(\nabla\psi\cdot g)/b$:
     $g k_v=\mathrm{Re}[(p-im)\beta]$ and $g k_r=\mathrm{Re}[(p-im)\beta\chi]$. $\beta=1$ for the exact map. $|\beta|\ll1$ makes the loop
     weaker than $\sqrt\rho$ says, and an angle large enough to make $\mathrm{Re}[(p-im)\beta]<0$ makes the damping negative.
@@ -77,7 +83,7 @@ sampled points of the box or boundary (`directions` and refined peaks for the tu
       (`history_loop_stride`), the plant is linearised at $x_d$ and held over the clock, and the loop is closed through the law's
       weight on every window sample, with state $[x_k, y_{k-1}\dots y_{k-L+1}]$. A spectral radius above 1 means that loop is unstable
       there (`history_loop_radius`, `history_loop_verdict`). The verdict needs it stable.
-    - **As a rule,** this generalises $DT<2$ (a held input lags by $T/2$) to $D\,(T/2+\ell)\lesssim 1$, with $\ell$ the window's lag
+    - **As a rule,** this generalises $DT<2$ (a held input lags by $T/2$) to $D\thinspace(T/2+\ell)\lesssim 1$, with $\ell$ the window's lag
       (`memory_lag_centroid` of an `input_memory` map). Damping through a delay is what goes unstable; stiffness is not.
     - **The run** is the deployed law with its measured window. There is no tube and no bound, because they would leave the delay out.
       The input-memory law is not analysed yet.
@@ -136,7 +142,7 @@ sampled points of the box or boundary (`directions` and refined peaks for the tu
     **Theorem.** Assume $f$, $g$ continuously differentiable, $\psi$ twice continuously differentiable, and a continuously
     differentiable target. The tube is a family of sets $C(t)$ where $|\nu|\le r$, such that:
     - they lie in one compact set of the trusted domain on which $b\ne0$;
-    - the set of pairs $(t,x)$ with $x$ in $C(t)$ is closed;
+    - the set of pairs $\left(t,x\right)$ with $x$ in $C(t)$ is closed;
     - a solution in the tube with $|\nu|<r$ stays in it a little longer.
 
     Let the turning rate, the forcing and the loop's gains be
@@ -169,7 +175,7 @@ sampled points of the box or boundary (`directions` and refined peaks for the tu
     - *Time-varying.* Keep the target's turning (the first term of $\delta$) in the nominal loop, using its transition matrix $\Phi(t,s)$. Only the spread
       $|p-im|\sup|\sin\arg\beta|$ is then a perturbation.
     - *Lyapunov.* Let $P$ solve the Lyapunov equation of $A_0$ with right side $-I$, let $c_P$ be the condition number of $P$, and require $\delta<1/(2\lVert P\rVert)$.
-      Then $|\nu|$ stays below $\sqrt{c_P}\max(|\nu(0)|,\mu)$ and decays toward $\sqrt{c_P}\thinspace \mu$, where
+      Then $|\nu|$ stays below $\sqrt{c_P}\max(|\nu(0)|,\mu)$ and decays toward $\sqrt{c_P}\thinspace\mu$, where
       $\mu=4\lVert P\rVert\bar\eta/(1-2\lVert P\rVert\delta)$ (Khalil 2002, thm 4.18).
     - The certificate uses the smallest valid bound.
 
@@ -198,7 +204,40 @@ sampled points of the box or boundary (`directions` and refined peaks for the tu
     - A certified bound within `tolerance` gives the verdict `certified`.
     - The suprema are sampled along 24 rays from $x_d$, by bisection. Each ray must show $|\nu|$ increasing (the tube is
       star-shaped) and stay inside the domain. So this is a numerical certificate, like statement 9's tube.
-    - Not covered: the twisted law (its $A_0$ moves with $x$), a state-dependent $\rho$, and a sampled clock.
+    - Not covered: the twisted law and a state-dependent $\rho$, which statement 14 takes, and a sampled clock.
+
+14. **The same with the twist removed** (`core/LinearizedCertificate.hpp`). Proof:
+    research/klqr-one-pair-certificate-2026-12-03/REPORT.md, section 9.6.
+    - **Nominal loop.** The law acts on $z=\psi/c$, whose rate $\mu(x)$ depends on the state, so no constant $A_0$ exists. Take instead
+      $N(t)$, the exact linearisation of the closed loop about the target in the coordinate $\nu=(z-z_d)/b_d$, with transition
+      matrix $\Phi(t,s)$.
+    - **Constants.** $G=\sup_t\int_0^t\lVert\Phi(t,s)\rVert\thinspace ds$ and $K=\sup_t\lVert\Phi(t,0)\rVert$. In the tube $|\nu|\le r$ let
+      $|\dot\nu-N\nu|\le\delta|\nu|+\bar\eta$.
+    - **Theorem.** If $G\delta<1$ and $B=(K|\nu(0)|+G\bar\eta)/(1-G\delta)<r$, the state stays in the tube and $|\nu|\le B$.
+    - **Why $N$ must be the linearisation.** Two terms are of first order in the error: the rate at the state differing from
+      the rate on the target, and the input map doing so under feedforward. Left in the perturbation, they can make $G\delta\ge1$
+      in every tube.
+    - **Periodic target.** Small errors decay exactly when both Floquet multipliers, the eigenvalues of $\Phi$ over one period,
+      are inside the unit circle (Floquet 1883; Khalil 2002, thms 4.13 and 4.15).
+    - The theorem, the decay of small errors, and that for a periodic target the linearised loop decays exactly when both
+      multipliers are inside the circle (both directions), are machine-checked in Lean (research/lean-one-pair-certificate,
+      `Twist.lean`), with existence of the solution assumed there.
+    - **The speed of the target.** $N(t)$ contains the motion: $\dot b_d/b_d$ is proportional to the target's velocity. So a loop
+      that is stable at every frozen target can fail on a moving one, and the reverse. Speed limits, the periodic and
+      differential Riccati designs that need none ([MOVING_TARGET_GAIN.md](MOVING_TARGET_GAIN.md)), and the comparison with LTI theory are in
+      research/moving-target-stability-2026-12-14/REPORT.md (`MovingTarget.lean`).
+
+    **What `tracking_prediction` computes.**
+    - When it applies: as for statement 13, but with `twist`, with `moving_target`, or without a fixed `loop_rate`.
+    - $N(t)$, $\delta$ and $\bar\eta$ are measured from the plant and the law themselves by central differences, so feedforward and a
+      state-dependent $\rho$ need no formula of their own. The suprema are sampled like those of statement 13.
+    - Setting: `certificate_period`, the target's period. It is known without being given for a target made of one sine.
+    - A coordinate that folds on the target, even between two sampled times, is refused: $N(t)$ does not exist there.
+    - Outputs in `certificate`: `method`, `loop_gain` ($G$), `loop_peak` ($K$), `nonlinearity_maximum` ($\delta$), `nonlinearity_limit`
+      ($\tfrac{1}{G}$), `forcing_maximum` ($\bar\eta$), `nu_start`, `nu_start_allowed`, `nu_ultimate` ($B$), `decay_rate`, and
+      with a period `target_period` and `floquet_multipliers`.
+    - A multiplier outside the circle is reported as the reason why nothing is certified.
+    - Not covered: a sampled clock.
 
     **First-order verdicts.** "predicted to first order" now also requires the slow rate of statement 4 to stay positive
     after `settle` (`slow_rate_positive`). That is the first hypothesis of statement 5.

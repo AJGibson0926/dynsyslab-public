@@ -1,0 +1,91 @@
+{
+ "group": "06 Predicting bifurcation diagrams",
+ "group_order": 6,
+ "entries": [
+  {
+   "key": "rpe-predicted-bifurcation",
+   "title": "Rayleigh-Plesset bubble: diagram predicted from three doublings",
+   "explanation": [
+    "A driven bubble was asked for only its first three period-doubling points. Everything else on the first plot comes from universality theory, with no further simulation of the bubble.",
+    "Near the point where doublings pile up, every dissipative system that doubles this way behaves like the logistic map $x_{n+1} = r x_n (1 - x_n)$. The three computed points fix how the drive amplitude $a$ corresponds to $r$, and the period-4 orbit at the third point fixes how $x$ corresponds to the radius.",
+    "Predicted from that: the later doublings and their accumulation point, the amplitudes where chaotic bands merge, the windows of periodic motion and their order, and the edges of the chaotic bands (the Q curves, images of the critical point).",
+    "In Koopman terms: the period-$2^k$ attractor has eigenvalues at the $2^k$-th roots of unity (decaying ones inside the circle), at the accumulation point the spectrum holds every dyadic root of unity, and after the merge to $2^m$ bands the $2^m$-th roots of unity remain as eigenvalues beside a mixing part.",
+    "This is a prediction, not a theorem for this bubble: it assumes one unimodal family and cannot see a second attractor. The third plot lays it over the computed diagram (bubble of 10 micrometres, liquid viscosity 20 mPa s, drive at twice the natural frequency).",
+    "How good it is here: the fourth doubling is predicted at 5.210 and computed at 5.228; the period-5 window is predicted at 5.955 and found at 5.76 to 5.80; the predicted radius is off by up to about 0.25 (roughly a fifth) between doublings and at the far right."
+   ],
+   "figures": [
+    {
+     "generator": "bifurcation_prediction",
+     "flips": [
+      {
+       "amplitude": 2.319816809492444,
+       "cycle": [
+        [
+         1.170114851331094,
+         -0.39648086314995173
+        ]
+       ]
+      },
+      {
+       "amplitude": 4.681070862436117,
+       "cycle": [
+        [
+         1.8489693221445038,
+         0.42279441070755197
+        ],
+        [
+         1.4954694839514033,
+         -2.108494788469389
+        ]
+       ]
+      },
+      {
+       "amplitude": 5.118714712430327,
+       "cycle": [
+        [
+         2.0092899041185666,
+         0.5184226940626943
+        ],
+        [
+         1.7231944178165362,
+         -1.877229449686177
+        ],
+        [
+         1.7264361202598295,
+         0.21836936007854832
+        ],
+        [
+         1.2765895029873204,
+         -2.3648409945210047
+        ]
+       ]
+      }
+     ],
+     "range": [
+      1.8,
+      6.0
+     ],
+     "component": 0,
+     "x_label": "drive pressure amplitude $P_a / p_0$",
+     "y_label": "radius $R/R_0$ once per drive period",
+     "compare": {
+      "system": "rpe",
+      "parameters": {
+       "equilibrium_radius_m": 1e-05,
+       "mu_pa_s": 0.02
+      },
+      "frequency_hz": 2.0,
+      "initial_state": [
+       1,
+       0
+      ],
+      "steps_per_period": 256,
+      "columns": 900,
+      "transient": 400,
+      "samples": 96
+     }
+    }
+   ]
+  }
+ ]
+}

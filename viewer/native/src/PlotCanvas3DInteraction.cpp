@@ -1,12 +1,6 @@
 #include "dynsyslab_viewer/PlotCanvas.hpp"
 
 namespace dsl {
-namespace {
-constexpr unsigned modifierControl = 1u;
-constexpr unsigned modifierAlt = 2u;
-constexpr unsigned modifierShift = 4u;
-}
-
 bool PlotCanvas::key3D(WPARAM key, unsigned modifiers) {
     if (!payload_) return false;
     std::optional<std::size_t> index = active3DFigure_;
@@ -19,11 +13,11 @@ bool PlotCanvas::key3D(WPARAM key, unsigned modifiers) {
             }
     }
     if (!index) return false;
-    Plot3DCamera camera(cameras3D_[*index]);
+    Plot3DCamera camera(cameras3D_[cameraSlot(*index)]);
     bool handled = true;
-    const bool control = (modifiers & modifierControl) != 0;
-    const bool alt = (modifiers & modifierAlt) != 0;
-    const bool fine = (modifiers & modifierShift) != 0;
+    const bool control = (modifiers & gesture::kControl) != 0;
+    const bool alt = (modifiers & gesture::kAlt) != 0;
+    const bool fine = (modifiers & gesture::kShift) != 0;
     const double step = fine ? 7.0 : 22.0;
     if (key == VK_HOME || key == L'0' || key == VK_NUMPAD0)
         camera.setState(Plot3DCameraState::initialFor(payload_->figures[*index]));
@@ -42,7 +36,7 @@ bool PlotCanvas::key3D(WPARAM key, unsigned modifiers) {
     else if (key == VK_DOWN) camera.orbit(0.0, step);
     else handled = false;
     if (!handled) return false;
-    cameras3D_[*index] = camera.state(); active3DFigure_ = index;
+    cameras3D_[cameraSlot(*index)] = camera.state(); active3DFigure_ = index;
     rasterCache_.reset(); InvalidateRect(window_, nullptr, FALSE); return true;
 }
 

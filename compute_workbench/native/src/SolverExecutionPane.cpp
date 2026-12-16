@@ -1,6 +1,7 @@
 #include "dynsyslab_compute/SolverExecutionPane.hpp"
 
 #include "SettingsMerge.hpp"
+#include "dynsyslab_compute/InlineSettings.hpp"
 #include "dynsyslab_compute/PanelCommon.hpp"
 #include "dynsyslab_viewer/Json.hpp"
 
@@ -34,25 +35,24 @@ void setValue(HWND window, const dsl::json::Value& value,
 
 }  // namespace
 
-bool SolverExecutionPane::create(HWND parent, const dsl::theme::Fonts& fonts) {
+bool SolverExecutionPane::create(HWND parent, const dsl::theme::Fonts& fonts, Time time) {
     parent_ = parent;
-    auto label = [&](const wchar_t* text) {
-        HWND result = makeLabel(parent, text, fonts.caption);
-        labels_.push_back(result); controls_.push_back(result); return result;
-    };
-    section_ = makeLabel(parent, L"Solver and execution", fonts.heading);
-    controls_.push_back(section_);
-    label(L"Method"); method_ = makeCombo(parent, 0, fonts.body);
-    label(L"Internal step"); internalStep_ = makeInlineValue(parent, 0, L"0", fonts.body);
-    label(L"rtol"); relativeTolerance_ = makeInlineValue(parent, 0, L"1e-8", fonts.body);
-    label(L"atol"); absoluteTolerance_ = makeInlineValue(parent, 0, L"1e-10", fonts.body);
-    label(L"Maximum step"); maximumStep_ = makeInlineValue(parent, 0, L"0", fonts.body);
-    label(L"Maximum steps"); maximumInternalSteps_ = makeInlineValue(parent, 0, L"10000000", fonts.body);
-    label(L"Backend"); backend_ = makeCombo(parent, 0, fonts.body);
-    for (HWND control : {method_, internalStep_, relativeTolerance_,
-         absoluteTolerance_, maximumStep_, maximumInternalSteps_, backend_})
-        controls_.push_back(control);
-    setComboItems(method_, {"RK45", "BDF", "RK4", "Euler",
+    time_ = time;
+    strip_ = makeInlineSettings(parent, fonts);
+    if (!strip_) return false;
+    setTitlesBeside(strip_);
+    method_ = makeCombo(parent, 0, fonts.body);
+    backend_ = makeCombo(parent, 0, fonts.body);
+    internalStep_ = makeInlineValue(parent, 0, L"0", fonts.body);
+    relativeTolerance_ = makeInlineValue(parent, 0, L"1e-8", fonts.body);
+    absoluteTolerance_ = makeInlineValue(parent, 0, L"1e-10", fonts.body);
+    maximumStep_ = makeInlineValue(parent, 0, L"0", fonts.body);
+    maximumInternalSteps_ = makeInlineValue(parent, 0, L"10000000", fonts.body);
+    for (const HWND held : {method_, backend_, internalStep_, relativeTolerance_, absoluteTolerance_, maximumStep_, maximumInternalSteps_,
+                            time_.start, time_.stop, time_.step})
+        ShowWindow(held, SW_HIDE);   // the strip shows their values
+    nameTime(false);
+    setComboItems(method_, {"automatic", "RK45", "BDF", "RK4", "Euler",
                             "method_of_steps", "metropolis",
                             "RK23", "DOP853", "Radau", "Adams", "LSODA"});
     setComboItems(backend_, {"auto", "native"});
@@ -60,49 +60,39 @@ bool SolverExecutionPane::create(HWND parent, const dsl::theme::Fonts& fonts) {
     return true;
 }
 
+void SolverExecutionPane::nameTime(bool dimensionless) {
+    const auto item = [](const wchar_t* label, HWND source, const wchar_t* zero = nullptr) {
+        InlineSetting out;
+        out.label = label; out.source = source;
+        if (zero) { out.blank = zero; out.zeroIsBlank = true; }
+        return out;
+    };
+    const auto symbol = [&](const wchar_t* label, HWND source) { auto out = item(label, source); out.math = true; return out; };
+    setInlineSettings(strip_, {
+        {L"Time", {symbol(dimensionless ? L"\\tau_{0}" : L"t_{0}", time_.start), symbol(dimensionless ? L"\\tau_{f}" : L"t_{f}", time_.stop),
+            symbol(dimensionless ? L"\\Delta\\tau" : L"\\Delta t", time_.step)}},
+        {L"Solver", {item(L"Method", method_), item(L"Relative tolerance", relativeTolerance_), item(L"Absolute tolerance", absoluteTolerance_),
+            item(L"Step", internalStep_, L"automatic"), item(L"Largest step", maximumStep_, L"no limit"), item(L"Most steps", maximumInternalSteps_),
+            item(L"Backend", backend_)}}});
+}
+
 void SolverExecutionPane::show(bool visible, bool enabled) {
-    for (HWND control : controls_) {
-        ShowWindow(control, visible ? SW_SHOW : SW_HIDE);
-        EnableWindow(control, enabled ? TRUE : FALSE);
-    }
+    ShowWindow(strip_, visible ? SW_SHOW : SW_HIDE);
+    EnableWindow(strip_, enabled ? TRUE : FALSE);
+}
+
+int SolverExecutionPane::height(int width) const {
+    return inlineSettingsHeight(strip_, width);
 }
 
 void SolverExecutionPane::layout(int x, int y, int width, int height) {
-    const int gap = scalePixels(parent_, 7);
-    const int labelH = scalePixels(parent_, 15);
-    const int headerH = scalePixels(parent_, 19);
-    const int rowH = scalePixels(parent_, 27);
-    auto field = [&](std::size_t label, HWND control, int left, int top,
-                     int fieldWidth, int captionWidth) {
-        MoveWindow(labels_.at(label), left, top + (rowH - labelH) / 2,
-            captionWidth, labelH, TRUE);
-        moveFieldControl(control, left + captionWidth, top,
-            std::max(1, fieldWidth - captionWidth), rowH);
-    };
-    MoveWindow(section_, x, y, width, headerH, TRUE);
-    int top = y + headerH + scalePixels(parent_, 3);
-    const int first = (width - 2 * gap) / 3;
-    field(0, method_, x, top, first, scalePixels(parent_, 50));
-    field(6, backend_, x + first + gap, top, first,
-        scalePixels(parent_, 48));
-    field(1, internalStep_, x + 2 * (first + gap), top,
-        width - 2 * (first + gap), scalePixels(parent_, 78));
-    top += rowH + gap;
-    const int quarter = (width - 3 * gap) / 4;
-    field(2, relativeTolerance_, x, top, quarter, scalePixels(parent_, 32));
-    field(3, absoluteTolerance_, x + quarter + gap, top, quarter,
-        scalePixels(parent_, 32));
-    field(4, maximumStep_, x + 2 * (quarter + gap), top, quarter,
-        scalePixels(parent_, 76));
-    field(5, maximumInternalSteps_, x + 3 * (quarter + gap), top,
-        width - 3 * (quarter + gap), scalePixels(parent_, 82));
-    (void)height;
+    MoveWindow(strip_, x, y, width, std::max(1, height), TRUE);
 }
 
 void SolverExecutionPane::resetForFamily(const std::string& family) {
     const std::string method = family == "pde" ? "RK4"
         : family == "dde" ? "method_of_steps"
-        : family == "lattice" ? "metropolis" : "RK45";
+        : family == "lattice" ? "metropolis" : "automatic";
     baseSettings_ = "{}";
     selectText(method_, method); selectText(backend_, "auto");
     SetWindowTextW(internalStep_, family == "pde" ? L"0.01"
@@ -119,7 +109,7 @@ void SolverExecutionPane::load(const std::string& solverJson) {
     root.object().erase("control_sample_time");
     root.object().erase("parallel");
     baseSettings_ = dsl::json::dump(root);
-    selectText(method_, root.at("method").string("RK45"));
+    selectText(method_, root.at("method").string("automatic"));
     setValue(internalStep_, root.at("step_size"), "0");
     setValue(relativeTolerance_, root.at("rtol"), "1e-8");
     setValue(absoluteTolerance_, root.at("atol"), "1e-10");
@@ -141,7 +131,7 @@ std::string SolverExecutionPane::settings() const {
 }
 
 void SolverExecutionPane::focus() {
-    if (method_) SetFocus(method_);
+    if (strip_) SetFocus(strip_);
 }
 
 }  // namespace dsl::compute

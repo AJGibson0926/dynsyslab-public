@@ -1,6 +1,7 @@
 #include "dynsyslab_viewer/Model.hpp"
 #include "../src/HierarchyPayload.hpp"
 #include "../src/HierarchyCatalog.hpp"
+#include "../src/ArchiveSystem.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
@@ -130,6 +131,24 @@ void portableHierarchyReference() {
     require(payload.figures.size() == 1 && !payload.figures.front().square &&
         payload.figures.front().traces.size() == 1,
         "native hierarchy aggregate phase payload is incomplete");
+    require(batch.views.front() == "data_overview", "a batch opens on the data overview");
+    const auto overview = dsl::buildHierarchyPayload(batch, "data_overview", root, archiveRoot);
+    require(overview.figures.size() == 3 && overview.figures.back().kind == "phase", "the overview is every state against time and the phase plane");
+    {   // an archived observable, and a history of it, lead back to the states they were computed from
+        const auto derived = [&](const char* name, const std::filesystem::path& from) {
+            const auto path = archiveRoot / "observables" / name;
+            std::filesystem::create_directories(path.parent_path());
+            auto record = dynsyslab::core::readNpz(solution);
+            record.arrays["metadata_json"] = dynsyslab::core::NpyArray::fromString(
+                R"({"schema":"dynsyslab.solution/v1","system":"duffing","value_space":"observation-coordinates","source_archive":")" + from.generic_u8string() + "\"}");
+            dynsyslab::core::writeNpzAtomic(path, record);
+            return path;
+        };
+        const auto echo = derived("echo.npz", solution), history = derived("history.npz", echo);
+        require(std::filesystem::equivalent(dsl::stateTrajectory(history, root, archiveRoot), solution), "a derived archive does not lead to its states");
+        require(dsl::stateTrajectory(solution, root, archiveRoot) == solution, "a state archive stands for itself");
+        std::filesystem::remove(echo); std::filesystem::remove(history);
+    }
     const auto observables = dsl::buildHierarchyPayload(batch, "observable_time", root, archiveRoot);
     require(!observables.figures.empty(), "hierarchy observable workspace is empty");
     for (const auto& figure : observables.figures)

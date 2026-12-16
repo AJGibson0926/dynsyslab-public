@@ -5,14 +5,18 @@
 // `queue top` view.
 #include <dynsyslab/core/CampaignRegistry.hpp>
 #include <dynsyslab/core/JobStore.hpp>
+#include <dynsyslab/core/SweepPointIndex.hpp>
+#include <dynsyslab/core/SweepQueueAudit.hpp>
 #include <dynsyslab/workflow/Queue.hpp>
 #include <dynsyslab/workflow/QueueControl.hpp>
 #include <dynsyslab/workflow/Sweep.hpp>
+#include <dynsyslab/workflow/SweepQueueAudit.hpp>
 
 #include <sqlite3.h>
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -276,6 +280,47 @@ void lease(const fs::path& root) {
     std::cout << "scheduler lease\n";
 }
 
+void overlapAudit(const fs::path& root) {
+    require(!dynsyslab::workflow::sweepQueueAudit(root).at("available").boolean(),
+        "audit tolerates a fresh archive");
+    require(!fs::exists(database(root)), "read-only audit leaves a fresh archive unchanged");
+    JobStore store(database(root));
+    dynsyslab::core::CampaignRegistry campaigns(database(root));
+    dynsyslab::core::SweepPointIndex index(database(root));
+    for (const char* name : {"a", "b", "c"}) {
+        campaigns.registerPlan({name, name, "bifurcation_sweep", 1, "{}"});
+        const auto job = submit(store, name, std::string("array-") + name);
+        campaigns.recordChunk({name, 0, 1, job});
+        index.setMembers(name, {{name, 0, 0, std::string(name) == "c" ? "different-start" : "shared"}});
+    }
+    require(claimedLabel(store) == "a", "claim the first shared orbit");
+    require(dynsyslab::core::auditSweepQueue(database(root), true).at("state").string() == "ineligible",
+        "small new sweeps do not trigger an automatic audit");
+    const auto interrupted = dynsyslab::core::auditSweepQueue(database(root), false, [] { return true; });
+    require(!interrupted.at("available").boolean() && interrupted.at("state").string() == "interrupted",
+        "a stopped audit is reported separately from an ineligible archive");
+    const auto overlapping = dynsyslab::workflow::sweepQueueAudit(root);
+    require(overlapping.at("totals").at("queued_chunks_sharing_inflight_work").number() == 1,
+        "the audit identifies exact shared work while preserving a different start");
+    dynsyslab::core::SweepPointRecord published;
+    published.orbitKey = "shared";
+    published.sweepId = "a";
+    index.record({published});
+    const auto reusable = dynsyslab::workflow::sweepQueueAudit(root).at("totals");
+    require(reusable.at("fully_reusable_queued_chunks").number() == 1
+        && reusable.at("unpublished_queued_memberships").number() == 1,
+        "the published orbit becomes reusable and the different start still requires compute");
+    require(!dynsyslab::workflow::sweepQueueAudit(root, true).at("available").boolean(),
+        "no cached report is produced by an on-demand scan");
+    const auto output = root / "job_manager";
+    { std::ofstream(output / "sweep-overlap-audit.json") << json::dump(overlapping); }
+    { std::ofstream(output / "sweep-overlap-audit-attempt.json") << R"({"state":"busy","next_check_seconds":30})"; }
+    const auto cached = dynsyslab::workflow::sweepQueueAudit(root, true);
+    require(cached.at("available").boolean() && cached.at("last_attempt").at("state").string() == "busy"
+        && cached.at("totals").at("queued_chunks_sharing_inflight_work").number() == 1,
+        "latest keeps the last good snapshot alongside the latest retry diagnostics");
+}
+
 }  // namespace
 
 int main() {
@@ -293,6 +338,7 @@ int main() {
         compaction(root / "compaction");
         dedupe(root / "dedupe");
         lease(root / "lease");
+        overlapAudit(root / "overlap-audit");
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         fs::remove_all(root, ignored);

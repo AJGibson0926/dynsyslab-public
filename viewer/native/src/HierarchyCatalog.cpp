@@ -1,5 +1,7 @@
 #include "HierarchyCatalog.hpp"
+#include "SystemGraphics.hpp"
 #include "ArchiveCatalog.hpp"
+#include <dynsyslab/core/CampaignRegistry.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -84,9 +86,8 @@ CatalogItem systemItem(const json::Value& system, const json::Value& root,
         if (!contains(item.tags, tag)) item.tags.push_back(tag);
     item.properties.emplace("cluster count", std::to_string(system.at("clusters").array().size()));
     appendSystemProperties(item, system);
-    item.views = {"ensemble_time"};
-    if (system.at("state_names").array().size() >= 2)
-        item.views.insert(item.views.begin(), "ensemble_phase");
+    item.views = {"data_overview", "ensemble_time"};
+    if (system.at("state_names").array().size() >= 2) item.views.insert(item.views.begin() + 1, "ensemble_phase");
     if (contains(item.tags, "forced")) item.views.push_back("ensemble_control");
     return item;
 }
@@ -120,15 +121,15 @@ CatalogItem batchItem(const json::Value& root, const std::filesystem::path& mani
     item.properties.emplace("trajectory count", std::to_string(trajectories));
     for (const auto& property : root.at("properties").object())
         item.properties.emplace(property.first, property.second.string());
-    item.views = {"ensemble_time"};
+    item.views = {"data_overview", "ensemble_time"};
     bool phase = false;
     for (const auto& system : root.at("systems").array())
         phase = phase || system.at("state_names").array().size() >= 2;
-    if (phase) item.views.insert(item.views.begin(), "ensemble_phase");
+    if (phase) item.views.insert(item.views.begin() + 1, "ensemble_phase");
     if (contains(item.tags, "forced")) item.views.push_back("ensemble_control");
     if (!root.at("campaign_id").string().empty()) {
-        item.views.insert(item.views.begin(), "campaign_summary");
-        item.views.insert(item.views.begin() + 1, "campaign_bifurcation");
+        item.views.insert(item.views.begin() + 1, "campaign_summary");
+        item.views.insert(item.views.begin() + 2, "campaign_bifurcation");
     }
     return item;
 }
@@ -188,7 +189,20 @@ void appendHierarchyCatalog(Catalog& catalog, const std::filesystem::path& proje
                             const std::filesystem::path& archiveRoot,
                             std::set<std::string>& ownedSources,
                             const std::vector<dynsyslab::core::ArchiveIndexEntry>*
-                                indexEntries) {
+                                indexEntries,
+                            const dynsyslab::core::ArchiveLinks* without) {
+    // A record kept behind a link is left out before anything asks the other computer for it.
+    const auto elsewhere = [&](const std::string& source) {
+        if (!without || source.empty()) return false;
+        const auto reference = std::filesystem::u8path(source);
+        if (reference.is_absolute()) return without->contains(reference);
+        std::filesystem::path inArchive;
+        for (const auto& part : reference) {
+            if (inArchive.empty() && part != "solutions" && part != "derived" && part != "objects" && part != "jg") continue;
+            inArchive /= part;
+        }
+        return without->containsRelative((inArchive.empty() ? reference : inArchive).generic_u8string());
+    };
     std::map<std::string, const dynsyslab::core::ArchiveIndexEntry*> indexedSources;
     if (indexEntries)
         for (const auto& indexed : *indexEntries)
@@ -205,10 +219,28 @@ void appendHierarchyCatalog(Catalog& catalog, const std::filesystem::path& proje
         catch (...) { continue; }
         if (root.at("schema").string() != "dynsyslab.hierarchy/v2") continue;
         ownedSources.insert(normalizedSource(entry.path()));
+        const std::string campaignId = root.at("campaign_id").string();
+        const auto sweepDirectory = archiveRoot / "sweeps" / std::filesystem::u8path(campaignId);
+        std::error_code statusError;
+        const bool sweepChunk = !campaignId.empty()
+            && std::filesystem::is_regular_file(sweepDirectory / "status.json", statusError);
+        const bool pointPreview = root.at("label").string() == "sweep-point-trajectory"
+            && entry.path().filename().wstring().rfind(L"sweep-point-trajectory__", 0) == 0;
+        if (sweepChunk || pointPreview) {
+            // Sweep jobs and cached Select point trajectories are reached
+            // through the diagram; keep their referenced archives out of Data.
+            for (const auto& system : root.at("systems").array())
+                for (const auto& cluster : system.at("clusters").array())
+                    for (const auto& trajectory : cluster.at("trajectories").array()) {
+                        const auto source = trajectory.at("solution_archive").string();
+                        if (!source.empty() && !elsewhere(source)) ownedSources.insert(normalizedSource(
+                            resolveHierarchySource(projectRoot, archiveRoot, entry.path(), source)));
+                    }
+            continue;
+        }
         const std::string batchId = root.at("id").string();
         if (batchId.empty() || !representedBatches.insert(batchId).second) continue;
         catalog.items.push_back(batchItem(root, entry.path()));
-        const std::string campaignId = root.at("campaign_id").string();
         if (!campaignId.empty()) representedCampaigns.insert(campaignId);
         for (const auto& system : root.at("systems").array()) {
             CatalogItem archivedSystem = systemItem(system, root, entry.path(), batchId);
@@ -232,14 +264,15 @@ void appendHierarchyCatalog(Catalog& catalog, const std::filesystem::path& proje
                 clusterItem.properties.emplace("parameter set key",
                     system.at("parameter_set_key").string());
                 clusterItem.properties.emplace("system run id", systemId);
-                clusterItem.views = {"ensemble_time"};
+                clusterItem.views = {"data_overview", "ensemble_time"};
                 if (system.at("state_names").array().size() >= 2)
-                    clusterItem.views.insert(clusterItem.views.begin(), "ensemble_phase");
+                    clusterItem.views.insert(clusterItem.views.begin() + 1, "ensemble_phase");
                 if (contains(clusterItem.tags, "forced"))
                     clusterItem.views.push_back("ensemble_control");
                 const std::string clusterId = clusterItem.id;
                 catalog.items.push_back(std::move(clusterItem));
                 for (const auto& trajectory : cluster.at("trajectories").array()) {
+                    if (elsewhere(trajectory.at("solution_archive").string())) continue;
                     CatalogItem item;
                     item.id = trajectory.at("id").string();
                     item.kind = "trajectory";
@@ -267,6 +300,7 @@ void appendHierarchyCatalog(Catalog& catalog, const std::filesystem::path& proje
                         item.views.push_back("fourier");
                         item.views.push_back("spectrogram");
                         item.views.push_back("time_frequency");
+                        if (hasSystemGraphics(system.at("system").string())) item.views.push_back("system_graphics");
                     }
                     if (contains(item.tags, "forced")) {
                         item.views.push_back("control");
@@ -300,13 +334,28 @@ void appendHierarchyCatalog(Catalog& catalog, const std::filesystem::path& proje
     }
     const auto campaignRoot = archiveRoot / L"campaigns";
     if (!std::filesystem::is_directory(campaignRoot)) return;
+    const auto registryPath = archiveRoot / "job_manager" / "state.sqlite";
+    std::error_code registryError;
+    if (std::filesystem::is_regular_file(registryPath, registryError)) {
+        try {
+            const dynsyslab::core::CampaignRegistry registry(registryPath);
+            for (const auto& recorded : registry.chunkManifestPaths("bifurcation_sweep")) {
+                const auto path = std::filesystem::u8path(recorded);
+                ownedSources.insert(normalizedSource(path.is_absolute() ? path : archiveRoot / path));
+            }
+        } catch (const std::exception&) { /* Legacy archives can identify their manifests below. */ }
+    }
     for (const auto& entry : std::filesystem::directory_iterator(campaignRoot)) {
         if (!entry.is_regular_file() || entry.path().extension() != L".json") continue;
+        const auto source = normalizedSource(entry.path());
+        if (ownedSources.count(source)) continue;
         try {
             const auto campaign = json::load(entry.path().wstring());
-            if (campaign.at("schema").string() == "dynsyslab.campaign/v3" &&
-                representedCampaigns.count(campaign.at("id").string())) {
-                ownedSources.insert(normalizedSource(entry.path()));
+            if (campaign.at("schema").string() != "dynsyslab.campaign/v3") continue;
+            if (campaign.at("kind").string() == "bifurcation_sweep") {
+                ownedSources.insert(source);
+            } else if (representedCampaigns.count(campaign.at("id").string())) {
+                ownedSources.insert(source);
                 const std::string campaignId = campaign.at("id").string();
                 for (auto& item : catalog.items) {
                     const auto identity = item.properties.find("campaign id");

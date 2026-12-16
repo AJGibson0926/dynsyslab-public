@@ -4,6 +4,7 @@
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
+#include <dynsyslab/core/ArchiveLinks.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -50,7 +51,7 @@ Catalog baseCatalog(const std::filesystem::path& projectRoot) {
         {"document", "Document"}, {"parameter", "By orbit parameter"},
         {"koopman_spectrum", "Spectrum"}, {"spectrum", "Spectrum: pairs, lattices, regions"}, {"mode_weights", "Mode weights"}, {"spectral_measures", "Spectral measures"}, {"time", "Time series"},
         {"krom_dashboard", "KROM dashboard"}, {"phase", "Phase space"},
-        {"field", "Space-time field"}, {"three_d", "Three-state view"},
+        {"system_graphics", "System graphics"}, {"field", "Space-time field"}, {"three_d", "Three-state view"},
         {"fourier", "Frequency spectra"},
         {"control_fourier", "Control frequency spectra"},
         {"estimator", "Estimator measurement"},
@@ -82,6 +83,11 @@ Catalog baseCatalog(const std::filesystem::path& projectRoot) {
         {"nyquist", "Nyquist plot"},
         {"loop_bode", "Loop Bode plot"},
         {"sensitivity", "Sensitivity"},
+        {"loop_margins", "Margins along the target"},
+        {"loop_poles", "Poles along the target"},
+        {"nyquist_surface", "Nyquist surface"},
+        {"loop_bode_surface", "Loop Bode surface"},
+        {"sensitivity_surface", "Sensitivity surface"},
         {"gang_of_four", "Gang of four"},
         {"root_locus", "Root locus"},
         {"step_response", "Step responses"},
@@ -96,7 +102,11 @@ Catalog baseCatalog(const std::filesystem::path& projectRoot) {
 
 bool operational(const std::filesystem::path& path, const std::filesystem::path& archiveRoot) {
     const auto relative = path.lexically_relative(archiveRoot);
-    return !relative.empty() && *relative.begin() == L"job_manager";
+    if (relative.empty()) return false;
+    const auto folder = *relative.begin();
+    return folder == L"job_manager" || folder == L"sweeps"
+        || (folder == L"solutions" && path.extension() == L".npz"
+            && path.filename().wstring().rfind(L"sweep-point-trajectory__", 0) == 0);
 }
 
 std::string hashed(const std::string& key) {  // FNV-1a
@@ -195,6 +205,20 @@ CatalogItem scannedItem(const std::filesystem::path& root,
     return item;
 }
 
+// Batches, systems and clusters all of whose trajectories were left out.
+void dropEmptyGroups(Catalog& catalog) {
+    const auto group = [](const CatalogItem& item) {
+        return item.kind == "cluster" || item.kind == "system_run" || item.kind == "batch";
+    };
+    for (std::size_t before = 0; before != catalog.items.size();) {
+        before = catalog.items.size();
+        std::set<std::string> parents;
+        for (const auto& item : catalog.items) parents.insert(item.parentId);
+        catalog.items.erase(std::remove_if(catalog.items.begin(), catalog.items.end(),
+            [&](const CatalogItem& item) { return group(item) && !parents.count(item.id); }), catalog.items.end());
+    }
+}
+
 void finish(Catalog& catalog, const std::filesystem::path& projectRoot) {
     resolveArchiveCatalogRelations(catalog, projectRoot);
     std::sort(catalog.items.begin(), catalog.items.end(),
@@ -237,9 +261,10 @@ Catalog Catalog::scan(const std::filesystem::path& projectRoot,
 }
 
 Catalog Catalog::indexed(const std::filesystem::path& projectRoot,
-                         const std::filesystem::path& archiveRoot) {
-    constexpr std::uint32_t snapshotVersion = 15;  // 15: spectrograms; 14: declared kinds, manifest fingerprint; 13: comparison grids; 12: indexed child kroms, spectral_measures; 11: index summary v5; 10: observable series; 9: animation, domain fields
-    constexpr const char* consumer = "dynsyslab.viewer.native";
+                         const std::filesystem::path& archiveRoot, bool localOnly) {
+    constexpr std::uint32_t snapshotVersion = 17;  // 17: Select point cache hidden; 16: hidden sweep intermediates; 15: spectrograms
+    const auto links = localOnly ? dynsyslab::core::ArchiveLinks::of(archiveRoot) : dynsyslab::core::ArchiveLinks{};
+    const std::string consumer = links.empty() ? "dynsyslab.viewer.native" : "dynsyslab.viewer.native.local";
     if (!std::filesystem::is_regular_file(
             dynsyslab::core::archiveIndexPath(archiveRoot)))
         (void)dynsyslab::core::reconcileArchiveIndex(archiveRoot);
@@ -255,20 +280,21 @@ Catalog Catalog::indexed(const std::filesystem::path& projectRoot,
         } catch (...) {}
     }
     const auto generation = dynsyslab::core::archiveIndexGeneration(archiveRoot);
-    const auto entries = dynsyslab::core::loadArchiveIndex(archiveRoot);
-    if (entries.empty()) return {};
+    const auto entries = dynsyslab::core::loadArchiveIndex(archiveRoot, links.empty() ? nullptr : &links);
+    if (entries.empty() && links.empty()) return {};
     auto result = baseCatalog(projectRoot);
     result.sourceFingerprint = fingerprint;
     std::set<std::string> hierarchySources;
-    appendHierarchyCatalog(result, projectRoot, archiveRoot, hierarchySources, &entries);
+    appendHierarchyCatalog(result, projectRoot, archiveRoot, hierarchySources, &entries, links.empty() ? nullptr : &links);
     for (const auto& entry : entries) {
-        if (hierarchySources.count(normalizedSource(entry.path))) continue;
+        if (hierarchySources.count(normalizedSource(entry.path)) || operational(entry.path, archiveRoot)) continue;
         auto item = scannedItem(projectRoot, entry.path, false);
         item.bytes = static_cast<double>(entry.sizeBytes);
         item.modified = static_cast<double>(entry.modifiedTicks);
         enrichArchiveCatalogItem(item, {entry.arrays, entry.summaryJson});
         result.items.push_back(std::move(item));
     }
+    if (!links.empty()) dropEmptyGroups(result);
     finish(result, projectRoot);
     try {
         (void)dynsyslab::core::storeArchiveCatalogSnapshot(

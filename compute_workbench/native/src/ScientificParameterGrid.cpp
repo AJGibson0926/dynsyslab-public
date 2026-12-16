@@ -2,6 +2,7 @@
 
 #include "dynsyslab_compute/ScientificParameterFormatting.hpp"
 #include "dynsyslab_viewer/GdiBackBuffer.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "dynsyslab_viewer/OrnamentalScrollBar.hpp"
 
 #include <algorithm>
@@ -21,8 +22,8 @@ constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 struct Item {
     std::string key;
     std::wstring latex;
-    std::wstring value;
-    std::wstring unit;
+    std::wstring value, tex;  // as edited, and as drawn
+    std::wstring unit;        // TeX
     double numericValue{};
 };
 
@@ -38,7 +39,6 @@ struct State {
     std::array<Section, 3> sections;
     HFONT body{};
     HFONT caption{};
-    HFONT math{};
     ScientificParameterEditHandler onEdit;
     HWND editor{};
     std::size_t editingSection{kNone};
@@ -76,59 +76,17 @@ std::size_t sectionIndex(ScientificParameterSection section) {
     return static_cast<std::size_t>(section);
 }
 
-std::wstring greek(std::wstring value) {
-    const std::pair<const wchar_t*, const wchar_t*> replacements[]{
-        {L"\\alpha", L"\u03b1"}, {L"\\beta", L"\u03b2"}, {L"\\gamma", L"\u03b3"},
-        {L"\\delta", L"\u03b4"}, {L"\\epsilon", L"\u03b5"}, {L"\\kappa", L"\u03ba"},
-        {L"\\lambda", L"\u03bb"}, {L"\\mu", L"\u03bc"}, {L"\\nu", L"\u03bd"},
-        {L"\\rho", L"\u03c1"}, {L"\\sigma", L"\u03c3"}, {L"\\tau", L"\u03c4"},
-        {L"\\omega", L"\u03c9"}, {L"\\chi", L"\u03c7"}, {L"\\Pi", L"\u03a0"}};
-    for (const auto& replacement : replacements) {
-        std::size_t position = 0;
-        while ((position = value.find(replacement.first, position)) != std::wstring::npos) {
-            value.replace(position, std::wcslen(replacement.first), replacement.second);
-            position += std::wcslen(replacement.second);
-        }
-    }
-    return value;
-}
-
-void splitLatex(const std::wstring& source, std::wstring& base,
-                std::wstring& subscript) {
-    const auto marker = source.find(L"_{");
-    if (marker == std::wstring::npos || source.back() != L'}') {
-        base = greek(source); return;
-    }
-    base = greek(source.substr(0, marker));
-    subscript = greek(source.substr(marker + 2, source.size() - marker - 3));
-}
-
-int textWidth(HDC dc, HFONT font, const std::wstring& text) {
-    HGDIOBJ previous = SelectObject(dc, font);
-    SIZE size{};
-    GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &size);
-    SelectObject(dc, previous);
-    return size.cx;
-}
-
-int mathWidth(HDC dc, const Item& item, const State& state) {
-    std::wstring base, subscript;
-    splitLatex(item.latex, base, subscript);
-    return textWidth(dc, state.math, base)
-        + (subscript.empty() ? 0 : textWidth(dc, state.caption, subscript));
-}
-
-Layout geometry(HWND window, HDC dc, const State& state) {
+Layout geometry(HWND window, HDC dc, const State& state, int width = -1) {
     RECT client{}; GetClientRect(window, &client);
     const int padding = scaled(window, 8), displayGap = scaled(window, 18);
     const int itemPadding = scaled(window, 6), beforeEquals = scaled(window, 3);
     const int afterEquals = scaled(window, 5), unitGap = scaled(window, 7);
     const int titleH = scaled(window, 24), rowH = scaled(window, 24);
     const int sectionGap = scaled(window, 8);
-    const int clientWidth = static_cast<int>(client.right)
+    const int clientWidth = (width >= 0 ? width : static_cast<int>(client.right))
         - dsl::OrnamentalScrollBar::preferredWidth(window);
     const int usableWidth = std::max(1, clientWidth - 2 * padding);
-    const int equalsWidth = textWidth(dc, state.body, L"=");
+    const int equalsWidth = dsl::mathTextWidth(dc, L"=", state.body);
     Layout result; int top = scaled(window, 3);
     for (std::size_t sectionIndexValue = 0; sectionIndexValue < state.sections.size();
          ++sectionIndexValue) {
@@ -142,10 +100,10 @@ Layout geometry(HWND window, HDC dc, const State& state) {
             int left = padding, rowTop = top;
             for (std::size_t item = 0; item < section.items.size(); ++item) {
                 const auto& value = section.items[item];
-                const int symbolWidth = mathWidth(dc, value, state);
-                const int valueWidth = textWidth(dc, state.body, value.value);
+                const int symbolWidth = dsl::mathTextWidth(dc, value.latex, state.body);
+                const int valueWidth = dsl::mathTextWidth(dc, value.tex, state.body);
                 const int unitWidth = section.showUnits
-                    ? textWidth(dc, state.caption, value.unit) : 0;
+                    ? dsl::mathTextWidth(dc, value.unit, state.caption) : 0;
                 const int unitSlot = unitWidth > 0 ? unitGap + unitWidth : 0;
                 const int intrinsicWidth = 2 * itemPadding + symbolWidth
                     + beforeEquals + equalsWidth + afterEquals + valueWidth + unitSlot;
@@ -169,6 +127,13 @@ Layout geometry(HWND window, HDC dc, const State& state) {
     }
     result.contentHeight = top;
     return result;
+}
+
+// "long", at the right end of the first title: all digits of the values.
+RECT precisionBox(HWND window, const State& state, const Layout& layout) {
+    const RECT& title = layout.sections[0].title;
+    const int offset = state.scroll.position();
+    return {title.right - scaled(window, 46), title.top - offset, title.right, title.bottom - offset};
 }
 
 void cancelEdit(State& state) {
@@ -232,8 +197,7 @@ void beginEdit(HWND window, State& state, int x, int y) {
         for (const auto& cell : layout.sections[sectionIndexValue].cells) {
             if (x < cell.valueLeft || x >= cell.valueRight
                 || contentY < cell.area.top || contentY >= cell.area.bottom) continue;
-            const int renderedWidth = textWidth(dc, state.body,
-                section.items[cell.item].value);
+            const int renderedWidth = dsl::mathTextWidth(dc, section.items[cell.item].tex, state.body);
             if (x < cell.valueRight - renderedWidth) continue;
             ReleaseDC(window, dc);
             state.editingSection = sectionIndexValue; state.editingItem = cell.item;
@@ -253,24 +217,6 @@ void beginEdit(HWND window, State& state, int x, int y) {
         }
     }
     ReleaseDC(window, dc);
-}
-
-int drawMath(HWND window, HDC dc, const Item& item, const State& state, RECT cell) {
-    std::wstring base, subscript; splitLatex(item.latex, base, subscript);
-    SelectObject(dc, state.math); SetTextColor(dc, dsl::theme::accent);
-    RECT main{cell.left, cell.top + scaled(window, 1), cell.right, cell.bottom};
-    DrawTextW(dc, base.c_str(), -1, &main,
-        DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-    SIZE size{}; GetTextExtentPoint32W(dc, base.c_str(), static_cast<int>(base.size()), &size);
-    if (subscript.empty()) return size.cx;
-    SelectObject(dc, state.caption);
-    RECT sub{cell.left + size.cx, cell.top + scaled(window, 8), cell.right, cell.bottom};
-    DrawTextW(dc, subscript.c_str(), -1, &sub,
-        DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-    SIZE subscriptSize{};
-    GetTextExtentPoint32W(dc, subscript.c_str(), static_cast<int>(subscript.size()),
-                         &subscriptSize);
-    return size.cx + subscriptSize.cx;
 }
 
 void paint(HWND window, State& state, HDC dc) {
@@ -307,28 +253,41 @@ void paint(HWND window, State& state, HDC dc) {
             if (line.bottom <= 0 || line.top >= area.bottom) continue;
             RECT symbol{line.left + scaled(window, 6), line.top,
                 cell.valueLeft - scaled(window, 5), line.bottom};
-            const int symbolWidth = drawMath(window, dc, section.items[cell.item],
-                state, symbol);
-            SelectObject(dc, state.body); SetTextColor(dc, dsl::theme::muted);
+            const auto& item = section.items[cell.item];
+            const int symbolWidth = dsl::drawMathText(dc, item.latex, symbol, state.body, dsl::theme::accent);
             RECT equals{symbol.left + symbolWidth + scaled(window, 3), line.top,
                 cell.valueLeft, line.bottom};
-            DrawTextW(dc, L"=", 1, &equals,
-                DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+            dsl::drawMathText(dc, L"=", equals, state.body, dsl::theme::muted);
             if (state.editor && state.editingSection == sectionIndexValue
                 && state.editingItem == cell.item) continue;
-            SelectObject(dc, state.body); SetTextColor(dc, dsl::theme::text);
             RECT value{cell.valueLeft, line.top, cell.valueRight, line.bottom};
-            DrawTextW(dc, section.items[cell.item].value.c_str(), -1, &value,
-                DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-            if (section.showUnits && !section.items[cell.item].unit.empty()) {
-                SelectObject(dc, state.caption); SetTextColor(dc, dsl::theme::muted);
+            dsl::drawMathText(dc, item.tex, value, state.body, dsl::theme::text, Gdiplus::StringAlignmentFar);
+            if (section.showUnits && !item.unit.empty()) {
                 RECT unit{cell.unitLeft, line.top,
                     line.right - scaled(window, 6), line.bottom};
-                DrawTextW(dc, section.items[cell.item].unit.c_str(), -1, &unit,
-                    DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+                dsl::drawMathText(dc, item.unit, unit, state.caption, dsl::theme::muted);
             }
         }
     }
+    const RECT precision = precisionBox(window, state, layout);
+    const int side = scaled(window, 11), boxTop = (precision.top + precision.bottom - side) / 2;
+    const RECT box{precision.left, boxTop, precision.left + side, boxTop + side};
+    RECT caption{box.right + scaled(window, 5), precision.top, precision.right, precision.bottom};
+    const auto pen = CreatePen(PS_SOLID, 1, state.longPrecision ? dsl::theme::blue : dsl::theme::borderStrong);
+    const auto oldPen = SelectObject(dc, pen);
+    const auto oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    Rectangle(dc, box.left, box.top, box.right, box.bottom);
+    SelectObject(dc, oldPen); DeleteObject(pen);
+    if (state.longPrecision) {
+        const auto tick = CreatePen(PS_SOLID, std::max(1, scaled(window, 2)), dsl::theme::blue);
+        SelectObject(dc, tick);
+        const POINT mark[]{{box.left + side / 4, box.top + side / 2}, {box.left + side * 2 / 5, box.bottom - side / 4 - 1}, {box.right - side / 4, box.top + side / 4}};
+        Polyline(dc, mark, 3);
+        SelectObject(dc, oldPen); DeleteObject(tick);
+    }
+    SelectObject(dc, oldBrush);
+    SelectObject(dc, state.caption); SetTextColor(dc, dsl::theme::muted);
+    DrawTextW(dc, L"long", -1, &caption, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
     state.scroll.paint(window, dc, area);
     HBRUSH border = CreateSolidBrush(dsl::theme::border);
     FrameRect(dc, &area, border); DeleteObject(border);
@@ -355,6 +314,13 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
         if (state->scroll.buttonUp(window, area,
                 GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam))) {
             InvalidateRect(window, nullptr, FALSE); return 0;
+        }
+        const auto dc = GetDC(window);
+        const RECT precision = precisionBox(window, *state, geometry(window, dc, *state));
+        ReleaseDC(window, dc);
+        if (PtInRect(&precision, {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)})) {
+            setScientificParameterGridLongPrecision(window, !state->longPrecision);
+            return 0;
         }
         beginEdit(window, *state, GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
         return 0;
@@ -392,7 +358,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
     }
     if (message == WM_ERASEBKGND) return 1;
     if (message == WM_NCDESTROY) {
-        if (state->math) DeleteObject(state->math); delete state;
+        delete state;
         SetWindowLongPtrW(window, GWLP_USERDATA, 0);
     }
     return DefWindowProcW(window, message, wparam, lparam);
@@ -418,14 +384,10 @@ HWND makeScientificParameterGrid(HWND parent, const dsl::theme::Fonts& fonts,
     state->sections[2] = {L"DIMENSIONLESS GROUPS", {}, {}, false, false};
     state->body = fonts.body; state->caption = fonts.caption;
     state->onEdit = std::move(onEdit);
-    LOGFONTW specification{}; GetObjectW(fonts.body, sizeof(specification), &specification);
-    specification.lfItalic = TRUE;
-    lstrcpynW(specification.lfFaceName, L"Cambria Math", LF_FACESIZE);
-    state->math = CreateFontIndirectW(&specification);
     HWND result = CreateWindowExW(0, kClassName, L"",
         WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, 0, 0, 0, 0,
         parent, nullptr, GetModuleHandleW(nullptr), state);
-    if (!result) { if (state->math) DeleteObject(state->math); delete state; }
+    if (!result) delete state;
     return result;
 }
 
@@ -443,7 +405,7 @@ void setScientificParameterGridSection(
         if (!sourceUnit.empty() && sourceUnit != "dimensionless") target.showUnits = true;
         target.items.push_back({entry.first, scientificParameterLatex(entry.first),
             scientificParameterNumber(entry.second, state->longPrecision),
-            scientificParameterUnit(sourceUnit), entry.second});
+            scientificParameterTex(entry.second, state->longPrecision), scientificParameterUnit(sourceUnit), entry.second});
     }
     updateScroll(grid, *state); InvalidateRect(grid, nullptr, FALSE);
 }
@@ -457,13 +419,24 @@ void setScientificParameterGridSectionMessage(
     updateScroll(grid, *state); InvalidateRect(grid, nullptr, FALSE);
 }
 
+int scientificParameterGridContentHeight(HWND grid, int width) {
+    const auto* state = reinterpret_cast<const State*>(GetWindowLongPtrW(grid, GWLP_USERDATA));
+    if (!state) return 0;
+    const auto dc = GetDC(grid);
+    const int height = dc ? geometry(grid, dc, *state, width).contentHeight : 0;
+    if (dc) ReleaseDC(grid, dc);
+    return height;
+}
+
 void setScientificParameterGridLongPrecision(HWND grid, bool enabled) {
     auto* state = reinterpret_cast<State*>(GetWindowLongPtrW(grid, GWLP_USERDATA));
     if (!state || state->longPrecision == enabled) return;
     cancelEdit(*state); state->longPrecision = enabled;
     for (auto& section : state->sections)
-        for (auto& item : section.items)
+        for (auto& item : section.items) {
             item.value = scientificParameterNumber(item.numericValue, enabled);
+            item.tex = scientificParameterTex(item.numericValue, enabled);
+        }
     updateScroll(grid, *state); InvalidateRect(grid, nullptr, FALSE);
 }
 

@@ -5,6 +5,7 @@
 #include "SensorBinding.hpp"
 #include "ClassicalEstimator.hpp"
 #include "KlqeDesignReuse.hpp"
+#include "EstimatorAccuracy.hpp"
 
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/KoopmanSplit.hpp>
@@ -34,9 +35,10 @@ std::vector<double> square(const json::Value& v, std::size_t n, const char* labe
     return result;
 }
 struct Trace {
-    std::vector<double> time, lifted, output, measured, predicted, innovation, applied;
-    void append(const core::KoopmanEstimate& e, const std::vector<double>& y, double u) {
+    std::vector<double> time, lifted, output, measured, predicted, innovation, applied, truth;
+    void append(const core::KoopmanEstimate& e, const std::vector<double>& y, double u, const double* state, std::size_t states) {
         time.push_back(e.time);
+        truth.insert(truth.end(), state, state + states);
         lifted.insert(lifted.end(), e.lifted.begin(), e.lifted.end());
         output.insert(output.end(), e.output.begin(), e.output.end());
         measured.insert(measured.end(), y.begin(), y.end());
@@ -170,17 +172,20 @@ EstimatorSetup buildEstimator(const json::Value& spec, const json::Value& solver
     result.kind = kind; result.sampleTime = dt;
     const bool lift = bound.liftSensors;
     const auto liftModel = std::make_shared<const core::KoopmanModel>(model);
-    result.observe = [streams, sensor, lift, liftModel, p](std::size_t trajectory, double time, const double* state, double previous) {
+    const std::size_t states = system.descriptor().stateDimension;
+    result.observe = [streams, sensor, lift, liftModel, p, states](std::size_t trajectory, double time, const double* state, double previous) {
         auto& s = streams->at(trajectory);
         auto y = sensor->evaluate(state, previous); // sampled before the next command
         s.derivative.append(y, time);  // numerically differentiated sensor outputs
         if (lift) y = liftedMeasurement(*liftModel, y, p);  // psi of the sensor values
         const auto estimate = s.observer->observe(time, y, {previous});
-        s.trace.append(estimate, y, previous);
+        s.trace.append(estimate, y, previous, state, states);
         return estimate;
     };
     result.appendDiagnostics = [streams, design, n, p](std::size_t trajectory, core::NpzRecord& archive) {
-        streams->at(trajectory).trace.store(archive);
+        const auto& trace = streams->at(trajectory).trace;
+        trace.store(archive);
+        storeEstimatorAccuracy(design, trace.truth, trace.output, trace.time.size(), archive);
         archive.arrays["estimator_gain"] = core::NpyArray::fromDoubles({n, p}, design.solution.gain);
         archive.arrays["measurement_matrix"] = core::NpyArray::fromDoubles({p, n}, design.measurementMatrix);
         archive.arrays["observer_poles"] = core::NpyArray::fromComplex({n}, design.solution.observerPoles);

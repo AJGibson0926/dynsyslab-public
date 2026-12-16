@@ -15,9 +15,11 @@ Registry Registry::load(const std::wstring& path) {
     for (const auto& item : root.at("systems").array()) {
         SystemDefinition system;
         system.name = item.at("name").string(); system.label = item.at("label").string(system.name);
+        if (system.name == "rayleigh-plesset-dimensional-baseline") continue;
         system.stateDimension = static_cast<int>(item.at("state_dimension").number());
         system.family = item.at("family").string("ode");
         system.preferredCoordinates = item.at("preferred_coordinates").string();
+        system.description = item.at("description").string();
         for (const auto& label : item.at("state_labels").array()) system.stateLabels.push_back(label.string());
         for (const auto& entry : item.at("presets").array())
             system.presets.push_back({entry.at("key").string(), entry.at("description").string()});
@@ -45,7 +47,7 @@ Registry Registry::builtin(const dsl::Catalog& catalog) {
         SystemDefinition system{descriptor.identifier, descriptor.label,
             static_cast<int>(descriptor.stateDimension), descriptor.family,
             descriptor.preferredCoordinates,
-            descriptor.stateLabels, {}};
+            descriptor.stateLabels, {}, {}};
         for (const auto& preset : descriptor.presets)
             system.presets.push_back({preset.key, preset.description});
         result.systems.push_back(std::move(system));

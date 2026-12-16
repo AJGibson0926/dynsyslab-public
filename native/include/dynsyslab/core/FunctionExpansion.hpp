@@ -41,6 +41,9 @@ public:
 
     std::complex<double> evaluate(std::size_t output, const double* coordinates) const;
     std::vector<std::complex<double>> evaluate(const double* coordinates) const override;
+    // Every output and its gradient (outputs x dimension) in one pass.
+    void evaluate(const double* coordinates, std::vector<std::complex<double>>& values,
+                  std::vector<std::complex<double>>& jacobian) const;
     std::vector<std::complex<double>> gradient(std::size_t output, const double* coordinates) const;
     std::vector<std::complex<double>> jacobian(const double* coordinates) const override;  // outputs x dimension
 

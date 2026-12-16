@@ -203,7 +203,8 @@ json::Value computeStatus(const fs::path& root, const std::string& id, const jso
     }
     std::string state = done >= total ? "completed"
         : running ? (alive ? "running" : "stalled")
-        : waitingChunks ? "queued" : failedChunks ? "failed" : "queued";
+        : waitingChunks ? "queued" : failedChunks ? "failed"
+        : "incomplete";  // every submitted chunk is done but the plan has more: submission was cut short (resume submits them)
 
     const double created = secondsSinceEpoch(plan->createdUtc);
     const double elapsed = created > 0 ? std::max(0.0, now - created) : 0.0;

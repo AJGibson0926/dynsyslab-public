@@ -1,4 +1,5 @@
 #include "ExtensionModelSolve.hpp"
+#include "SolveSettings.hpp"
 
 #include <dynsyslab/workflow/Hierarchy.hpp>
 
@@ -122,7 +123,7 @@ SolveResult executeExtensionModelSolve(const json::Value& job, const std::filesy
         dimension = values;
         dynsyslab::core::PDEIntegrationOptions options;
         options.initialTime = start; options.finalTime = stop; options.outputStep = step;
-        const auto method = job.at("solver").at("method").string("RK45");
+        const auto method = solverMethod(job);
         if (method == "Euler" || method == "euler" || method == "RK4" || method == "rk4") {
             options.method = method[0] == 'E' || method[0] == 'e' ? dynsyslab::core::PDEIntegrationMethod::euler
                                                                   : dynsyslab::core::PDEIntegrationMethod::rk4;

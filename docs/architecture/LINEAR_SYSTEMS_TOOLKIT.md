@@ -191,18 +191,36 @@ itself (or from `controller` / `solver` settings, when no run is kept), and free
 target (default state: the target state; `state` overrides). Plant and law are linearized by central differences at
 `(x0, u0)`, then closed by the same `loop_analysis` as above, so the archive and Viewer views are the same.
 
+`times` is a list or `{"start", "stop", "count"}`; each loop records its time, target state and input, and the Viewer draws
+margins, poles, Nyquist and Bode plots along the target ([CONTROLLER_WINDOW.md](CONTROLLER_WINDOW.md)). The source may also be
+the K-ROM itself when `controller`, `solver` and `initial_state` are given: no run is needed.
+
+A job without sources names the plant instead, `"system": {"name", "preset", "parameters"}` beside `"methods"`, and states the
+controller. Any feedback law is accepted, with or without a K-ROM: `pid`, `lqr`, `sdre`, `mpc`, `klqr`, `kpid`, `kmpc`. Without a
+`count`, `times` gives one loop where neither the target nor the plant changes with time, else 41 over the part of the interval
+in which the target does something new (one turn of the slowest sine, after its ramp).
+
 | Law | Plant output | Controller `u = -C(s) y` |
 |---|---|---|
 | state law (exact ψ, ResDMD, static ψ(e(x))) | `y = x` | `C = -du/dx`, a gain row |
+| law with integrator or filter states (`pid`, `kpid`, `klqr` with `integral_action` or `pid_correction`) | `y = x` | `C(s) = D + C (sI - A)^{-1} B`, the states frozen at rest on the target (`KoopmanFrozenFeedback.cpp`) |
 | causal-history law on a window of the measured echo | `y = e = ∇e · x` | delay line `-Σ w_j e^{-s (L-1-j) T}`, `w_j = du/dy_j`, window length `L`, sample interval `T` |
 
 A sampled law adds the zero-order hold as an input delay of half a sample to first order (Åström & Wittenmark,
-*Computer-Controlled Systems*, 3rd ed., 1997, §7.3); loops with a delay report margins and the argument-principle count,
-and list no poles. The coefficients are frozen at `t0`, as in `tracking_prediction`: the verdicts describe the loop at that
-time, not the time-varying loop. Laws with their own state (`input_memory`, estimators) and history laws that also read the
+*Computer-Controlled Systems*, 3rd ed., 1997, §7.3). The closed-loop poles of a delayed loop are the roots of
+`det(sI - A + B C e^{-sT}) = 0` continued by Newton's method from the undelayed poles; a history law lists `log(mu)/T` of its
+frozen sampled loop. The coefficients are frozen at `t0`, as in `tracking_prediction`: the verdicts describe the loop at that
+time, not the time-varying loop. `input_memory` laws, estimators in the loop and history laws that also read the
 state are refused. Tests: `dynsyslab_principal_postprocess_tests` (open-loop poles of the plant at the equilibrium are the
 eigenvalue pair, the principal-eigenfunction loop is stable and more damped); for a history law the stable/unstable
-verdicts at ten times agree with the frozen sampled loop of `tracking_prediction`.
+verdicts at ten times agree with the frozen sampled loop of `tracking_prediction`. `dynsyslab_controller_loops_tests`: the PID
+poles are the roots of the characteristic polynomial, and LQR keeps `|1 + L| >= 1` (Kalman 1964, *J. Basic Eng.* 86:51-60).
+
+**Along a moving target** the report also holds `moving_loop` {`rate`, `stable`, `periodic`, `start`, `span`, `multipliers`, `steps`}: the rate at
+which small errors grow or decay along the target, from the loop linearised about it (`MovingLoop.hpp`). Where the target repeats it is
+the leading Floquet exponent over one period, after any smooth onset, and it decides. Otherwise it is the mean rate of
+$\lVert\Phi\rVert$ over `times`, which depends on the units of the states. The frozen loops decide neither way: a loop can be unstable at
+some times and decay, or stable at all times and grow. When it cannot be computed, `reason` says why.
 
 ## `controller_floquet`: stability of the time-varying loop
 
@@ -210,12 +228,13 @@ verdicts at ten times agree with the frozen sampled loop of `tracking_prediction
 linear system, and its stability is that of the **monodromy matrix**, the product of the one-sample matrices over one period
 (Floquet 1883; Hartman 1964, *Ordinary Differential Equations*, ch. IV; sampled data: Åström & Wittenmark 1997, ch. 7).
 `{"name": "controller_floquet", "settings": {"period": P, "controller": ..., "solver": ..., "start": 0}}` reads the same run as
-`controller_loops` and divides the period into `P / T` samples (`T` the control clock, the history transform's sample interval
+`controller_loops` and divides the period into `P / T` samples for a sampled law (`T` the control clock, the history transform's sample interval
 for a window law; `samples_per_period` overrides).
 
 | Law | One-sample matrix |
 |---|---|
-| state law | `Φ_k + Γ_k (du/dx)_k`, the zero-order hold of the plant linearised at `(x_d(t_k), u_d(t_k))` |
+| continuous law | Runge-Kutta steps of the closed loop's own matrix, as short as the loop needs |
+| sampled state law | `Φ_k + Γ_k (du/dx)_k`, the zero-order hold of the plant linearised at `(x_d(t_k), u_d(t_k))` |
 | causal-history law | the frozen sampled loop of `tracking_prediction` on `[x_k, y_{k-1} … y_{k-L+1}]` |
 
 The archive's `controller_floquet` block holds the multipliers, the exponents `ln μ / P`, the spectral radius, `stable`

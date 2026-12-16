@@ -41,7 +41,8 @@ public:
     dsl::Catalog refreshCatalog() const;
     std::wstring execute(const std::string& action, const std::string& jobJson,
                          const std::filesystem::path& progress = {},
-                         dynsyslab::core::CancellationProbe cancellation = {}) const;
+                         dynsyslab::core::CancellationProbe cancellation = {},
+                         const std::filesystem::path& liveSource = {}) const;
     std::vector<dynsyslab::core::JobRecord> queueJobs() const;
     std::string submitQueued(const std::string& jobJson) const;
     dynsyslab::core::JobRecord cancelQueued(const std::string& id) const;
@@ -56,7 +57,6 @@ public:
         const std::filesystem::path& source,
         const dynsyslab::core::LegacyCsvImportOptions& options) const;
     ProgressStatus progress(const std::filesystem::path& path) const;
-    bool openViewer() const;
     const BackendConfig& config() const { return config_; }
 private:
     BackendConfig config_;

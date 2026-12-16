@@ -19,7 +19,7 @@ struct KromCandidateScore {
 };
 
 struct KromScreeningOptions {
-    std::size_t maximumModeCount{4};
+    std::size_t maximumModeCount{4};  // a conjugate pair counts once; every candidate holds whole pairs
     std::size_t maximumVirtualCandidates{5000};
     std::size_t retainedCandidates{100};
     std::size_t seedModeCount{12};

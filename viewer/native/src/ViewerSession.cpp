@@ -72,12 +72,17 @@ const CatalogItem& ViewerSession::selected() const {
     if (selection_ < 0) throw std::runtime_error("Select a data-tree item with --id or --source");
     return catalog_.items[static_cast<std::size_t>(selection_)];
 }
+namespace {
+// A sweep's view may carry the colour mode and the toggles of its diagram: "sweep_composite:bands+clock" (SweepPayload.cpp).
+std::string plainRoute(const std::string& view) { return view.rfind("sweep_", 0) == 0 ? view.substr(0, view.find(':')) : view; }
+}  // namespace
 Payload ViewerSession::plot(const std::string& view, const std::string& coordinates) const {
     const auto& item = selected();
     const auto route = view.empty() ? (item.views.empty() ? "data_overview" : item.views.front()) : view;
     const auto panelViews = panelSourceViews(item);
-    if (!item.views.empty() && std::find(item.views.begin(), item.views.end(), route) == item.views.end()
-        && std::find(panelViews.begin(),panelViews.end(),route) == panelViews.end())
+    const auto plain = plainRoute(route);
+    if (!item.views.empty() && std::find(item.views.begin(), item.views.end(), plain) == item.views.end()
+        && std::find(panelViews.begin(),panelViews.end(),plain) == panelViews.end())
         throw std::runtime_error("View is not available for this object: " + route);
     auto payload = backend_.loadPayload(item, route);
     if (!coordinates.empty()) {
@@ -138,7 +143,7 @@ void keepPanel(Payload& payload, const std::string& panel) {
 std::pair<std::string, std::string> ViewerSession::resolveView(const CatalogItem& item,
     const std::string& view, const std::string& panel) const {
     const auto available = routes();
-    if (view.empty() || std::find(available.begin(), available.end(), view) != available.end()
+    if (view.empty() || std::find(available.begin(), available.end(), plainRoute(view)) != available.end()
         || item.views.empty()) return {view, panel};
     // A catalog view label ("Phase space", "Frequency spectra") names its route.
     for (const auto& [route, label] : catalog_.viewLabels)
@@ -211,8 +216,8 @@ Payload ViewerSession::workspace(const ViewRequest& request) const {
     for (std::size_t k = 0; k < items.size(); ++k) {
         const auto& item = items[k];
         const auto offered = panelSourceViews(item);
-        if (!item.views.empty() && std::find(item.views.begin(), item.views.end(), route) == item.views.end()
-            && std::find(offered.begin(), offered.end(), route) == offered.end())
+        if (!item.views.empty() && std::find(item.views.begin(), item.views.end(), plainRoute(route)) == item.views.end()
+            && std::find(offered.begin(), offered.end(), plainRoute(route)) == offered.end())
             throw std::runtime_error("View is not available for " + item.label + ": " + route);
         auto payload = backend_.loadPayload(item, route, request.window, request.fourier);
         keepPanel(payload, panel);

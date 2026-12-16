@@ -36,6 +36,11 @@ public:
     // sech; throws for any other. Compiled once into a tape of operations, so a call is cheap.
     using ComplexFunction = std::function<void(const std::complex<double>* state, std::complex<double>* out)>;
     [[nodiscard]] static ComplexFunction complexified(const std::vector<AnalyticExpression>& expressions);
+    // Expressions as one function of the state, out[i] = expressions[i].evaluate(state) up to rounding, for evaluation at
+    // many states: the expressions become one tape in which equal pieces appear once, whether they share a node or were
+    // built twice (the derivatives of one formula repeat most of it), and integer powers are products.
+    using RealFunction = std::function<void(const double* state, double* out)>;
+    [[nodiscard]] static RealFunction compiled(const std::vector<AnalyticExpression>& expressions);
     [[nodiscard]] AnalyticExpression derivative(std::size_t axis) const;
     [[nodiscard]] AnalyticExpression flowDerivative(
         const std::vector<AnalyticExpression>& vectorField, std::size_t order = 1) const;

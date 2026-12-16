@@ -345,9 +345,18 @@ EigenfunctionFitResult selectedPolynomialEigenfunction(
     // The pair's residual is the one-step residual normalized by the successor and averaged over runs
     // (selectPolynomialEDMDModes), a definition of its own; it is not converted to ResDMD's.
     EigenfunctionFitDiagnostics diagnostics{"pooled-polynomial-edmd", model.samples, 1, {}};
-    auto spectrum = Spectrum::fromStoredRates({candidate.continuousEigenvalue}, model.pairTime, EigenvalueDomain::discreteTime);
-    spectrum.setResidual(0, EigenpairResidual{candidate.meanPairResidual, residual_definition::oneStepSuccessorMean, residual_scope::empiricalTraining});
-    return {FunctionExpansion(basis, candidate.coefficients, std::move(domain)), std::move(spectrum), std::move(diagnostics)};
+    // The basis is real, so the conjugate coefficients are the eigenfunction of the conjugate eigenvalue: a whole pair.
+    std::vector<std::complex<double>> rates{candidate.continuousEigenvalue};
+    auto coefficients = candidate.coefficients;
+    if (std::abs(candidate.discreteEigenvalue.imag()) > 1.0e-12 * std::abs(candidate.discreteEigenvalue)) {
+        rates.push_back(std::conj(rates.front()));
+        for (const auto value : candidate.coefficients) coefficients.push_back(std::conj(value));
+    }
+    const auto pairs = rates.size();
+    auto spectrum = Spectrum::fromStoredRates(std::move(rates), model.pairTime, EigenvalueDomain::discreteTime);
+    for (std::size_t mode = 0; mode < pairs; ++mode)
+        spectrum.setResidual(mode, EigenpairResidual{candidate.meanPairResidual, residual_definition::oneStepSuccessorMean, residual_scope::empiricalTraining});
+    return {FunctionExpansion(basis, std::move(coefficients), std::move(domain)), std::move(spectrum), std::move(diagnostics)};
 }
 
 }  // namespace dynsyslab::core

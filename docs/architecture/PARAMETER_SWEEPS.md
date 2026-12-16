@@ -25,11 +25,40 @@ chunk path directly from SQLite. The queue database continues to hold job and or
 
 `python tools/pack_sweep_chunks.py <archive-root>` appends published chunks and verifies
 the archived bytes. Use `--follow` on the archive host to keep the archive current during
-publishing. `--retire-loose --dry-run` checks which compatible originals can be retired.
-`--retire-loose` removes verified duplicates of completed sweeps outside active
-continuation dependencies. `--restore-chunk sweeps/<id>/chunks/<name>.npz` restores
+publishing. `--restore-chunk sweeps/<id>/chunks/<name>.npz` restores
 a chunk for a direct NPZ reader. Existing workers can finish against their current files
 while pack-aware readers use SQLite.
+
+Use `python tools/sweep_overlap_audit.py <archive-root>` for a read-only audit.
+The report distinguishes sweep memberships that reuse an indexed orbit from
+repeated orbit keys stored in distinct physical chunks. It also counts
+byte-identical packed payloads by digest and reports how many repeated-key
+chunks still have canonical index or sweep status references. Different initial
+conditions, solver settings, and continuation branches can legitimately share
+parameter coordinates. Legacy chunks without orbit keys are counted separately.
+A repeated key identifies the intended computation and may have different
+stored outputs, so the audit leaves every packed chunk and logical path intact.
+Live writers can publish between the scheduler and archive snapshots.
+
+Use `--retire-loose --dry-run` on the packer to verify cleanup candidates before
+applying `--retire-loose`. Retirement verifies all candidates first, checks
+active dependencies again, and removes only the loose copy of a verified
+central payload. The original logical path remains readable and restorable.
+
+Run `dynsyslab-cli queue audit-overlap --archive-root R` to inspect current
+running and queued sweeps. It reports reusable orbit memberships, fully covered
+queued chunks, and pending chunks that share unpublished work with an active
+chunk. The scheduler holds exact overlaps while the first calculation runs.
+After publication both local and remote execution use the archived result. The
+coordinator finalizes a fully covered chunk itself using its original lease and
+the normal publication path, so that chunk requires no worker transfer.
+The background monitor checks every five minutes while there are at least
+10,000 planned points in active campaigns or any sweep has been queued or
+running for at least 30 minutes. To read its last report, pass `--latest`.
+The monitor reads the scheduler index at low priority with a 75-second scan
+budget and retries a busy or interrupted attempt in 30 seconds. The last
+successful report stays available alongside the most recent attempt and its
+retry timing. The on-demand archive audit above checks physical storage.
 
 ## Specification
 
@@ -261,7 +290,7 @@ Fields of the status document:
 
 | Field | Content |
 | --- | --- |
-| `sweep_id`, `campaign_id`, `label`, `state` | The state is `queued`, `running`, `stalled` (jobs marked running but no live worker), `completed` or `failed` (nothing left that can run; see `problems`). |
+| `sweep_id`, `campaign_id`, `label`, `state` | The state is `queued`, `running`, `stalled` (jobs marked running but no live worker), `completed`, `incomplete` (every submitted chunk is done but the submission was cut short; `sweep resume` submits the rest) or `failed` (nothing left that can run; see `problems`). |
 | `points` | `{total, done, in_progress}` |
 | `chunks` | Counts by job state; `done` means published. |
 | `elapsed_seconds`, `eta_seconds` | The ETA extrapolates the mean rate since submission; null until a point is done. |

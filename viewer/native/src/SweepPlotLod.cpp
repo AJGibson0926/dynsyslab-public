@@ -1,13 +1,13 @@
 #include "SweepPlot.hpp"
 #include <algorithm>
+#include <emmintrin.h>
 #include <cmath>
 
 namespace dsl {
 void SweepPlot::drawLodPoints(Gdiplus::Graphics& graphics, std::uint32_t* target, int stride, bool prepareOverview) {
     SweepRasterRequest request;
-    request.data = sweepData_; request.mode = interactive_ ? 0 : mode_;
-    if (interactive_) for (std::size_t m = 1; m < modes_.size() && m < request.palettes.size(); ++m)
-        request.palettes[m] = modes_[m].colors;
+    request.data = sweepData_; request.mode = mode_;
+    if (mode_ < modes_.size()) request.colors = modes_[mode_].colors;
     auto rasterView = prepareOverview ? home_ : view_;
     if (prepareOverview && logAxis_ && sweepData_->count) {
         const auto& bounds = sweepData_->bounds;
@@ -21,84 +21,44 @@ void SweepPlot::drawLodPoints(Gdiplus::Graphics& graphics, std::uint32_t* target
     const double period = figure_ ? figure_->sweepWrapPeriod : 0;
     if (period > 0 && (rasterView.y0 < -period / 2 || rasterView.y1 > period / 2))
         request.projection.valuePeriod = period;
-    if (backgroundRaster_ && sweepData_->count > 5000000) {
-        request.projection.detailPixels = kSweepFitDetailPixels;
-        if (interactive_ && !logarithmic && figure_ && figure_->sweepWrapPeriod > 0.0
-            && !sweepData_->overviewKey.empty() && (prepareOverview ||
-                (rasterView.x0 == home_.x0 && rasterView.x1 == home_.x1
-                    && rasterView.y0 == home_.y0 && rasterView.y1 == home_.y1))) {
-            // The fitted plot has one geometry on disk, independent of window size.
-            request.projection.width = kSweepFitWidth;
-            request.projection.height = kSweepFitHeight;
-        }
-    }
-    // Bound both transient and cached rasters on very large/high-DPI displays.
+    // One raster pixel per screen pixel up to 2560 x 1600; beyond that memory matters more than the last bit of sharpness.
     const double pixels = double(request.projection.width) * request.projection.height;
-    const double budget = interactive_ ? 2 * 1024 * 1024 : 4 * 1024 * 1024;
+    constexpr double budget = 4.2e6;
     if (pixels > budget) {
         const double scale = std::sqrt(budget / pixels);
         request.projection.width = std::max(1, int(request.projection.width * scale));
         request.projection.height = std::max(1, int(request.projection.height * scale));
     }
-    if (request.mode < modes_.size()) request.colors = modes_[request.mode].colors;
     const auto sameView = [](const SweepView& a, const SweepView& b) {
         return a.x0 == b.x0 && a.x1 == b.x1 && a.y0 == b.y0 && a.y1 == b.y1;
     };
-    const auto sameAxis = [&](const SweepProjection& previous) {
-        return previous.logarithmic == request.projection.logarithmic
-            && (!previous.logarithmic || previous.accumulation == request.projection.accumulation);
-    };
-    const auto compatible = [&](const SweepRaster& image) {
-        return !image.pixelsFor(mode_).empty() && sameAxis(image.request.projection)
-            && image.request.mode == request.mode;
-    };
-    const auto fitsHome = [&](const SweepProjection& previous) {
-        const auto& old = previous.view;
-        const double dx = (rasterView.x1 - rasterView.x0) / request.projection.width;
-        const double dy = (rasterView.y1 - rasterView.y0) / request.projection.height;
-        // Cached fits can round their bounds differently from the exact index.
-        // Only reuse a frame that covers the same pixels at the home scale.
-        return std::abs(old.x0 - rasterView.x0) < dx * 0.5 && std::abs(old.x1 - rasterView.x1) < dx * 0.5
-            && std::abs(old.y0 - rasterView.y0) < dy * 0.5 && std::abs(old.y1 - rasterView.y1) < dy * 0.5;
-    };
-    request.saveOverview = interactive_ && !logarithmic && (prepareOverview || sameView(rasterView, home_))
-        && !sweepData_->indexing && !sweepData_->overviewKey.empty();
-    if (backgroundRaster_ && sweepData_->startupOverview && sweepData_->startupOverview->complete)
-        overviewRaster_ = sweepData_->startupOverview;
-    if (backgroundRaster_ && !sweepData_->parts.empty()) {
-        const bool currentOverview = request.saveOverview && overviewRaster_ && overviewRaster_->complete
-            && overviewRaster_->sourceRevision == sweepData_->revision
-            && fitsHome(overviewRaster_->request.projection)
-            && compatible(*overviewRaster_)
-            && overviewRaster_->request.projection.width * 5 >= request.projection.width * 4
-            && overviewRaster_->request.projection.height * 5 >= request.projection.height * 4;
-        if (currentOverview) {
-            if (rasterWorker_) rasterWorker_->cancel();
-            raster_ = overviewRaster_;
-        } else {
+    const bool atHome = !logarithmic && (prepareOverview || sameView(rasterView, home_));
+    if (backgroundRaster_) {
+        if (!overviewRaster_ && sweepData_->startupOverview) overviewRaster_ = sweepData_->startupOverview;
+        if (sweepData_->parts.empty()) raster_ = sweepData_->startupOverview;
+        else {
+            for (std::size_t m = 0; m < modes_.size() && m < request.palettes.size(); ++m) request.palettes[m] = modes_[m].colors;
+            request.saveOverview = interactive_ && atHome && !sweepData_->indexing;
             if (!rasterWorker_) rasterWorker_ = std::make_shared<SweepRasterWorker>();
             rasterWorker_->request(request);
-            raster_ = rasterWorker_->latest();
+            // The first frame of a view takes a few milliseconds: waiting for it here keeps gestures sharp.
+            raster_ = rasterWorker_->waitForFrame(prepareOverview ? 0 : 12);
+            if (auto newer = rasterWorker_->overview()) overviewRaster_ = std::move(newer);
         }
-    } else if (backgroundRaster_ && sweepData_->startupOverview) {
-        // A progressive load can publish a newer fitted image before opening
-        // the spatial index. Display it immediately, even at the same bounds.
-        raster_ = sweepData_->startupOverview;
-    } else if (!backgroundRaster_) raster_ = renderSweepRaster(request);
-    // Preserve the full view through pans, zooms and raster-cache eviction. On Reset the
-    // narrow last frame cannot cover the new viewport, whereas the overview can.
-    if (interactive_ && raster_ && raster_->complete && compatible(*raster_) && !raster_->request.projection.logarithmic
-        && sameView(raster_->request.projection.view, prepareOverview ? rasterView : home_))
-        overviewRaster_ = raster_;
+    } else raster_ = renderSweepRaster(request);
     if (prepareOverview) return;
-    const SweepRaster* display = raster_ ? raster_.get() : overviewRaster_.get();
-    if (interactive_ && sameView(view_, home_) && overviewRaster_ && compatible(*overviewRaster_)
-        && (!display || !compatible(*display) || !sameView(display->request.projection.view, view_)))
+    const auto drawable = [&](const std::shared_ptr<const SweepRaster>& image) {
+        return image && image->request.projection.sameAxes(request.projection) && !image->pixelsFor(mode_).empty();
+    };
+    // The overview covers the whole diagram in every mode: it stands in for a home view that is still being drawn and
+    // for any view whose first frame is not there yet.
+    const auto shows = [&](const SweepRaster& image) { return sameView(image.request.projection.view, view_); };
+    const SweepRaster* display = drawable(raster_) ? raster_.get() : nullptr;
+    if (interactive_ && drawable(overviewRaster_) && (!display || (atHome && !(shows(*display) && display->complete))))
         display = overviewRaster_.get();
-    if (!display || display->pixelsFor(mode_).empty()) return;
+    if (!display) return;
     const auto& layer = display->pixelsFor(mode_);
     const auto& previous = display->request.projection;
-    if (!sameAxis(previous)) return;
     const auto& old = previous.view;
     const double sx = plot_.Width / (view_.x1 - view_.x0), sy = plot_.Height / (view_.y1 - view_.y0);
     const double x0 = std::max(old.x0, view_.x0), x1 = std::min(old.x1, view_.x1);
@@ -124,22 +84,37 @@ void SweepPlot::drawLodPoints(Gdiplus::Graphics& graphics, std::uint32_t* target
             };
             std::vector<int> columns;
             for (int x = firstX; x < lastX; ++x) columns.push_back(column(x));
+            const bool direct = !columns.empty() && columns.back() - columns.front() == int(columns.size()) - 1;
+            const __m128i zero = _mm_setzero_si128(), full = _mm_set1_epi16(255), half = _mm_set1_epi16(128),
+                opaque = _mm_set1_epi32(int(0xff000000));
+            std::uint32_t under[4];
             for (int y = firstY; y < lastY; ++y) {
                 const double coord = view_.y1 - (y - top + 0.5) / sy;
                 const int row = std::clamp(int((old.y1 + shift - coord) * sourceY), 0, previous.height - 1);
                 const auto* source = layer.data() + std::size_t(row) * previous.width;
                 auto* out = target + std::size_t(y) * stride + firstX;
-                for (const int x : columns) {
-                    const auto pixel = source[x];
-                    const unsigned alpha = pixel >> 24;
-                    if (alpha == 255) *out = pixel;
-                    else if (alpha) {
-                        const unsigned inverse = 255 - alpha;
-                        const unsigned rb = (((*out & 0xff00ff) * inverse + 0x800080) >> 8) & 0xff00ff;
-                        const unsigned green = (((*out & 0xff00) * inverse + 0x8000) >> 8) & 0xff00;
-                        *out = 0xff000000 | ((pixel & 0xffffff) + rb + green);
+                const std::size_t count = columns.size();
+                std::uint32_t four[4];
+                for (std::size_t i = 0; i < count; i += 4) {
+                    const auto lanes = std::min<std::size_t>(4, count - i);
+                    const std::uint32_t* from = source + columns[i];
+                    if (!direct || lanes < 4) {
+                        for (std::size_t k = 0; k < 4; ++k) four[k] = k < lanes ? source[columns[i + k]] : 0;
+                        from = four;
                     }
-                    ++out;
+                    const __m128i over = _mm_loadu_si128(reinterpret_cast<const __m128i*>(from));
+                    if (_mm_movemask_epi8(_mm_cmpeq_epi32(over, zero)) == 0xffff) continue;
+                    // Premultiplied source over an opaque destination: source + destination (255 - alpha) / 256, rounded.
+                    if (lanes < 4) std::copy_n(out + i, lanes, under);
+                    auto* to = reinterpret_cast<__m128i*>(lanes < 4 ? under : out + i);
+                    const __m128i alpha = _mm_srli_epi32(over, 24), both = _mm_or_si128(alpha, _mm_slli_epi32(alpha, 16));
+                    const __m128i keepLow = _mm_sub_epi16(full, _mm_unpacklo_epi32(both, both));
+                    const __m128i keepHigh = _mm_sub_epi16(full, _mm_unpackhi_epi32(both, both));
+                    const __m128i old = _mm_loadu_si128(to);
+                    const __m128i low = _mm_srli_epi16(_mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(old, zero), keepLow), half), 8);
+                    const __m128i high = _mm_srli_epi16(_mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(old, zero), keepHigh), half), 8);
+                    _mm_storeu_si128(to, _mm_or_si128(_mm_adds_epu8(over, _mm_packus_epi16(low, high)), opaque));
+                    if (lanes < 4) std::copy_n(under, lanes, out + i);
                 }
             }
             return;
@@ -149,8 +124,7 @@ void SweepPlot::drawLodPoints(Gdiplus::Graphics& graphics, std::uint32_t* target
             reinterpret_cast<BYTE*>(const_cast<std::uint32_t*>(layer.data())));
         const auto saved = graphics.Save();
         graphics.SetClip(plot_, Gdiplus::CombineModeIntersect);
-        // Keep gesture blits cheap. The worker supplies antialiasing at the actual destination
-        // resolution as soon as it finishes, rather than interpolating the old image in GDI+.
+        // Keep gesture blits cheap: the worker supplies the picture at this resolution a moment later.
         graphics.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
         graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
         graphics.DrawImage(&bitmap, destination, float((x0 - old.x0) * sourceX), float((old.y1 + shift - y1) * sourceY),

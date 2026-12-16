@@ -28,14 +28,15 @@ endif()
 add_library(dynsyslab_viewer_services STATIC
   src/Backend.cpp
   src/ArchiveSystem.cpp
+  src/ArchiveView.cpp
   src/PhaseContextBackend.cpp
-  src/PhaseSidecarBridge.cpp
   src/PhaseContextOverlay.cpp
   src/PhaseSurfaceOverlay.cpp
   src/ViewerSession.cpp
   src/ViewerWindow.cpp
   src/PlotSnapshot.cpp
   src/PlotRender.cpp
+  src/TrajectoryGif.cpp
   src/TimeSeriesOverlay.cpp
   src/RecordWindow.cpp
   src/ComparisonPayload.cpp
@@ -47,6 +48,7 @@ add_library(dynsyslab_viewer_services STATIC
   src/HierarchyPayload.cpp
   src/LatticePayload.cpp
   src/NativePayload.cpp
+  src/EstimatorPayload.cpp
   src/ArchiveMatrixPayload.cpp
   src/SystemViewDefaults.cpp
   src/PlotSvg.cpp
@@ -55,10 +57,14 @@ add_library(dynsyslab_viewer_services STATIC
   src/ReportDocument.cpp
   src/ReportPdf.cpp
   src/DocumentPayload.cpp
+  src/IntervalMapPayload.cpp
+  src/BifurcationDiagrams.cpp
+  src/LiveSolvePayload.cpp src/LiveSolveTree.cpp
+  src/SystemGraphics.cpp
   src/ResolventPayload.cpp
   src/SweepPayload.cpp
   src/SweepDisplayData.cpp
-  src/SweepColouring.cpp
+  src/SweepColouring.cpp src/SweepErgodicColouring.cpp
   src/SweepActivity.cpp
   src/ComparisonGridPayload.cpp
   src/ArchiveArraysPayload.cpp
@@ -78,28 +84,38 @@ add_library(dynsyslab_viewer_services STATIC
   src/SindyDynamicsPayload.cpp
   src/EigenvalueOptimizationPayload.cpp
   src/SpectralBandPayload.cpp
-  src/SpectrumView.cpp
+  src/SpectrumView.cpp src/SpectrumEigenfunctions.cpp
+  src/SpectrumPanel.cpp src/LoopPanel.cpp src/LoopTabs.cpp
   src/SpectrumPseudospectrum.cpp
   src/PlotLegendPlan.cpp
+  src/PlotProse.cpp
+  src/GalleryCatalog.cpp
   src/ComplexStemPlot.cpp
   src/ModeWeightPayload.cpp
   src/LinearSystemsPayload.cpp
   src/LinearSystemsLoopPayload.cpp
   src/KromControlCampaignPayload.cpp
   src/KromTraining.cpp
+  src/KromParentSpectrum.cpp
+  src/EigenfunctionPanel.cpp
+  src/EigenfunctionFields.cpp
+  src/LoopAlongTargetPayload.cpp
+  src/ControllerJob.cpp
   src/KromWorkspace.cpp)
 target_include_directories(dynsyslab_viewer_services PUBLIC include)
 target_link_libraries(dynsyslab_viewer_services PUBLIC
-  dynsyslab_ui_support dynsyslab_core dynsyslab_koopman dynsyslab_operations)
+  dynsyslab_ui_support dynsyslab_core dynsyslab_koopman dynsyslab_operations
+  PRIVATE windowscodecs ole32)
 target_compile_features(dynsyslab_viewer_services PUBLIC cxx_std_17)
 
-add_executable(dynsyslab_viewer WIN32
-  src/main.cpp
+# The Viewer's window: the Viewer tab of DynSysLab.exe and the window of DynSysLabViewer.exe.
+add_library(dynsyslab_viewer_workbench STATIC
   src/AxisRangeDialog.cpp
   src/ResolventSettingsDialog.cpp
+  src/KromActions.cpp
+  src/ControllerWindow.cpp
   src/ComparisonDialog.cpp
   src/PanelPickerDialog.cpp
-  src/PlotExport.cpp
   src/Workbench.cpp
   src/WorkbenchArguments.cpp
   src/WorkbenchCheck.cpp
@@ -109,18 +125,23 @@ add_executable(dynsyslab_viewer WIN32
   src/WorkbenchTasks.cpp
   src/WorkbenchPhaseContext.cpp
   src/WorkbenchSnapshot.cpp
-  src/WorkbenchLayout.cpp)
-target_sources(dynsyslab_viewer PRIVATE src/WorkbenchActions.cpp)
+  src/StatusStrip.cpp
+  src/WorkbenchLayout.cpp
+  src/WorkbenchActions.cpp)
+target_include_directories(dynsyslab_viewer_workbench PRIVATE ../../native_ui/windows)
+target_link_libraries(dynsyslab_viewer_workbench PUBLIC dynsyslab_viewer_services PRIVATE comdlg32 ole32)
+
+add_executable(dynsyslab_viewer WIN32 src/main.cpp)
 if(WIN32)
   target_sources(dynsyslab_viewer PRIVATE
     ../../native_ui/windows/DynSysLabViewerIcon.rc)
 endif()
 set_target_properties(dynsyslab_viewer PROPERTIES OUTPUT_NAME "DynSysLabViewer")
 
-target_link_libraries(dynsyslab_viewer PRIVATE dynsyslab_viewer_services)
-target_link_libraries(dynsyslab_viewer PRIVATE comdlg32 ole32)
+target_link_libraries(dynsyslab_viewer PRIVATE dynsyslab_viewer_workbench)
 
 if(MSVC)
+  target_compile_options(dynsyslab_viewer_workbench PRIVATE /W4 /permissive- /EHsc /utf-8)
   target_compile_options(dynsyslab_viewer PRIVATE /W4 /permissive- /EHsc /utf-8)
 else()
   target_compile_options(dynsyslab_viewer PRIVATE -Wall -Wextra -Wpedantic)
@@ -128,7 +149,7 @@ endif()
 
 install(TARGETS dynsyslab_viewer RUNTIME DESTINATION bin)
 
-add_executable(dynsyslab_viewer_cli tools/ViewerCli.cpp tools/ViewerSessionCli.cpp tools/ViewerReportCli.cpp tools/ViewerSweepBoardCli.cpp)
+add_executable(dynsyslab_viewer_cli tools/ViewerCli.cpp tools/ViewerSessionCli.cpp tools/ViewerPlotSettingsCli.cpp tools/ViewerReportCli.cpp tools/ViewerSweepBoardCli.cpp)
 set_target_properties(dynsyslab_viewer_cli PROPERTIES OUTPUT_NAME "DynSysLabViewerCli")
 target_link_libraries(dynsyslab_viewer_cli PRIVATE dynsyslab_viewer_services)
 target_compile_features(dynsyslab_viewer_cli PRIVATE cxx_std_17)
@@ -149,7 +170,8 @@ install(FILES include/dynsyslab_viewer/ViewerSession.hpp
   DESTINATION include/dynsyslab_viewer)
 
 if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
-  add_executable(dynsyslab_sweep_lod_tests tests/sweep_lod_tests.cpp src/SweepLod.cpp src/SweepRaster.cpp src/SweepOverviewCache.cpp)
+  add_executable(dynsyslab_sweep_lod_tests tests/sweep_lod_tests.cpp src/SweepLod.cpp src/SweepRaster.cpp src/SweepRefiner.cpp
+    src/SweepSamples.cpp src/SweepSampleStore.cpp src/SweepOverviewCache.cpp)
   target_compile_features(dynsyslab_sweep_lod_tests PRIVATE cxx_std_17)
   target_link_libraries(dynsyslab_sweep_lod_tests PRIVATE dynsyslab_foundation)
   if(MSVC)
@@ -159,12 +181,29 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   add_executable(dynsyslab_document_export_tests tests/document_export_tests.cpp)
   target_link_libraries(dynsyslab_document_export_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_document_export_tests COMMAND dynsyslab_document_export_tests)
+  add_executable(dynsyslab_interval_map_payload_tests tests/interval_map_payload_tests.cpp)
+  target_include_directories(dynsyslab_interval_map_payload_tests PRIVATE src)
+  target_link_libraries(dynsyslab_interval_map_payload_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_interval_map_payload_tests COMMAND dynsyslab_interval_map_payload_tests)
+  add_executable(dynsyslab_live_solve_tests tests/live_solve_tests.cpp)
+  target_link_libraries(dynsyslab_live_solve_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_live_solve_tests COMMAND dynsyslab_live_solve_tests)
+  add_executable(dynsyslab_curve_separation_tests tests/curve_separation_tests.cpp)
+  target_link_libraries(dynsyslab_curve_separation_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_curve_separation_tests COMMAND dynsyslab_curve_separation_tests)
+  add_executable(dynsyslab_cascade_constants_tests tests/cascade_constants_tests.cpp)
+  target_include_directories(dynsyslab_cascade_constants_tests PRIVATE src)
+  target_link_libraries(dynsyslab_cascade_constants_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_cascade_constants_tests COMMAND dynsyslab_cascade_constants_tests)
   add_executable(dynsyslab_sweep_payload_tests tests/sweep_payload_tests.cpp)
   target_link_libraries(dynsyslab_sweep_payload_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_sweep_payload_tests COMMAND dynsyslab_sweep_payload_tests)
   add_executable(dynsyslab_sweep_streaming_tests tests/sweep_streaming_tests.cpp)
   target_link_libraries(dynsyslab_sweep_streaming_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_sweep_streaming_tests COMMAND dynsyslab_sweep_streaming_tests)
+  # Manual benchmark on a real archive (docs/architecture/SWEEP_DISPLAY.md); not a gate.
+  add_executable(dynsyslab_sweep_zoom_benchmark EXCLUDE_FROM_ALL tests/sweep_zoom_benchmark.cpp)
+  target_link_libraries(dynsyslab_sweep_zoom_benchmark PRIVATE dynsyslab_viewer_services)
   add_executable(dynsyslab_comparison_grid_tests tests/comparison_grid_tests.cpp)
   target_link_libraries(dynsyslab_comparison_grid_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_comparison_grid_tests COMMAND dynsyslab_comparison_grid_tests)
@@ -189,6 +228,9 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   set_tests_properties(dynsyslab_viewer_cli_background_contract PROPERTIES
     LABELS "native;ui;cli;headless")
   if(TARGET dynsyslab_workflow)
+    add_executable(dynsyslab_loop_tabs_tests tests/loop_tabs_tests.cpp)
+    target_link_libraries(dynsyslab_loop_tabs_tests PRIVATE dynsyslab_viewer_services dynsyslab_workflow)
+    add_test(NAME dynsyslab_loop_tabs_tests COMMAND dynsyslab_loop_tabs_tests)
     add_executable(dynsyslab_phase_forcing_workflow_tests tests/phase_forcing_workflow_tests.cpp)
     target_link_libraries(dynsyslab_phase_forcing_workflow_tests PRIVATE dynsyslab_viewer_services dynsyslab_workflow)
     if(TARGET dynsyslab_workflow_c_api)
@@ -217,6 +259,12 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   add_executable(dynsyslab_spectrum_view_tests tests/spectrum_view_tests.cpp)
   target_link_libraries(dynsyslab_spectrum_view_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_spectrum_view_tests COMMAND dynsyslab_spectrum_view_tests)
+  add_executable(dynsyslab_controller_window_tests tests/controller_window_tests.cpp)
+  target_link_libraries(dynsyslab_controller_window_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_controller_window_tests COMMAND dynsyslab_controller_window_tests)
+  add_executable(dynsyslab_plot_settings_tests tests/plot_settings_tests.cpp)
+  target_link_libraries(dynsyslab_plot_settings_tests PRIVATE dynsyslab_ui_support)
+  add_test(NAME dynsyslab_plot_settings_tests COMMAND dynsyslab_plot_settings_tests)
   add_executable(dynsyslab_krom_workspace_tests tests/krom_workspace_tests.cpp)
   target_link_libraries(dynsyslab_krom_workspace_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_krom_workspace_tests COMMAND dynsyslab_krom_workspace_tests)
@@ -232,6 +280,16 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   add_executable(dynsyslab_plot_presentation_tests tests/plot_presentation_tests.cpp)
   target_link_libraries(dynsyslab_plot_presentation_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_plot_presentation_tests COMMAND dynsyslab_plot_presentation_tests)
+  add_executable(dynsyslab_point_group_tests tests/point_group_tests.cpp)
+  target_link_libraries(dynsyslab_point_group_tests PRIVATE dynsyslab_ui_support)
+  add_test(NAME dynsyslab_point_group_tests COMMAND dynsyslab_point_group_tests)
+  add_executable(dynsyslab_cluster_drawing_tests tests/cluster_drawing_tests.cpp)
+  target_link_libraries(dynsyslab_cluster_drawing_tests PRIVATE dynsyslab_ui_support)
+  add_test(NAME dynsyslab_cluster_drawing_tests COMMAND dynsyslab_cluster_drawing_tests)
+  add_executable(dynsyslab_math_text_tests tests/math_text_tests.cpp)
+  target_include_directories(dynsyslab_math_text_tests PRIVATE src)
+  target_link_libraries(dynsyslab_math_text_tests PRIVATE dynsyslab_ui_support)
+  add_test(NAME dynsyslab_math_text_tests COMMAND dynsyslab_math_text_tests)
   add_executable(dynsyslab_native_payload_tests tests/native_payload_tests.cpp)
   add_executable(dynsyslab_sindy_dynamics_payload_tests tests/sindy_dynamics_payload_tests.cpp)
   target_link_libraries(dynsyslab_sindy_dynamics_payload_tests PRIVATE dynsyslab_viewer_services)
@@ -271,6 +329,10 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
     COMMAND dynsyslab_catalog_tree_sort_tests)
   set_tests_properties(dynsyslab_catalog_tree_sort_tests PROPERTIES
     LABELS "native;ui;hierarchy;sorting")
+  add_executable(dynsyslab_navigation_pane_tests tests/navigation_pane_tests.cpp)
+  target_link_libraries(dynsyslab_navigation_pane_tests PRIVATE dynsyslab_ui_support)
+  add_test(NAME dynsyslab_navigation_pane_tests COMMAND dynsyslab_navigation_pane_tests)
+  set_tests_properties(dynsyslab_navigation_pane_tests PROPERTIES LABELS "native;ui;hierarchy")
   add_executable(dynsyslab_runtime_paths_tests tests/runtime_paths_tests.cpp)
   target_link_libraries(dynsyslab_runtime_paths_tests PRIVATE dynsyslab_ui_support)
   add_test(NAME dynsyslab_runtime_paths_tests COMMAND dynsyslab_runtime_paths_tests)
@@ -331,7 +393,7 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   set_tests_properties(dynsyslab_plot_interaction_tests PROPERTIES
     LABELS "native;ui;plot-interaction")
   add_executable(dynsyslab_plot_3d_tests tests/plot_3d_tests.cpp)
-  target_link_libraries(dynsyslab_plot_3d_tests PRIVATE dynsyslab_viewer_interaction)
+  target_link_libraries(dynsyslab_plot_3d_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_plot_3d_tests COMMAND dynsyslab_plot_3d_tests)
   set_tests_properties(dynsyslab_plot_3d_tests PROPERTIES
     LABELS "native;ui;plot-interaction;three-dimensional")

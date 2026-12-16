@@ -55,6 +55,8 @@ private:
     std::vector<JobRecord> running_;
     std::map<std::string, std::size_t> runningByArray_;
     std::set<std::string> runningSpecs_;
+    std::map<std::string, std::string> runningOrbits_;
+    std::unique_ptr<Statement> pendingOrbits_;
     std::map<std::string, std::optional<JobStatus>> cache_;
     std::unique_ptr<Statement> statusQuery_, taskQuery_;  // prepared once per pass
 };

@@ -10,6 +10,7 @@
 #include <objidl.h>
 #include <gdiplus.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -32,16 +33,29 @@ struct Palette {
     Gdiplus::Color background, cell, frame, ink, sub, accent, running, failing;
 };
 Palette lightPalette();
+void drawEtaLegend(Gdiplus::Graphics&, const Gdiplus::RectF& area, Figure::SweepEta page,
+                   Figure::SweepEta system, float scale, const Gdiplus::Color& textColor);
 
 struct BoardSize { float width{}, height{}; };
+using CardScroll = std::map<std::string, std::size_t>;
+enum class PriorityLevel { high, normal, low };
+inline PriorityLevel priorityLevel(int priority) {
+    return priority > 0 ? PriorityLevel::high : priority < 0 ? PriorityLevel::low : PriorityLevel::normal;
+}
+inline int queuePriority(PriorityLevel level) {
+    return (1 - static_cast<int>(level)) * 10;
+}
+struct BoardCardHit { std::size_t index{}, hiddenRows{}; bool onTitle{}; };
 BoardSize boardSize(Gdiplus::Graphics&, const std::vector<Figure::SweepRun>&,
-                    const std::vector<Figure::SweepJob>&, bool open, float scale);
-std::optional<std::size_t> boardCardAt(Gdiplus::Graphics&, const std::vector<Figure::SweepRun>&,
-    const std::vector<Figure::SweepJob>&, const Gdiplus::PointF& contentPoint, float scale);
+                    const std::vector<Figure::SweepJob>&, bool open, float scale, bool compact = false);
+std::optional<BoardCardHit> boardCardAt(Gdiplus::Graphics&, const std::vector<Figure::SweepRun>&,
+    const std::vector<Figure::SweepJob>&, const Gdiplus::PointF& contentPoint, float scale, bool compact = false, float viewport = 0);
+PriorityLevel boardPriorityAt(Gdiplus::Graphics&, const std::vector<Figure::SweepRun>&,
+    const std::vector<Figure::SweepJob>&, float contentX, float scale, float width);
 
 // Draws the board in `area` (nothing without runs). Returns the bottom of what it drew.
 float drawBoard(Gdiplus::Graphics& g, const Gdiplus::RectF& area, const std::vector<Figure::SweepRun>& runs,
                 const std::vector<Figure::SweepJob>& jobs, bool open, float scale, const Palette& palette,
-                bool toggle, float offset = 0, float verticalOffset = 0);
+                bool toggle, float offset = 0, const CardScroll* scroll = nullptr, std::optional<PriorityLevel> drop = {});
 
 }  // namespace dsl::sweepboard

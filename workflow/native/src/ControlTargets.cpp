@@ -3,6 +3,8 @@
 #include <dynsyslab/core/AnalyticExpression.hpp>
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/KoopmanSplit.hpp>
+#include <dynsyslab/core/OnsetRamp.hpp>
+#include <dynsyslab/workflow/ControlFactory.hpp>
 #include <dynsyslab/core/Targets.hpp>
 
 #include <algorithm>
@@ -17,6 +19,13 @@
 #include <vector>
 
 namespace dynsyslab::workflow {
+
+bool rampRequested(const json::Value& ramp) {
+    if (ramp.isNull()) return false;
+    if (std::holds_alternative<bool>(ramp.storage())) return ramp.boolean();
+    return ramp.at("enabled").boolean(true);
+}
+
 namespace {
 
 std::vector<double> numbers(const json::Value& value) {
@@ -81,29 +90,66 @@ dynsyslab::core::StateTargetFunction waveformTarget(
     };
 }
 
+// "placement": {"matrix": [n x n, row-major; the identity when absent], "offset": [n]} moves, turns or sizes the whole
+// motion in state space: x_ref = M w(t) + offset. Whether the system can follow the result is another question
+// (workflow/TargetMotion.hpp): a position-velocity curve that was turned is in general no motion of its position.
+struct Placement {
+    std::vector<double> matrix, offset;
+    void apply(std::vector<double>& x) const {
+        const auto n = offset.size();
+        std::vector<double> out(offset);
+        for (std::size_t i = 0; i < n; ++i) for (std::size_t j = 0; j < n; ++j) out[i] += matrix[i * n + j] * x.at(j);
+        x = std::move(out);
+    }
+};
+std::optional<Placement> placementOf(const json::Value& target, std::size_t dimension) {
+    const auto& given = target.at("placement");
+    if (given.isNull()) return std::nullopt;
+    Placement out{numbers(given.at("matrix")), numbers(given.at("offset"))};
+    if (out.matrix.empty()) { out.matrix.assign(dimension * dimension, 0.0); for (std::size_t i = 0; i < dimension; ++i) out.matrix[i * dimension + i] = 1; }
+    if (out.offset.empty()) out.offset.assign(dimension, 0.0);
+    if (out.matrix.size() != dimension * dimension || out.offset.size() != dimension)
+        throw std::invalid_argument("target placement needs an n x n matrix and n offsets");
+    finiteVector(out.matrix, "target placement matrix");
+    finiteVector(out.offset, "target placement offset");
+    return out;
+}
+dynsyslab::core::StateTargetFunction placed(dynsyslab::core::StateTargetFunction base, const json::Value& target, std::size_t dimension) {
+    const auto placement = placementOf(target, dimension);
+    if (!placement) return base;
+    return [base = std::move(base), placement = *placement](double time) { auto x = base(time); placement.apply(x); return x; };
+}
+
 // Optional smooth onset for any state target (the ramp toggle). A ramp block
-//   {"duration": T, "from": [...], "derivative_pairs": [[position, velocity], ...]}
-// gives x_ref = from + s(t)(w(t) - from), with the quintic smoothstep s rising
-// 0 -> 1 over [0, T]. For each derivative pair, the velocity component also gets
+//   {"duration": T, "from": [...], "start": t0, "shape": "smooth" | "cosine" | "linear",
+//    "derivative_pairs": [[position, velocity], ...]}
+// gives x_ref = from + s(t)(w(t) - from), with s rising 0 -> 1 over [t0, t0 + T]
+// (core/OnsetRamp.hpp; t0 is 0 and the shape smooth unless said). "from": "centre"
+// is the middle of a waveform target: its amplitude grows from nothing. For each derivative pair, the velocity component also gets
 // s'(t)(w_position - from_position), so it stays the exact derivative of the
 // ramped position. The default pairs are [[0, 1]] for a state of dimension 2 or
 // more (r and r' for the RPE), and none otherwise. "ramp" absent, null or false,
 // or {"enabled": false}, disables the ramp: the target is used as given.
-bool rampRequested(const json::Value& ramp) {
-    if (ramp.isNull()) return false;
-    if (std::holds_alternative<bool>(ramp.storage())) return ramp.boolean();
-    return ramp.at("enabled").boolean(true);
+std::vector<double> rampOrigin(const json::Value& target, std::size_t dimension) {
+    const auto& from = target.at("ramp").at("from");
+    if (!std::holds_alternative<std::string>(from.storage())) return numbers(from);
+    if (from.string() != "centre" || target.at("kind").string() != "waveform")
+        throw std::invalid_argument("target ramp.from must be a state, or \"centre\" for a waveform target");
+    auto centre = numbers(target.at("offset").isNull() ? target.at("state") : target.at("offset"));
+    if (centre.empty()) centre.assign(1, 0.0);
+    centre.resize(dimension, 0.0);
+    if (const auto placement = placementOf(target, dimension)) placement->apply(centre);
+    return centre;
 }
 
 dynsyslab::core::StateTargetFunction withRamp(
-    dynsyslab::core::StateTargetFunction base, const json::Value& ramp, std::size_t dimension) {
+    dynsyslab::core::StateTargetFunction base, const json::Value& target, std::size_t dimension) {
+    const auto& ramp = target.at("ramp");
     if (!rampRequested(ramp)) return base;
     if (!std::holds_alternative<json::Value::Object>(ramp.storage()))
         throw std::invalid_argument("target ramp must be an object, null or false");
-    const double duration = ramp.at("duration").number(0.0);
-    auto from = numbers(ramp.at("from"));
-    if (!(duration > 0.0) || !std::isfinite(duration))
-        throw std::invalid_argument("target ramp.duration must be positive");
+    const auto onset = *onsetRamp(ramp, "target ramp");
+    auto from = rampOrigin(target, dimension);
     if (from.size() != dimension)
         throw std::invalid_argument("target ramp.from dimension mismatch");
     finiteVector(from, "target ramp.from");
@@ -119,13 +165,11 @@ dynsyslab::core::StateTargetFunction withRamp(
             pairs.emplace_back(std::size_t(ij[0]), std::size_t(ij[1]));
         }
     }
-    return [base = std::move(base), duration, from = std::move(from), pairs = std::move(pairs)]
+    return [base = std::move(base), onset, from = std::move(from), pairs = std::move(pairs)]
         (double time) {
         auto result = base(time);
-        const double x = std::clamp(time / duration, 0.0, 1.0);
-        const double s = x * x * x * (10.0 - 15.0 * x + 6.0 * x * x);
-        const double ds = (time > 0.0 && time < duration)
-            ? 30.0 * x * x * (1.0 - x) * (1.0 - x) / duration : 0.0;
+        const auto [s, ds, unused] = onset.at(time);
+        (void)unused;
         std::vector<double> lead(pairs.size());
         for (std::size_t p = 0; p < pairs.size(); ++p) lead[p] = result[pairs[p].first] - from[pairs[p].first];
         for (std::size_t k = 0; k < result.size(); ++k) result[k] = from[k] + s * (result[k] - from[k]);
@@ -266,9 +310,20 @@ dynsyslab::core::StateTargetFunction baseTarget(const json::Value& source, std::
 }
 }  // namespace
 
+std::optional<dynsyslab::core::OnsetRamp> onsetRamp(const json::Value& ramp, const std::string& name) {
+    if (!rampRequested(ramp)) return std::nullopt;
+    dynsyslab::core::OnsetRamp out;
+    out.duration = ramp.at("duration").number(0.0);
+    out.start = ramp.at("start").number(0.0);
+    out.shape = dynsyslab::core::onsetShape(ramp.at("shape").string());
+    if (!(out.duration > 0.0) || !std::isfinite(out.duration)) throw std::invalid_argument(name + ".duration must be positive");
+    if (!std::isfinite(out.start)) throw std::invalid_argument(name + ".start must be finite");
+    return out;
+}
+
 dynsyslab::core::StateTargetFunction resolveControlTarget(
     const json::Value& source, std::size_t dimension) {
-    return withRamp(baseTarget(source, dimension), source.at("ramp"), dimension);
+    return withRamp(placed(baseTarget(source, dimension), source, dimension), source, dimension);
 }
 
 dynsyslab::core::StateTargetFunction resolveLiftedTarget(

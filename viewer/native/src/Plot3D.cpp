@@ -1,4 +1,5 @@
 #include "dynsyslab_viewer/Plot3D.hpp"
+#include "TrajectoryTorusSection.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -77,7 +78,8 @@ bool Plot3DCameraState::operator==(const Plot3DCameraState& other) const {
         && elevationDegrees == other.elevationDegrees
         && zoom == other.zoom && panX == other.panX && panY == other.panY
         && projection == other.projection && boxAxes == other.boxAxes
-        && equalHorizontalAxes == other.equalHorizontalAxes;
+        && equalHorizontalAxes == other.equalHorizontalAxes
+        && xScale == other.xScale && yScale == other.yScale && zScale == other.zScale;
 }
 
 bool Plot3DControlBounds::contains(double x, double y) const {
@@ -99,12 +101,33 @@ void Plot3DCamera::normalize() {
     state_.azimuthDegrees = finiteOr(state_.azimuthDegrees, 42.0);
     state_.azimuthDegrees = std::fmod(state_.azimuthDegrees, 360.0);
     if (state_.azimuthDegrees < 0.0) state_.azimuthDegrees += 360.0;
-    const double elevationLimit = state_.boxAxes ? 90.0 : 89.0;
+    const bool poleSnap = std::abs(state_.elevationDegrees) == 90.0;
+    const double elevationLimit = state_.boxAxes || poleSnap ? 90.0 : 89.0;
     state_.elevationDegrees = std::clamp(finiteOr(state_.elevationDegrees, 24.0),
                                           -elevationLimit, elevationLimit);
     state_.zoom = std::clamp(finiteOr(state_.zoom, 1.0), 0.12, 16.0);
     state_.panX = std::clamp(finiteOr(state_.panX, 0.0), -4.0, 4.0);
     state_.panY = std::clamp(finiteOr(state_.panY, 0.0), -4.0, 4.0);
+    for (auto* scale : {&state_.xScale, &state_.yScale, &state_.zScale}) *scale = std::clamp(finiteOr(*scale, 1.0), 0.02, 50.0);
+}
+
+void Plot3DCamera::scaleAxes(double x, double y, double z) {
+    state_.xScale *= x; state_.yScale *= y; state_.zScale *= z;
+    normalize();
+}
+
+void Plot3DCamera::alignAxis(int axis) {
+    if (axis == 2) {
+        state_.azimuthDegrees = 270.0;
+        state_.elevationDegrees = state_.elevationDegrees == 90.0 ? -90.0 : 90.0;
+    } else {
+        const double azimuth = 90.0 * axis;
+        const bool sameSide = state_.azimuthDegrees == azimuth && state_.elevationDegrees == 0.0;
+        state_.azimuthDegrees = azimuth + (sameSide ? 180.0 : 0.0);
+        state_.elevationDegrees = 0.0;
+    }
+    state_.panX = state_.panY = 0.0;
+    normalize();
 }
 
 void Plot3DCamera::orbit(double pixelDeltaX, double pixelDeltaY,
@@ -113,8 +136,9 @@ void Plot3DCamera::orbit(double pixelDeltaX, double pixelDeltaY,
         if (std::abs(pixelDeltaX) >= std::abs(pixelDeltaY)) pixelDeltaY = 0.0;
         else pixelDeltaX = 0.0;
     }
-    state_.azimuthDegrees += pixelDeltaX * 0.35;
-    state_.elevationDegrees -= pixelDeltaY * 0.35;
+    // A drag moves the near face in the pointer direction. The camera orbits the other way.
+    state_.azimuthDegrees -= pixelDeltaX * 0.35;
+    state_.elevationDegrees += pixelDeltaY * 0.35;
     normalize();
 }
 
@@ -163,6 +187,9 @@ void Plot3DCamera::apply(Plot3DControl control) {
     case Plot3DControl::zoom_out: zoomBy(1.0 / 1.18); break;
     case Plot3DControl::toggle_projection: toggleProjection(); break;
     case Plot3DControl::reset: reset(); break;
+    case Plot3DControl::align_x: alignAxis(0); break;
+    case Plot3DControl::align_y: alignAxis(1); break;
+    case Plot3DControl::align_z: alignAxis(2); break;
     case Plot3DControl::none: break;
     }
     normalize();
@@ -191,6 +218,7 @@ Plot3DProjectedPoint Plot3DCamera::project(
         normalized.y *= 2.0 / span;
         normalized.z *= 2.0 / span;
     }
+    normalized.x *= state_.xScale; normalized.y *= state_.yScale; normalized.z *= state_.zScale;
 
     const double azimuth = radians(state_.azimuthDegrees);
     const double elevation = radians(state_.elevationDegrees);
@@ -226,7 +254,8 @@ double Plot3DHeightScale::inverse(double z) const {
 
 Plot3DHeightScale plot3DHeightScale(const Figure& figure) {
     Plot3DHeightScale scale;
-    if (figure.kind != "three_d" || !figure.boxAxes3D || figure.valueScale == "linear") return scale;
+    if (figure.kind != "three_d" || !figure.boxAxes3D || figure.valueScale == "linear"
+        || figure.fixedBounds3D) return scale;
     std::vector<double> positive;
     for (const auto& trace : figure.traces)
         for (const double z : trace.z) if (std::isfinite(z) && z > 0) positive.push_back(z);
@@ -256,6 +285,14 @@ Figure plot3DDisplayFigure(const Figure& figure) {
 }
 
 Plot3DBounds plot3DBounds(const Figure& figure) {
+    if (const auto& bounds = figure.fixedBounds3D)
+        return {{(*bounds)[0], (*bounds)[1], (*bounds)[2]},
+                {(*bounds)[3], (*bounds)[4], (*bounds)[5]}};
+    if (const auto& torus = figure.trajectoryTorus) {
+        const double height = std::max(torus->minorRadius, trajectoryTorusSectionHalfSide(*torus));
+        const double radius = torus->majorRadius + height;
+        return {{-radius, -radius, -height}, {radius, radius, height}};
+    }
     Plot3DBounds result{{std::numeric_limits<double>::infinity(),
                          std::numeric_limits<double>::infinity(),
                          std::numeric_limits<double>::infinity()},
@@ -351,53 +388,20 @@ std::optional<Plot3DProbe> resolvePlot3DProbe(
                                     : std::nullopt;
 }
 
-std::vector<Plot3DControlBounds> plot3DControls(const Plot3DViewport& viewport) {
-    constexpr double size = 40.0;
-    constexpr double gap = 4.0;
-    const double total = size * 4.0 + gap * 3.0;
-    const double left = std::max(viewport.left + 6.0,
-        viewport.left + viewport.width - total - 8.0);
-    const double top = viewport.top + 8.0;
-    const Plot3DControl rows[3][4] = {
-        {Plot3DControl::orbit_left, Plot3DControl::orbit_up,
-         Plot3DControl::orbit_down, Plot3DControl::orbit_right},
-        {Plot3DControl::pan_left, Plot3DControl::pan_up,
-         Plot3DControl::pan_down, Plot3DControl::pan_right},
-        {Plot3DControl::zoom_in, Plot3DControl::zoom_out,
-         Plot3DControl::toggle_projection, Plot3DControl::reset}};
-    std::vector<Plot3DControlBounds> result;
-    result.reserve(12);
-    for (int row = 0; row < 3; ++row)
-        for (int column = 0; column < 4; ++column)
-            result.push_back({rows[row][column], left + column * (size + gap),
-                              top + row * (size + gap), size, size});
-    return result;
+std::array<Plot3DControlBounds, 4> plot3DOrientationControls(const Plot3DViewport& viewport, float scale) {
+    if (viewport.width < 112 * scale || viewport.height < 104 * scale) return {};
+    const double left = viewport.left + viewport.width - 94 * scale, top = viewport.top + 62 * scale;
+    const auto control = [&](Plot3DControl action, int column) {
+        return Plot3DControlBounds{action, left + (5 + 22*column)*scale, top, 19*scale, 19*scale};
+    };
+    return {control(Plot3DControl::align_x, 0), control(Plot3DControl::align_y, 1),
+        control(Plot3DControl::align_z, 2), control(Plot3DControl::reset, 3)};
 }
 
-Plot3DControl hitPlot3DControl(const Plot3DViewport& viewport,
-                               double x, double y) {
-    for (const auto& control : plot3DControls(viewport))
-        if (control.contains(x, y)) return control.control;
+Plot3DControl hitPlot3DOrientation(const Plot3DViewport& viewport, double x, double y, float scale) {
+    for (const auto& control : plot3DOrientationControls(viewport, scale))
+        if (control.control != Plot3DControl::none && control.contains(x, y)) return control.control;
     return Plot3DControl::none;
-}
-
-std::string plot3DControlName(Plot3DControl control) {
-    switch (control) {
-    case Plot3DControl::orbit_left: return "Rotate left";
-    case Plot3DControl::orbit_right: return "Rotate right";
-    case Plot3DControl::orbit_up: return "Rotate up";
-    case Plot3DControl::orbit_down: return "Rotate down";
-    case Plot3DControl::pan_left: return "Move left";
-    case Plot3DControl::pan_right: return "Move right";
-    case Plot3DControl::pan_up: return "Move up";
-    case Plot3DControl::pan_down: return "Move down";
-    case Plot3DControl::zoom_in: return "Zoom in";
-    case Plot3DControl::zoom_out: return "Zoom out";
-    case Plot3DControl::toggle_projection: return "Toggle perspective";
-    case Plot3DControl::reset: return "Reset view";
-    case Plot3DControl::none: return {};
-    }
-    return {};
 }
 
 }  // namespace dsl

@@ -4,6 +4,7 @@
 #include <dynsyslab/core/Json.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/workflow/Plan.hpp>
+#include <dynsyslab/workflow/QueueControl.hpp>
 #include <dynsyslab/workflow/ObservableQuery.hpp>
 #include <dynsyslab/workflow/KoopmanSpectralQuery.hpp>
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
@@ -14,6 +15,7 @@
 #include <dynsyslab/workflow/Run.hpp>
 #include <dynsyslab/workflow/Solve.hpp>
 #include <dynsyslab/workflow/Sweep.hpp>
+#include <dynsyslab/workflow/SweepCurveSearch.hpp>
 
 #include <cstring>
 #include <initializer_list>
@@ -132,6 +134,21 @@ dsl_status dsl_workflow_research_json(const char* query_json, const char* archiv
     });
 }
 
+dsl_status dsl_workflow_sweep_find_curves_json(const char* request_json, const char* archive_root_utf8,
+                                             dsl_workflow_result_handle** output) {
+    return answer(output, {request_json, archive_root_utf8}, [&] {
+        return dynsyslab::workflow::findSweepCurves(utf8Path(archive_root_utf8), parse(request_json));
+    });
+}
+
+dsl_status dsl_workflow_sweep_find_curves_ex_json(const char* request_json, const char* archive_root_utf8,
+                                                const dsl_execution_callbacks* callbacks,
+                                                dsl_workflow_result_handle** output) {
+    return answer(output, {request_json, archive_root_utf8}, [&] {
+        return dynsyslab::workflow::findSweepCurves(utf8Path(archive_root_utf8), parse(request_json), context(callbacks));
+    });
+}
+
 dsl_status dsl_workflow_sweep_trajectory_json(const char* request_json, const char* archive_root_utf8,
                                             dsl_workflow_result_handle** output) {
     return answer(output, {request_json, archive_root_utf8}, [&] {
@@ -143,6 +160,15 @@ dsl_status dsl_workflow_submit_sweep_refinement_json(const char* request_json, c
                                                      dsl_workflow_result_handle** output) {
     return answer(output, {request_json, archive_root_utf8}, [&] {
         return dynsyslab::workflow::submitSweepRefinement(utf8Path(archive_root_utf8), parse(request_json));
+    });
+}
+
+dsl_status dsl_workflow_campaign_control_json(const char* request_json, const char* archive_root_utf8,
+                                              dsl_workflow_result_handle** output) {
+    return answer(output, {request_json, archive_root_utf8}, [&] {
+        const auto request = parse(request_json);
+        return dynsyslab::workflow::campaignControl(utf8Path(archive_root_utf8), request.at("campaign_id").string(),
+                                                    request.at("action").string());
     });
 }
 

@@ -1,4 +1,5 @@
 #include "PolynomialEvaluation.hpp"
+#include "ProductBasis.hpp"
 #include <dynsyslab/core/BasisFunctions.hpp>
 #include <dynsyslab/core/ExpansionDictionary.hpp>
 #include <dynsyslab/core/Observable.hpp>
@@ -52,7 +53,6 @@ Observable PolynomialDictionary::asObservable() const {
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
 const std::set<std::string> kProduct{"monomial", "chebyshev", "laguerre", "hermite", "fourier_hermite"};
 const std::set<std::string> kRadial{"gaussian", "laplacian", "lorentzian", "matern"};
 const std::set<std::string> kWave{"sine", "cosine", "exponential"};
@@ -69,44 +69,12 @@ double distance(const DictionaryTerm& t, const double* q, const double* node, st
     return r;
 }
 
-// One coordinate's factor of a product term, and its derivative in the normalized coordinate (NIST DLMF 18.9).
-double productFactor(const DictionaryTerm& t, std::size_t i, double x) {
-    const auto n = t.orders[i];
-    if (t.kind == "monomial") return n ? std::pow(x, double(n)) : 1.0;
-    if (t.kind == "chebyshev") return basis::chebyshev(n, x);
-    if (t.kind == "laguerre") return basis::laguerre(n, x);
-    if (t.kind == "hermite" || i == 1) return basis::hermiteFunction(n, x);
-    if (n == 0) return 1 / std::sqrt(2 * kPi);
-    const auto k = double((n + 1) / 2);
-    return (n % 2 ? std::cos(k * x) : std::sin(k * x)) / std::sqrt(kPi);
-}
-double productFactorDerivative(const DictionaryTerm& t, std::size_t i, double x) {
-    const auto n = t.orders[i];
-    if (t.kind == "hermite" || (t.kind == "fourier_hermite" && i == 1))
-        return (n ? std::sqrt(double(n) / 2) * basis::hermiteFunction(n - 1, x) : 0.0)
-            - std::sqrt(double(n + 1) / 2) * basis::hermiteFunction(n + 1, x);
-    if (!n) return 0.0;
-    if (t.kind == "fourier_hermite") {
-        const auto k = double((n + 1) / 2);
-        return k * (n % 2 ? -std::sin(k * x) : std::cos(k * x)) / std::sqrt(kPi);
-    }
-    if (t.kind == "monomial") return double(n) * std::pow(x, double(n - 1));
-    if (t.kind == "chebyshev") {  // n U_{n-1}
-        double a = 1, b = 2 * x;
-        for (std::size_t j = 2; j < n; ++j) { const double next = 2 * x * b - a; a = b; b = next; }
-        return double(n) * (n == 1 ? 1.0 : b);
-    }
-    double derivative = 0;  // Laguerre: L_n' = L_{n-1}' - L_{n-1}
-    for (std::size_t j = 0; j < n; ++j) derivative -= basis::laguerre(j, x);
-    return derivative;
-}
-
 double value(const DictionaryTerm& t, const double* q, std::size_t d) {
     if (t.kind == "coordinate") return normalized(t, q, t.index);
     if (t.kind == "expression") return t.expression->evaluate(q);
     if (kProduct.count(t.kind)) {
         double v = 1;
-        for (std::size_t i = 0; i < d; ++i) v *= productFactor(t, i, normalized(t, q, i));
+        for (std::size_t i = 0; i < d; ++i) v *= detail::productFactor(t.kind, i, t.orders[i], normalized(t, q, i));
         return v;
     }
     if (kRadial.count(t.kind)) return basis::radialKernel(t.kind, distance(t, q, t.vector.data(), d), t.width, t.smoothness, t.amplitude);
@@ -142,9 +110,9 @@ std::vector<double> termGradient(const DictionaryTerm& t, const std::vector<Anal
         for (std::size_t i = 0; i < d; ++i) g[i] = partials[i].evaluate(q);
     } else if (kProduct.count(t.kind)) {
         for (std::size_t i = 0; i < d; ++i) {
-            double v = productFactorDerivative(t, i, normalized(t, q, i)) / scale(i);
+            double v = detail::productFactorDerivative(t.kind, i, t.orders[i], normalized(t, q, i)) / scale(i);
             for (std::size_t j = 0; j < d && v != 0; ++j)
-                if (j != i) v *= productFactor(t, j, normalized(t, q, j));
+                if (j != i) v *= detail::productFactor(t.kind, j, t.orders[j], normalized(t, q, j));
             g[i] = v;
         }
     } else if (t.kind == "gaussian") {
@@ -272,19 +240,29 @@ bool ExpansionDictionary::exactGradient() const noexcept {
 }
 
 std::complex<double> ExpansionDictionary::combine(const std::complex<double>* c, const double* q) const {
-    if (table_) return detail::polynomialValue(dimension_, table_->featureCount(), table_->exponents, table_->center, table_->scale, c, q);
-    const auto phi = evaluate(q);
-    std::complex<double> sum{};
-    for (std::size_t k = 0; k < phi.size(); ++k) sum += c[k] * phi[k];
-    return sum;
+    return combineAll(c, 1, q).front();
 }
 
 std::vector<std::complex<double>> ExpansionDictionary::combineGradient(const std::complex<double>* c, const double* q) const {
-    if (table_) return detail::polynomialGradient(dimension_, table_->featureCount(), table_->exponents, table_->center, table_->scale, c, q);
+    return combineGradients(c, 1, q);
+}
+
+std::vector<std::complex<double>> ExpansionDictionary::combineAll(const std::complex<double>* c, std::size_t outputs, const double* q) const {
+    if (table_) return detail::polynomialValues(dimension_, table_->featureCount(), table_->exponents, table_->center, table_->scale, c, outputs, q);
+    const auto phi = evaluate(q);
+    std::vector<std::complex<double>> out(outputs);
+    for (std::size_t r = 0; r < outputs; ++r)
+        for (std::size_t k = 0; k < phi.size(); ++k) out[r] += c[r * phi.size() + k] * phi[k];
+    return out;
+}
+
+std::vector<std::complex<double>> ExpansionDictionary::combineGradients(const std::complex<double>* c, std::size_t outputs, const double* q) const {
+    if (table_) return detail::polynomialGradients(dimension_, table_->featureCount(), table_->exponents, table_->center, table_->scale, c, outputs, q);
     const auto g = gradient(q);
-    std::vector<std::complex<double>> out(dimension_);
-    for (std::size_t k = 0; k < terms_.size(); ++k)
-        for (std::size_t i = 0; i < dimension_; ++i) out[i] += c[k] * g[k * dimension_ + i];
+    std::vector<std::complex<double>> out(outputs * dimension_);
+    for (std::size_t r = 0; r < outputs; ++r)
+        for (std::size_t k = 0; k < terms_.size(); ++k)
+            for (std::size_t i = 0; i < dimension_; ++i) out[r * dimension_ + i] += c[r * terms_.size() + k] * g[k * dimension_ + i];
     return out;
 }
 

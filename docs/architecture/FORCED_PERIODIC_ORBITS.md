@@ -40,6 +40,57 @@ or why and where the search ended, with every level found before it. Per flip it
 
 It also gives `delta_ratios`, `splitting_min_ratios` and `splitting_max_ratios`. For the driven pendulum above, the first flips fall at γ = A/2.25 = 1.0663729, 1.0793139 and 1.0820844, which agree with Taylor (*Classical Mechanics*, 2005, section 12.5). Tests: `native/tests/forced_periodic_orbits_tests.cpp`.
 
+### A system parameter as the bifurcation parameter
+
+`"parameter": "<name>"` makes a system parameter the bifurcation parameter instead of the driver amplitude. Give its interval as
+`"parameter_range"` (or `amplitude_range`). The driver amplitude stays fixed, and the system is rebuilt at each value. The C++
+form is `flipCascadeReport(DrivenFamily, ...)`, where a `DrivenFamily` returns the system and driver at a parameter value μ;
+the amplitude search is the family μ ↦ (system, driver with amplitude μ). The result then names `"parameter"`, and each flip and
+the stop report `"parameter_value"` and no `"amplitude"`. The δ ratios are taken in that parameter. A name the field does not
+depend on is refused. The default (`"driver_amplitude"`) is unchanged, except that each flip now also reports its
+`"parameter_value"`.
+
+### The Josephson junction: the pendulum with a bias torque
+
+The catalogue pendulum takes an optional constant torque `bias_torque_n_m`, b:
+
+I θ″ + c θ′ + m g l sin θ = b + u(t).
+
+With I = m g l = 1, c = β and u = γ cos ωt, this is θ″ + βθ′ + sin θ = b + γ cos ωt. That is the resistively and capacitively
+shunted junction (RCSJ) model of a Josephson junction (Stewart 1968; McCumber 1968). Here θ is the phase difference across the
+junction, b = I_dc/I_c is the normalized bias current, and β is the inverse square root of the Stewart–McCumber parameter. The
+phase relation behind the model is Josephson's (1962). Levi, Hoppensteadt and Miranker (1978) analyse its dynamics.
+
+- **No bias.** Without the parameter, or with b = 0, the system is the pendulum it was. The parameter is recorded only when it is
+  set, so existing parameter sets and fingerprints are unchanged. The catalogue reads a missing bias as 0 (`"parameter_defaults"`
+  in `native/catalog/systems/nonlinear_pendulum.json`).
+- **Equilibria.** They lie at sin θ = b/(mgl): a centre or focus at arcsin(b/(mgl)), and a saddle at π − arcsin(b/(mgl)), each
+  modulo 2π. For |b| > mgl there are none (the running state). In the units above, the saddle's rates satisfy
+  λ_u + λ_s = −β and λ_u λ_s = −√(1 − b²). Undamped, the conserved energy is tilted:
+  v²/2 + (g/l)(1 − cos θ) − bθ/(ml²).
+- **Known spectra.** The catalogue's eigenfunctions, spectral regions and lattices belong to the unbiased pendulum. Every entry
+  requires `bias_torque_n_m` to be zero, so none applies when b ≠ 0. The closed-form (Jacobi) trajectories are withdrawn in the
+  same way.
+- **Queries.** Every driven query that builds the system from `"parameters"` accepts the bias: `flip_cascade`, `forced_orbit`,
+  `half_period_map` and `stroboscopic_map`, and the sweeps. The validated oscillator has a bias term, so `certify_flips` and the
+  `forced_orbit` certificate carry it. The flip-curve proofs (`certify_flip_curves`, `certify_hill_flip`) have no bias term and
+  refuse b ≠ 0.
+
+Example (numerical, not a certificate): β = 0.5, b = 0.3, ω = 2/3, from (0, 0) at γ = 1.70 with multiple shooting. The
+period-1 orbit and its doublings flip at γ = 1.7111240, 1.7450197, 1.7518476, 1.7532918, 1.7536004, … 1.7536844 (period 512).
+The δ ratios fall from 4.964 to 4.66921, and the splitting ratios approach 2.5028.
+
+Tests: `native/tests/josephson_bias_tests.cpp` and `tests/test_native_bifurcations.py`. They check that b = 0 gives identical fields, maps, fingerprints and catalogue
+entries. For b = 0.3 they check the equilibria, the saddle's rates and the withdrawn spectra. They also check that a flip found
+in γ at b = 0.3 is found again by following b at that γ.
+
+References:
+- B. D. Josephson, Possible new effects in superconductive tunnelling, *Phys. Lett.* 1 (1962) 251–253.
+- W. C. Stewart, Current-voltage characteristics of Josephson junctions, *Appl. Phys. Lett.* 12 (1968) 277–280.
+- D. E. McCumber, Effect of ac impedance on dc voltage-current characteristics of superconductor weak-link junctions,
+  *J. Appl. Phys.* 39 (1968) 3113–3118.
+- M. Levi, F. C. Hoppensteadt and W. L. Miranker, Dynamics of the Josephson junction, *Quart. Appl. Math.* 36 (1978) 167–198.
+
 The monodromy integrates the Jacobian of the same explicitly driven field as the orbit.
 For the Reddy–Szeri bubble, the acoustic pressure contribution to each shape mode comes
 through the driven radial acceleration in the mode stiffness. The implementation follows
@@ -87,6 +138,31 @@ exp(−2πβp/ω), and computes interval multipliers from the characteristic pol
 a_s = det/a_u. A saddle is proved when the discriminant is positive and |a_u| > 1 > |a_s|; the exponent χ is then enclosed.
 The enclosure of the number is rigorous; that this number is the exponent of a particular crisis is the GORY scaling theory,
 not proved here. Tests: `native/tests/certified_saddle_tests.cpp`.
+
+## Batched stroboscopic powers
+
+`core::stroboscopicPowers` (`core/ForcedPeriodicOrbits.hpp`) returns P^N(x) for N ≥ 1 forcing periods at many points in one
+call, and, when asked, the Jacobian DP^N(x) = DP(x_{N−1}) ⋯ DP(x_0) from the variational equation integrated with the state
+(the same fixed-step DOP853 scheme as `stroboscopicMap`; Hairer, Nørsett & Wanner 1993, sec. II.5). Angle components are
+wrapped after every period, so long orbits keep their absolute precision, and each image's angle is returned on the branch
+nearest its start's angle. Points are dealt round-robin to one system instance per thread; the result does not depend on the
+thread count. By Liouville's formula det DP^N = exp(N∮div f dt); for the pendulum with damping β and T = 2π this is
+exp(−2πβN), which the test checks.
+
+The compiled gate is the analytic query operation `stroboscopic_map`:
+
+```json
+{"schema":"dynsyslab.analytic-query/v1","operation":"stroboscopic_map",
+ "system":{"name":"nonlinear_pendulum",
+           "parameters":{"length_m":1,"mass_kg":1,"gravity_m_s2":2.25,"damping_n_m_s":0.75},
+           "driver":{"amplitude":2.4363906088502557,"frequency_hz":0.15915494309189535,"phase_radians":0}},
+ "points":[[-1.5707963267948966,0],[0.3,1.2]],"periods":64,"monodromy":true,
+ "angle_components":[0],"steps_per_period":512,"threads":4}
+```
+
+The result `dynsyslab.stroboscopic-map/v1` has `images` (one per point) and, with `"monodromy":true`, `monodromies`
+(row-major DP^N per point). `threads` defaults to 1 and is capped at half the hardware threads and at the number of points.
+Python: `dynsyslab_client.bifurcations.stroboscopic_map`. Tests: `workflow/native/tests/stroboscopic_map_query_tests.cpp`.
 
 ## Basin fields of a cycle
 

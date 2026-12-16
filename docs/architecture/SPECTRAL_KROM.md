@@ -89,7 +89,7 @@ interest, and the phase blocks must observe their span.
 The `ensemble_floquet_benchmark` operation generates nonlinear driven-pendulum
 angle measurements and compares EFD to the variational return map. It also
 checks one-period predictions on a held-out perturbation direction. The
-[pendulum report](../reports/koopman-renormalization-2026-12/REPORT.md#ensemble-floquet-decomposition-benchmark)
+pendulum report (`docs/reports/koopman-renormalization-2026-12/REPORT.md`, section "Ensemble Floquet decomposition benchmark")
 records the case and its reproducible input. [Quinlan's EFD paper](https://arxiv.org/abs/2611.34901)
 
 ## What a spectral fit contains

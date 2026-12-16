@@ -121,6 +121,7 @@ dynsyslab::core::PDEIntegrationOptions integrationOptions(
     std::transform(method.begin(), method.end(), method.begin(), [](unsigned char item) {
         return static_cast<char>(std::tolower(item));
     });
+    if (method == "automatic") method = "rk4";
     if (method == "euler") result.method = dynsyslab::core::PDEIntegrationMethod::euler;
     else if (method == "rk4") result.method = dynsyslab::core::PDEIntegrationMethod::rk4;
     else {
@@ -293,6 +294,12 @@ SolveResult executePDESolve(
         if (execution) {
             local.limits = execution->limits;
             local.cancellation = execution->cancellation;
+            local.trajectoryHeartbeat = [execution, index, total = fields.size()](auto event) {
+                if (!execution->trajectoryHeartbeat) return;
+                event.trajectory = index;
+                event.trajectoryCount = total;
+                execution->trajectoryHeartbeat(event);
+            };
         }
         local.progress = [execution, progressPath, index, count = fields.size()](
                              dynsyslab::core::ExecutionProgress event) {

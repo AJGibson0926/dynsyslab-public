@@ -15,6 +15,7 @@ budget, checkpoints and the failure policy. A *stepper* only advances a state ac
 
 | `solver.method` | Method | Source |
 |---|---|---|
+| `automatic`, or left out | `BDF` for a KLQR law evaluated in the right-hand side, whose closed loop is stiff; otherwise `RK45` (`solverMethod`). Partial differential equations take `RK4`. The archive records the method used | Hairer & Wanner, *Solving ODEs II*, 2nd ed. (1996), Sec. IV.1 |
 | `Euler`, `RK4` | one fixed step per output (or control-clock) interval | classical |
 | `RK23` (`bs23`, `ode23`) | embedded Runge-Kutta 3(2), FSAL | Bogacki & Shampine, *Appl. Math. Lett.* 2 (1989) 321-325 |
 | `RK45` (`dopri5`, `ode45`) | embedded Runge-Kutta 5(4) | Dormand & Prince, *J. Comput. Appl. Math.* 6 (1980) 19-26 |
@@ -43,7 +44,26 @@ limit 1/||J||_inf. Adams switches to BDF after three intervals whose step is sta
 so step counts differ from SciPy's LSODA, but the solution agrees within tolerance.
 
 CVODE stops exactly at each interval end (`CVodeSetStopTime`), so a held input never leaks across
-a sampled-control tick. BDF, Adams and LSODA need a build with `DYNSYSLAB_ENABLE_SUNDIALS`.
+a sampled-control tick. It stops at output samples too: stepping past them and interpolating raises the
+energy error of the canonical RPE trajectory above 1e-6 at tolerance 1e-9. BDF, Adams and LSODA need a build with `DYNSYSLAB_ENABLE_SUNDIALS`.
+
+## Speed
+
+- **Ensembles.** The trajectories of one job are integrated on several threads when nothing ties them
+  together: no controller, an open-loop input, or a state feedback (`lqr`, `sdre`, `mpc`, `pid`, `klqr`, `kpid`,
+  `kmpc`) whose controller each trajectory owns. One controller belongs to a system and drives all of its trajectories, but
+  feedback sees a different state on each, so each has its own control signal; an input that depends only on time
+  (a waveform, one tape) is one signal for them all (`control_signal` in the archive: `shared` or `per_trajectory`).
+  Checkpoints, a controller call log, an estimator, history coordinates, sampled sensors, and a plant that
+  remembers its own past (a ruptured Marmottant shell) keep the solve serial. The
+  samples, counts and failures are those of the serial solve (`IntegratorThreads.hpp`). By default half
+  the logical processors are used; `execution.max_threads` (or `--max-threads`) lowers that.
+- **Koopman feedback.** One evaluation of the law needs psi, its gradient, the input map and a gain.
+  Psi and its gradient come from one pass over the expansion (`ProductExpansionKernel.hpp`, sum
+  factorization, Orszag 1980), the coordinates and their partials from one compiled formula
+  (`AnalyticExpression::compiled`), and the gain from Newton's method (Kleinman 1968) started at the
+  previous gain, with the full Hamiltonian solve as the fallback. These agree with the term-by-term
+  evaluation to rounding, not bit for bit.
 
 ## `solve` job settings
 
@@ -170,6 +190,10 @@ The modes are `default`, `explicit`, `uniform`, `normal`, `sphere`, `ellipsoid` 
 - `concatenate`: `parts`, each a full IC spec with its own `count`.
 - `continue_from`: see continuation above.
 - `archive_states`: `archive` (a trajectory archive of the system's states) and `times`, one per distinct initial state. Each state is the archived sample nearest its time, which must lie within half a sample interval. These are anchors for restarts such as pulse branches.
+- `curve`: points along a line, circle, ellipse or star in the plane of two states, by a uniform, Gaussian, exponential or
+  triangular law ([CLUSTER_DRAWING.md](CLUSTER_DRAWING.md)).
+
+`cluster_sizes` gives the clusters sizes of their own, adding up to `count`.
 
 Two options apply to every mode at the top level:
 
@@ -202,11 +226,13 @@ doi:10.1137/21M1456078.
   `preset_reference` and `preset_processing`. The driver applies only when the job asks for it
   with `system.driver: "preset"`.
 
-- **`rayleigh-plesset-dimensional-baseline`.** The frozen pre-nondimensionalisation RPE of the
+- **`rayleigh-plesset-dimensional-baseline` (legacy job identifier).** The frozen pre-nondimensionalisation RPE of the
   retired Python `rpe_dimensional_baseline` (SI units, ambient 101325 Pa, R0 = 10 um, air-water
   20 C, the drive entering as +p_d(t)). It is the `rpe` model with `pressure_input_sign = +1`
   under the dimensional change of variables, not a second copy of the physics
-  (`SystemsRPEBaseline.cpp`); initial states are in metres and m/s.
+  (`SystemsRPEBaseline.cpp`); initial states are in metres and m/s. The selectable system is
+  `rpe`. New jobs use its dimensional coordinate option for SI integration and set any
+  legacy parameter defaults they need explicitly.
 
 ## Partitioned PDE solves
 

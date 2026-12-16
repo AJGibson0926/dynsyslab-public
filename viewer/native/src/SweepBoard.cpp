@@ -6,6 +6,7 @@
 #include <dynsyslab/core/JobStore.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <set>
@@ -152,22 +153,29 @@ struct CardLine {
 };
 struct Card {
     std::vector<CardLine> lines;
-    float width = 0;
+    float width = 0, left = 0;
+    std::size_t index{};
+    PriorityLevel level{};
+    std::size_t pinned{};
     bool bad = false;
+    std::size_t visibleRows(bool compact) const { return compact ? std::min<std::size_t>(4, lines.size()) : lines.size(); }
 };
 
 std::vector<Card> layoutCards(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
-                             const std::vector<Figure::SweepJob>& jobs, float scale, const Palette& p) {
+                             const std::vector<Figure::SweepJob>& jobs, float scale, const Palette& p, bool compact) {
     std::vector<Card> cards;
     Gdiplus::Font plain(L"Segoe UI", 11 * scale, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     Gdiplus::Font bold(L"Segoe UI", 11 * scale, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
     for (const auto& run : runs) {
         Card card;
-        card.bad = !run.status.empty() && run.status != "queued" && run.status != "paused";
+        card.index = cards.size();
+        card.level = priorityLevel(run.priority);
+        card.bad = !run.status.empty() && run.status != "queued" && run.status != "paused" && run.status.rfind("stopped", 0) != 0;
         card.lines.push_back({utf16(run.label), p.ink, true});
         card.lines.push_back({percentText(run.fraction) + L"  ETA " + utf16(durationText(run.eta)) + L"  ·  "
             + utf16(counted(run.chunks, "chunk") + ", " + counted(run.workers, "worker")), p.ink});
         if (!run.status.empty()) card.lines.push_back({utf16(run.status), card.bad ? p.failing : p.sub});
+        card.pinned = card.lines.size();
         bool hasChunk = false;
         for (const auto& chunk : jobs) {
             if (chunk.sweepId != run.sweepId) continue;
@@ -190,43 +198,104 @@ std::vector<Card> layoutCards(Gdiplus::Graphics& g, const std::vector<Figure::Sw
             g.MeasureString(row.text.c_str(), -1, row.bold ? &bold : &plain, Gdiplus::PointF(0, 0), &box);
             card.width = std::max(card.width, std::ceil(box.Width) + 15 * scale);
         }
+        if (card.lines.size() > card.visibleRows(compact)) card.width += 8 * scale;
         cards.push_back(std::move(card));
     }
     return cards;
 }
 
-BoardSize sizeOf(const std::vector<Card>& cards, float scale) {
-    BoardSize result{0, 26 * scale};
-    float x = 0;
-    for (const auto& card : cards) {
-        result.width = x + card.width;
-        x = result.width + 4 * scale;
-        result.height = std::max(result.height, (23 + 13 * static_cast<float>(card.lines.size())) * scale);
+struct BoardLayout {
+    BoardSize size{0, 0};
+    std::array<float, 4> edges{};
+};
+
+BoardLayout arrange(std::vector<Card>& cards, float scale, bool compact, float viewport = 0) {
+    BoardLayout result;
+    result.size.height = 26*scale;
+    for (const auto& card : cards)
+        result.size.height = std::max(result.size.height, ((compact ? 26 : 23) + 13 * float(card.visibleRows(compact))) * scale);
+    if (!compact) {
+        for (auto& card : cards) {
+            card.left = result.size.width;
+            result.size.width += card.width + 4*scale;
+        }
+        return result;
     }
+    // Reserve a drop target even for the tiers with no current jobs.
+    std::array<float, 3> widths{};
+    for (const auto& card : cards) widths[static_cast<int>(card.level)] += card.width + 4*scale;
+    for (auto& width : widths) width = std::max(74*scale, width);
+    const auto extra = std::max(0.f, viewport - widths[0]-widths[1]-widths[2])/3;
+    for (int i = 0; i < 3; ++i) result.edges[i+1] = result.edges[i]+widths[i]+extra;
+    auto next = result.edges;
+    for (auto& card : cards) {
+        const auto group = static_cast<int>(card.level);
+        card.left = next[group];
+        next[group] += card.width+4*scale;
+    }
+    result.size.width = result.edges.back();
     return result;
 }
+
+const std::array<Gdiplus::Color, 3> priorityColors{
+    Gdiplus::Color(255,120,64,174), Gdiplus::Color(255,37,100,174), Gdiplus::Color(255,202,107,30)};
 } // namespace
 
 BoardSize boardSize(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
-                    const std::vector<Figure::SweepJob>& jobs, bool open, float scale) {
-    return open ? sizeOf(layoutCards(g, runs, jobs, scale, lightPalette()), scale) : BoardSize{0, 26 * scale};
+                    const std::vector<Figure::SweepJob>& jobs, bool open, float scale, bool compact) {
+    if (!open) return {0, 26 * scale};
+    auto cards = layoutCards(g, runs, jobs, scale, lightPalette(), compact);
+    return arrange(cards, scale, compact).size;
 }
 
-std::optional<std::size_t> boardCardAt(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
-    const std::vector<Figure::SweepJob>& jobs, const Gdiplus::PointF& point, float scale) {
-    const auto cards = layoutCards(g, runs, jobs, scale, lightPalette());
-    float x = 0;
+std::optional<BoardCardHit> boardCardAt(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
+    const std::vector<Figure::SweepJob>& jobs, const Gdiplus::PointF& point, float scale, bool compact, float viewport) {
+    auto cards = layoutCards(g, runs, jobs, scale, lightPalette(), compact);
+    arrange(cards, scale, compact, viewport);
     for (std::size_t i = 0; i < cards.size(); ++i) {
         const auto& card = cards[i];
-        const Gdiplus::RectF bounds(x, 15 * scale, card.width, (8 + 13 * float(card.lines.size())) * scale);
-        if (bounds.Contains(point)) return i;
-        x += card.width + 4 * scale;
+        const Gdiplus::RectF bounds(card.left, (compact ? 19 : 15)*scale,
+            card.width, (8 + 13*float(card.visibleRows(compact)))*scale);
+        if (bounds.Contains(point)) return BoardCardHit{card.index, card.lines.size() - card.visibleRows(compact),
+            point.Y < bounds.Y+17*scale};
     }
     return {};
 }
 
+PriorityLevel boardPriorityAt(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
+    const std::vector<Figure::SweepJob>& jobs, float x, float scale, float viewport) {
+    auto cards = layoutCards(g, runs, jobs, scale, lightPalette(), true);
+    const auto layout = arrange(cards, scale, true, viewport);
+    if (x < layout.edges[1]) return PriorityLevel::high;
+    if (x < layout.edges[2]) return PriorityLevel::normal;
+    return PriorityLevel::low;
+}
+
+void drawEtaLegend(Gdiplus::Graphics& g, const Gdiplus::RectF& area, Figure::SweepEta page,
+                   Figure::SweepEta system, float s, const Gdiplus::Color& ink) {
+    const float text = 11 * s;
+    const auto value = [](Figure::SweepEta eta) -> std::wstring {
+        if (!eta.active) return L"—";
+        if (eta.estimated != eta.active) return L"Estimating";
+        return L"~" + utf16(durationText(eta.seconds));
+    };
+    const auto times = L"Page ETA  " + value(page) + L"    System ETA  " + value(system);
+    float x = area.X + 5*s;
+    x += clipped(g, times, {x, area.Y, area.GetRight()-x, area.Height}, text, ink) + 18*s;
+    const std::array<const wchar_t*, 3> labels{L"High", L"Normal", L"Low"};
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        const float width = measurePlain(g, labels[i], text) + 15*s;
+        if (x + width > area.GetRight()) break;
+        Gdiplus::SolidBrush swatch(priorityColors[i]);
+        g.FillRectangle(&swatch, x, area.Y + (area.Height-5*s)/2, 7*s, 5*s);
+        clipped(g, labels[i], {x+9*s, area.Y, width-9*s, area.Height}, text, ink);
+        x += width;
+    }
+}
+
 float drawBoard(Gdiplus::Graphics& g, const Gdiplus::RectF& area, const std::vector<Figure::SweepRun>& runs,
-                const std::vector<Figure::SweepJob>& jobs, bool open, float s, const Palette& p, bool toggle, float offset, float verticalOffset) {
+                const std::vector<Figure::SweepJob>& jobs, bool open, float s, const Palette& p, bool toggle, float offset, const CardScroll* scroll, std::optional<PriorityLevel> drop) {
+    const bool compact = scroll != nullptr;
     if (runs.empty() || area.Width < 40 * s) return area.Y;
     const float text = 11 * s, line = 13 * s, pad = 4 * s;
     const auto hosts = utf16(hostsSummary(jobs));
@@ -249,16 +318,28 @@ float drawBoard(Gdiplus::Graphics& g, const Gdiplus::RectF& area, const std::vec
         return area.Y + 2 * line;
     }
     if (x < right) clipped(g, hosts, {x, area.Y, right - x, line}, text, p.sub);
-    const auto cards = layoutCards(g, runs, jobs, s, p);
-    const float top = area.Y + line + 2 * s;
+    auto cards = layoutCards(g, runs, jobs, s, p, compact);
+    const auto layout = arrange(cards, s, compact, area.Width);
+    const float top = area.Y + (compact ? 19 : 15) * s;
     const auto saved = g.Save();
-    g.SetClip(Gdiplus::RectF(area.X, top, area.Width, std::max(0.0f, area.GetBottom() - top)),
+    const float strip = compact ? area.Y+14*s : top;
+    g.SetClip(Gdiplus::RectF(area.X, strip, area.Width, std::max(0.0f, area.GetBottom() - strip)),
               Gdiplus::CombineModeIntersect);
-    float cx = area.X - offset;
-    for (const auto& card : cards) {
-        const float height = 2 * pad + line * static_cast<float>(card.lines.size());
+    if (compact) for (int i = 0; i < 3; ++i) {
+        const float x0 = area.X-offset+layout.edges[i], x1 = area.X-offset+layout.edges[i+1];
+        Gdiplus::SolidBrush bar(priorityColors[i]);
+        g.FillRectangle(&bar, x0, strip, x1-x0, 3*s);
+        if (drop && static_cast<int>(*drop) == i) {
+            Gdiplus::Pen hint(priorityColors[i], 1.5f*s);
+            g.DrawRectangle(&hint, x0, strip, x1-x0, std::max(1.f, area.GetBottom()-strip));
+        }
+    }
+    for (std::size_t i = 0; i < cards.size(); ++i) {
+        const auto& card = cards[i];
+        const float cx = area.X - offset + card.left;
+        const float height = 2 * pad + line * static_cast<float>(card.visibleRows(compact));
         if (cx + card.width > area.X && cx < area.GetRight()) {
-            const float y0 = top - verticalOffset;
+            const float y0 = top;
             const Gdiplus::RectF cell(cx, y0, card.width, height);
             Gdiplus::SolidBrush face(p.cell);
             Gdiplus::Pen border(p.frame, 1.0f);
@@ -267,16 +348,33 @@ float drawBoard(Gdiplus::Graphics& g, const Gdiplus::RectF& area, const std::vec
             g.DrawRectangle(&border, cell);
             g.FillRectangle(&bar, cx, y0, 3 * s, height);
             float y = y0 + pad;
-            for (const auto& row : card.lines) {
-                clipped(g, row.text, {cx + 3 * s + pad, y, card.width - 3 * s - 2 * pad, line},
-                        text, row.color, row.bold);
+            const auto visible = card.visibleRows(compact);
+            const auto hidden = card.lines.size() - visible;
+            std::size_t shift = 0;
+            if (hidden) {
+                const auto found = scroll->find(runs[i].sweepId);
+                if (found != scroll->end()) shift = std::min(hidden, found->second);
+            }
+            for (std::size_t j = 0; j < visible; ++j) {
+                const auto& row = card.lines[j + (j < card.pinned ? 0 : shift)];
+                clipped(g, row.text, {cx + 3*s + pad, y, card.width - 3*s - 2*pad - (hidden ? 8*s : 0), line},
+                    text, row.color, row.bold);
                 y += line;
             }
+            if (hidden) {
+                const float trackX = cell.GetRight()-5*s;
+                const float trackTop = y0+pad+line*card.pinned;
+                const float trackHeight = line*(visible-card.pinned);
+                const float thumbHeight = std::max(5*s, trackHeight*(visible-card.pinned)/(card.lines.size()-card.pinned));
+                const float thumbY = trackTop+(trackHeight-thumbHeight)*float(shift)/hidden;
+                Gdiplus::SolidBrush rail(p.frame), thumb(p.sub);
+                g.FillRectangle(&rail, trackX, trackTop, 2*s, trackHeight);
+                g.FillRectangle(&thumb, trackX, thumbY, 2*s, thumbHeight);
+            }
         }
-        cx += card.width + 4 * s;
     }
     g.Restore(saved);
-    return area.Y + sizeOf(cards, s).height;
+    return area.Y + layout.size.height;
 }
 
 }  // namespace dsl::sweepboard

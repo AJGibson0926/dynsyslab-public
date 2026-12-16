@@ -5,6 +5,7 @@
 #include "KromEvidence.hpp"
 #include "KromModeRules.hpp"
 
+#include <dynsyslab/core/EigenfunctionProducts.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/Text.hpp>
@@ -220,14 +221,19 @@ json::Value::Array refitReconstructions(dynsyslab::core::KoopmanModel& reduced, 
                          for (auto& v : ymean) v /= double(samples); }
         c::KoopmanModes fitted; fitted.outputs = q; fitted.modes = k; fitted.matrix.assign(q * k, 0.0);
         double residual = 0, energy = 0, worst = 0;
-        for (std::size_t r = 0; r < q; ++r) {
+        const auto unpaired = c::modesWithoutConjugate(reduced);
+        if (!unpaired.empty()) {  // a parent that itself holds one of a pair
+            std::vector<Complex> raw(samples * k);
+            for (std::size_t i = 0; i < samples; ++i) for (std::size_t j = 0; j < k; ++j) raw[i * k + j] = all[i * parentModes + indices[j]];
+            fitted = c::fitObservableReconstruction(raw, samples, k, std::vector<Complex>(out.begin(), out.end()), q, ridge * diag, intercept, unpaired);
+        } else for (std::size_t r = 0; r < q; ++r) {
             std::vector<Complex> b(k, 0.0);
             for (std::size_t i = 0; i < samples; ++i)
                 for (std::size_t a = 0; a < k; ++a) b[a] += std::conj(Z[i * k + a]) * (out[i * q + r] - ymean[r]);
             const auto x = solve(b);
             for (std::size_t a = 0; a < k; ++a) fitted.matrix[r * k + a] = x[a];
         }
-        if (intercept) {
+        if (intercept && unpaired.empty()) {
             fitted.offset.assign(q, 0.0);
             for (std::size_t r = 0; r < q; ++r) {
                 Complex shift = ymean[r];
@@ -365,6 +371,43 @@ std::vector<std::size_t> modeIndices(const json::Value& settings,
     return result;
 }
 
+// "lattice_members": [[2, 0], [1, 1]]: eigenfunctions prod_j psi_j^{n_j} to keep beside the selected pairs, each with its conjugate
+// (EigenfunctionProducts.hpp), one power per generator of the parent's first lattice, else one per pair.
+std::vector<std::vector<std::size_t>> latticeMembers(const json::Value& setting,const dynsyslab::core::KoopmanModel& parent) {
+    std::vector<std::vector<std::size_t>> result;
+    const auto& spectrum=parent.spectrum();
+    for(const auto& item:setting.array()) {
+        std::vector<std::size_t> given;
+        // Powers of the first lattice's generators, or {"lattice": 1, "powers": [...]} for another lattice.
+        const bool named=std::holds_alternative<json::Value::Object>(item.storage());
+        const double at=named?item.at("lattice").number(0.0):0.0;
+        if(!(at>=0.0)||at!=std::floor(at)||(named&&at>=double(spectrum.lattices().size())))
+            throw std::invalid_argument("lattice_members names a lattice this K-ROM does not have");
+        const auto which=static_cast<std::size_t>(at);
+        for(const auto& value:(named?item.at("powers"):item).array()) {
+            const double power=value.number(-1.0);
+            if(!(power>=0.0)||power!=std::floor(power)||power>64)throw std::invalid_argument("lattice_members holds powers 0, 1, 2, ...");
+            given.push_back(static_cast<std::size_t>(power));
+        }
+        if(!spectrum.lattices().empty()&&given.size()==spectrum.lattices()[which].generators.size()) {
+            std::vector<std::size_t> powers(spectrum.size(),0);
+            for(std::size_t g=0;g<given.size();++g) {
+                const auto mode=spectrum.modeIndex(spectrum.lattices()[which].generators[g]);
+                if(!mode)throw std::invalid_argument("a generator of this lattice is not a pair of this K-ROM");
+                powers[*mode]=given[g];
+            }
+            given=std::move(powers);
+        }
+        if(given.size()!=spectrum.size())throw std::invalid_argument("lattice_members needs one power per lattice generator");
+        // The conjugate member: each nonreal pair's power goes to its partner. A real member is its own.
+        auto conjugate=given;
+        for(std::size_t j=0;j<given.size();++j)if(const auto k=spectrum.conjugate(j))conjugate[*k]=given[j];
+        for(auto* powers:{&given,&conjugate})
+            if(std::find(result.begin(),result.end(),*powers)==result.end())result.push_back(std::move(*powers));
+    }
+    return result;
+}
+
 json::Value extractionMetadata(const std::filesystem::path& source,
     const std::string& label,const std::vector<std::size_t>& indices,
     const dynsyslab::core::KoopmanModel& model,const json::Value& parent) {
@@ -437,16 +480,22 @@ std::filesystem::path runKromExtraction(
     const auto parent=dynsyslab::core::loadKoopmanModel(source,binding);
     const auto& selection=settings.at("mode_selection");
     json::Value selectionReport;
-    const auto indices=!selection.isNull()&&selection.at("rule").string()=="principal"
+    const auto members=latticeMembers(settings.at("lattice_members"),parent);
+    const bool onlyMembers=!members.empty()&&selection.isNull()&&settings.at("selected_modes").array().empty();
+    const auto chosen=onlyMembers?std::vector<std::size_t>{}
+        : !selection.isNull()&&selection.at("rule").string()=="principal"
         ? principalIndices(selection,parent,parentArchive)
         : !selection.isNull()&&isExtendedModeRule(selection.at("rule").string())
         ? extendedModeRule(selection,parent,parentArchive,selectionReport) : modeIndices(settings,parent);
-    auto reduced=parent.extract(indices);
+    // A nonreal eigenvalue brings its conjugate, whichever way it was chosen: a K-ROM never holds half of a stored pair.
+    const auto indices=parent.spectrum().withConjugates(chosen);
+    auto reduced=members.empty()?parent.extract(indices):dynsyslab::core::extractWithProducts(parent,indices,members);
     const auto refitReport=refitReconstructions(reduced,settings.at("refit_reconstructions"),parent,parentArchive,indices);
     const auto directory=kindFolder(root, dynsyslab::core::object_kind::krom);
     std::filesystem::create_directories(directory);
     const auto path=unusedArchivePath(directory,source.stem().u8string()+"__krom-extract__"+timestamp());
-    const auto inherited=inheritedSourceModes(parentArchive,reduced,indices);
+    auto inherited=inheritedSourceModes(parentArchive,reduced,indices);
+    for(std::size_t k=indices.size();k<indices.size()+members.size();++k)inherited.push_back(reduced.spectrum().modeId(k));
     std::vector<double> sourceIndices;
     for (const auto index : inherited) sourceIndices.push_back(static_cast<double>(index));
     std::map<std::string,dynsyslab::core::NpyArray> extra;
@@ -459,6 +508,7 @@ std::filesystem::path runKromExtraction(
     if(origin.empty())origin=parentMetadata.at("method").string();
     meta.object()["extraction_algorithm"]=origin;
     meta.object()["eigenvalue_lattice"]=latticeCandidates(parent,indices);
+    if(!members.empty())meta.object()["lattice_members"]=settings.at("lattice_members");
     meta.object()["eigenfunction_representation_name"]=reduced.representation().name;  // the one the K-ROM evaluates
     if(!refitReport.empty())meta.object()["refit_reconstructions"]=json::Value(refitReport);
     if(!selectionReport.isNull())meta.object()["mode_selection_report"]=selectionReport;

@@ -89,7 +89,7 @@ std::vector<double> StateSpaceLQRController::value(
     if (stateDependent_ || last_.gain.empty()) {
         auto generator = generator_(state), input = input_(state);
         last_ = solveContinuousLQR(generator, input, statePenalty_, inputPenalty_,
-                                   stateDimension_, inputDimension_);
+                                   stateDimension_, inputDimension_, &last_.riccati);
     }
     return feedback(last_.gain, inputDimension_, stateDimension_, state,
                     reference(target_, time, stateDimension_));
@@ -253,5 +253,44 @@ std::vector<double> PIDController::value(double time, const double* state) {
 }
 
 void PIDController::reset() noexcept { compensator_.reset(); }
+
+FrozenKoopmanFeedback frozenPid(const std::vector<double>& proportional, const std::vector<double>& integral,
+    const std::vector<double>& derivative, std::size_t n, std::size_t m, double tau, const std::vector<double>& error) {
+    dimensions(proportional, m, n, "PID Kp");
+    dimensions(integral, m, n, "PID Ki");
+    dimensions(derivative, m, n, "PID Kd");
+    if (error.size() != n) throw std::invalid_argument("PID error has the wrong dimension");
+    FrozenKoopmanFeedback out;
+    out.D = proportional;
+    out.input.assign(m, 0.0);
+    struct State { double pole, input; std::size_t channel; std::vector<double> output; };  // q' = pole q + input dx_channel
+    std::vector<State> states;
+    const auto column = [&](const std::vector<double>& gain, std::size_t j, double scale) {
+        std::vector<double> v(m);
+        for (std::size_t a = 0; a < m; ++a) v[a] = scale * gain[a * n + j];
+        return v;
+    };
+    const auto any = [](const std::vector<double>& v) { return std::any_of(v.begin(), v.end(), [](double a) { return a != 0.0; }); };
+    for (std::size_t j = 0; j < n; ++j) {
+        for (std::size_t a = 0; a < m; ++a) out.input[a] += proportional[a * n + j] * error[j];
+        if (auto i = column(integral, j, 1.0); any(i)) states.push_back({0.0, 1.0, j, std::move(i)});
+        if (any(column(derivative, j, 1.0))) {
+            if (!(tau > 0)) throw std::invalid_argument("a derivative term needs a filter time");
+            // Kd s / (tau s + 1) = (Kd / tau) (1 - 1 / (tau s + 1))
+            for (std::size_t a = 0; a < m; ++a) out.D[a * n + j] += derivative[a * n + j] / tau;
+            states.push_back({-1.0 / tau, 1.0 / tau, j, column(derivative, j, -1.0 / tau)});
+        }
+    }
+    out.states = states.size();
+    out.A.assign(out.states * out.states, 0.0);
+    out.B.assign(out.states * n, 0.0);
+    out.C.assign(m * out.states, 0.0);
+    for (std::size_t k = 0; k < out.states; ++k) {
+        out.A[k * out.states + k] = states[k].pole;
+        out.B[k * n + states[k].channel] = states[k].input;
+        for (std::size_t a = 0; a < m; ++a) out.C[a * out.states + k] = states[k].output[a];
+    }
+    return out;
+}
 
 }  // namespace dynsyslab::core

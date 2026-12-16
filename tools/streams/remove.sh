@@ -11,4 +11,5 @@ git merge-base --is-ancestor "stream/$name" main || { echo "stream/$name is not 
 rm -rf "$wt/build"
 git worktree remove "$wt"
 git branch -d "stream/$name"
+rm -f "$WT_ROOT/stream-$name.reuses"
 echo "removed stream $name"

@@ -2,8 +2,8 @@
 #   -Tracked       checks the public export (tracked files minus export-ignore in .gitattributes)
 #   -PackagePath   checks a release ZIP
 # Fails on: archives/(solutions|derived|objects|campaigns|hierarchies)/ paths; .npz .npy .mat .h5 .parquet;
-# PNG/JPG outside native_ui/assets, resources/assets and docs/diagrams (architecture diagrams, each
-# rendered from a tracked .diagram.json spec); .jsonl; and (tracked) text that names an
+# PNG/JPG outside native_ui/assets, resources/assets, compute_workbench/native/assets (system-library art
+# compiled into the Solver) and docs/diagrams (architecture diagrams, each rendered from a tracked .diagram.json spec); .jsonl; and (tracked) text that names an
 # archived run outside test code that creates its own temporary archives.
 [CmdletBinding()]
 param([switch]$Tracked, [string]$PackagePath)
@@ -17,7 +17,7 @@ function Get-Violation([string]$path) {
     if ($p -match '\.(npz|npy|mat|h5|parquet)$') { return 'numerical data file' }
     # Architecture diagrams are documentation rendered from a tracked spec (docs/diagrams/<name>.diagram.json).
     if ($p -match '(^|/)docs/diagrams/[^/]+\.png$') { return $null }
-    if ($p -match '\.(png|jpe?g)$' -and $p -notmatch '(^|/)(native_ui|resources)/assets/') { return 'image of results' }
+    if ($p -match '\.(png|jpe?g)$' -and $p -notmatch '(^|/)(native_ui|resources|compute_workbench/native)/assets/') { return 'image of results' }
     if ($p -match '\.jsonl$') { return 'JSON-lines record' }
     # Data packs are instructions only: job files, a manifest, checksums and a README.
     if ($p -match '(^|/)data-packs/' -and $p -notmatch '\.(json|md|sha256)$') { return 'non-text data-pack file' }

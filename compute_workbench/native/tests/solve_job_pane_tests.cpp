@@ -36,11 +36,11 @@ int main() {
         )";
         pane.reset("Duffing oscillator", child);
         pane.layout(0, 0, 300, 700);
-        require(TreeView_GetCount(pane.treeHandle()) == 4,
-                "default hierarchy should contain batch/system/cluster/trajectory");
+        require(TreeView_GetCount(pane.treeHandle()) == 3,
+                "the tree of a batch should contain system/cluster/trajectory");
         require(pane.command(dsl::compute::kAddTrajectoryId),
                 "add trajectory command failed");
-        require(TreeView_GetCount(pane.treeHandle()) == 5,
+        require(TreeView_GetCount(pane.treeHandle()) == 4,
                 "trajectory was not added to the visible tree");
         require(pane.command(dsl::compute::kAddSystemId),
                 "add system command failed");
@@ -63,6 +63,49 @@ int main() {
             && expanded.at("batches").array()[1].at("label").string()
                 == "KROM training-domain expansion",
             "appended training Batch was not retained in the proposed job");
+
+        // The batches are tabs: one shows its own systems, a new one starts with a system to choose, and one given up goes.
+        require(GetDlgItem(parent, dsl::compute::kBatchTabFirstId + 1) && pane.batchTabActive(dsl::compute::kBatchTabFirstId + 1),
+            "the appended batch has its tab in front");
+        pane.showBatch(0);
+        require(pane.batchTabActive(dsl::compute::kBatchTabFirstId) && pane.selectedSystem()->batch == 0, "a tab shows its batch");
+        require(pane.command(dsl::compute::kAddBatchId) && pane.batches().size() == 3 && pane.selectedSystem()->batch == 2
+            && TreeView_GetCount(pane.treeHandle()) == 1, "Batch+ opens a new batch with a system to choose");
+        require(dsl::json::parse(pane.jobJson()).at("batches").array().size() == 2, "a batch without a system is not in the job");
+        pane.showBatch(1);
+        pane.dropUnconfigured();
+        require(pane.batches().size() == 2, "a new batch that is left goes");
+        pane.removeBatch(0);
+        require(pane.batches().size() == 1 && pane.batches().front().label == "KROM training-domain expansion", "a batch is removed by its tab");
+
+        pane.reset("Duffing oscillator", child);
+        pane.updateSystem(*pane.firstSystem(), "Duffing oscillator", child, 12000, 7500);
+        const HWND tree = pane.treeHandle();
+        const HTREEITEM system = TreeView_GetRoot(tree);
+        require(TreeView_GetCount(tree) == 80,
+                "large draft should show only its initial cluster ranges");
+        HTREEITEM page = TreeView_GetChild(tree, system);
+        while (const auto next = TreeView_GetNextSibling(tree, page)) page = next;
+        pane.expandTreeItem(page);
+        TreeView_Expand(tree, page, TVE_EXPAND);
+        HTREEITEM cluster = TreeView_GetChild(tree, page);
+        require(cluster != nullptr && TreeView_GetCount(tree) == 92,
+                "expanding a cluster range should materialize only that range");
+        while (const auto next = TreeView_GetNextSibling(tree, cluster)) cluster = next;
+        pane.expandTreeItem(cluster);
+        TreeView_Expand(tree, cluster, TVE_EXPAND);
+        HTREEITEM trajectory = TreeView_GetChild(tree, cluster);
+        require(trajectory != nullptr, "expanded cluster should contain its trajectories");
+        while (const auto next = TreeView_GetNextSibling(tree, trajectory)) trajectory = next;
+        TreeView_SelectItem(tree, trajectory);
+        const auto last = pane.selectedNode();
+        require(last && last->kind == dsl::compute::SolveNodeKind::trajectory
+            && last->cluster == 7499 && last->trajectory == 11999,
+            "last lazy trajectory should preserve the original scientific indices");
+        const auto counts = dsl::json::parse(pane.jobJson()).at("batches")
+            .array()[0].at("systems").array()[0].at("initial_conditions");
+        require(counts.at("count").number() == 12000 && counts.at("clusters").number() == 7500,
+                "lazy display must preserve full planned counts");
         DestroyWindow(parent);
         std::cout << "dynsyslab_solve_job_pane_tests: PASS\n";
         return 0;

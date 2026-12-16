@@ -32,13 +32,9 @@ Every plot card has three compact affordances:
 - the upper-right `×` removes it;
 - the filigreed lower-right corner changes its column and row span.
 
-The toolbar below the view/page selectors selects what dragging an empty plot
-background does. **Move plots** is selected initially and rearranges panels using
-the same ordering as a card-border drag. **Pan curves** moves the data within its
-axes by changing the displayed X/Y limits. Exactly one button remains selected;
-the choice lasts for the Viewer session, including across view/page changes.
-Curves retain their hover/click/drag probe interaction in either mode. Card
-borders always rearrange panels, and the `×` close button always uses the pointer
+Dragging an empty plot background moves the data within its axes by changing the
+displayed X/Y limits; dragging a card's title or border rearranges the panels.
+Curves keep their hover/click/drag probe interaction. The `×` close button always uses the pointer
 cursor. Resizing, reordering, and closing other panels preserve a panel's axis
 limits and pinned probe; no gesture changes the scientific samples.
 
@@ -82,10 +78,11 @@ the axes in undersized tiles.
 
 `PlotDragToolbar`
 
-- Provides a compact pair of native toggle buttons using the shared theme and
-  DPI metrics, with explanatory text when the available width permits.
-- Sets `PlotCanvas::setBackgroundDragMode` to `rearrange_panels` or `pan_curves`.
-- Finishes an active gesture on a mode change and preserves panel display state.
+- Holds the controls that apply to the visible plots, and flows them onto further
+  rows when the width runs out (`arrange`).
+- In a split workspace, places the eigenvalue controls over the eigenvalue pane
+  and the eigenfunction controls over theirs. A host adds its own buttons with
+  `addAction`.
 
 `PlotCanvas` and `PlotPanelChrome`
 

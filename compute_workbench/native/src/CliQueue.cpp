@@ -17,6 +17,7 @@
 #include <dynsyslab/workflow/Queue.hpp>
 #include <dynsyslab/workflow/QueueControl.hpp>
 #include <dynsyslab/workflow/Run.hpp>
+#include <dynsyslab/workflow/SweepQueueAudit.hpp>
 
 #include <fstream>
 #include <iostream>
@@ -39,7 +40,7 @@ struct Tokens {
 
     Tokens(const Arguments& args, std::size_t first) {
         static const std::set<std::string> flagNames{"--hold", "--any-runtime", "--apply", "--compact",
-                                                     "--compact-unstarted", "--vacuum", "--prune-members", "--detach"};
+                                                     "--compact-unstarted", "--vacuum", "--prune-members", "--detach", "--latest"};
         for (std::size_t index = first; index < args.positional.size(); ++index) {
             const auto token = narrow(args.positional[index]);
             if (token.rfind("--", 0) != 0) { operands.push_back(token); continue; }
@@ -184,9 +185,13 @@ dynsyslab::core::ExecutionLimits executionLimits(const Arguments& args) {
 
 int queueCommand(const Arguments& args) {
     if (args.positional.size() < 2) { usage(); return 2; }
-    dynsyslab::workflow::JobQueue jobs(args.archiveRoot);
     const auto operation = narrow(args.positional[1]);
     const Tokens tokens(args, 2);
+    if (operation == "audit-overlap") {
+        printQueue(operation, dynsyslab::workflow::sweepQueueAudit(args.archiveRoot, tokens.flags.count("--latest") != 0));
+        return 0;
+    }
+    dynsyslab::workflow::JobQueue jobs(args.archiveRoot);
     if (operation == "submit") {
         if (tokens.operands.empty()) throw std::invalid_argument("queue submit needs a job file");
         const std::filesystem::path file = dynsyslab::core::wide(tokens.operands.front());

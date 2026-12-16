@@ -1,6 +1,7 @@
 // Solve history features: the controller call log, partial history kept on an aborting
 // failure, and the frozen dimensional-baseline RPE system.
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/DimensionalSystem.hpp>
 #include <dynsyslab/core/Json.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/workflow/Run.hpp>
@@ -90,6 +91,15 @@ void dimensionalBaseline(const std::filesystem::path& root) {
     request.driver.frequencyHz = 2.0e5;
     request.driver.phaseRadians = 0.3;
     auto system = core::createSystem(request);
+    std::size_t rpeEntries = 0;
+    for (const auto& entry : core::availableSystems())
+        if (entry.identifier == "rpe" || entry.identifier == request.identifier) ++rpeEntries;
+    require(rpeEntries == 1, "RPE has one selectable entry");
+    auto canonical = request;
+    canonical.identifier = "rpe";
+    canonical.preset = "air_water_20c";
+    canonical.parameters = {{"ambient_pressure_pa", pinf}, {"pressure_input_sign", 1.0}};
+    auto dimensionalRpe = core::systemInCoordinates(core::createSystem(canonical), "dimensional");
     require(system->descriptor().identifier == "rayleigh-plesset-dimensional-baseline"
             && system->descriptor().preferredCoordinates == "dimensional"
             && system->descriptor().stateNames == std::vector<std::string>({"radius", "radial_velocity"}),
@@ -108,6 +118,10 @@ void dimensionalBaseline(const std::filesystem::path& root) {
         system->rhs(t, state, derivative);
         require(derivative[0] == v && std::abs(derivative[1] - expected) <= 1.0e-9 * std::abs(expected),
                 "baseline right-hand side equals the frozen Python form");
+        double canonicalDerivative[2]{};
+        dimensionalRpe->rhs(t, state, canonicalDerivative);
+        require(derivative[0] == canonicalDerivative[0] && derivative[1] == canonicalDerivative[1],
+                "selecting physical coordinates on RPE reproduces the legacy field");
     }
     const auto run = wf::executeJob(job(R"({"name":"rayleigh-plesset-dimensional-baseline","parameters":{}})",
         R"({"start":0,"stop":2e-6,"output_step":1e-7})", R"({"kind":"none","settings":{}})",

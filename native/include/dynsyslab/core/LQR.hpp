@@ -18,10 +18,13 @@
 
 namespace dynsyslab::core {
 
+class MovingRiccati;
+
 [[nodiscard]] numerics::ContinuousLqrResult solveContinuousLQR(
     const std::vector<double>& generator, const std::vector<double>& input,
     const std::vector<double>& statePenalty, const std::vector<double>& inputPenalty,
-    std::size_t stateDimension, std::size_t inputDimension);
+    std::size_t stateDimension, std::size_t inputDimension,
+    const std::vector<double>* nearby = nullptr);
 
 // LQR with integral action (LQI). The state is augmented with q, q' = C_i x - y_ref, and
 // the gain [K_x K_q] (input x (state + outputs)) minimizes the cost with penalty
@@ -83,6 +86,24 @@ struct KoopmanTwist {
     std::shared_ptr<const ODESystem> plant;
 };
 
+// A KPID law: PID on the lifted error read along the input, sigma = B(x)^+ (z_ref - z), one error per input. Along the
+// K-ROM sigma' = -u + ..., so the proportional gain is the loop rate itself (per model time unit) and needs no Q or R.
+// PID terms: Astrom & Hagglund, Advanced PID Control, 2006, ch. 3.
+struct KoopmanPIDLaw {
+    double proportional{}, integral{}, derivative{};
+    double derivativeFilterTime{0.0};
+    double integratorLimit{0.0};  // |integral of sigma| <= limit (0 = none)
+};
+
+// A controller's law frozen at (t, x) for classical loop analysis: u = u0 - (C q + D dx), q' = A q + B dx, with dx the
+// departure from x. A static law has no states q; integral action and PID terms add theirs. Derivative terms without a
+// filter use `derivativeFilterTime` of the call (the sample interval).
+struct FrozenKoopmanFeedback {
+    std::vector<double> A, B, C, D;  // states x states, states x n, inputs x states, inputs x n
+    std::vector<double> input;       // u at (t, x) with the integrators and filters at rest
+    std::size_t states{};
+};
+
 class KoopmanLQRController {
 public:
     KoopmanLQRController(std::shared_ptr<const KoopmanModel> model,
@@ -121,16 +142,31 @@ public:
     void setIntegralAction(KoopmanIntegralAction action);
     // PID correction on a lifted output, added to the KLQR input: u += PID(y_target - y(z)).
     void setPIDCorrection(KoopmanPIDCorrection correction);
+    // KPID: replaces the Riccati gain by PID on the error along the input (Q and R are not read).
+    void setPIDLaw(KoopmanPIDLaw law);
+    // The law frozen at (time, x), the controller's own states starting at rest. Leaves this controller's states alone.
+    [[nodiscard]] FrozenKoopmanFeedback frozenFeedback(double time, const std::vector<double>& x,
+                                                       double derivativeFilterTime) const;
     // Adds the input that keeps the K-ROM on a moving state target, u_d = argmin |B(x_d) u - (grad psi . x_d' - Lambda
     // psi(x_d))| in its real lifted coordinates, to the feedback. Zero error there needs no tracking error when the
-    // K-ROM is exact and the target is reachable.
+    // K-ROM is exact and the target is reachable. Inverse dynamics in the lifted coordinates, so no equations are used with
+    // a fitted input map; a target in the K-ROM's own (measured) coordinates needs such a map.
     void setFeedforward(bool on);
     [[nodiscard]] bool feedforward() const noexcept { return feedforward_; }
     // Scales R at each gain solve so that the loop rate sqrt(tr R^-1 B' Q B) lies in [low, high] (low == high: constant),
     // whatever |B| is there. B = 0 throws when low > 0. The rate of high-gain LQR along the input: TrackingPrediction.hpp.
     void setLoopRate(double low, double high);
+    // Solves the gain along the target instead of at each state: the Riccati equation with its time derivative, for the error
+    // linearised about the moving target, so that the linearised loop has no speed limit (KoopmanMovingGain.cpp). The target must be
+    // known ahead of time. Set it last: it reads the twist, the feedforward and the loop rate as they are. `period` > 0: the target repeats
+    // with it from `periodicFrom` on, which only saves work.
+    void setMovingTarget(double period = 0, double periodicFrom = 0);
+    [[nodiscard]] bool movingTarget() const noexcept { return bool(moving_); }
     // State feedback of one conjugate pair (value()) with the exact input map.
     void setTwist(KoopmanTwist twist);
+    // The pair the feedback acts on at x, as one complex number (psi, or psi / c with a twist; its scale and the member of the pair
+    // are the model's), and its derivative along the first input: what the linearised certificate measures errors in.
+    [[nodiscard]] std::pair<std::complex<double>, std::complex<double>> feedbackPair(const double* x) const;
     [[nodiscard]] bool stateful() const noexcept { return integral_.has_value() || pid_.has_value(); }
     // Replaces the scheduled LQR gain. Cannot be combined with integral action, PID or
     // balanced truncation, and a controller target must equal the certified z*.
@@ -145,10 +181,17 @@ private:
     std::vector<double> inputPenaltyFor(const std::vector<double>& inputMap) const;
     std::optional<std::pair<double, double>> loopRate_;
     std::vector<double> feedforwardInput(double time) const;
+    // What the target alone decides, kept while it stays the same: an implicit integrator evaluates the law many times at
+    // one time, and a fixed target never changes.
+    struct TargetMemo { std::vector<double> reference, lifted, feedforward, input, twistTarget, twisted; };
+    mutable TargetMemo targetMemo_;
     // c, grad c . f and grad c . g (per input) at x.
     struct TwistAt { std::complex<double> value, drift; std::vector<std::complex<double>> input; };
     TwistAt twistAt(const double* x) const;
     std::optional<KoopmanTwist> twist_;
+    std::shared_ptr<const MovingRiccati> moving_;   // shared by the copies, one for each trajectory
+    void solveMovingGain(double time, const std::vector<double>& inputMap) const;
+    void refuseMoving(const char* option) const;    // options that moving_ would not see any more
     bool feedforward_{};
     std::optional<BalancedReductionOptions> reduction_;
     std::optional<CertifiedKoopmanFeedback> certified_;
@@ -168,7 +211,12 @@ private:
     mutable double integralTime_{};
     mutable bool integralStarted_{};
     mutable std::optional<PIDCompensator> pid_;
-    std::optional<LiftedOutputChannel> pidChannel_;
+    std::optional<KoopmanPIDCorrection> pidTerms_;  // gains of pid_; no target components: the KPID law
+    mutable std::vector<double> inputInverse_;      // B^+ of the last KPID evaluation
+    bool pidLaw() const noexcept { return pid_ && pidTerms_->channel.targetComponents.empty(); }
+    // The lifted state of x as the feedback reads it (divided by the twist when there is one), its input map and generator.
+    struct Lifted { std::vector<double> z, B, generator; };
+    Lifted lifted(const double* x) const;
 };
 
 class KoopmanMPCController {

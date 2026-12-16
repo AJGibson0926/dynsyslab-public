@@ -1,4 +1,4 @@
-// The Assistant window: its layout, the conversation and the agent's protocol (the parts: AssistantWindowImpl.hpp).
+// The Assistant: its layout, the conversation and the agent's protocol (the parts: AssistantWindowImpl.hpp).
 #include "AssistantWindow.hpp"
 #include "AssistantWindowImpl.hpp"
 
@@ -18,10 +18,11 @@ constexpr wchar_t kClass[] = L"DynSysLabAssistant";
 std::unique_ptr<AssistantWindow> instanceWindow;
 }  // namespace
 
-void AssistantWindow::open(HINSTANCE instance) {
-    window = CreateWindowExW(0, kClass, L"DynSysLab Assistant", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
-                             980, 860, nullptr, nullptr, instance, this);
-    ShowWindow(window, SW_SHOW);
+void AssistantWindow::open(HWND parent, int controlId, bool startsAgent, std::function<void(const std::filesystem::path&)> openArchive) {
+    startsAgent_ = startsAgent;
+    openArchive_ = std::move(openArchive);
+    CreateWindowExW(0, kClass, L"DynSysLab Assistant", WS_CHILD | WS_CLIPCHILDREN, 0, 0, 980, 860, parent,
+        reinterpret_cast<HMENU>(static_cast<INT_PTR>(controlId)), GetModuleHandleW(nullptr), this);
 }
 
 void AssistantWindow::create() {
@@ -39,8 +40,7 @@ void AssistantWindow::create() {
     createBar();
     showSetup(false);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);   // for the speech voice; already initialised is fine
-    startAgent();
-    SetFocus(input_);
+    if (startsAgent_) startAgent();
 }
 
 void AssistantWindow::showSetup(bool show) {
@@ -134,13 +134,6 @@ void AssistantWindow::newChat() {
     transcript_.clear(); session_ = last_ = 0; refresh();
 }
 
-void AssistantWindow::openViewer(const std::wstring& path) {
-    wchar_t self[MAX_PATH]{}; GetModuleFileNameW(nullptr, self, MAX_PATH);
-    const auto viewer = std::filesystem::path(self).parent_path() / L"DynSysLabViewer.exe";
-    const std::wstring arguments = L"--archive-focus \"" + path + L"\"";
-    ShellExecuteW(window, L"open", viewer.c_str(), arguments.c_str(), viewer.parent_path().c_str(), SW_SHOWNORMAL);
-}
-
 void AssistantWindow::handle(const std::string& line) {
     json::Value item;
     try { item = json::parse(line); } catch (const std::exception&) { return; }
@@ -180,7 +173,7 @@ void AssistantWindow::handle(const std::string& line) {
         for (const auto& entry : item.at("history").array())
             sessions_.push_back({entry.at("id").string(), wide(entry.at("date").string()) + L"   " + wide(entry.at("title").string())});
     } else if (type == "image") transcript_.add({K::image, {}, std::filesystem::path(text("path"))});
-    else if (type == "open_viewer") { openViewer(text("path")); transcript_.add({K::notice, L"Opened in the Viewer: " + text("path"), {}}); }
+    else if (type == "open_viewer") { openArchive_(std::filesystem::path(text("path"))); transcript_.add({K::notice, L"Opened in the Viewer: " + text("path"), {}}); }
     else if (type == "permission") {
         const std::wstring question = L"The agent wants to use " + text("tool") + L":\n\n" + text("detail") + L"\n\nAllow it?";
         const bool allow = MessageBoxW(window, question.c_str(), L"DynSysLab Assistant", MB_YESNO | MB_ICONQUESTION) == IDYES;
@@ -229,15 +222,43 @@ LRESULT CALLBACK AssistantWindow::inputHook(HWND edit, UINT message, WPARAM wpar
     if (message == WM_KEYDOWN && wparam == VK_ESCAPE) { self->stopAnswer(); return 0; }
     if (message == WM_KEYDOWN && wparam == VK_RETURN && !(GetKeyState(VK_SHIFT) & 0x8000)) { self->sendMessage(); return 0; }
     if (message == WM_CHAR && ((wparam == L'\r' && !(GetKeyState(VK_SHIFT) & 0x8000)) || wparam == VK_ESCAPE)) return 0;
+    if (message == WM_ERASEBKGND) return 1;   // paintInput fills the box
+    if (message == WM_PAINT) { self->paintInput(); return 0; }
+    // An edit control erases and draws its lines on the screen as it goes. While a message changes the text or the
+    // selection it draws nothing; the result is then painted once.
+    const bool changes = message == WM_CHAR || message == WM_KEYDOWN || message == WM_SETTEXT || message == WM_PASTE || message == WM_CUT
+        || message == WM_CLEAR || message == WM_UNDO || message == EM_REPLACESEL || message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK
+        || (message == WM_MOUSEMOVE && (wparam & MK_LBUTTON)) || message == WM_MOUSEWHEEL || message == WM_VSCROLL
+        || message == WM_SETFOCUS || message == WM_KILLFOCUS || message == WM_IME_COMPOSITION || message == WM_IME_CHAR;
+    if (!changes || !(GetWindowLongPtrW(edit, GWL_STYLE) & WS_VISIBLE))
+        return CallWindowProcW(self->inputProcedure_, edit, message, wparam, lparam);
+    CallWindowProcW(self->inputProcedure_, edit, WM_SETREDRAW, FALSE, 0);
     const LRESULT result = CallWindowProcW(self->inputProcedure_, edit, message, wparam, lparam);
-    if (message == WM_PAINT && GetWindowTextLengthW(edit) == 0) {   // multiline edits have no cue banner of their own
-        HDC dc = GetDC(edit); HGDIOBJ old = SelectObject(dc, self->body_);
-        SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(150, 155, 164));
-        RECT r{}; GetClientRect(edit, &r); r.left += 4;
-        DrawTextW(dc, L"Ask the DynSysLab Agent...", -1, &r, DT_LEFT | DT_SINGLELINE);
-        SelectObject(dc, old); ReleaseDC(edit, dc);
-    }
+    if (!IsWindow(edit)) return result;
+    CallWindowProcW(self->inputProcedure_, edit, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(edit, nullptr, FALSE);
     return result;
+}
+
+// The box is drawn off the screen, its hint included, and copied there in one step.
+void AssistantWindow::paintInput() {
+    PAINTSTRUCT ps;
+    HDC target = BeginPaint(input_, &ps);
+    RECT r{}; GetClientRect(input_, &r);
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP buffer = CreateCompatibleBitmap(target, std::max(1L, r.right), std::max(1L, r.bottom));
+    HGDIOBJ oldBitmap = SelectObject(dc, buffer), oldFont = SelectObject(dc, body_);
+    FillRect(dc, &r, GetSysColorBrush(COLOR_WINDOW));
+    CallWindowProcW(inputProcedure_, input_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT);
+    if (GetWindowTextLengthW(input_) == 0) {   // multiline edits have no cue banner of their own
+        SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(150, 155, 164));
+        RECT hint = r; hint.left += 4;
+        SelectObject(dc, body_);
+        DrawTextW(dc, L"Ask the DynSysLab Agent...", -1, &hint, DT_LEFT | DT_SINGLELINE);
+    }
+    BitBlt(target, 0, 0, r.right, r.bottom, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, oldFont); SelectObject(dc, oldBitmap); DeleteObject(buffer); DeleteDC(dc);
+    EndPaint(input_, &ps);
 }
 
 LRESULT AssistantWindow::message(UINT message, WPARAM wparam, LPARAM lparam) {
@@ -245,6 +266,11 @@ LRESULT AssistantWindow::message(UINT message, WPARAM wparam, LPARAM lparam) {
     case WM_CREATE: create(); return 0;
     case WM_SIZE: layout(); return 0;
     case WM_MOVE: if (usage_) ShowWindow(usage_, SW_HIDE); return 0;
+    case WM_SHOWWINDOW:
+        if (!wparam && usage_) ShowWindow(usage_, SW_HIDE);
+        if (wparam && std::exchange(stopped_, false)) { agent_.stop(); startAgent(); }
+        return 0;
+    case WM_SETFOCUS: SetFocus(setup_ ? key_ : input_); return 0;
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: { PAINTSTRUCT ps; HDC dc = BeginPaint(window, &ps); paint(dc); EndPaint(window, &ps); return 0; }
     case WM_CTLCOLORSTATIC: { SetBkMode(HDC(wparam), TRANSPARENT); return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW)); }
@@ -291,18 +317,20 @@ LRESULT AssistantWindow::message(UINT message, WPARAM wparam, LPARAM lparam) {
         if (!lparam) {
             ready_ = busy_ = false; status_ = L"The agent stopped";
             transcript_.add({AssistantEntry::Kind::error, L"The agent stopped. Its log: %LOCALAPPDATA%\\DynSysLab\\agent\\assistant.log. "
-                                                          L"Close and reopen the Assistant to start again.", {}});
+                                                          L"Go to another tab and come back to start it again.", {}});
+            stopped_ = true;
             refresh();
         } else {
             std::unique_ptr<std::string> line(reinterpret_cast<std::string*>(lparam));
             handle(*line);
         }
         return 0;
-    case WM_CLOSE:
-        if (updating_) { MessageBoxW(window, L"The pipeline is still installing.", L"DynSysLab Assistant", MB_OK); return 0; }
-        if (voice_) { voice_->Release(); voice_ = nullptr; }
-        agent_.stop(); DestroyWindow(window); return 0;
+    case kMayClose:
+        if (updating_) MessageBoxW(window, L"The pipeline is still installing.", L"DynSysLab Assistant", MB_OK);
+        return !updating_;
     case WM_DESTROY:
+        if (voice_) { voice_->Release(); voice_ = nullptr; }
+        agent_.stop();
         for (HFONT font : {body_, small_, icons_}) if (font) DeleteObject(font);
         return 0;
     case WM_NCDESTROY: {
@@ -333,14 +361,13 @@ bool registerAssistantClasses(HINSTANCE instance) {
     return (RegisterClassExW(&type) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS) && AssistantTranscript::registerClass(instance);
 }
 
-void showAssistant(HINSTANCE instance) {
-    if (instanceWindow && instanceWindow->window) {
-        if (IsIconic(instanceWindow->window)) ShowWindow(instanceWindow->window, SW_RESTORE);
-        SetForegroundWindow(instanceWindow->window);
-        return;
-    }
+HWND createAssistantPane(HWND parent, int controlId, bool startAgent,
+    std::function<void(const std::filesystem::path&)> openArchive) {
     instanceWindow = std::make_unique<AssistantWindow>();
-    instanceWindow->open(instance);
+    instanceWindow->open(parent, controlId, startAgent, std::move(openArchive));
+    return instanceWindow ? instanceWindow->window : nullptr;
 }
+
+bool assistantMayClose(HWND pane) { return SendMessageW(pane, kMayClose, 0, 0) != 0; }
 
 }  // namespace dsl::compute

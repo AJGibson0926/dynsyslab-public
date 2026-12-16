@@ -9,6 +9,8 @@
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/OnsetRamp.hpp>
+#include <dynsyslab/workflow/ControlFactory.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/workflow/ControlTargets.hpp>
@@ -30,11 +32,12 @@ std::vector<double> numbers(const json::Value& value) {
 
 struct TargetSample { double position, velocity, acceleration; };
 
-// Position, velocity and acceleration of a waveform target with an optional quintic ramp.
+// Position, velocity and acceleration of a waveform target with an optional ramp (core/OnsetRamp.hpp).
 class TargetJet {
 public:
     explicit TargetJet(const json::Value& target) {
         const auto kind = target.at("kind").string();
+        if (!target.at("placement").isNull()) throw std::invalid_argument("reference_signal does not read a target's placement");
         if (kind == "constant") {
             const auto state = numbers(target.at("state"));
             offset_ = state.at(0); constantVelocity_ = state.size() > 1 ? state[1] : 0.0;
@@ -52,10 +55,10 @@ public:
         if (phases_.empty()) phases_.assign(amplitudes_.size(), 0.0);
         if (amplitudes_.empty() || amplitudes_.size() != frequencies_.size() || amplitudes_.size() != phases_.size())
             throw std::invalid_argument("reference_signal: waveform amplitudes, frequencies and phases must match");
-        const auto& ramp = target.at("ramp");
-        if (!ramp.isNull() && ramp.at("enabled").boolean(true)) {
-            duration_ = ramp.at("duration").number();
-            from_ = numbers(ramp.at("from")).at(0);
+        ramp_ = onsetRamp(target.at("ramp"), "target ramp");
+        if (ramp_) {
+            const auto& from = target.at("ramp").at("from");
+            from_ = std::holds_alternative<std::string>(from.storage()) && from.string() == "centre" ? offset_ : numbers(from).at(0);
         }
     }
 
@@ -69,18 +72,15 @@ public:
             curvature += -S * (amplitudes_[k] * (frequencies_[k] * frequencies_[k]));
         }
         const double r = offset_ + sine, v = amplitudes_.empty() ? constantVelocity_ : cosine;
-        if (!(duration_ > 0.0)) return {r, v, curvature};
-        const double x = std::min(1.0, std::max(0.0, t / duration_));
-        const double s = std::pow(x, 3.0) * (10.0 - 15.0 * x + 6.0 * x * x);
-        const bool inside = t > 0.0 && t < duration_;
-        const double ds = inside ? 30.0 * x * x * ((1.0 - x) * (1.0 - x)) / duration_ : 0.0;
-        const double dds = inside ? 60.0 * x * (1.0 - x) * (1.0 - 2.0 * x) / (duration_ * duration_) : 0.0;
+        if (!ramp_) return {r, v, curvature};
+        const auto [s, ds, dds] = ramp_->at(t);
         const double lead = r - from_;
         return {from_ + s * lead, s * v + ds * lead, s * curvature + 2.0 * ds * v + dds * lead};
     }
 
 private:
-    double offset_{}, constantVelocity_{}, duration_{}, from_{};
+    double offset_{}, constantVelocity_{}, from_{};
+    std::optional<c::OnsetRamp> ramp_;
     std::vector<double> amplitudes_, frequencies_, phases_;
 };
 

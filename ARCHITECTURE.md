@@ -72,7 +72,7 @@ and actually applied inputs through the solver's existing control policy.
   `resolveOdeInitialConditions` is the single C++ API used by execution and UI
   previews; `dynsyslab-cli generate-ics` is its machine-readable CLI gate. The
   editable `cluster_specs` array permits independent deterministic generators
-  per Cluster while Batch/System/Cluster/Trajectory remains a UI and archive
+  per Cluster, and `cluster_sizes` lets them differ in size, while Batch/System/Cluster/Trajectory remains a UI and archive
   hierarchy concern.
 - **quality** (Python) measures policy conformance without importing numerical engines.
 - **extensions** add systems, controllers, and post-processors as independently

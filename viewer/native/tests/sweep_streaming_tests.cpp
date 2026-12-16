@@ -117,11 +117,27 @@ void probeLiveComposite(const fs::path& path, const std::string& view, bool star
                     "3D draws its shared anchor sheet while new parameter slices load");
                 std::cout << "Cached 3D anchor switch and first paint: " << elapsed(start) << " ms" << std::endl;
                 if (capture) {
-                    const auto deadline = Clock::now() + std::chrono::seconds(12);
-                    while (plot.detailPending() && Clock::now() < deadline) {
-                        if (plot.detailChanged()) paint();
+                    require(toggle(L"Domain"), "3D can switch to a circular domain");
+                    paint();
+                    require(plot.volumeShown() && plot.circleDomain() && spatialColors() > 250,
+                        "circular 3D draws its anchor while radial sheets load");
+                    const auto early = Clock::now();
+                    while (plot.detailPending() && !plot.detailChanged() && elapsed(early) < 2000)
                         std::this_thread::sleep_for(std::chrono::milliseconds(16));
-                    }
+                    paint();
+                    saveCapture("-nested-first");
+                    std::cout << "First opportunity to paint other cylinders: " << elapsed(early) << " ms" << std::endl;
+                    const auto settle = [&] {
+                        const auto deadline = Clock::now() + std::chrono::seconds(30);
+                        while (plot.detailPending() && Clock::now() < deadline) {
+                            if (plot.detailChanged()) paint();
+                            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+                        }
+                        paint();
+                    };
+                    settle();
+                    saveCapture("-nested");
+                    require(toggle(L"Domain"), "3D can restore the Cartesian domain");
                     paint();
                     saveCapture("");
                 }
@@ -131,13 +147,7 @@ void probeLiveComposite(const fs::path& path, const std::string& view, bool star
         }
     }
     require(!startupOnly, "no startup cache for the scoped composite");
-    auto current = dsl::buildSweepPayload(status, path.u8string(), view, false, [&](dsl::Payload progress) {
-        if (!progress.figures.at(0).sweepData->startupOverview) return;
-        plot.load(progress.figures.at(0), path.u8string());
-        paint();
-        std::cout << "Current fit available after " << elapsed(initialLoad)
-                  << " ms from start of load, " << plot.pointsInView() << " samples" << std::endl;
-    });
+    auto current = dsl::buildSweepPayload(status, path.u8string(), view);
     const auto& figure = current.figures.at(0);
     require(figure.sweepData && figure.sweepData->count > 50000, "live composite resolved to indexed sweep data");
     require(current.warnings.empty(), "live composite loaded without archive warnings");
@@ -184,13 +194,7 @@ void probeLiveComposite(const fs::path& path, const std::string& view, bool star
     plot.pointerUp({787, 489});
     const auto beforeRefresh = plot.view();
     const auto reloadStart = Clock::now();
-    auto updated = dsl::buildSweepPayload(json::load(path.wstring()), path.u8string(), view, false,
-        [&](dsl::Payload previewPayload) {
-            const auto& preview = previewPayload.figures.at(0).sweepData;
-            if (preview && preview->startupOverview)
-                std::cout << "Updated fit available after " << elapsed(reloadStart) << " ms, "
-                          << preview->count << " samples" << std::endl;
-        });
+    auto updated = dsl::buildSweepPayload(json::load(path.wstring()), path.u8string(), view);
     plot.load(updated.figures.at(0), path.u8string());
     require(plot.view().x0 == beforeRefresh.x0 && plot.view().y1 == beforeRefresh.y1,
             "live refresh moved the actual composite viewport");
@@ -233,7 +237,9 @@ int main(int argc, char** argv) {
             const auto paint = [&] {
                 map.paint(graphics, pixels.data(), 640, {0, 0, 640, 480}, true);
                 graphics.Flush();
-                return std::vector<std::uint32_t>(pixels.begin() + 120 * 640, pixels.begin() + 370 * 640);
+                // Include both curves at the current plot height while excluding
+                // the toolbar, whose icons also change when curves are toggled.
+                return std::vector<std::uint32_t>(pixels.begin() + 120 * 640, pixels.end());
             };
             const auto toggle = [&](const std::wstring& name) {
                 for (const auto& [r, tip] : map.toolbarTooltips()) if (tip.rfind(name, 0) == 0) {
@@ -252,6 +258,33 @@ int main(int argc, char** argv) {
             toggle(L"Q-curves");
             require(both == paint() && onlyQ != neither && onlyP != neither && onlyP != onlyQ,
                 "P- and Q-curves are visible and toggle independently");
+
+            auto sine = document;
+            sine.at("family").at("name") = "negative_sine";
+            sine.at("q_curves") = json::parse(R"({
+                "family":{"name":"negative_sine"},
+                "critical_points":[1.5707963267948966,-1.5707963267948966],
+                "x":[-2,-1],"curves":[{"label":"Q1","y":[-0.4,-0.4]},{"label":"K1","y":[0.4,0.4]}]
+            })");
+            const auto sinePayload = dsl::buildDocumentPayload(sine, "document", "negative-sine");
+            map.load(sinePayload.figures.front(), sinePayload.source);
+            const auto all = paint();
+            toggle(L"Q-curves");
+            const auto withoutQ = paint();
+            toggle(L"K-curves");
+            const auto periodic = paint();
+            toggle(L"Q-curves");
+            const auto withoutK = paint();
+            toggle(L"K-curves");
+            require(all == paint() && withoutQ != periodic && withoutK != periodic && withoutK != withoutQ,
+                "the two sine-map critical families are visible and toggle independently");
+
+            sine.at("q_curves").object().erase("critical_points");
+            const auto undocumented = dsl::buildDocumentPayload(sine, "document", "undocumented-sine");
+            map.load(undocumented.figures.front(), undocumented.source);
+            paint();
+            for (const auto& tool : map.toolbarTooltips())
+                require(tool.second.rfind(L"K-curves", 0) != 0, "K requires an explicit second critical family");
         }
         const auto folder = dynsyslab::core::sweepDirectory(root, "streaming-test");
         chunk(folder, 0);
@@ -268,23 +301,20 @@ int main(int argc, char** argv) {
         const auto loading = dsl::buildSweepPayload(status, path.u8string(), "sweep_bifurcation", true);
         require(loading.figures.size() == 1 && loading.figures[0].sweepRuns.size() == 1
             && loading.figures[0].sweepData->count == 0, "job board is available before sample indexing");
-        std::shared_ptr<const dsl::SweepLodData> progress;
-        const auto first = dsl::buildSweepPayload(status, path.u8string(), "sweep_bifurcation", false,
-            [&](dsl::Payload partial) { progress = partial.figures.at(0).sweepData; });
-        require(!progress, "indexing must not publish an incomplete subset of the viewport");
+        const auto first = dsl::buildSweepPayload(status, path.u8string());
         const auto& figure = first.figures.at(0);
         require(figure.sweepData && figure.sweepData->count == 61440, "large archive sample count");
         for (const auto& trace : figure.traces) require(trace.x.empty() && trace.y.empty(), "large payload must not duplicate raw samples");
         status.at("update_counter") = 2.0; publish();
         const auto heartbeat = dsl::buildDocumentPayload(path, "sweep_bifurcation");
-        require(heartbeat.figures[0].sweepData->parts[0].tree == figure.sweepData->parts[0].tree, "heartbeat shares spatial index");
+        require(heartbeat.figures[0].sweepData->parts[0].samples == figure.sweepData->parts[0].samples, "heartbeat shares spatial index");
         require(heartbeat.figures[0].sweepData->revision == figure.sweepData->revision, "heartbeat preserves raster revision");
         chunk(folder, 60);
         status.at("results") = json::Value::Array{"chunks/points-000000-000059.npz", "chunks/points-000060-000119.npz"};
         status.at("update_counter") = 3.0; publish();
         const auto grown = dsl::buildDocumentPayload(path, "sweep_bifurcation");
         require(grown.figures[0].sweepData->count == 122880, "new chunk adds exact sample count");
-        require(grown.figures[0].sweepData->parts[0].tree == figure.sweepData->parts[0].tree, "append retains existing index");
+        require(grown.figures[0].sweepData->parts[0].samples == figure.sweepData->parts[0].samples, "append retains existing index");
         dsl::SweepPlot plot; plot.load(figure, "streaming"); plot.setView({1.1, 1.2, -0.5, 0.5}); plot.setMode(2);
         plot.load(grown.figures[0], "streaming");
         require(plot.view().x0 == 1.1 && plot.view().y1 == 0.5 && plot.mode() == 2, "live append preserves navigation and colour mode");
@@ -293,53 +323,15 @@ int main(int argc, char** argv) {
         for (const auto& trace : exported.figures[0].traces) exportedSamples += trace.x.size();
         require(exportedSamples > 0 && exportedSamples <= 320 * 240, "vector export contains bounded visible samples");
 
-        {
-            auto incoming = std::make_shared<dsl::SweepLodData>();
-            std::atomic<bool> allowDetail{false};
-            std::atomic<bool> detailCancelled{false};
-            for (double x : {0.25, 0.75}) {
-                auto samples = std::make_shared<dsl::SweepLodData::Part::Samples>();
-                samples->bounds = {x, 2, 0, 1};
-                samples->count = 3000000;
-                samples->visit = [x, &allowDetail, &detailCancelled](const dsl::SweepProjection& projection,
-                    const dsl::SweepPointSink& emit, const std::function<bool()>& cancelled) {
-                    while (projection.width > 200 && !allowDetail) {
-                        if (cancelled()) { detailCancelled = true; return false; }
-                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                    }
-                    emit({x, 0.5, 0, 0}, 3000000);
-                    return true;
-                };
-                incoming->add({{}, {}, static_cast<std::uint64_t>(x * 100), samples});
-            }
-            dsl::SweepRasterWorker worker;
-            dsl::SweepRasterRequest request{incoming, {{0, 1, 0, 1}, 384, 256}, {0x2488ff}, 0};
-            worker.request(request);
-            for (int i = 0; i < 4000 && !worker.latest(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            const auto preview = worker.latest();
-            require(preview && !preview->complete && preview->visible == 6000000 &&
-                    preview->request.projection.width == 128, "coarse frame covers both ends of the viewport");
-            request.colors = {0xf47230};
-            worker.request(request);
-            std::this_thread::sleep_for(std::chrono::milliseconds(30));
-            require(!detailCancelled, "live label changes do not cancel refinement at the same viewport");
-            allowDetail = true;
-            for (int i = 0; i < 4000 && worker.pending(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            const auto detail = worker.latest();
-            require(detail && detail->complete && detail->visible == preview->visible &&
-                    detail->request.projection.width == 384 && detail->request.colors == request.colors,
-                    "the full-resolution frame catches up to the latest color revision");
-        }
-
         // Measure the UI path while a two-million-sample render is in flight. No timing assertion:
         // loaded build hosts vary; correctness requires the paint path to leave refinement pending.
         auto dense = std::make_shared<dsl::SweepLodData>();
-        dense->add({dsl::SweepLodTree::acquire("ui-benchmark", [] {
+        dense->add({dsl::SweepSamples::fromPoints([] {
             std::vector<dsl::SweepPoint> samples; samples.reserve(2097152);
             for (std::uint32_t i = 0; i < 2097152; ++i)
                 samples.push_back({double(i % 2048) / 2048, double(i / 2048) / 1024, 0, i});
             return samples;
-        }), {dsl::SweepOrbitStyle{}}});
+        }()), {dsl::SweepOrbitStyle{}}});
         auto large = figure; large.sweepData = dense;
         large.sweepModes[1].colors = {"#f47230"};
         plot.load(large, "benchmark");
@@ -351,14 +343,22 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 20000 && plot.detailPending(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         require(!plot.detailPending(), "overview worker completes"); paint();
         const auto blue = pixels;
+        // At home another colour mode comes from the overview, which the worker completes once the view has settled.
+        const auto middle = std::size_t(300) * 1280 + 600;
+        const auto settle = [&] {
+            for (int i = 0; i < 20000 && plot.detailPending(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            require(!plot.detailPending(), "worker settles");
+            paint();
+        };
         plot.setMode(1);
         paint();
-        require(!plot.detailPending(), "switching colour modes schedules no new geometry");
-        const auto middle = std::size_t(300) * 1280 + 600;
+        settle();
         require(pixels[middle] != blue[middle] && (pixels[middle] >> 16 & 255) > (pixels[middle] & 255),
-            "the first paint after a mode switch recolors the existing points");
+            "a mode switch recolors the existing points");
         plot.setMode(0);
         paint();
+        require(!plot.detailPending(), "returning to a mode reuses its picture");
+        require(pixels[middle] == blue[middle], "and shows it unchanged");
         // Capture a strip outside the zoom. Then append a chunk so Reset requests a new
         // revision. Its first paint still needs the earlier overview in that strip.
         const auto colouredPixels = [&] {
@@ -377,9 +377,7 @@ int main(int argc, char** argv) {
         require(!plot.detailPending(), "zoom worker completes");
         paint();
         auto appended = std::make_shared<dsl::SweepLodData>(*dense);
-        appended->add({dsl::SweepLodTree::acquire("reset-test-append", [] {
-            return std::vector<dsl::SweepPoint>{{0.47, 0.47, 0, 0}};
-        }), {dsl::SweepOrbitStyle{}}});
+        appended->add({dsl::SweepSamples::fromPoints({{0.47, 0.47, 0, 0}}), {dsl::SweepOrbitStyle{}}});
         auto live = large;
         live.sweepData = appended;
         plot.load(live, "benchmark");

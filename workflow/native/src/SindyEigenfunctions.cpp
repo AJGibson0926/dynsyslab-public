@@ -64,6 +64,19 @@ std::vector<std::size_t> selectModes(const json::Value& settings, std::size_t co
     return out;
 }
 
+// Each nonreal eigenvalue with its conjugate, added after it unless listed: the functions of a real system come in pairs.
+std::vector<Complex> wholePairs(std::vector<Complex> rates) {
+    std::vector<Complex> out;
+    const auto listed = [](const std::vector<Complex>& values, Complex value) {
+        return std::any_of(values.begin(), values.end(), [&](Complex v) { return std::abs(v - value) <= 1e-9 + 1e-7 * std::abs(value); });
+    };
+    for (const auto rate : rates) {
+        out.push_back(rate);
+        if (std::abs(rate.imag()) > 1e-12 * std::max(1.0, std::abs(rate)) && !listed(rates, std::conj(rate))) out.push_back(std::conj(rate));
+    }
+    return out;
+}
+
 Given resolveGiven(const json::Value& settings, const std::filesystem::path& preceding) {
     Given given;
     const auto& eigenvalues = settings.at("eigenvalues");
@@ -84,6 +97,7 @@ Given resolveGiven(const json::Value& settings, const std::filesystem::path& pre
             given.rates.emplace_back(parts.at(0).number(), parts.size() > 1 ? parts[1].number() : 0.0);
         }
         if (given.rates.empty()) throw std::invalid_argument("SINDy eigenvalues is empty");
+        given.rates = wholePairs(std::move(given.rates));
         return given;
     }
     std::string path = preceding.u8string();
@@ -97,7 +111,7 @@ Given resolveGiven(const json::Value& settings, const std::filesystem::path& pre
     given.kind = Given::Kind::spectrum;  // any archive with eigenvalues
     given.spectrum = c::readSpectrumArrays(archive);
     if (!settings.at("modes").isNull())
-        given.spectrum = given.spectrum->extract(selectModes(settings, given.spectrum->size()));
+        given.spectrum = given.spectrum->extract(given.spectrum->withConjugates(selectModes(settings, given.spectrum->size())));
     given.rates = given.spectrum->continuousRates();
     return given;
 }
@@ -164,7 +178,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
         if (given.kind == Given::Kind::krom)  // coordinate SINDy reads a spectrum
         {
             const auto model = c::loadKoopmanModel(given.path);
-            given.spectrum = model.spectrum().extract(selectModes(settings, model.liftedDimension()));
+            given.spectrum = model.spectrum().extract(model.spectrum().withConjugates(selectModes(settings, model.liftedDimension())));
             given.rates = given.spectrum->continuousRates();
         }
         if (given.rates.empty()) throw std::invalid_argument("coordinate SINDy needs eigenvalues, a spectrum or eigenfunctions");
@@ -217,7 +231,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
         if (found.eigenvalues.empty())
             throw std::invalid_argument("SINDy found no eigenvalue that passes validation on this data ("
                 + std::to_string(found.candidates) + " candidates); raise validation_tolerance or the polynomial degree");
-        given.rates = found.eigenvalues;
+        given.rates = wholePairs(found.eigenvalues);
         json::Value::Array initial, errors;
         for (const auto value : found.initial) initial.emplace_back(json::Value::Array{value.real(), value.imag()});
         for (const auto value : found.validationError) errors.emplace_back(value);
@@ -226,7 +240,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
                           {"initial", initial}, {"validation_error", errors}, {"validation_tolerance", estimate.validationTolerance}};
     } else if (given.kind == Given::Kind::krom) {
         const auto all = c::loadKoopmanModel(given.path);
-        modes = selectModes(settings, all.liftedDimension());
+        modes = all.spectrum().withConjugates(selectModes(settings, all.liftedDimension()));
         base.emplace(all.extract(modes));
         given.rates = base->spectrum().continuousRates();
         if (base->samples().samples()) {

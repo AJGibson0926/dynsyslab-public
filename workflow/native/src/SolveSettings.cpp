@@ -57,6 +57,15 @@ const char* failurePolicyName(FailurePolicy policy) {
     return "error";
 }
 
+std::string solverMethod(const json::Value& job, bool continuousFeedback) {
+    const auto method = job.at("solver").at("method").string("automatic");
+    if (method != "automatic") return method;
+    // A KLQR gain makes the closed loop much faster than the motion it follows, so the equation is stiff (Hairer & Wanner,
+    // Solving Ordinary Differential Equations II, 2nd ed. 1996, ch. IV.1). A held input restarts the integration at every
+    // sample, where a one-step method is the better one.
+    return continuousFeedback && job.at("controller").at("kind").string("none") == "klqr" ? "BDF" : "RK45";
+}
+
 SolveSettings solveSettings(const json::Value& job) {
     const auto& time = job.at("time");
     const auto& solver = job.at("solver");
@@ -88,7 +97,7 @@ SolveSettings solveSettings(const json::Value& job) {
     if (budget < 1.0 || std::floor(budget) != budget || budget > 9.0e15)
         throw std::invalid_argument("max_internal_steps must be a positive integer");
     options.maximumInternalSteps = static_cast<std::size_t>(budget);
-    options.method = core::integrationMethodFromName(solver.at("method").string("RK45"));
+    options.method = core::integrationMethodFromName(solverMethod(job));
     stateBounds(solver.at("state_bounds"), options);
     options.maximumStateMagnitude = solver.at("max_state_magnitude").number(0.0);
     if (!(options.maximumStateMagnitude >= 0.0))

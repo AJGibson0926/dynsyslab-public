@@ -13,6 +13,7 @@
 #include "EigenvalueOptimizationDialog.hpp"
 
 #include <algorithm>
+#include <commctrl.h>
 #include <sstream>
 
 namespace dsl::compute {
@@ -22,7 +23,9 @@ bool PostprocessPanel::create(HWND parent, const dsl::theme::Fonts& fonts, const
     auto caption = [&](const wchar_t* value) { HWND result = makeLabel(parent, value, fonts.caption); labels_.push_back(result); add(result); };
     caption(L"Job label"); label_ = makeEdit(parent, 0, L"interactive-postprocess", fonts.body); add(label_);
     caption(L"Archived source (select a trajectory/KROM in the shared tree or paste a path)");
-    source_ = makeEdit(parent, 0, L"", fonts.mono); add(source_);
+    source_ = makeEdit(parent, kPostSourceId, L"", fonts.mono); add(source_);
+    SendMessageW(source_, EM_SETCUEBANNER, FALSE,
+        reinterpret_cast<LPARAM>(L"Select an archived source or enter a path"));
     caption(L"Ordered processing stages");
     hdmd_ = makeCheck(parent, 0, L"H-DMD", fonts.body, true); add(hdmd_);
     sindy_ = makeCheck(parent, 0, L"SINDy eigenfunctions", fonts.body, true); add(sindy_);
@@ -95,6 +98,7 @@ bool PostprocessPanel::create(HWND parent, const dsl::theme::Fonts& fonts, const
     archive_ = makeCheck(parent, 0, L"Publish derived results to the canonical archive", fonts.body, true); add(archive_);
     add(makeButton(parent, kPostPlanId, L"Plan / validate", fonts.body));
     add(makeButton(parent, kPostRunId, L"Run selected stages", fonts.body));
+    updateSourceActions();
     return true;
 }
 
@@ -113,7 +117,7 @@ void PostprocessPanel::layout(int x, int y, int width, int height) {
     field(1,source_,middle,y,2*column+gap,fieldH);
 
     const int topHeight=scalePixels(parent_,58);
-    const int actionH=scalePixels(parent_,36),actionY=y+height-actionH;
+    const int actionY=y+height+gap;   // the bottom: Plan and Run are in the window's activity bar
     const int contentY=y+topHeight;
     const int contentHeight=std::max(scalePixels(parent_,500),
         actionY-gap-contentY);
@@ -148,9 +152,6 @@ void PostprocessPanel::layout(int x, int y, int width, int height) {
     MoveWindow(decompositionButton_,x+methodWidth+inner,configureY,
         column-methodWidth-inner,buttonH,TRUE);
     MoveWindow(archive_,x,archiveY,column,archiveH,TRUE);
-    MoveWindow(controls_[controls_.size()-2],x,actionY,methodWidth,actionH,TRUE);
-    MoveWindow(controls_[controls_.size()-1],x+methodWidth+inner,actionY,
-        column-methodWidth-inner,actionH,TRUE);
 
     HWND settings[]={hdmdSettings_,sindySettings_,havokSettings_,edmdSettings_,pcaSettings_};
     const int settingsBlock=contentHeight/5;
@@ -173,15 +174,31 @@ void PostprocessPanel::layout(int x, int y, int width, int height) {
     }
 }
 
+void PostprocessPanel::layoutJobActions(int x, int y, int side, int gap) {
+    MoveWindow(GetDlgItem(parent_, kPostRunId), x, y, side, side, TRUE);
+    MoveWindow(GetDlgItem(parent_, kPostPlanId), x + 2 * (side + gap), y, side, side, TRUE);
+}
+
 void PostprocessPanel::setSource(const std::filesystem::path& source) {
     SetWindowTextW(source_, source.wstring().c_str());
+    updateSourceActions();
 }
 
 std::filesystem::path PostprocessPanel::source() const {
     return std::filesystem::u8path(utf8Text(source_));
 }
 
+void PostprocessPanel::updateSourceActions() {
+    const bool hasSource = windowText(source_).find_first_not_of(L" \t\r\n") != std::wstring::npos;
+    EnableWindow(GetDlgItem(parent_, kPostPlanId), hasSource);
+    EnableWindow(GetDlgItem(parent_, kPostRunId), hasSource);
+}
+
 void PostprocessPanel::command(int id, int notification) {
+    if (id == kPostSourceId && notification == EN_CHANGE) {
+        updateSourceActions();
+        return;
+    }
     if(id==kSpectralKoopmanSettingsId&&notification==BN_CLICKED) {
         const auto result=showSpectralKoopmanDialog(parent_,spectralKoopmanSettingsJson_,*fonts_);
         if(result){spectralKoopmanSettingsJson_=*result;SendMessageW(spectralKoopman_,BM_SETCHECK,BST_CHECKED,0);

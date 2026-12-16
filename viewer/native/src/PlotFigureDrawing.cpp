@@ -10,11 +10,13 @@
 #include "PlotHeatmapBands.hpp"
 #include "PlotNotes.hpp"
 #include "PlotColorbar.hpp"
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "dynsyslab_viewer/MathText.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "dynsyslab_viewer/PlotScale.hpp"
 #include "PlotProbeOverlay.hpp"
+#include "dynsyslab_viewer/PlotGrid.hpp"
+#include "PlotStateDomain.hpp"
 #include "Plot3DDrawing.hpp"
 
 #include <gdiplus.h>
@@ -86,25 +88,33 @@ Gdiplus::RectF squareInside(const Gdiplus::RectF& value) {
     return {value.X + (value.Width - side) / 2.0f,
             value.Y + (value.Height - side) / 2.0f, side, side};
 }
-// Round tick values (1, 2 or 5 times a power of ten) across [low, high], about `target` of them.
-std::vector<double> roundTicks(double low, double high, double target) {
-    if (!(high > low) || !std::isfinite(low) || !std::isfinite(high)) return {};
-    const double span = high - low, raw = span / std::max(1.0, target);
-    const double magnitude = std::pow(10.0, std::floor(std::log10(raw)));
-    const double r = raw / magnitude, step = magnitude * (r < 1.5 ? 1 : r < 3.5 ? 2 : r < 7.5 ? 5 : 10);
-    std::vector<double> ticks;
-    for (double tick = std::ceil(low / step - 1e-9) * step; tick <= high + 1e-9 * span; tick += step)
-        ticks.push_back(std::abs(tick) < 1e-9 * span ? 0.0 : tick);
-    return ticks;
-}
 
 int axisExponent(double low, double high) {
     const auto magnitude = std::max(std::abs(low), std::abs(high));
     return magnitude > 0 && (magnitude >= 10000 || magnitude < .001) ? static_cast<int>(std::floor(std::log10(magnitude))) : 0;
 }
 
+// A tick's label: three digits, or as many as tell neighbouring ticks apart (89.35, 89.40 rather than 89.4 twice).
+std::wstring tickText(double value, double step) {
+    const double size = std::abs(value);
+    const int digits = step > 0 && size > 0 ? std::clamp(int(std::floor(std::log10(size) + 1e-9) - std::floor(std::log10(step) + 1e-9)) + 1, 3, 9) : 3;
+    wchar_t label[40]{};
+    swprintf_s(label, L"%.*g", digits, value);
+    return label;
+}
+double tickStep(const std::vector<double>& ticks) { return ticks.size() > 1 ? ticks[1] - ticks[0] : 0; }
+
 // The text around the plot, measured: what the margins hold and nothing more (pixels).
-struct AxisMetrics { float yTicks = 0, yTitle = 0, xTicks = 0, xTitle = 0, title = 0; };
+struct AxisMetrics {
+    float yTicks = 0, yTitle = 0, xTicks = 0, xTitle = 0, title = 0, caption = 0, rightTicks = 0, rightTitle = 0;
+    float right() const { return rightTicks > 0 ? 8.0f + rightTicks + (rightTitle > 0 ? 8.0f + rightTitle : 0.0f) : 0.0f; }
+    float below() const { return 4.0f + xTicks + (xTitle > 0 ? xTitle + 6.0f : 0.0f) + 8.0f + (caption > 0 ? caption + 2.0f : 0.0f); }
+};
+// The right ordinate's round values across the plotted range, about as many as the left has.
+std::vector<double> rightTickValues(const Figure::RightAxis& axis, double low, double high, double target) {
+    const double a = (low - axis.offset) / axis.scale, b = (high - axis.offset) / axis.scale;
+    return roundTicks(std::min(a, b), std::max(a, b), target);
+}
 AxisMetrics axisMetrics(const Figure& figure, const theme::Fonts& fonts) {
     Gdiplus::Bitmap probe(1, 1);
     Gdiplus::Graphics graphics(&probe);
@@ -116,13 +126,19 @@ AxisMetrics axisMetrics(const Figure& figure, const theme::Fonts& fonts) {
                                                                       : std::vector<double>{limits.yMin, limits.yMax};
     if (values.empty()) values = {limits.yMin, limits.yMax};
     for (const double v : values) {
-        wchar_t label[40]{};
-        swprintf_s(label, L"%.3g", v / std::pow(10., exponent));
+        const auto label = tickText(v / std::pow(10., exponent), tickStep(values) / std::pow(10., exponent));
         m.yTicks = std::max(m.yTicks, measureMathText(graphics, label, fonts.body).Width);
     }
     m.xTicks = measureMathText(graphics, L"0.5", fonts.body).Height;
     if (!figure.yLabel.empty()) m.yTitle = measureMathText(graphics, wide(scientificMathLabel(figure.yLabel)), fonts.body).Height;
     if (!figure.xLabel.empty()) m.xTitle = measureMathText(graphics, wide(scientificMathLabel(figure.xLabel)), fonts.body).Height;
+    if (figure.rightAxis && figure.rightAxis->leftBand) m.rightTicks = 144 * scientificTextScale(fonts.body);   // stacked bands (PlotAxisBands.cpp)
+    else if (figure.rightAxis) {
+        const auto right = rightTickValues(*figure.rightAxis, limits.yMin, limits.yMax, 7.0);
+        for (const double v : right) m.rightTicks = std::max(m.rightTicks, measureMathText(graphics, tickText(v, tickStep(right)), fonts.body).Width);
+        if (!figure.rightAxis->label.empty()) m.rightTitle = measureMathText(graphics, wide(scientificMathLabel(figure.rightAxis->label)), fonts.body).Height;
+    }
+    if (!figure.caption.empty()) m.caption = measureMathText(graphics, wide(scientificMathLabel(figure.caption)), fonts.caption).Height;
     if (!redundantPlotTitle(figure)) m.title = measureMathText(graphics, wide(scientificMathLabel(figure.title)), fonts.heading).Height;
     return m;
 }
@@ -163,8 +179,8 @@ Gdiplus::RectF bareFrame(const Figure& figure, const Gdiplus::RectF& card, const
     const float top = m.title > 0 ? m.title + 14.0f : 10.0f;
     const bool banded = figure.rightAxis && figure.rightAxis->leftBand;
     const float left = banded ? 90 * scale : 10.0f + (m.yTitle > 0 ? m.yTitle + 8.0f : 0.0f) + m.yTicks + 8.0f;
-    const float right = 12.0f + ((figure.rightAxis ? 152.0f : 0.0f) + plotColorbarReserve(figure)) * scale;
-    const float below = 4.0f + m.xTicks + (m.xTitle > 0 ? m.xTitle + 6.0f : 0.0f) + 8.0f + plotColorbarReserveBelow(figure) * scale;
+    const float right = 12.0f + m.right() + plotColorbarReserve(figure) * scale;
+    const float below = m.below() + plotColorbarReserveBelow(figure) * scale;
     return {card.X + left, card.Y + top, std::max(1.0f, card.Width - left - right), std::max(1.0f, card.Height - top - below)};
 }
 // Planned legends: explicit ones, or automatic ones when no corner of the plot is clear of data.
@@ -184,13 +200,17 @@ std::optional<LegendPlan> legendPlanFor(const Figure& figure, const Gdiplus::Rec
 // Margins from the measured text; the plot takes everything else.
 Gdiplus::RectF plotArea(const Figure& figure, const Gdiplus::RectF& card, const theme::Fonts& fonts, bool withBand = true) {
     const float scale = scientificTextScale(fonts.body);
+    if (figure.trajectoryTorus) {
+        const auto margin = std::min({8.0f * scale, card.Width / 8.0f, card.Height / 8.0f});
+        return {card.X + margin, card.Y + margin, card.Width - 2 * margin, card.Height - 2 * margin};
+    }
     const auto band = withBand ? topLegendBand(figure, card, plotArea(figure, card, fonts, false), fonts) : std::nullopt;
     const auto m = axisMetrics(figure, fonts);
     const float top = plotTopPixels(figure, card, fonts, band);
     const bool banded = figure.rightAxis && figure.rightAxis->leftBand;
     const float left = banded ? 90 * scale : 10.0f + (m.yTitle > 0 ? m.yTitle + 8.0f : 0.0f) + m.yTicks + 8.0f;
-    const float right = 12.0f + ((figure.rightAxis ? 152.0f : 0.0f) + plotColorbarReserve(figure)) * scale;
-    const float below = 4.0f + m.xTicks + (m.xTitle > 0 ? m.xTitle + 6.0f : 0.0f) + 8.0f + plotColorbarReserveBelow(figure) * scale;
+    const float right = 12.0f + m.right() + plotColorbarReserve(figure) * scale;
+    const float below = m.below() + plotColorbarReserveBelow(figure) * scale;
     // Legends outside the plot, planned for the largest plot (PlotLegendPlan.hpp).
     if (const auto plan = legendPlanFor(figure, card, fonts)) return plan->plot;
     const auto room = legendRoom(figure, card, sideLegendHeight(card, top), fonts);
@@ -242,13 +262,18 @@ void grid(Gdiplus::Graphics& graphics, const Gdiplus::RectF& area,
         return wide(scientificMathLabel(name) + (power
             ? "\\; \\times 10^{" + std::to_string(power) + "}" : ""));
     };
-    Gdiplus::Pen gridPen(theme::color(theme::plotGrid), 1.0f);
-    const auto xTick = [&](double fraction, double x) {
+    Gdiplus::Pen gridPen(theme::color(theme::plotGrid, figure.showGrid ? 255 : 0), 1.0f);
+    const COLORREF leftInk = figure.yColor.empty() ? theme::plotMuted : colorRef(figure.yColor, 0);
+    const COLORREF rightInk = !figure.rightAxis || figure.rightAxis->color.empty() ? theme::plotMuted : colorRef(figure.rightAxis->color, 1);
+    Gdiplus::Pen leftTick(theme::color(leftInk), 1.6f * scale), rightTick(theme::color(rightInk), 1.6f * scale);
+    const auto xTick = [&](double fraction, double x, double step) {
         graphics.DrawLine(&gridPen, area.X + static_cast<float>(fraction) * area.Width, area.Y,
                           area.X + static_cast<float>(fraction) * area.Width, area.GetBottom());
-        wchar_t label[40]{};
-        swprintf_s(label, L"%.3g", x / std::pow(10., xExponent));
-        drawMathText(graphics, label, {area.X + static_cast<float>(fraction) * area.Width - 38*scale,
+        const auto label = tickText(x / std::pow(10., xExponent), step / std::pow(10., xExponent));
+        // A label at the right end moves left rather than off the panel.
+        const float half = measureMathText(graphics, label, fonts.body).Width / 2, at = area.X + static_cast<float>(fraction) * area.Width;
+        const float centre = figure.rightAxis || plotColorbarReserve(figure) > 0 ? at : std::min(at, std::max(area.X, area.GetRight() + 10 - half));
+        drawMathText(graphics, label, {centre - 38*scale,
             area.GetBottom() + 3, 76*scale, metrics.xTicks + 2}, fonts.body, theme::plotMuted,
             Gdiplus::StringAlignmentCenter);
     };
@@ -256,27 +281,32 @@ void grid(Gdiplus::Graphics& graphics, const Gdiplus::RectF& area,
     const bool integers = figure.integerXTicks && xr.high > xr.low && last >= first && last - first <= 1e4;
     if (integers) {  // one tick per integer, thinned to at most 12 labels that fit
         const double step = std::max(1.0, std::ceil((last - first + 1) / std::clamp(area.Width / (40.0 * scale), 1.0, 12.0)));
-        for (double x = first; x <= last; x += step) xTick((x - xr.low) / (xr.high - xr.low), x);
+        for (double x = first; x <= last; x += step) xTick((x - xr.low) / (xr.high - xr.low), x, step);
     }
     const bool banded = figure.rightAxis && figure.rightAxis->leftBand;  // stacked axes: PlotAxisBands
     // Round values, as many as fit: a label needs about 80 pixels across and 44 up.
-    if (!integers)
-        for (const double x : roundTicks(xr.low, xr.high, std::clamp(area.Width / (80.0 * scale), 2.0, 6.0)))
-            xTick((x - xr.low) / (xr.high - xr.low), x);
+    const auto across = roundTicks(xr.low, xr.high, std::clamp(area.Width / (80.0 * scale), 2.0, 6.0));
+    if (!integers) for (const double x : across) xTick((x - xr.low) / (xr.high - xr.low), x, tickStep(across));
     if (!banded && valueScale.kind == ValueScaleKind::linear) {
-        for (const double y : roundTicks(yr.low, yr.high, std::clamp(area.Height / (44.0 * scale), 2.0, 7.0))) {
+        const auto up = roundTicks(yr.low, yr.high, std::clamp(area.Height / (44.0 * scale), 2.0, 7.0));
+        for (const double y : up) {
             const float gy = area.Y + static_cast<float>((yr.high - y) / (yr.high - yr.low)) * area.Height;
             graphics.DrawLine(&gridPen, area.X, gy, area.GetRight(), gy);
-            wchar_t label[40]{};
-            swprintf_s(label, L"%.3g", y / std::pow(10., yExponent));
+            const auto label = tickText(y / std::pow(10., yExponent), tickStep(up) / std::pow(10., yExponent));
             drawMathText(graphics, label, {area.X - metrics.yTicks - 8.0f, gy - 10*scale, metrics.yTicks + 4.0f, 20*scale}, fonts.body,
-                         theme::plotMuted, Gdiplus::StringAlignmentFar);
-            if (figure.rightAxis) {
-                wchar_t right[40]{};
-                swprintf_s(right, L"%.3g", (y - figure.rightAxis->offset) / figure.rightAxis->scale);
-                drawMathText(graphics, right, {area.GetRight() + 6*scale, gy - 10*scale, 62*scale, 20*scale}, fonts.body,
-                             theme::plotMuted, Gdiplus::StringAlignmentNear);
-            }
+                         leftInk, Gdiplus::StringAlignmentFar);
+            if (!figure.yColor.empty()) graphics.DrawLine(&leftTick, area.X, gy, area.X + 6 * scale, gy);
+        }
+    }
+    if (!banded && figure.rightAxis) {   // round in its own units; the grid is the left ordinate's
+        const auto up = rightTickValues(*figure.rightAxis, yr.low, yr.high, std::clamp(area.Height / (44.0 * scale), 2.0, 7.0));
+        const double lowest = valueScale.forward(yr.low), highest = valueScale.forward(yr.high);
+        for (const double v : up) {
+            const double y = valueScale.forward(figure.rightAxis->offset + figure.rightAxis->scale * v);
+            const float gy = area.Y + static_cast<float>((highest - y) / (highest - lowest)) * area.Height;
+            graphics.DrawLine(&rightTick, area.GetRight() - 6 * scale, gy, area.GetRight(), gy);
+            drawMathText(graphics, tickText(v, tickStep(up)), {area.GetRight() + 6, gy - 10*scale, metrics.rightTicks + 6, 20*scale},
+                fonts.body, rightInk, Gdiplus::StringAlignmentNear);
         }
     }
     for (int index = 0; index <= 4; ++index) {
@@ -290,21 +320,17 @@ void grid(Gdiplus::Graphics& graphics, const Gdiplus::RectF& area,
         swprintf_s(label, L"%.3g", y / std::pow(10., yExponent));
         drawMathText(graphics, label, {area.X - metrics.yTicks - 8.0f, area.Y + fraction * area.Height - 10*scale,
             metrics.yTicks + 4.0f, 20*scale}, fonts.body, theme::plotMuted, Gdiplus::StringAlignmentFar);
-        if (figure.rightAxis) {
-            wchar_t right[40]{};
-            swprintf_s(right, L"%.3g", (y - figure.rightAxis->offset) / figure.rightAxis->scale);
-            drawMathText(graphics, right, {area.GetRight() + 6*scale, area.Y + fraction * area.Height - 10*scale,
-                62*scale, 20*scale}, fonts.body, theme::plotMuted, Gdiplus::StringAlignmentNear);
-        }
     }
     const auto yTitle = axisLabel(figure.yLabel + (valueScale.kind == ValueScaleKind::linear ? "" : " [" + valueScale.name() + "]"), yExponent);
     if (!drawAxisBands(graphics, area, yr.low, yr.high, figure, fonts, valueScale, yExponent, yTitle) && figure.rightAxis)
         drawVerticalText(graphics, wide(scientificMathLabel(figure.rightAxis->label)),
-            {area.GetRight() + 68*scale, area.Y, 32*scale, area.Height}, fonts.body, theme::plotMuted);
+            {area.GetRight() + 12 + metrics.rightTicks, area.Y, metrics.rightTitle + 4, area.Height}, fonts.body, rightInk);
     drawMathText(graphics, axisLabel(figure.xLabel, xExponent), {area.X, area.GetBottom() + metrics.xTicks + 8.0f,
         area.Width, metrics.xTitle + 6.0f}, fonts.body, theme::plotMuted, Gdiplus::StringAlignmentCenter);
+    if (metrics.caption > 0) drawMathText(graphics, wide(scientificMathLabel(figure.caption)), {area.X - metrics.yTicks, area.GetBottom() + metrics.below() - metrics.caption - 4.0f,
+        area.Width + 2 * metrics.yTicks, metrics.caption + 4.0f}, fonts.caption, theme::plotMuted, Gdiplus::StringAlignmentCenter);
     if (!banded) drawVerticalText(graphics, yTitle, {area.X - metrics.yTicks - 16.0f - metrics.yTitle, area.Y, metrics.yTitle + 4.0f, area.Height},
-                                  fonts.body, theme::plotMuted);
+                                  fonts.body, leftInk);
 }
 
 // Overlay placement. The legend sits top right and the detail inset bottom right, and
@@ -514,7 +540,10 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
             transform.xMax, transform.yMin, transform.yMax}) : std::nullopt);
         return;
     }
-    rounded(graphics, card, theme::plotBackground, theme::plotBorder, 13);
+    if (figure.subplots) {   // on the card it shares
+        Gdiplus::SolidBrush paper(theme::color(theme::plotBackground));
+        graphics.FillRectangle(&paper, card);
+    } else if (!figure.trajectoryTorus) rounded(graphics, card, theme::plotBackground, theme::plotBorder, 13);
     // The title centred over the card, its caption (how a complex field is coloured) centred under it.
     const float textScale = scientificTextScale(fonts.body);
     (void)textScale;
@@ -522,6 +551,10 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
         drawMathText(graphics, wide(scientificMathLabel(figure.title)), {card.X + 14, card.Y + 6,
             card.Width - 28, axisMetrics(figure, fonts).title + 4}, fonts.heading,
             figure.titleColor.empty() ? theme::plotText : colorRef(figure.titleColor,0), Gdiplus::StringAlignmentCenter);
+    if (!figure.prose.empty()) {
+        drawPlotProse(graphics, figure, card, fonts);
+        return;
+    }
     if (!figure.table.empty()) {
         drawPlotTable(graphics, figure, card, fonts);
         return;
@@ -553,6 +586,7 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
     Range xr{transform.xMin, transform.xMax};
     Range yr{transform.yMin, transform.yMax};
     grid(graphics, plot, xr, yr, figure, fonts); drawPlotSpans(graphics, figure, transform, fonts);
+    drawStateDomains(graphics, figure, transform);
     // On phase portraits the time-colored solution stays visible over a closely tracking target.
     for (int pass = 0; pass < 3; ++pass)
         for (std::size_t index = 0; index < figure.traces.size(); ++index) {
@@ -567,8 +601,10 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
             if (trace.heatmap) drawHeatmapContours(graphics, trace, transform);
         }
     drawPlotReferences(graphics, figure, transform, fonts);
-    // Annotations: each label just right of and above its point, kept inside the plot.
-    for (const auto& note : figure.annotations) {
+    // Annotations: each label just right of and above its point, kept inside the plot. Labels that would
+    // cover one another take another side of their point; an eigenvalue with no free side goes without (its panel names it).
+    std::vector<Gdiplus::RectF> placed;
+    if (figure.showPointLabels) for (const auto& note : figure.annotations) {
         if (!(transform.xMax > transform.xMin)) break;
         const float px = static_cast<float>(transform.left + transform.width * (note.x - transform.xMin) / (transform.xMax - transform.xMin));
         const float py = static_cast<float>(plotPixelY(transform, note.y));
@@ -578,6 +614,18 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
         float x = px + 6.0f, y = py - size.Height - 1.0f;
         if (x + size.Width > plot.GetRight()) x = px - 6.0f - size.Width;
         if (y < plot.Y) y = py + 2.0f;
+        const auto taken = [&](float left, float top) {
+            const Gdiplus::RectF box(left, top + 0.2f * size.Height, size.Width, 0.7f * size.Height);
+            return std::any_of(placed.begin(), placed.end(), [&](const auto& other) { return other.IntersectsWith(box); });
+        };
+        if (taken(x, y)) {
+            const float left = px - 6.0f - size.Width, below = py + 2.0f;
+            bool free = false;
+            for (const auto& [cx, cy] : {std::pair{left, y}, std::pair{x, below}, std::pair{left, below}})
+                if (cx >= plot.X && cy + size.Height <= plot.GetBottom() && !taken(cx, cy)) { x = cx; y = cy; free = true; break; }
+            if (!free && (figure.kind == "krom_spectrum" || figure.kind == "spectrum")) continue;
+        }
+        placed.push_back({x, y + 0.2f * size.Height, size.Width, 0.7f * size.Height});
         drawMathText(graphics, text, {x, y, size.Width + 2.0f, size.Height + 2.0f}, fonts.caption, theme::plotText);
     }
     drawPlotNotes(graphics, figure, plot, fonts);
@@ -586,6 +634,7 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
     // A figure whose first curve is a heat map names it by its colour bar; an explicit placement still draws the rest, and a
     // spectrum (a pseudospectrum beneath the eigenvalues and regions) always lists them.
     const bool ordinaryLegend = figure.kind != "krom_spectrum" && figureShowsLegend(figure)
+        && (figure.kind != "spectrum" || legendPlanFor(figure, card, fonts))   // never over the eigenvalues
         && (spot != LegendSpot::automatic || figure.kind == "spectrum" || (!figure.traces.empty() && !figure.traces.front().heatmap));
     const float scaleText = scientificTextScale(fonts.body);
     if (const auto plan = legendPlanFor(figure, card, fonts)) {   // planned legends outside the plot
@@ -601,14 +650,14 @@ void figureCard(Gdiplus::Graphics& graphics, const Figure& figure,
     if (outside) {
         if (spot == LegendSpot::bottom) {
             const auto m = axisMetrics(figure, fonts);
-            const float y = plot.GetBottom() + 4.0f + m.xTicks + (m.xTitle > 0 ? m.xTitle + 6.0f : 0.0f) + 8.0f + plotColorbarReserveBelow(figure) * scaleText;
+            const float y = plot.GetBottom() + m.below() + plotColorbarReserveBelow(figure) * scaleText;
             drawPlotTopLegend(graphics, figure, {card.X + 14.0f, y, card.Width - 28.0f, card.GetBottom() - y}, fonts);
         } else {
             // The same height plotArea gave the legend, from the top of the space the plot was laid out in.
             const float top = plotTopPixels(figure, card, fonts, std::nullopt), height = sideLegendHeight(card, top);
             const float width = plotSideLegendWidth(graphics, figure, height, fonts);
             const float x = spot == LegendSpot::right
-                ? plot.GetRight() + ((figure.rightAxis ? 152.0f : 0.0f) + plotColorbarReserve(figure)) * scaleText + 14.0f
+                ? plot.GetRight() + axisMetrics(figure, fonts).right() + plotColorbarReserve(figure) * scaleText + 14.0f
                 : card.X + 10.0f;
             drawPlotSideLegend(graphics, figure, {x, card.Y + top, width, height}, fonts);
         }

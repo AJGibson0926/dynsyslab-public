@@ -1,5 +1,7 @@
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ControlRegression.hpp>
+#include <dynsyslab/core/EigenfunctionMeasures.hpp>
+#include <dynsyslab/core/EigenfunctionProducts.hpp>
 #include <dynsyslab/core/Json.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/KoopmanValidation.hpp>
@@ -214,8 +216,72 @@ void klqrIntegralAndPidAdapters() {
 
 }  // namespace
 
+// Products of eigenfunctions are eigenfunctions with summed rates: values, rates, exact input map and readout of the K-ROM.
+void eigenfunctionProducts() {
+    namespace c = dynsyslab::core;
+    dynsyslab::core::SystemConfiguration system;
+    system.identifier = "duffing"; system.preset = "double_well_reference";
+    c::KoopmanModel parent(c::polynomialEigenfunctions(2, {1, 0, 0, 1, 2, 0}, {{0, 0}, {1, 0.5}, {0.5, 0}, {1, 0}, {0, 0}, {0, 0}},
+        c::Spectrum::fromContinuousRates({{-1.0, 2.0}, {-0.5, 0.0}}), {0.1, -0.2}, {2.0, 0.5}), system);
+    parent.setReconstruction("state", {{{1, 0}, {2, 0}}, 1, 2, 0.0, 0.0, 0.0});
+    const auto child = c::extractWithProducts(parent, {1}, {{1, 2}, {3, 0}});
+    const double point[]{0.7, -0.4};
+    const auto p = parent.evaluate(point), q = child.evaluate(point);
+    const auto gradient = parent.exactControlMap(point), mapped = child.exactControlMap(point);
+    close(std::abs(q.at(0) - p[1]), 0, 1e-12, "the kept pair");
+    close(std::abs(q.at(1) - p[0] * p[1] * p[1]), 0, 1e-12, "psi_0 psi_1^2");
+    close(std::abs(q.at(2) - p[0] * p[0] * p[0]), 0, 1e-12, "psi_0^3");
+    close(std::abs(mapped.at(2) - 3.0 * p[0] * p[0] * gradient[0]), 0, 1e-11, "the product rule gives the input map");
+    const auto& rates = child.spectrum().continuousRates();
+    close(std::abs(rates[1] - std::complex<double>(-2.0, 2.0)), 0, 1e-14, "rates add");
+    const auto ids = child.spectrum().modeIds();
+    if (ids[0] != 1 || ids[1] != 2 || ids[2] != 3) throw std::runtime_error("the kept pair keeps its id, products get new ones");
+    close(std::abs(child.reconstruction("state").matrix[0] - 2.0), 0, 1e-14, "the readout of the kept pair");
+    close(std::abs(child.reconstruction("state").matrix[2]), 0, 1e-14, "a product adds nothing to the readout");
+    bool refused = false;
+    try { (void)c::extractWithProducts(parent, {}, {{0, 0}}); } catch (const std::invalid_argument&) { refused = true; }
+    if (!refused) throw std::runtime_error("the constant function is no pair to extract");
+}
+
+// The measures of grad psi, against their definitions by hand, on a pair of an arbitrary linear psi = (a, b) . (x, v).
+void eigenfunctionMeasures() {
+    namespace c = dynsyslab::core;
+    using Z = std::complex<double>;
+    c::SystemConfiguration system;
+    system.identifier = "duffing"; system.preset = "double_well_reference";
+    const Z a(1.2, 0.5), b(0.5, -0.8), rate(-0.3, 2.0);
+    const c::KoopmanModel model(c::polynomialEigenfunctions(2, {1, 0, 0, 1}, {a, {1, 0}, b, {0, 0}}, c::Spectrum::fromContinuousRates({rate, {-0.5, 0.0}}), {0, 0}, {1, 1}), system);
+    const double x[]{0.7, -0.4};
+    const auto psi = model.evaluate(x);
+    const auto J = model.stateJacobian(x);
+    const c::EigenfunctionMeasures measures(model, {0.7, -0.4});
+    for (const auto& m : measures.measures()) if (!m.available) throw std::runtime_error(m.id + ": " + m.reason);
+    const std::vector<c::EigenfunctionFactors> members{{{0, 1}}, {{1, 1}}, {{0, 2}}};
+    const auto at = [&](const char* id, std::size_t k) { return measures.evaluate(id, members, x).at(k); };
+    close(at("gradient", 0), std::sqrt(std::norm(J[0]) + std::norm(J[1])), 1e-12, "|grad psi|");
+    close(at("gradient", 2), 2 * std::abs(psi[0]) * at("gradient", 0), 1e-12, "the product rule");
+    close(at("input", 0), std::abs(model.exactControlMap(x)[0]), 1e-12, "|grad psi . B|");
+    close(at("alignment", 0), std::abs(J[1]) / at("gradient", 0), 1e-12, "B is along the velocity");
+    close(at("alignment", 1), 0, 1e-12, "the second pair is the position, out of the input's reach");
+    const Z chi = J[0] / J[1];
+    close(at("slow_rate", 0), chi.real() + (std::abs(rate) + 0.3) / 2.0 * chi.imag(), 1e-12, "the slow rate of TRACKING_PREDICTION statement 4");
+    if (!std::isnan(at("slow_rate", 1)) || !std::isnan(at("fold", 1))) throw std::runtime_error("a real pair has no slow rate and no fold");
+    close(at("fold", 0), 2 * (J[0].real() * J[1].imag() - J[0].imag() * J[1].real()) / (std::norm(J[0]) + std::norm(J[1])), 1e-12, "the determinant");
+    const auto plant = c::createSystem(system);
+    double f[2];
+    plant->rhsWithInput(0, x, 0, f);
+    close(at("feedforward", 0), std::abs((J[0] * f[0] + J[1] * f[1] - rate * psi[0]) / model.exactControlMap(x)[0]), 1e-12, "the defect in input units");
+    // Without the equations the derivative is still known, what needs B or f is not.
+    const c::KoopmanModel data(c::polynomialEigenfunctions(2, {1, 0, 0, 1}, {a, {1, 0}, b, {0, 0}}, c::Spectrum::fromContinuousRates({rate, {-0.5, 0.0}}), {0, 0}, {1, 1}), {});
+    for (const auto& m : c::EigenfunctionMeasures(data, {0.7, -0.4}).measures())
+        if (m.available != (m.id == "value" || m.id == "gradient" || m.id == "fold") || m.available == !m.reason.empty())
+            throw std::runtime_error("availability of " + m.id + " without equations");
+}
+
 int main() {
     try {
+        eigenfunctionMeasures();
+        eigenfunctionProducts();
         klqrIntegralAndPidAdapters();
         auto model = velocityModel(); const double point[]{0.25, -0.5};
         approximateControlMapLoading();
@@ -279,6 +345,23 @@ int main() {
         close(care.riccati[0], 1.0, 1e-10, "scalar CARE");
         close(care.gain[0], 1.0, 1e-10, "scalar LQR gain");
         auto shared = std::make_shared<dynsyslab::core::KoopmanModel>(std::move(model));
+        {   // Feedforward from a fitted map: a target in the K-ROM's coordinates gives what the same target in the state gives.
+            using Space = dynsyslab::core::KoopmanTargetSpace;
+            const auto moving = [](double t) { return std::vector<double>{std::sin(t), std::cos(t)}; };
+            const double here[]{0.3, 0.2};
+            std::vector<double> weight(shared->splitDimension() * shared->splitDimension());
+            for (std::size_t i = 0; i < shared->splitDimension(); ++i) weight[i * shared->splitDimension() + i] = 1.0;
+            dynsyslab::core::KoopmanLQRController state(shared, weight, {1.0}, moving, "constant"),
+                measured(shared, weight, {1.0}, moving, "constant", Space::observableCoordinates),
+                exact(shared, weight, {1.0}, moving, "exact", Space::observableCoordinates);
+            const double before = measured.valueFromCoordinates(0.7, here)[0];
+            state.setFeedforward(true); measured.setFeedforward(true);
+            close(state.value(0.7, here)[0], measured.valueFromCoordinates(0.7, here)[0], 1e-7, "feedforward in measured coordinates");
+            if (std::abs(measured.valueFromCoordinates(0.7, here)[0] - before) < 1e-3) throw std::runtime_error("feedforward adds nothing");
+            bool refused = false;
+            try { exact.setFeedforward(true); } catch (const std::invalid_argument&) { refused = true; }
+            if (!refused) throw std::runtime_error("exact-map feedforward needs the state");
+        }
         dynsyslab::core::KoopmanLQRController controller(shared, {1.0}, {1.0},
             [](double) { return std::vector<double>{0.0, 0.0}; }, "exact");
         const auto input = controller.value(0.0, point);

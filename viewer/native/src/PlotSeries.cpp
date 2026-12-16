@@ -1,7 +1,7 @@
 #include "PlotSeries.hpp"
 #include <cstdio>
 #include "dynsyslab_viewer/PlotPresentation.hpp"
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "DomainColor.hpp"
 #include <algorithm>
 #include <cmath>
@@ -75,6 +75,11 @@ Gdiplus::Color applyPlotSeriesOpacity(Gdiplus::Color color, const Trace& trace) 
         static_cast<double>(color.GetA()) * std::clamp(trace.opacity, 0.0, 1.0)));
     return {alpha, color.GetR(), color.GetG(), color.GetB()};
 }
+void drawChosenPoint(Gdiplus::Graphics& g, Gdiplus::PointF at) {
+    Gdiplus::SolidBrush edge(Gdiplus::Color(255,255,255,255)), dot(Gdiplus::Color(255,222,32,32));
+    g.FillEllipse(&edge,at.X-7.5f,at.Y-7.5f,15.f,15.f);
+    g.FillEllipse(&dot,at.X-6.f,at.Y-6.f,12.f,12.f);
+}
 Gdiplus::Color plotSeriesColor(const Trace& trace, std::size_t traceIndex) {
     return applyPlotSeriesOpacity(theme::plotColor(trace.color, traceIndex), trace);
 }
@@ -113,7 +118,20 @@ void drawPlotSeries(Gdiplus::Graphics& g,const Trace& trace,std::size_t traceInd
             outline.emplace_back(static_cast<float>(std::clamp(t.left+t.width*(trace.x[i]-t.xMin)/(t.xMax-t.xMin),t.left-t.width,t.left+2*t.width)),
                                  static_cast<float>(std::clamp(plotPixelY(t,trace.y[i]),t.top-t.height,t.top+2*t.height)));
         Gdiplus::SolidBrush fill(plotSeriesColor(trace,traceIndex));
-        if (outline.size() > 2) g.FillPolygon(&fill,outline.data(),static_cast<INT>(outline.size()));
+        if (outline.size() > 2) {
+            g.FillPolygon(&fill,outline.data(),static_cast<INT>(outline.size()));
+            if (trace.hatched) {   // the same lines at every size and zoom, clipped to the region
+                Gdiplus::GraphicsPath region;
+                region.AddPolygon(outline.data(),static_cast<INT>(outline.size()));
+                g.SetClip(&region,Gdiplus::CombineModeIntersect);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                auto ink=theme::plotColor(trace.color,traceIndex);
+                const Gdiplus::Pen hatch(Gdiplus::Color(120,ink.GetR(),ink.GetG(),ink.GetB()),0.8f);
+                for (double s=0; s<t.width+t.height; s+=11)
+                    g.DrawLine(&hatch,static_cast<float>(t.left+s-t.height),static_cast<float>(t.top+t.height),
+                               static_cast<float>(t.left+s),static_cast<float>(t.top));
+            }
+        }
         g.Restore(state); return;
     }
     Gdiplus::Pen pen(plotSeriesColor(trace,traceIndex));
@@ -136,6 +154,16 @@ void drawPlotSeries(Gdiplus::Graphics& g,const Trace& trace,std::size_t traceInd
     // Guard box: the plot area plus one plot size on every side (the visible clip is the plot).
     const PixelBox box{t.left-t.width,t.top-t.height,t.left+2.*t.width,t.top+2.*t.height};
     std::optional<PixelPoint> previousExact;
+    // The colour of a value-coloured trace at one colour value (segment or point).
+    const auto valueColor=[&](std::size_t index,std::size_t point) {
+        const auto value=index<trace.colorValues.size()?trace.colorValues[index]:0.;
+        if(trace.encoding=="time") return applyPlotSeriesOpacity(trajectoryTimeColor(
+            times.second>times.first?(value-times.first)/(times.second-times.first):0.),trace);
+        if(trace.encoding=="domain-color") return applyPlotSeriesOpacity(
+            domainColor(value,point<trace.magnitudes.size()?trace.magnitudes[point]:1.),trace);
+        return applyPlotSeriesOpacity(theme::phaseColor(value,
+            point<trace.magnitudes.size()&&maxMagnitude>0?trace.magnitudes[point]/maxMagnitude:1.),trace);
+    };
     for(std::size_t i=0;i<count;++i) {
         double x=trace.x[i],y=trace.y[i];
         if(i<trace.z.size()) {x-=.32*trace.z[i];y+=.20*trace.z[i];}
@@ -158,25 +186,27 @@ void drawPlotSeries(Gdiplus::Graphics& g,const Trace& trace,std::size_t traceInd
                     }
                 }
             }
-        } else if(previousExact) {
+        } else if(previousExact && trace.lineStyle!="none") {
             PixelPoint a=*previousExact,b=exact;
             const bool drawSegment=clipSegment(a,b,box);
-            const auto colorIndex=trace.encoding=="time"?i-1:i;
-            const auto value=colorIndex<trace.colorValues.size()?trace.colorValues[colorIndex]:0.;
-            if(trace.encoding=="time") pen.SetColor(applyPlotSeriesOpacity(trajectoryTimeColor(
-                times.second>times.first?(value-times.first)/(times.second-times.first):0.),trace));
-            else if(trace.encoding=="domain-color") pen.SetColor(applyPlotSeriesOpacity(
-                domainColor(value,i<trace.magnitudes.size()?trace.magnitudes[i]:1.),trace));
-            else pen.SetColor(applyPlotSeriesOpacity(theme::phaseColor(value,
-                i<trace.magnitudes.size()&&maxMagnitude>0?trace.magnitudes[i]/maxMagnitude:1.),trace));
+            pen.SetColor(valueColor(trace.encoding=="time"?i-1:i,i));
             if(drawSegment) g.DrawLine(&pen,toPoint(a),toPoint(b));
         }
         if((trace.marker||count==1)&&visible) {
-            Gdiplus::SolidBrush brush(plotSeriesColor(trace,traceIndex));
-            if (trace.selectionId >= 0 || trace.markerShape == "filled") {
+            const auto unscaled=g.Save();
+            if (trace.markerScale!=1) {
+                g.TranslateTransform(point.X,point.Y);
+                g.ScaleTransform(static_cast<float>(trace.markerScale),static_cast<float>(trace.markerScale));
+                g.TranslateTransform(-point.X,-point.Y);
+            }
+            Gdiplus::SolidBrush brush(!trace.colorValues.empty()&&trace.lineStyle=="none"   // a coloured scatter
+                ? valueColor(i,i) : plotSeriesColor(trace,traceIndex));
+            if ((trace.selected && trace.selectionId >= 0) || (i < trace.selectedPoints.size() && trace.selectedPoints[i])) {
+                drawChosenPoint(g,point);
+            } else if (trace.selectionId >= 0 || trace.markerShape == "filled") {
                 // A selectable point: a ring, filled when selected; markerShape "filled" fills it always (in its legend colour).
                 const bool filled = trace.markerShape == "filled";
-                const float radius = trace.selected ? (filled ? 6.5f : 5.f) : filled ? 5.f : 3.5f;
+                const float radius = trace.selected ? 6.5f : filled ? 5.f : 3.5f;
                 if (trace.selected || filled) g.FillEllipse(&brush,point.X-radius,point.Y-radius,radius*2,radius*2);
                 Gdiplus::Pen ring(trace.selected ? theme::color(theme::plotText) : theme::color(theme::plotMuted),1.2f);
                 g.DrawEllipse(&ring,point.X-radius,point.Y-radius,radius*2,radius*2);
@@ -201,6 +231,10 @@ void drawPlotSeries(Gdiplus::Graphics& g,const Trace& trace,std::size_t traceInd
                     g.DrawLine(stroked,point.X-6.f,point.Y-6.f,point.X+6.f,point.Y+6.f);
                     g.DrawLine(stroked,point.X-6.f,point.Y+6.f,point.X+6.f,point.Y-6.f);
                 }
+            } else if (trace.markerShape == "plus") {
+                Gdiplus::Pen stroke(plotSeriesColor(trace,traceIndex),2.0f);
+                g.DrawLine(&stroke,point.X-6.f,point.Y,point.X+6.f,point.Y);
+                g.DrawLine(&stroke,point.X,point.Y-6.f,point.X,point.Y+6.f);
             } else if (trace.markerShape == "cross") {
                 Gdiplus::Pen stroke(plotSeriesColor(trace,traceIndex),1.6f);
                 g.DrawLine(&stroke,point.X-4.f,point.Y-4.f,point.X+4.f,point.Y+4.f);
@@ -215,7 +249,10 @@ void drawPlotSeries(Gdiplus::Graphics& g,const Trace& trace,std::size_t traceInd
             } else if (trace.markerShape == "large-open-circle") {
                 Gdiplus::Pen ring(plotSeriesColor(trace,traceIndex),4.f);
                 g.DrawEllipse(&ring,point.X-9.f,point.Y-9.f,18.f,18.f);
+            } else if (trace.markerShape == "dot") {
+                g.FillRectangle(&brush,point.X-.8f,point.Y-.8f,1.6f,1.6f);   // dense clouds, such as bifurcation diagrams
             } else g.FillEllipse(&brush,point.X-2.2f,point.Y-2.2f,4.4f,4.4f);
+            g.Restore(unscaled);
         }
         previousExact=exact;
     }

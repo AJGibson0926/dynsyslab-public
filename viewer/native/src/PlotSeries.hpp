@@ -11,6 +11,8 @@ float plotSeriesWidthPoints(const Trace&);
 void stylePlotSeriesPen(Gdiplus::Pen&, const Trace&);
 Gdiplus::Color applyPlotSeriesOpacity(Gdiplus::Color, const Trace&);
 Gdiplus::Color plotSeriesColor(const Trace&, std::size_t traceIndex);
+// The red dot of an eigenvalue that is selected or under the mouse.
+void drawChosenPoint(Gdiplus::Graphics& g, Gdiplus::PointF at);
 Gdiplus::Color trajectoryTimeColor(double fraction);
 std::pair<double,double> trajectoryTimeRange(const Figure&);
 Gdiplus::RectF plotReferenceLabelBounds(const Gdiplus::PointF&,float markerRadius,

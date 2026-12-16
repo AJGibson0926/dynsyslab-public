@@ -73,7 +73,7 @@ void observableReadouts(c::KoopmanModel& set, const std::vector<HdmdMember>& mem
         const auto real=observable.evaluateRealBatch(states,set.samples().samples());
         set.setReconstruction(name,c::fitObservableReconstruction(set.samples().values,set.samples().samples(),
             set.samples().modes,std::vector<std::complex<double>>(real.begin(),real.end()),observable.outputDimension(),
-            settings.at("reconstruction_ridge").number()));
+            settings.at("reconstruction_ridge").number(),false,c::modesWithoutConjugate(set)));
     }
 }
 }  // namespace

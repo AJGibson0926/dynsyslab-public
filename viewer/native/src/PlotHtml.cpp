@@ -68,7 +68,7 @@ json::Value payloadJson(const Payload& payload, const PlotExportOptions& options
             const auto home = exportLimits(figure, options);
             item["home"] = numbers({home.x0, home.x1, home.y0, home.y1});
             json::Value::Array named;
-            for (const auto t : legendTraces(figure)) if (named.size() < 8) named.emplace_back(static_cast<double>(t));
+            for (const auto t : legendTraces(figure, false)) if (named.size() < 8) named.emplace_back(static_cast<double>(t));
             item["named"] = json::Value(std::move(named));
             if (const auto bar = exportColorbar(figure)) {
                 json::Value::Array ticks;
@@ -87,6 +87,7 @@ json::Value payloadJson(const Payload& payload, const PlotExportOptions& options
                 spans.emplace_back(json::Value::Object{{"a", json::Value(span.start)}, {"b", json::Value(span.stop)},
                     {"label", json::Value(plainLabel(span.label))}, {"color", json::Value(span.color)}});
             item["spans"] = json::Value(std::move(spans));
+            item["y_color"] = json::Value(figure.yColor);
             item["kind"] = json::Value(figure.kind);
             item["legend"] = json::Value(figure.legendPlacement);
             item["legend_columns"] = json::Value(static_cast<double>(figure.legendColumns));
@@ -94,7 +95,7 @@ json::Value payloadJson(const Payload& payload, const PlotExportOptions& options
             if (figure.rightAxis && figure.kind != "three_d" && ordinateScale(figure).kind == ValueScaleKind::linear) {
                 const auto& axis = *figure.rightAxis;
                 json::Value::Object right{{"label", json::Value(plainLabel(axis.label))},
-                                          {"scale", json::Value(axis.scale)}, {"offset", json::Value(axis.offset)}};
+                                          {"scale", json::Value(axis.scale)}, {"offset", json::Value(axis.offset)}, {"color", json::Value(axis.color)}};
                 if (axis.leftBand && axis.rightBand) {
                     right["left_band"] = numbers({axis.leftBand->first, axis.leftBand->second});
                     right["right_band"] = numbers({axis.rightBand->first, axis.rightBand->second});

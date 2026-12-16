@@ -82,7 +82,8 @@ int AssistantWindow::inputHeight(int) {
     HDC dc = GetDC(input_); HGDIOBJ old = SelectObject(dc, body_); TEXTMETRICW metrics{}; GetTextMetricsW(dc, &metrics);
     SelectObject(dc, old); ReleaseDC(input_, dc);
     const int lines = int(SendMessageW(input_, EM_GETLINECOUNT, 0, 0));
-    ShowScrollBar(input_, SB_VERT, lines > kMaxLines);
+    const bool scrolls = lines > kMaxLines;   // asking again redraws the frame
+    if (scrolls != ((GetWindowLongPtrW(input_, GWL_STYLE) & WS_VSCROLL) != 0)) ShowScrollBar(input_, SB_VERT, scrolls);
     return std::clamp(lines, 1, kMaxLines) * int(metrics.tmHeight) + px(2);
 }
 

@@ -105,6 +105,8 @@ DelaySolution integrateMackeyGlass(
     result.values.resize(historyValues.size() * samples);
     for (std::size_t sample = 0; sample < samples; ++sample)
         result.time[sample] = options.initialTime + sample * options.step;
+    static const std::vector<std::string> stateNames{"x"};
+    const auto stride = std::max<std::size_t>(1, steps / 128);
     for (std::size_t trajectory = 0; trajectory < historyValues.size(); ++trajectory) {
         if (!std::isfinite(historyValues[trajectory]))
             throw std::invalid_argument("Mackey-Glass history value must be finite");
@@ -116,6 +118,11 @@ DelaySolution integrateMackeyGlass(
             history[active + 1] = history[active] + options.step
                 * (beta * delayed / (1.0 + std::pow(delayed, exponent))
                    - gamma * history[active]);
+            if (execution && execution->trajectoryHeartbeat
+                && (step % stride == 0 || step + 1 == steps))
+                execution->trajectoryHeartbeat({"mackey_glass", stateNames, trajectory,
+                    historyValues.size(), step + 2, 1, step + 1 == steps,
+                    result.time.data(), history.data() + lag});
             if (options.checkpoint && options.checkpointSteps && (step + 1) % options.checkpointSteps == 0
                 && step + 1 < steps)
                 options.checkpoint(trajectory, step + 2, result.time.data(), history.data() + lag);

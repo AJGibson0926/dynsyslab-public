@@ -7,12 +7,16 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <future>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <numeric>
+#include <string_view>
 #include <tuple>
 #include <unordered_set>
 
@@ -20,8 +24,32 @@ namespace dsl {
 namespace {
 namespace core = dynsyslab::core;
 namespace fs = std::filesystem;
-using LabelsPtr = std::shared_ptr<const core::SweepOrbitLabels>;
 using LabelFiles = std::unordered_set<std::wstring>;
+
+struct IndexedLabels {
+    core::SweepOrbitLabels labels;
+    std::vector<std::size_t> sparseRows;
+
+    explicit IndexedLabels(core::SweepOrbitLabels data) : labels(std::move(data)) {
+        const auto& rows = labels.orbits;
+        std::size_t row = 0;
+        for (; row < rows.size() && rows[row].row == row; ++row) {}
+        if (row == rows.size()) return;  // Native sidecars store each row in orbit order.
+        sparseRows.resize(rows.size());
+        std::iota(sparseRows.begin(), sparseRows.end(), std::size_t{});
+        std::stable_sort(sparseRows.begin(), sparseRows.end(),
+            [&](std::size_t a, std::size_t b) { return rows[a].row < rows[b].row; });
+    }
+
+    const core::SweepOrbitLabel* find(std::size_t row) const {
+        const auto& rows = labels.orbits;
+        if (sparseRows.empty()) return row < rows.size() ? &rows[row] : nullptr;
+        const auto match = std::lower_bound(sparseRows.begin(), sparseRows.end(), row,
+            [&](std::size_t index, std::size_t value) { return rows[index].row < value; });
+        return match != sparseRows.end() && rows[*match].row == row ? &rows[*match] : nullptr;
+    }
+};
+using IndexedLabelsPtr = std::shared_ptr<const IndexedLabels>;
 
 // The two neutral classes every mode shares: orbits not labelled yet (a cool slate) and, in the address
 // mode, the trivial address of a single piece (a pale warm grey, lighter than the slate).
@@ -31,9 +59,9 @@ const char* kUnresolved = "#9679aa";
 using Key = Figure::SweepMode::KeyItem;
 
 // Sidecars are immutable once written; one that is missing is looked for again on the next build.
-LabelsPtr labels(const fs::path& root, const std::string& key, const LabelFiles* files) {
+IndexedLabelsPtr labels(const fs::path& root, const std::string& key, const LabelFiles* files) {
     static std::mutex lock;
-    static std::map<std::string, LabelsPtr> cache;
+    static std::map<std::string, IndexedLabelsPtr> cache;
     const std::string id = root.generic_u8string() + "|" + key;
     {
         std::lock_guard<std::mutex> guard(lock);
@@ -46,7 +74,7 @@ LabelsPtr labels(const fs::path& root, const std::string& key, const LabelFiles*
         read = core::readSweepLabels(path);
     } catch (const std::exception&) {}
     if (!read) return nullptr;
-    auto result = std::make_shared<const core::SweepOrbitLabels>(std::move(*read));
+    auto result = std::make_shared<const IndexedLabels>(std::move(*read));
     std::lock_guard<std::mutex> guard(lock);
     cache[id] = result;
     return result;
@@ -220,6 +248,12 @@ std::uint16_t sweepAddressCategory(const SweepOrbitColour& orbit, std::size_t sa
 
 std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std::vector<SweepOrbitRef>& orbits,
                                                 std::vector<Figure::SweepMode>& modes) {
+    const auto started = std::chrono::steady_clock::now();
+    const bool profile = !orbits.empty() && std::getenv("DYNSYSLAB_SWEEP_PROFILE") != nullptr;
+    const auto timePhase = [&](const char* phase) {
+        if (profile) std::fprintf(stderr, "Sweep colour %s at %.0f ms\n", phase,
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+    };
     std::vector<SweepOrbitColour> result(orbits.size());
     std::vector<core::LabelledOrbit> labelled;
     std::vector<std::size_t> which;   // labelled entry -> orbit
@@ -228,7 +262,7 @@ std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std:
     // A live composite can have thousands of chunks and many missing sidecars.
     // List the directory once and load the sidecars with bounded concurrency.
     // Each refresh takes a new snapshot so new sidecars become visible.
-    std::map<std::string, LabelsPtr> sidecars;
+    std::map<std::string, IndexedLabelsPtr> sidecars;
     for (const auto& orbit : orbits) sidecars.try_emplace(orbit.key);
     if (sidecars.size() < 16) {
         for (auto& [key, data] : sidecars) data = labels(root, key, nullptr);
@@ -253,13 +287,25 @@ std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std:
         }
         for (auto& reader : readers) reader.get();
     }
+    timePhase("sidecars");
+    const IndexedLabelsPtr* current = nullptr;
+    const core::SweepOrbitLabels* geometry = nullptr;
+    std::string_view key;
     for (std::size_t i = 0; i < orbits.size(); ++i) {
-        const auto& sidecar = sidecars.at(orbits[i].key);
-        if (!sidecar) continue;
-        const core::SweepOrbitLabel* label = nullptr;
-        for (const auto& item : sidecar->orbits) if (item.row == orbits[i].row) { label = &item; break; }
+        const auto& ref = orbits[i];
+        if (!current || key != ref.key) {
+            key = ref.key;
+            current = &sidecars.at(ref.key);
+        }
+        if (!*current) continue;
+        const auto* label = (*current)->find(ref.row);
         if (!label || label->bands == 0) continue;
-        dimension = sidecar->dimension; angles = sidecar->angles;
+        const auto& data = (*current)->labels;
+        if (geometry != &data) {
+            geometry = &data;
+            dimension = data.dimension;
+            angles = data.angles;
+        }
         auto& colour = result[i];
         colour.labelled = true;
         colour.bands = label->bands;
@@ -269,18 +315,21 @@ std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std:
                             core::classifyOrbit(*label), label->hasRadices ? &label->radices : nullptr});
         which.push_back(i);
     }
+    timePhase("orbit lookup");
     modes.push_back(addressMode(result, {}, {}));   // the neutral classes; filled below once aligned
     modes.push_back(bandMode());
     modes.push_back(resonanceMode());
     Figure::SweepMode attractors{"Attractor identity", {"No usable label", "Too few linked orbits to assign identity"}, {kGrey, kUnresolved}, {}};
     if (!labelled.empty()) {
         const auto shifts = core::alignAddresses(labelled, dimension, angles);
+        timePhase("address alignment");
         for (std::size_t j = 0; j < which.size(); ++j) result[which[j]].shift = shifts[j];
         modes[kModeAddress] = addressMode(result, labelled, which);
         // One parameter value: closer than a millionth of the swept range.
         double low = labelled.front().coordinate, high = low;
         for (const auto& orbit : labelled) { low = std::min(low, orbit.coordinate); high = std::max(high, orbit.coordinate); }
         const auto identity = core::attractorIdentity(labelled, dimension, angles, 1e-6 * std::max(high - low, 1e-9));
+        timePhase("attractor identity");
         // Hue families: oscillating blue-green, rotating orange-red, running grey-brown. Twins share a hue,
         // + lighter and - darker; a symmetric attractor takes the hue itself.
         static const std::vector<std::vector<std::string>> families{{"#257de0", "#00a888", "#008a17", "#6a4ce2", "#1f4e8c", "#5fb3c7"},
@@ -341,6 +390,8 @@ std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std:
                       {{shade("#257de0", 0.35), shade("#257de0", -0.35)}, "mirror twins (+ lighter, \xe2\x88\x92 darker)"},
                       {{kUnresolved}, "Too few linked orbits"}, {{kGrey}, "No usable label"}};
     modes.push_back(std::move(attractors));
+    modes.push_back(ergodicSweepMode(root, orbits, result));
+    timePhase("ergodic components");
     if (!orbits.empty()) {
         const auto coverage = std::to_string(labelled.size()) + " / " + std::to_string(orbits.size()) + " with usable labels";
         modes[kModeAddress].key.push_back({{}, coverage});
@@ -361,6 +412,18 @@ SweepClock readSweepClock(const fs::path& root) {
         std::sort(clock.marks.begin(), clock.marks.end());
         const double accumulation = document.at("accumulation").number(0.0);
         if (accumulation != 0.0) clock.accumulation = accumulation;
+        Figure::SweepCascade cascade;
+        for (const auto& value : document.at("flips").array()) cascade.flips.push_back(value.number());
+        for (const auto& value : document.at("merges").array()) cascade.merges.push_back(value.number());
+        std::sort(cascade.flips.begin(), cascade.flips.end());
+        std::sort(cascade.merges.begin(), cascade.merges.end(), std::greater<>{});
+        cascade.accumulation = clock.accumulation;
+        const auto& zero = document.at("level_zero");
+        if (const double flip = zero.at("flip").number(0.0); flip != 0.0) cascade.zeroFlip = flip;
+        if (const double merge = zero.at("merge").number(0.0); merge != 0.0) cascade.zeroMerge = merge;
+        if (std::holds_alternative<json::Value::Array>(document.at("forks").storage())) for (const auto& fork : document.at("forks").array())
+            cascade.forks.push_back({fork.at("parameter").number(), fork.at("from").number(), fork.at("to").number()});
+        clock.cascade = std::move(cascade);
     } catch (const std::exception&) {}
     return clock;
 }

@@ -34,7 +34,15 @@ std::unique_ptr<ODESystem> makeRPEDimensionalBaseline(const SystemConfiguration&
             model.initialState.push_back(physicalInitial[index] / scales[index]);
         rpe = makeRPE(model);
     }
-    return dimensionalSystem(std::move(rpe), descriptorFor("rayleigh-plesset-dimensional-baseline"));
+    // Preserve historical job and archive identity without registering a second
+    // model in the library. The dimensional adapter still wraps the same RPE.
+    SystemDescriptor legacy{
+        configuration.identifier, "Rayleigh-Plesset (dimensional baseline)", 2,
+        "dimensional", {"radius", "radial_velocity"}, {"R [m]", "dR/dt [m/s]"},
+        {{"air_water_20c", "Air in water at 20 C"}}};
+    legacy.research.papers = rpe->descriptor().research.papers;
+    legacy.shortLabel = "RPE (dimensional)";
+    return dimensionalSystem(std::move(rpe), legacy);
 }
 
 }  // namespace dynsyslab::core::detail

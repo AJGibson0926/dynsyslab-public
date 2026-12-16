@@ -48,7 +48,7 @@ std::vector<std::string> panelSourceViews(const CatalogItem& item) {
         "campaign_summary", "campaign_bifurcation", "comparison_grid",
         "koopman_spectrum", "mode_weights", "spectral_measures", "krom_dashboard", "control_map_error",
         "observability", "hankel_spectrum", "gramian_spectrum", "frequency_response", "pole_zero",
-        "bode", "nyquist", "loop_bode", "sensitivity", "gang_of_four", "root_locus", "step_response",
+        "loop_margins", "loop_poles", "bode", "nyquist_surface", "nyquist", "loop_bode_surface", "loop_bode", "sensitivity_surface", "sensitivity", "gang_of_four", "root_locus", "step_response",
         "koopman_validation", "eigenvalue_optimization",
         "krom_control_campaign", "data_overview"};
     std::vector<std::string> result;

@@ -1,42 +1,16 @@
 #include "dynsyslab_compute/Backend.hpp"
+#include "dynsyslab_viewer/ArchiveView.hpp"
 #include <dynsyslab/core/ArchiveDeduplication.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
 #include <dynsyslab/workflow/Plan.hpp>
 #include <dynsyslab/workflow/Run.hpp>
 #include "dynsyslab_viewer/Json.hpp"
-#include "dynsyslab_viewer/Process.hpp"
-
-#include <windows.h>
+#include "LiveSolvePublisher.hpp"
 
 #include <stdexcept>
 #include <utility>
 
 namespace dsl::compute {
-
-namespace {
-constexpr wchar_t kViewerWindowClass[] = L"DynSysLabViewerWorkbench";
-
-std::filesystem::path viewerExecutable(const BackendConfig& config) {
-    wchar_t buffer[32768]{};
-    const DWORD count = GetModuleFileNameW(nullptr, buffer, 32768);
-    const auto sibling = std::filesystem::path(std::wstring(buffer, count)).parent_path()
-        / L"DynSysLabViewer.exe";
-    if (std::filesystem::is_regular_file(sibling)) return sibling;
-    const auto development = config.projectRoot / L"build" / L"viewer-native"
-        / L"Release" / L"DynSysLabViewer.exe";
-    return std::filesystem::is_regular_file(development) ? development : sibling;
-}
-
-bool activateExistingViewer() {
-    const HWND viewer = FindWindowW(kViewerWindowClass, nullptr);
-    if (!viewer) return false;
-    if (IsIconic(viewer)) ShowWindow(viewer, SW_RESTORE);
-    else ShowWindow(viewer, SW_SHOW);
-    BringWindowToTop(viewer);
-    SetForegroundWindow(viewer);
-    return true;
-}
-}
 
 Registry Backend::loadRegistry() const {
     return loadRegistry(loadCatalog());
@@ -50,8 +24,9 @@ Registry Backend::loadRegistry(const dsl::Catalog& catalog) const {
     return Registry::builtin(catalog);
 }
 dsl::Catalog Backend::loadCatalog() const {
-    auto indexed = dsl::Catalog::indexed(config_.projectRoot, config_.archiveRoot);
-    if (!indexed.items.empty()) return indexed;
+    auto indexed = dsl::Catalog::indexed(config_.projectRoot, config_.archiveRoot, dsl::localArchivesOnly());
+    // An index without one local record is a complete, empty list: the archive is not walked for it.
+    if (!indexed.items.empty() || !indexed.projectRoot.empty()) return indexed;
     if (!config_.catalog.empty() && std::filesystem::is_regular_file(config_.catalog)) {
         try { return dsl::Catalog::load(config_.catalog.wstring()); }
         catch (const std::exception&) { /* Fall through to native discovery. */ }
@@ -61,24 +36,35 @@ dsl::Catalog Backend::loadCatalog() const {
 
 dsl::Catalog Backend::refreshCatalog() const {
     (void)dynsyslab::core::reconcileArchiveIndex(config_.archiveRoot);
-    auto indexed = dsl::Catalog::indexed(config_.projectRoot, config_.archiveRoot);
-    return indexed.items.empty()
-        ? dsl::Catalog::scan(config_.projectRoot, config_.archiveRoot)
-        : indexed;
+    return loadCatalog();
 }
 
 std::wstring Backend::execute(const std::string& action, const std::string& jobJson,
                               const std::filesystem::path& progress,
-                              dynsyslab::core::CancellationProbe cancellation) const {
+                              dynsyslab::core::CancellationProbe cancellation,
+                              const std::filesystem::path& liveSource) const {
     const auto root = dsl::json::parse(jobJson);
-    dynsyslab::workflow::validateJob(root);
-    const auto kind = root.at("kind").string();
     if (action == "plan") return L"Native plan\r\n\r\n"
         + dsl::wide(dsl::json::dump(dynsyslab::workflow::planJob(root)))
         + L"\r\n\r\nPython required: no";
     dynsyslab::core::ExecutionContext execution;execution.cancellation=std::move(cancellation);
-    return dynsyslab::workflow::executeJob(root,config_.archiveRoot,progress,
-        execution.cancellation?&execution:nullptr).summary;
+    LiveSolvePublisher publisher(liveSource, root.at("label").string("Solve"));
+    publisher.plan(root);
+    if (!liveSource.empty()) execution.trajectoryHeartbeat =
+        [&](const auto& samples) { publisher.publish(samples); };
+    try {
+        dynsyslab::workflow::validateJob(root);
+        auto result = dynsyslab::workflow::executeJob(root, config_.archiveRoot, progress,
+            execution.cancellation || execution.trajectoryHeartbeat ? &execution : nullptr);
+        publisher.finish("Complete", result.archives);
+        return result.summary;
+    } catch (const dynsyslab::core::ExecutionCancelled&) {
+        publisher.finish("Cancelled");
+        throw;
+    } catch (...) {
+        publisher.finish("Solve failed");
+        throw;
+    }
 }
 
 std::vector<dynsyslab::core::JobRecord> Backend::queueJobs() const {
@@ -146,16 +132,6 @@ ProgressStatus Backend::progress(const std::filesystem::path& path) const {
         // Atomic writers make this rare; a later UI poll retries naturally.
     }
     return result;
-}
-
-bool Backend::openViewer() const {
-    if (activateExistingViewer()) return true;
-    const auto executable = viewerExecutable(config_);
-    const auto viewerCache = config_.cache.parent_path() / L"Viewer";
-    std::vector<std::wstring> command{executable.wstring(), L"--project-root",
-        config_.projectRoot.wstring(), L"--archive-root", config_.archiveRoot.wstring(),
-        L"--cache", viewerCache.wstring()};
-    return dsl::launchDetached(command, config_.projectRoot.wstring()).exitCode == 0;
 }
 
 }  // namespace dsl::compute

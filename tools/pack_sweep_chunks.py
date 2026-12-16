@@ -70,10 +70,12 @@ HOT_MEMBERS = {
 
 
 def sources(root):
+    """Return the published sweep chunk files under root, sorted by path."""
     return sorted((root / "sweeps").glob("*/chunks/points-*.npz"))
 
 
 def append_chunks(connection, root, paths):
+    """Append chunks not yet in the archive and return how many were added; refuse changed or conflicting chunks."""
     known = {
         row[0]: row[1:] for row in connection.execute("SELECT path,byte_count,mtime_ns,sha256 FROM chunks")
     }
@@ -111,6 +113,7 @@ def append_chunks(connection, root, paths):
 
 
 def npy_metadata(data):
+    """Split an NPY byte string into its parsed header and its raw payload."""
     if data[:6] != bytes((147, 78, 85, 77, 80, 89)):
         raise ValueError("Invalid NPY header")
     offset = 10 if data[6] == 1 else 12
@@ -119,6 +122,7 @@ def npy_metadata(data):
 
 
 def npy_numbers(data):
+    """Decode a numeric NPY byte string into its values."""
     header, raw = npy_metadata(data)
     shape = header["shape"]
     descriptor = header["descr"]
@@ -133,11 +137,17 @@ def npy_numbers(data):
     return values
 
 
-def build_chunk_header(path, arrays):
-    header, payload = npy_metadata(arrays["metadata_json"])
+def decode_chunk_metadata(data):
+    """Decode the metadata_json member of a chunk into a dictionary."""
+    header, payload = npy_metadata(data)
     descriptor = header["descr"]
     codec = "utf-32-be" if descriptor.startswith(">U") else "utf-32-le" if "U" in descriptor else "utf-8"
-    metadata = json.loads(payload.decode(codec).rstrip(chr(0)))
+    return json.loads(payload.decode(codec).rstrip(chr(0)))
+
+
+def build_chunk_header(path, arrays):
+    """Build the indexed header row of one chunk from its hot members."""
+    metadata = decode_chunk_metadata(arrays["metadata_json"])
     legacy = metadata["schema"] == "dynsyslab.sweep-chunk/v1"
     coordinate = "point_coordinates" if legacy else "orbit_coordinates"
     coordinates = npy_numbers(arrays[coordinate])
@@ -158,6 +168,7 @@ def build_chunk_header(path, arrays):
 
 
 def index_chunk_headers(connection):
+    """Add header rows for every archived chunk that has none yet."""
     missing = connection.execute(
         "SELECT path FROM chunks WHERE NOT EXISTS (SELECT 1 FROM chunk_headers h WHERE h.path=chunks.path)"
     ).fetchall()
@@ -173,6 +184,7 @@ def index_chunk_headers(connection):
 
 
 def verified_chunks(connection):
+    """Check the archive's integrity and every stored chunk's digest; return the chunk count and byte total."""
     check = connection.execute("PRAGMA quick_check").fetchone()
     if check != ("ok",):
         raise RuntimeError(f"Invalid SQLite archive: {check}")
@@ -188,12 +200,14 @@ def verified_chunks(connection):
 
 
 def system_filename(system):
+    """Return the archive file name for a system, hashed when the name is not a safe identifier."""
     if re.fullmatch(r"[a-z0-9][a-z0-9_-]*", system) and system != "catalog":
         return f"{system}.sqlite"
     return f"system-{hashlib.sha256(system.encode()).hexdigest()[:20]}.sqlite"
 
 
 def normalized(value):
+    """Return value with nested dictionaries and lists normalized for stable comparison."""
     if isinstance(value, dict):
         return {key: normalized(item) for key, item in value.items()}
     if isinstance(value, list):
@@ -204,6 +218,7 @@ def normalized(value):
 
 
 def diagram_definition(description):
+    """Return the physics and axes that identify a bifurcation diagram from its job description."""
     definition = json.loads(description)
     physics = {"system": definition["system"]}
     axes = definition["axes"]
@@ -223,6 +238,7 @@ def diagram_definition(description):
 
 
 def known_diagrams(root):
+    """Read the diagrams known to the job manager and their definitions."""
     index = root / "job_manager" / "state.sqlite"
     if not index.is_file():
         return {}, {}
@@ -242,6 +258,7 @@ def known_diagrams(root):
 
 
 def route_sources(root):
+    """Assign each published chunk to the system archive it belongs to."""
     indexed, definitions = known_diagrams(root)
     status_keys = {}
     systems = {}
@@ -267,6 +284,7 @@ def route_sources(root):
 
 
 def setup(connection, database, schema):
+    """Configure a new or existing archive database and create its schema."""
     if database.stat().st_size == 0:
         connection.execute("PRAGMA page_size = 16384")
     connection.execute("PRAGMA journal_mode = WAL")
@@ -290,6 +308,7 @@ def adopt_staging(root, target, systems):
 
 
 def pack(root, verify_only, adopt, verify):
+    """Pack newly published chunks into the central archive, or only verify it."""
     directory = root / ARCHIVE_DIRECTORY
     if verify_only and not (directory / CATALOG).is_file():
         raise RuntimeError("The central archive catalog does not exist")
@@ -342,6 +361,7 @@ def pack(root, verify_only, adopt, verify):
 
 
 def statuses(root):
+    """Read the status.json of every sweep under root."""
     result = {}
     for path in (root / "sweeps").glob("*/status.json"):
         try:
@@ -360,7 +380,7 @@ def protected_chunks(root, status):
             SELECT DISTINCT array_id FROM jobs
             WHERE array_id LIKE 'array-%' AND status NOT IN ('completed','failed','cancelled','quarantined')
         """) if array[6:] in status}
-        active |= {key for key, value in status.items() if value.get("state") in ("running", "queued", "stalled")}
+        active |= {key for key, value in status.items() if value.get("state") in ("running", "queued", "stalled", "incomplete")}
         keys = {status[key].get("sweep", {}).get("settings_key") for key in active}
         if None in keys or "" in keys:
             raise RuntimeError("An active sweep has no settings key. Keep its compatible loose files until it is identified.")
@@ -390,10 +410,11 @@ def open_system(root, file):
 
 
 def retire_loose(root, dry_run):
+    """Delete loose chunk files of completed sweeps that match their verified archive copy (dry_run only counts them)."""
     status = statuses(root)
     active, referenced = protected_chunks(root, status)
-    moved = kept = 0
-    size = 0
+    candidates = []
+    kept = 0
     with ExitStack() as stack:
         catalog = stack.enter_context(open_catalog(root))
         archives = {}
@@ -414,16 +435,45 @@ def retire_loose(root, dry_run):
             if not row:
                 raise RuntimeError(f"Missing catalog entry in system archive: {key}")
             digest, length, stored = row
-            if hashlib.sha256(stored).digest() != digest or hashlib.sha256(source.read_bytes()).digest() != digest:
-                raise RuntimeError(f"Loose chunk differs from the verified central copy: {key}")
             if not source.resolve(strict=True).is_relative_to(root / "sweeps"):
                 raise RuntimeError(f"Loose chunk resolves outside the sweep archive: {key}")
-            if not dry_run:
+            before = source.stat()
+            if hashlib.sha256(stored).digest() != digest or hashlib.sha256(source.read_bytes()).digest() != digest:
+                raise RuntimeError(f"Loose chunk differs from the verified central copy: {key}")
+            if chunk_identity(source.stat()) != chunk_identity(before):
+                raise RuntimeError(f"Loose chunk changed while verifying: {key}")
+            candidates.append((source, key, before, length))
+
+    if not dry_run and candidates:
+        # Finish verification before changing anything. A publisher may have issued
+        # a new sweep or a retry during the checksum pass, so check dependencies again.
+        status = statuses(root)
+        active, referenced = protected_chunks(root, status)
+    count = size = 0
+    for source, key, before, length in candidates:
+        if not dry_run:
+            sweep = source.parent.parent.name
+            if sweep in active or key in referenced or status.get(sweep, {}).get("state") != "completed":
+                kept += 1
+                continue
+            try:
+                if chunk_identity(source.stat()) != chunk_identity(before):
+                    kept += 1
+                    continue
+                if not source.resolve(strict=True).is_relative_to(root / "sweeps"):
+                    raise RuntimeError(f"Loose chunk resolves outside the sweep archive: {key}")
                 source.unlink()
-            moved += 1
-            size += length
+            except (FileNotFoundError, PermissionError):
+                kept += 1
+                continue
+        count += 1
+        size += length
     action = "Eligible to retire" if dry_run else "Retired"
-    print(f"{action}: {moved:,} loose chunks ({size:,} bytes). Kept {kept:,} for legacy readers.", flush=True)
+    print(f"{action}: {count:,} loose chunks ({size:,} bytes). Kept {kept:,}.", flush=True)
+
+
+def chunk_identity(stat):
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
 def restore_chunk(root, key):
@@ -456,6 +506,7 @@ def restore_chunk(root, key):
 
 
 def follow_archive(root, label_cli=None):
+    """Keep packing new chunks every 15 s, and start sweep labelling for chunks without labels."""
     label_job = None
     try:
         while True:

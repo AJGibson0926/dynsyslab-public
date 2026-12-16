@@ -313,13 +313,21 @@ std::filesystem::path runLoopAnalysis(const std::filesystem::path& sourcePath, c
             {"control_sensitivity_peak", finite(peak(a.controlSensitivity))},
             {"input_delay", controller.inputDelay}, {"taps", double(controller.taps.size())}};
         for (const auto& [key, v] : design) summary[key] = v;
-        if (a.rational) {
+        for (const char* key : {"time", "state", "input"})  // the operating point (controller_loops)
+            if (!spec.at(key).isNull()) summary[key] = spec.at(key);
+        auto closedPoles = a.closedLoopPoles;
+        if (closedPoles.empty()) for (const auto& z : spec.at("sampled_poles").array()) closedPoles.emplace_back(z.array().at(0).number(), z.array().at(1).number());
+        if (!a.openLoopPoles.empty()) {
             complexArray(out, prefix + "open_loop_poles", a.openLoopPoles);
-            complexArray(out, prefix + "open_loop_zeros", a.openLoopZeros);
-            complexArray(out, prefix + "closed_loop_poles", a.closedLoopPoles);
             summary["open_loop_poles"] = pairs(a.openLoopPoles);
+        }
+        if (!closedPoles.empty()) {
+            complexArray(out, prefix + "closed_loop_poles", closedPoles);
+            summary["closed_loop_poles"] = pairs(closedPoles);
+        }
+        if (a.rational) {
+            complexArray(out, prefix + "open_loop_zeros", a.openLoopZeros);
             summary["open_loop_zeros"] = pairs(a.openLoopZeros);
-            summary["closed_loop_poles"] = pairs(a.closedLoopPoles);
             summary["controller_poles"] = pairs(a.controllerPoles);
             if (s.at("root_locus").boolean(true)) {
                 const auto locus = rootLocus(a.loopModel, s.at("root_locus_gains").array().empty()
@@ -353,6 +361,7 @@ std::filesystem::path runLoopAnalysis(const std::filesystem::path& sourcePath, c
     }
     json::Value::Object details{{"schema", "dynsyslab.linear-systems/v1"}, {"time_domain", "continuous"},
         {"loop_names", order}, {"loop_robustness", loops}, {"response_names", responses}};
+    if (!s.at("moving_loop").isNull()) details["moving_loop"] = s.at("moving_loop");   // controller_loops
     const auto serialized = json::dump(json::Value(details));
     out.arrays["metadata_json"] = NpyArray::fromString(metadata(source, "loop-analysis", label,
         serialized.substr(1, serialized.size() - 2)));

@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <commctrl.h>
-#include <iterator>
 #include <string>
 #include <uxtheme.h>
 
@@ -29,11 +28,6 @@ void fill(HDC dc, const RECT& area, COLORREF color) {
     FillRect(dc, &area, brush); DeleteObject(brush);
 }
 
-void frame(HDC dc, const RECT& area, COLORREF color) {
-    HBRUSH brush = CreateSolidBrush(color);
-    FrameRect(dc, &area, brush); DeleteObject(brush);
-}
-
 std::wstring selectedText(HWND combo) {
     const LRESULT selected = SendMessageW(combo, CB_GETCURSEL, 0, 0);
     if (selected == CB_ERR) return {};
@@ -46,60 +40,16 @@ std::wstring selectedText(HWND combo) {
     return result;
 }
 
-void diamond(HDC dc, int centerX, int centerY, int radius) {
-    POINT points[]{{centerX, centerY - radius}, {centerX + radius, centerY},
-        {centerX, centerY + radius}, {centerX - radius, centerY},
-        {centerX, centerY - radius}};
-    Polyline(dc, points, static_cast<int>(std::size(points)));
-}
-
-void paintFiligree(HWND combo, ComboState& state, HDC dc) {
-    RECT area{}; GetClientRect(combo, &area);
-    const bool enabled = IsWindowEnabled(combo) != FALSE;
-    const bool focused = GetFocus() == combo;
-    const bool dropped = SendMessageW(combo, CB_GETDROPPEDSTATE, 0, 0) != FALSE;
-    const bool active = enabled && (focused || dropped || state.hovered);
-    fill(dc, area, enabled ? theme::panelRaised : theme::controlBackground);
-
-    const int buttonWidth = std::min(static_cast<int>(area.right), scaled(combo, 29));
-    RECT button{area.right - buttonWidth, area.top, area.right, area.bottom};
-    fill(dc, button, active ? theme::selection : theme::controlBackground);
-    HPEN accent = CreatePen(PS_SOLID, 1,
-        active ? theme::focus : theme::borderStrong);
-    HGDIOBJ previous = SelectObject(dc, accent);
-    MoveToEx(dc, button.left, button.top + 1, nullptr);
-    LineTo(dc, button.left, button.bottom - 1);
-
-    const int centerX = (button.left + button.right) / 2;
-    const int centerY = (button.top + button.bottom) / 2;
-    const int radius = scaled(combo, 3);
-    POINT arrow[]{{centerX - radius, centerY - 1},
-        {centerX, centerY + radius - 1},
-        {centerX + radius, centerY - 1}};
-    Polyline(dc, arrow, static_cast<int>(std::size(arrow)));
-    diamond(dc, centerX, button.top + scaled(combo, 4), scaled(combo, 1));
-    diamond(dc, centerX, button.bottom - scaled(combo, 4), scaled(combo, 1));
-    const int curl = scaled(combo, 4);
-    POINT flourish[]{{button.left + 3, centerY},
-        {button.left + curl, centerY - curl},
-        {centerX - curl, centerY - curl}, {centerX - radius, centerY - 1}};
-    PolyBezier(dc, flourish, static_cast<DWORD>(std::size(flourish)));
-    SelectObject(dc, previous); DeleteObject(accent);
-
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, enabled ? theme::text : theme::disabled);
-    if (HFONT font = reinterpret_cast<HFONT>(SendMessageW(combo, WM_GETFONT, 0, 0)))
-        SelectObject(dc, font);
-    RECT text{area.left + scaled(combo, 8), area.top,
-        button.left - scaled(combo, 6), area.bottom};
-    const std::wstring value = selectedText(combo);
-    DrawTextW(dc, value.c_str(), -1, &text,
-        DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
-    frame(dc, area, active ? theme::blue : theme::border);
-    if (focused) {
-        RECT inner = area; InflateRect(&inner, -scaled(combo, 2), -scaled(combo, 2));
-        frame(dc, inner, theme::focus);
-    }
+void paintClosed(HWND combo, ComboState& state, HDC dc) {
+    RECT area{};
+    GetClientRect(combo, &area);
+    const auto brush = reinterpret_cast<HBRUSH>(SendMessageW(GetParent(combo), WM_CTLCOLORSTATIC,
+        reinterpret_cast<WPARAM>(dc), reinterpret_cast<LPARAM>(combo)));   // it lies flat on its page
+    if (brush) FillRect(dc, &area, brush);
+    else fill(dc, area, theme::background);
+    const bool open = SendMessageW(combo, CB_GETDROPPEDSTATE, 0, 0) != FALSE;
+    drawInlineChoice(dc, area, selectedText(combo), reinterpret_cast<HFONT>(SendMessageW(combo, WM_GETFONT, 0, 0)),
+        {IsWindowEnabled(combo) != FALSE, state.hovered || open, GetFocus() == combo && !open, true}, GetDpiForWindow(combo));
 }
 
 LRESULT CALLBACK comboProcedure(HWND combo, UINT message, WPARAM wparam,
@@ -110,12 +60,12 @@ LRESULT CALLBACK comboProcedure(HWND combo, UINT message, WPARAM wparam,
         RECT area{}; GetClientRect(combo, &area);
         HDC frameDc = state->backBuffer.target(target,
             static_cast<int>(area.right), static_cast<int>(area.bottom));
-        paintFiligree(combo, *state, frameDc);
+        paintClosed(combo, *state, frameDc);
         if (frameDc != target) state->backBuffer.present(target, paint.rcPaint);
         EndPaint(combo, &paint); return 0;
     }
     if (message == WM_PRINTCLIENT && state) {
-        paintFiligree(combo, *state, reinterpret_cast<HDC>(wparam)); return 0;
+        paintClosed(combo, *state, reinterpret_cast<HDC>(wparam)); return 0;
     }
     if (message == WM_ERASEBKGND) return 1;
     if (message == WM_MOUSEMOVE && state && !state->hovered) {
@@ -140,6 +90,41 @@ LRESULT CALLBACK comboProcedure(HWND combo, UINT message, WPARAM wparam,
 }
 
 }  // namespace
+
+void drawInlineChoice(HDC dc, const RECT& area, const std::wstring& text, HFONT font, InlineChoiceState state, unsigned dpi) {
+    const auto px = [&](int v) { return MulDiv(v, dpi ? static_cast<int>(dpi) : 96, 96); };
+    const auto color = !state.enabled ? theme::disabled : state.hot ? theme::blue : theme::text;
+    SetBkMode(dc, TRANSPARENT);
+    if (font) SelectObject(dc, font);
+    SIZE size{};
+    GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &size);
+    const int left = area.left + px(3), room = area.right - px(3) - left, arrow = state.options ? px(14) : 0;
+    const int right = left + std::clamp(static_cast<int>(size.cx) + arrow, std::min(px(34), std::max(room, 0)), std::max(room, 0));
+    RECT words{left, area.top, right - arrow, area.bottom};
+    SetTextColor(dc, color);
+    DrawTextW(dc, text.c_str(), -1, &words, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
+    const int middle = (area.top + area.bottom) / 2;
+    const int under = std::min(static_cast<int>(area.bottom) - px(2), middle + static_cast<int>(size.cy) / 2 + px(2));
+    const auto line = [&](COLORREF shade, int width, const POINT* points, int count) {
+        const auto pen = CreatePen(PS_SOLID, width, shade);
+        const auto old = SelectObject(dc, pen);
+        Polyline(dc, points, count);
+        SelectObject(dc, old);
+        DeleteObject(pen);
+    };
+    const POINT rule[]{{left, under}, {right, under}};
+    line(state.hot && state.enabled ? theme::blue : theme::border, 1, rule, 2);
+    if (state.options) {
+        const int x = right - px(9), half = px(3);
+        const POINT chevron[]{{x, middle - 1}, {x + half, middle + half - 1}, {x + 2 * half + 1, middle - 2}};
+        line(!state.enabled ? theme::disabled : state.hot ? theme::blue : theme::muted, std::max(1, px(1)), chevron, 3);
+    }
+    if (state.focused) {
+        const RECT around{area.left, std::max<LONG>(area.top, middle - size.cy / 2 - px(3)), right + px(3), std::min<LONG>(area.bottom, under + px(2))};
+        SetTextColor(dc, theme::text);
+        DrawFocusRect(dc, &around);
+    }
+}
 
 void styleOrnamentalComboBox(HWND comboBox) {
     if (!comboBox) return;

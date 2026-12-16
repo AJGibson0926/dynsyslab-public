@@ -5,6 +5,7 @@
 #include <dynsyslab/core/JobStore.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/workflow/Sweep.hpp>
+#include <dynsyslab/workflow/SweepQueueAudit.hpp>
 
 #include "QueuePlanRef.hpp"
 #include "QueueStaging.hpp"
@@ -105,6 +106,7 @@ QueueServeSummary JobQueue::serve(const QueueServeOptions& options,
                                   dynsyslab::core::CancellationProbe stop) {
     if (!options.workers) throw std::invalid_argument("queue serve needs at least one worker");
     if (options.pollSeconds < 0.0) throw std::invalid_argument("poll seconds must be nonnegative");
+    SweepQueueAuditMonitor overlapAudit(archiveRoot_, options.stewardSeconds > 0.0);
     QueueServeSummary summary;
     std::mutex lock;
     std::atomic<std::size_t> started{0};
@@ -192,6 +194,7 @@ QueueServeSummary JobQueue::serve(const QueueServeOptions& options,
     for (std::size_t index = 1; index < options.workers; ++index) threads.emplace_back(worker, index);
     worker(0);
     finished = true;
+    overlapAudit.stop();
     for (auto& thread : threads) thread.join();
     if (stewardThread.joinable()) {
         { std::lock_guard<std::mutex> guard(stewardLock); stewardDone = true; }

@@ -1,5 +1,6 @@
 #include "LinearSystemsPayload.hpp"
 #include "LinearSystemsLoopPayload.hpp"
+#include "LoopAlongTargetPayload.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -224,6 +225,7 @@ Payload buildLinearSystemsPayload(const std::filesystem::path& source, const std
     if (view == "gramian_spectrum") return gramians(source, view, record, metadata);
     if (view == "frequency_response") return frequency(source, view, record, metadata);
     if (view == "pole_zero") return poleZero(source, view, record, metadata);
+    if (isAlongTarget(metadata) && isAlongTargetView(view)) return buildAlongTargetPayload(source, view, record, metadata);
     if (isClassicalLinearSystemsView(view)) return buildClassicalLinearSystemsPayload(source, view, record, metadata);
     throw std::runtime_error("unknown linear-systems view: " + view);
 }

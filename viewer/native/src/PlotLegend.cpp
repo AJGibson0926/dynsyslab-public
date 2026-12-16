@@ -1,7 +1,7 @@
 #include "PlotLegend.hpp"
 
 #include "dynsyslab_viewer/MathText.hpp"
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "PlotSeries.hpp"
 
 #include "dynsyslab_viewer/PlotPresentation.hpp"
@@ -19,6 +19,11 @@ void drawLegendSample(Gdiplus::Graphics& graphics, const Trace& entry, std::size
     if (entry.fillArea) {   // a filled region: a swatch
         Gdiplus::SolidBrush fill(plotSeriesColor(entry, index));
         graphics.FillRectangle(&fill, x, y - 5.0f, width, 10.0f);
+        if (entry.hatched) {
+            const auto ink = theme::plotColor(entry.color, index);
+            const Gdiplus::Pen hatch(Gdiplus::Color(150, ink.GetR(), ink.GetG(), ink.GetB()), 0.8f);
+            for (float s = 0; s + 10.0f <= width; s += 7.0f) graphics.DrawLine(&hatch, x + s, y + 5.0f, x + s + 10.0f, y - 5.0f);
+        }
         return;
     }
     if (entry.marker && entry.lineStyle == "none") {
@@ -103,12 +108,19 @@ TopLegendLayout topLegendLayout(Gdiplus::Graphics& graphics, const Figure& figur
     g.rowHeight = std::max(24.0f, std::ceil(textHeight) + 8.0f);
     const bool hasTarget = std::any_of(g.entries.begin(), g.entries.end(),
         [&](std::size_t i) { return figure.traces[i].lineStyle == "dash"; });
-    g.sampleWidth = std::max(hasTarget ? 50.0f : 20.0f, g.rowHeight * 0.88f);
+    g.sampleWidth = std::max(!hasTarget ? 20.0f : figure.legendColumns > 0 ? 34.0f : 50.0f, g.rowHeight * 0.88f);
     for (std::size_t k = 0; k < g.entries.size(); ++k) g.widths.push_back(g.sampleWidth + g.sampleGap + text[k] + 3.0f);
-    if (figure.legendColumns > 0) {   // a grid: every entry of a column as wide as the column's widest
-        const auto columns = static_cast<std::size_t>(figure.legendColumns);
-        std::vector<float> column(columns, 0.0f);
-        for (std::size_t k = 0; k < g.entries.size(); ++k) column[k % columns] = std::max(column[k % columns], g.widths[k]);
+    if (figure.legendColumns > 0) {   // a grid: every entry of a column as wide as the column's widest, fewer columns when they do not fit
+        g.entryGap = 18.0f;
+        auto columns = static_cast<std::size_t>(figure.legendColumns);
+        std::vector<float> column;
+        for (;; --columns) {
+            column.assign(columns, 0.0f);
+            for (std::size_t k = 0; k < g.entries.size(); ++k) column[k % columns] = std::max(column[k % columns], g.widths[k]);
+            float total = g.entryGap * static_cast<float>(columns - 1);
+            for (const float w : column) total += w;
+            if (columns == 1 || total <= width) break;
+        }
         for (std::size_t k = 0; k < g.entries.size(); ++k) g.widths[k] = column[k % columns];
         for (std::size_t k = 0; k < g.entries.size(); k += columns) {
             g.rowStarts.push_back(k);

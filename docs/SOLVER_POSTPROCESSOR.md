@@ -23,13 +23,13 @@ phase-portrait icon from `native_ui/assets`; Viewer uses the same product mark
 from its own executable. The taskbar groups each application by its executable
 path, without a separate shell registration that can become stale.
 
-The left side is mode-specific. **Post-processor** keeps the same searchable,
-system-centric archive tree used by Viewer. **Solver** replaces it with an
-editable proposed-solve tree: Job → Batch → System → Cluster → Trajectory.
-The right side shows metadata/relationships and the latest plan or execution
-result. Solver and Post-processor are separate central tabs. Drag either
-vertical divider to resize the active tree, central work area, and right-side
-context panel; the dividers enforce useful minimum widths and resize live.
+Solver, Post-processor, Viewer and Assistant are tabs of this one program.
+The left side follows the tab: **Post-processor** has the searchable,
+system-centric archive tree used by Viewer, and **Solver** the proposed-solve
+tree: Job → Batch → System → Cluster → Trajectory. The tray at the tree's edge
+folds it away. The right side shows metadata, relationships and the latest plan
+or execution result. Drag either vertical divider to resize the tree, the
+central work area and the context panel.
 
 **Save job…** validates the active Solver or Post-processor definition and
 writes its versioned JSON contract to disk. **Open job…** accepts the same file
@@ -68,11 +68,10 @@ workflow:
 dynsyslab-cli import legacy-csv data.csv --archive-root archives --label experiment
 ```
 
-**Open Viewer** launches the native Viewer on the shared archive tree. Viewer provides
+The **Viewer** tab is the native Viewer on the shared archive tree. It provides
 header-level **Copy plot** and **Save PNG/PDF** actions for every native plot view.
-Viewer's **Post-process** action makes the reverse transition: it opens this
-compiled application on the Post-processor tab with the selected archive
-already populated as the source.
+Its **Post-process** action opens the Post-processor tab with the selected
+archive as the source.
 Viewer's tree contains only objects with native scientific display routes.
 Legacy HTML/PDF reports and generic JSON records stay on disk but are not sent
 through Windows file associations, so tree selection cannot launch Visual
@@ -90,12 +89,22 @@ state is copied into the UI process.
 
 ## Solver panel
 
-The default draft is **New Job** with RPE selected. The **Job name** above the
-Solver tree names the complete job, not an individual System. Use the buttons
-below the tree to add Batches, Systems, Clusters, or Trajectories, or remove the
-selected node. The upper middle workspace follows the selected tree level:
+Each system in the job has a tab with its name. **System+** opens the library in
+the workspace: systems are grouped by type, and the large groups (partial
+differential equations among them) into sub-categories. Hover over a system for its
+description. Double-click it, or select it and press **Enter** or **OK**, to open its
+model and parameter presets. Cancel keeps the current setup.
+Large proposed jobs group clusters and trajectories into numbered ranges.
+Expand a range to inspect and edit its individual entries.
 
-- **Batch** summarizes its Systems, Clusters, and Trajectories.
+The default draft is **New Job**. The **Job name** above the
+Solver tree names the complete job, not an individual System. Each batch has a tab above
+the tree and **Batch+** opens a new one (a right-click on a tab removes it); the tree shows the systems of the batch in front.
+A click on the board adds a trajectory; Delete, or the tree's right-click menu, removes the selected node. For a system with two or more states, **+ Cluster**
+draws the cluster on the board with the mouse: a line, circle, ellipse or star, with its points spread
+along it by a probability law ([CLUSTER_DRAWING.md](architecture/CLUSTER_DRAWING.md)). The upper middle workspace follows the selected
+tree level:
+
 - **System** owns equations, presets, physical parameters, control, target, and
   KROM-training configuration. Coordinates, time, solver, and campaign policy
   belong to the complete proposed Job.
@@ -105,26 +114,94 @@ selected node. The upper middle workspace follows the selected tree level:
   generated points automatically.
 - **Trajectory** shows its exact generated IC and owning Cluster.
 
+On the square initial-condition board the selected tree level decides what moves together:
+every point of the system, one cluster, or one trajectory.
+
+| Gesture | Effect on the group |
+|---|---|
+| drag | moves one point; with Shift it snaps to a grid line or crossing near it |
+| Ctrl-drag | moves the group |
+| Shift-wheel | gathers or spreads the group about its centre |
+| Ctrl+Alt-drag | rotates the group as a rigid body |
+| Ctrl+Alt+Shift-drag, or middle-button drag | rotates and scales the group |
+| Ctrl-double-click | selects the point's whole cluster |
+
+The wheel alone, with Ctrl and with Alt zooms the plot, one axis or both: [PLOT_GESTURES.md](architecture/PLOT_GESTURES.md).
+
+A radius stays above zero and an angle within a turn on the board, so no initial condition is one a run cannot start from.
+
+The **tray** beside the board has two tabs. **Preview** integrates the initial conditions for a moment each time they or a parameter
+change (at most 48 trajectories, four seconds, nothing archived); its phase curves are coloured by time (colour bar on the right)
+from a dot at each initial condition, and the time slider along the bottom moves a dot along them and a dashed line through the
+time series together. **Bifurcations** shows all the system's parameter sweeps, as the Viewer's "All sweeps of this problem" does,
+and pans and zooms as the Viewer does, without its modes and buttons; **Open in Viewer** opens it there, and **Add sweeps…** looks
+for sweeps in another archive
+([PARAMETER_SWEEPS.md](PARAMETER_SWEEPS.md)). The tray is open for a system of one or two states, whose board is one plot, and
+shelved behind its pull-tab for more, whose planes need the width.
+
 The middle workspace has two independent vertical regions. The upper editor is
-replaced by Batch, System, Cluster, or Trajectory content as selection changes.
-The lower **Solver and execution** region remains visible and enabled at every
-level. It contains the one job-level coordinate, integration-clock, numerical,
-campaign, and controller-evaluation policy. Tree selection and System/Control
-tabs never reload, disable, move, or repaint this region. When a job is planned,
-run, queued, or saved, that execution contract is copied into every System solve
-record so the existing `solve`/`solve_set` schema and native engines remain
-compatible. The final job action bar remains fixed below both regions and
-operates on the complete job. Cluster and Trajectory views do not expose System
+replaced by System, Cluster, or Trajectory content as selection changes.
+The lower region holds the job's status, progress and actions, in the order
+solve, stop, propose (Run, Cancel, Plan), and operates on the complete job. The numerical method belongs to the
+system: the **Solver** group at the bottom of the System page holds its
+integrator, steps, tolerances and backend, and each system of a job keeps its
+own in its `solver` block. Only a campaign is common to the job
+(`JobCampaign.hpp`). Cluster and Trajectory views do not expose System
 parameter editing.
 
-An uncontrolled System editor begins with a compact **+ add control** action and
-contains no empty controller block. Adding control creates connected folder-label
-**System** and **Control** tabs and selects Control. Their active tab opens into
-the fully framed upper editor body. Choosing `none` in the Control page's
-controller selector removes that page and restores the compact uncontrolled
-editor.
+The editor has folder tabs. **System** is always first, then **Control** and **Estimator**. Without a controller the
+control tab reads **Control+**: clicking it adds a controller and opens its page. Choosing `none` in the controller selector removes
+the controller again. The estimator tab likewise reads **Estimator+** until an estimator is added, and its kind `none` removes it.
 
-The **System** page contains the system and preset selectors and three compact
+**Koopman spectrum** stands between them when the catalogue knows eigenfunctions of the system. It is the Viewer's
+eigenvalue workspace ([CONTROLLER_WINDOW.md](architecture/CONTROLLER_WINDOW.md)) with the known eigenpairs at the current
+parameters and the lattice of their products (Budišić, Mohr & Mezić 2012, *Chaos* 22:047510). Click an eigenvalue to see
+its eigenfunction on the right; it stays marked in red. The plot is in discrete time,
+$\mu = e^{\lambda\Delta t}$ with $\Delta t = 0.01$, until **Continuous** is chosen. The lattice order is 4; click the
+number to change it. Eigenfunctions are drawn for systems with two states.
+
+**Extract K-ROM** saves the selected eigenvalues as a K-ROM (`krom_extract`). **Use in control** does the same, then loads
+that K-ROM into a Koopman controller and opens the Control page; without a controller it adds one. **Use in estimation**
+extracts the K-ROM too, fits to it the readouts the estimator needs (the echo and the state, `krom_readout` kind `fit`:
+over free runs that start 5 and 10 percent either side of rest along the first state, through the rest state's own values, so that a
+settled estimate decodes to rest; the page shows each fit's residual),
+loads it into a KLQE and opens the Estimator page; without an estimator it adds one. Selecting or removing a
+complex eigenvalue does the same to its conjugate, and one eigenfunction plot stands for the pair.
+
+The Control page of a Koopman law has the tab **Input map**. It fits $B_\psi$ of the controller's K-ROM to controlled runs. The list
+holds the runs whose system, equations, parameters and units are those of the K-ROM, because
+$B_\psi=\nabla\psi\cdot g$ belongs to one plant. The other runs of the system stand below with the reason each is left out, such as
+a different viscosity. Runs on other storage are counted and not read. Tick one or more runs with the same time step, choose a constant or a
+bilinear map, and press **Extract the input map**. **Use states within** keeps only part of a run, for
+example `0.5, 1.8; -8, 8` for two states; a strongly driven run can need it. The result is a new K-ROM with the same eigenfunctions and its map, which
+the controller then uses, and the tab shows the map and how much of the input's effect it leaves unexplained. Runs with
+random pulses or a waveform determine the map best; under feedback the input follows the state, and the two effects are hard to
+separate. `dynsyslab-cli input-map-datasets <krom.npz>` prints the same list.
+
+The **Estimator** page holds the job's `estimator` block (`EstimatorFactory.hpp`): a KLQE, the Kalman-Bucy filter
+(Kalman & Bucy 1961) on the K-ROM's linear lifted dynamics (Surana & Banaszuk 2016, *IFAC-PapersOnLine* 49(18)). It
+starts from `dynsyslab-cli estimator-defaults <system> [krom.npz]`: it measures the echo, decodes the state and predicts
+the input through the K-ROM's fitted input map. Two tabs run down its side:
+
+| Tab | Content |
+|---|---|
+| **Estimator** | the K-ROM's eigenvalues as a still plot; below them every setting: K-ROM, measurement and sensors, decoded output, input map, clock, eigenpairs, $W$, $V$, the input weight $q_u$, sensor noise, differentiated outputs, and what the controller acts on; beside them the pipeline's design: detectability, the observer poles $\lambda(A - LC)$ and the predicted spread $\sigma$ of each decoded state |
+| **Estimate** | the job's first trajectory run with the estimator: each state's estimate over the truth, the error $\hat{x} - x$ in its $\pm 2\sigma$ band, the measurement against its prediction, and the innovation |
+
+**Controller acts on the** chooses the loop. *plant state* leaves the controller on the true state, and the estimator
+watches. *estimate* closes the loop through it: KLQR acts on the lifted estimate (KLQE → KLQR output feedback), and
+any other law acts on the decoded state. *estimate, in shadow* (KLQR) drives the plant with the same law on the true
+state, while the KLQE predicts with that drive and the KLQR's own command is only archived (`commanded_input`). Output
+feedback shares one K-ROM between the controller and the estimator, and needs a fitted input map from the controller's
+**Input map** tab. The page says when either is missing. **Control starts at** holds the input at zero until that time
+(`active_time_window`), so that the estimate can settle first.
+
+A solve with an estimator archives the true state at every estimator sample (`estimator_true_state`), the error
+(`estimation_error`) and the design's variance $\mathrm{diag}(C_x P C_x^{\top})$ (`state_estimate_variance`). The
+Viewer's **Estimator** view draws them as on the Estimate tab.
+
+The **System** page contains the system and preset selectors, the choice between
+dimensional and dimensionless integration where a system offers both, and three compact
 scientific grids: physical/model parameters, dimensional quantities derived
 during nondimensionalization, and genuinely dimensionless groups. Symbols use
 conventional
@@ -132,6 +209,57 @@ mathematical abbreviations and subscripts instead of internal snake-case
 identifiers. Units are omitted entirely from the dimensionless grid. All three
 views come from the same compiled system resolution API used by execution and
 refresh immediately after preset or override changes.
+
+The **Control** page has up to three tabs down its side:
+
+| Tab | Shown for | Content |
+|---|---|---|
+| **Controller** | every law | the law and its settings; for a Koopman law also its K-ROM, with the eigenvalues as a still plot at the right |
+| **Target** | feedback laws | what the state should follow: in state space with the points the runs start from, against time, and its spectrum |
+| **Stability** | feedback laws | margins, Bode and Nyquist plots, poles and sensitivities of the loop as it is set |
+
+**Target** builds one of five kinds. Every number may also be a constant formula such as `2*pi/3`.
+
+| Kind | Settings |
+|---|---|
+| fixed point | one value per state (the only kind LQR offers) |
+| sine waves | a centre, and amplitude, angular frequency and phase of each wave; **+ sine** and **− last** change their number. The first state follows the sum and the second its rate. |
+| formula in t | one formula per state, started from the target set before |
+| archived trajectory | a trajectory of the same system, with linear or monotone cubic interpolation |
+| named target | the standard targets of the RPE |
+
+The target and the points the runs start from (black dots) can be moved with the mouse in the square plot at the left. Both take
+the gestures of the initial conditions, applied to the target as a whole:
+
+| Mouse on the target | Effect |
+|---|---|
+| drag | moves it; its centre catches on an axis it passes close to |
+| Shift-wheel, or Shift-drag | makes it larger or smaller |
+| Ctrl+Shift-wheel, or Ctrl-drag | changes its width |
+| Alt+Shift-wheel, or Alt-drag | changes its height |
+| Ctrl+Alt+Shift-wheel, or Ctrl+Alt-drag | turns it about its centre |
+| Ctrl+Alt+Shift-drag, or middle-button drag | turns and sizes it |
+
+Moving or sizing a sum of sines changes its centre and amplitudes. Any other change is kept as a *placement* of the whole
+motion, which **Moved by hand** switches off. A velocity that no longer averages to zero, or a turned curve, is in general
+not a motion the system can make; the text at the right says so.
+
+**Gentle start** moves a target away from the state the run starts from, another state, or its own centre (a sum of sines then
+grows from nothing), over a set time, from a set time on, with a smooth, cosine or linear shape. **Cap opens over a time** on the
+Controller tab does the same for the limit of the input (`control_limit_ramp`). A Koopman law can also take its target as
+observables of the states or in lifted coordinates. The initial-condition plots of the System page show the target as a dashed red line.
+
+A controller belongs to its system and drives every trajectory of it to the same target. Feedback gives each trajectory its own
+control signal; they are computed several at a time, with the results of the one-by-one solve. An open-loop input
+is one signal for all ([NATIVE_SOLVER.md](architecture/NATIVE_SOLVER.md)).
+
+Below the plots stand the range of each state, the largest input $u^{\ast }(t)$ that following the target takes, and whether any
+input can follow it at all (`workflow/TargetMotion.hpp`).
+
+**Stability** linearises the controlled system on the target and reads its loop (`controller_loops`,
+[LINEAR_SYSTEMS_TOOLKIT.md](architecture/LINEAR_SYSTEMS_TOOLKIT.md)) whenever the tab is opened with other settings. A fixed target gives one loop. A
+moving target gives 41 loops over the part of the run in which it does something new, and the line above the plots names the smallest
+margins and when they occur. These are margins of the frozen loop at each time; they do not prove that the moving loop is stable.
 
 The **Control** page changes its entire configuration surface with the selected
 control law. Prescribed waveform and random-pulse inputs are open-loop and
@@ -159,8 +287,7 @@ per-family horizontal scrollbars.
 Scientific canvases are painted as complete off-screen frames and presented in
 one copy, so parameter scrolling does not expose an intermediate cleared
 window. System/Control page changes use descendant compositing and suppress
-redundant visibility repaints; the independent Solver and execution region is
-not erased during the transition. Dropdown-list faces use the same
+redundant visibility repaints. Dropdown-list faces use the same
 blue-and-black ornamental treatment as the scientific scrollbar while
 retaining native popup, keyboard, focus, and accessibility behavior.
 
@@ -212,6 +339,7 @@ hierarchy.
      six standard deviations.
    - `sphere`: an isotropic shell or annulus about a supplied center.
    - `ellipsoid`: an axis-scaled shell or annulus about a supplied center.
+   - `curve`: points along a line, circle, ellipse or star by a probability law, as drawn with **+ Cluster**.
 
    These modes retain the useful continuous-state concepts from the earlier
    MATLAB research suite without copying its implementation. Poisson sampling
@@ -278,14 +406,12 @@ hierarchy.
      planned signal; its right side edits component frequencies, amplitudes,
      phases, offset, coordinate convention, and active window. It never creates
      a target object or target-history array.
-   - **LQR** exposes only `A`, `B`, `Q`, and `R`. Explicit row-major `A` and `B`
-     are accepted; leaving them absent preserves the system-derived
-     linearization and input matrix.
+   - **LQR** exposes `A`, `B`, `Q`, `R` and the fixed point to hold. Explicit row-major `A` and `B`
+     are accepted; without them the system is linearised at that fixed point.
    - **KLQR/KMPC** expose the KROM, `B_Psi` method, `Q`, `R`, and the applicable
      predictive settings.
-   - **Feedback target workspace** selects a fixed point, an archived trajectory,
-     a kinematic waveform, or a compatible canonical preset. It is absent for
-     prescribed inputs.
+   - **Feedback target workspace** selects a fixed point, sine waves, a formula in t,
+     an archived trajectory, or a named target. It is absent for prescribed inputs.
 
    Every Riccati controller accepts scalar, diagonal-vector, or full-matrix Q
    and R. KLQR/KMPC expose the KROM and `exact`, `constant`, or `bilinear`
@@ -370,7 +496,7 @@ difference step, and SVD tolerance. It cannot mutate the input spectrum.
 
 KROM extraction and control-map regression also have structured native
 editors. **Select modes…** reads the source KROM spectrum, supports extended
-multi-selection and conjugate-partner completion, shows inherited ancestral
+multi-selection, always takes complex eigenvalues in conjugate pairs, shows inherited ancestral
 mode IDs, and submits local zero-based indices to the independent extraction
 service. **Configure…** beside control regression filters candidate KROMs by
 system and exposes the regression algorithms independently. The constant map
@@ -533,7 +659,8 @@ ordered stages and edit their settings:
   finite discrete Gramian, a finite continuous Gramian, or the continuous
   infinite-horizon Gramian. The last form is accepted only for a strictly
   stable lifted generator.
-- **Extract KROM** accepts zero-based `selected_modes`. It copies the selected
+- **Extract KROM** accepts zero-based `selected_modes`; the conjugate of a complex
+  eigenvalue is added. It copies the selected
   eigenvalues/eigenfunctions, compatible reconstruction columns, constant-map
   rows, and bilinear principal blocks into a new immutable archive. The new
   KROM embeds its fully resolved dynamical-system configuration and is loaded
@@ -770,8 +897,8 @@ consulted, and no delay/Hankel transform is constructed by this stage.
 The model and its candidate eigenfunctions are
 
 $$z=P^T\Theta(q),\qquad z_{k+1}\approx Az_k+Bu_k,$$
-$$\psi_j(q)=\sum_\alpha L_{j\alpha}
- \prod_i\left(\frac{q_i-center_i}{scale_i}\right)^{\alpha_i}.$$
+
+$$\psi_j(q)=\sum_\alpha L_{j\alpha} \prod_i\left(\frac{q_i-center_i}{scale_i}\right)^{\alpha_i}.$$
 
 L=W^-1 P^T as for DMDc, but now its columns index monomials. Modes reconstruct
 dictionary features, not directly physical coordinates. `predictEdmdControl`

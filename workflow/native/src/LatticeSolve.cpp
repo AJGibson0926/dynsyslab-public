@@ -261,6 +261,12 @@ SolveResult executeLatticeSolve(
         if (execution) {
             local.limits = execution->limits;
             local.cancellation = execution->cancellation;
+            local.trajectoryHeartbeat = [execution, index, count](auto event) {
+                if (!execution->trajectoryHeartbeat) return;
+                event.trajectory = index;
+                event.trajectoryCount = count;
+                execution->trajectoryHeartbeat(event);
+            };
             local.progress = [execution, index, count](dynsyslab::core::ExecutionProgress event) {
                 event.fraction = (index + event.fraction) / count;
                 event.completed = index;

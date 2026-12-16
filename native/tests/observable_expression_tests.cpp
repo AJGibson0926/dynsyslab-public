@@ -13,6 +13,21 @@
 using namespace dynsyslab::core;
 void check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
 void close(double a,double b,double tolerance=1e-11){check(std::abs(a-b)<=tolerance*std::max({1.,std::abs(a),std::abs(b)}),"derivative mismatch");}
+// The compiled form agrees with evaluating each expression on its own, for elementary operations, sums and special functions.
+void checkCompiledExpressions() {
+    std::vector<AnalyticExpression> all;
+    for(const auto& text:{"exp(-(r-1)^2)*sin(3*v)+log(r)*v^3","tanh(r*v)/(1+r^2)","sech(v)^2*cos(r)","sum(k,1,6,sin(k*v)/k^2)","ellipk(r/4)+r^(-3.5)"}) {
+        all.push_back(AnalyticExpression::parse(text,{"r","v"}));
+        all.push_back(all.back().derivative(1));
+    }
+    const auto compiled=AnalyticExpression::compiled(all);
+    for(const double r:{.6,1.4,2.2})for(const double v:{-.7,0.,.35}) {
+        const double x[]{r,v};
+        std::vector<double> values(all.size());
+        compiled(x,values.data());
+        for(std::size_t k=0;k<all.size();++k)close(values[k],all[k].evaluate(x),1e-14);
+    }
+}
 void checkForceKoopmanCoordinates() {
     // A plumbing fixture, not a claim that a force is itself an eigenfunction.
     for (const auto& item : std::vector<std::pair<std::string,std::string>>{
@@ -41,7 +56,19 @@ void checkForceKoopmanCoordinates() {
               "KROM archive lost force/torque units");
     }
 }
+// Unary minus binds looser than ^, as in mathematics: -x^2 = -(x^2), exp(-x^2) is a Gaussian, 2^-1 = 0.5.
+void checkUnaryMinusPrecedence() {
+    const double x[]{2.};
+    close(AnalyticExpression::parse("-x^2/2+x^4/4",{"x"}).evaluate(x),2.);
+    close(AnalyticExpression::parse("exp(-x^2)",{"x"}).evaluate(x),std::exp(-4.));
+    close(AnalyticExpression::parse("(-x)^2",{"x"}).evaluate(x),4.);
+    close(AnalyticExpression::parse("x^-1",{"x"}).evaluate(x),.5);
+    close(AnalyticExpression::parse("2*-x^2",{"x"}).evaluate(x),-8.);
+    close(AnalyticExpression::parse("x^(-x^2)",{"x"}).evaluate(x),std::pow(2.,-4.));
+}
 int main(){try{
+    checkUnaryMinusPrecedence();
+    checkCompiledExpressions();
     checkForceKoopmanCoordinates();
     const auto r=AnalyticExpression::state(2,0),v=AnalyticExpression::state(2,1);
     const std::vector<AnalyticExpression> oscillator{v,-r};

@@ -88,6 +88,12 @@ int main(int argc,char** argv) {
             const auto previous=archive.at("previous_applied_input").doubles();
             const auto ticks=archive.at("estimator_time").doubles();
             check(ticks.size()==2401&&truth.size()==1202,"Observer clock coupled to output/adaptive steps");
+            // the estimator's own account of its accuracy (EstimatorAccuracy.hpp): x on its clock, x_hat - x, diag(C P C^T)
+            const auto sampled=archive.at("estimator_true_state").doubles(),error=archive.at("estimation_error").doubles();
+            check(sampled.size()==estimate.size()&&error.size()==estimate.size()
+                  &&std::abs(error.back()-(estimate.back()-sampled.back()))<1e-15,"estimation error is x_hat - x on the estimator clock");
+            const auto variance=archive.at("state_estimate_variance").doubles();
+            check(variance.size()==2&&variance[0]>0&&variance[1]>0,"the design's variance of each decoded state");
             check(command[0]==0&&previous[0]==0,"Observer initialized with truth");
             for(std::size_t k=1;k<ticks.size();++k) {
                 check(previous[k]==applied[k-1],"Estimator did not receive applied input");
@@ -173,6 +179,16 @@ int main(int argc,char** argv) {
         const auto bdfResult=w::executeJob(bdf,root);
         check(c::readNpz(bdfResult.archives[0]).at("estimator_time").doubles().size()==9,
             "BDF repeated or skipped observer samples");
+        // The engine chooses the integrator when the job does not: BDF for a law in the right-hand side, RK45 for a held input.
+        auto automatic=request;automatic.at("label")="klqr-automatic";automatic.at("time").at("stop")=.04;
+        automatic.at("solver")=c::json::parse(R"({"method":"automatic"})");
+        automatic.at("controller").at("settings").at("estimator")=c::json::Value();
+        automatic.at("controller").at("target")=c::json::parse(R"({"kind":"constant","state":[0,0]})");
+        const auto methodOf=[&](const c::json::Value& spec){
+            return c::json::parse(c::readNpz(w::executeJob(spec,root).archives[0]).at("metadata_json").string()).at("integration_method").string();};
+        check(methodOf(automatic)=="BDF","a continuous KLQR law should integrate with BDF");
+        automatic.at("solver")=c::json::parse(R"({"control_evaluation":"sampled","control_sample_time":0.005})");
+        check(methodOf(automatic)=="RK45","a held input should integrate with RK45");
         // Strong initial estimate forces clipping; restart independent streams.
         auto clipped=request;
         clipped.at("controller").at("settings").at("control_limit")=.01;

@@ -161,7 +161,7 @@ int sweepCommand(const Arguments& args) {
         return 0;
     }
     if (operation == "labels") {
-        // sweep labels <sweep>... [--runs LABEL] [--submit [--every 8] [--priority -10]]: label sidecars
+        // sweep labels <sweep>... [--runs LABEL] [--threads N] [--submit [--every 8] [--priority -10]]: label sidecars
         // for the colour modes, now or as low-priority queue jobs that follow the sweeps (SWEEP_COLOURING.md).
         std::vector<std::string> runs;
         if (const auto found = options.values.find("--runs"); found != options.values.end()) runs.push_back(found->second);
@@ -169,7 +169,7 @@ int sweepCommand(const Arguments& args) {
         if (options.submit)
             print("labels", dynsyslab::workflow::submitSweepLabels(root, options.operands, runs, options.count("--every", 8),
                 static_cast<int>(options.number("--priority", -10.0))));
-        else print("labels", dynsyslab::workflow::labelSweeps(root, options.operands, runs));
+        else print("labels", dynsyslab::workflow::labelSweeps(root, options.operands, runs, options.count("--threads", 1)));
         return 0;
     }
     if (operation == "clock") {

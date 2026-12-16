@@ -72,6 +72,7 @@ public:
     [[nodiscard]] std::optional<CampaignPlanRecord> plan(const std::string& id) const;
     [[nodiscard]] std::vector<CampaignPlanRecord> plans(std::size_t limit = 100) const;
     [[nodiscard]] std::vector<CampaignChunkRecord> chunks(const std::string& id) const;
+    [[nodiscard]] std::vector<std::string> chunkManifestPaths(const std::string& kind) const;
 
     // One transaction: the plan, its spec binding, every chunk record and every queue job. Returns
     // false, writing nothing, when the plan id is already registered (a concurrent or earlier submit).

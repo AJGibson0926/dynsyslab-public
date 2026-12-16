@@ -14,7 +14,7 @@ endfunction()
 
 set(_bin "${STAGE_DIR}/bin")
 foreach(_required DynSysLab.exe DynSysLabViewer.exe dynsyslab-cli.exe
-                  dynsyslab_foundation.dll dynsyslab_delay.dll dynsyslab_lattice.dll dynsyslab_pde.dll dynsyslab_linalg.dll
+                  dynsyslab_foundation.dll dynsyslab_delay.dll dynsyslab_lattice.dll dynsyslab_maps.dll dynsyslab_pde.dll dynsyslab_linalg.dll
                   dynsyslab_eigenfunctions.dll dynsyslab_identification.dll dynsyslab_observation.dll
                   dynsyslab_workflow.dll dynsyslab_workflow_c_api.dll dynsyslab_phase_space.dll DynSysLabViewerCli.exe)
   if(NOT EXISTS "${_bin}/${_required}")

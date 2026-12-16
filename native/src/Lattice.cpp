@@ -44,11 +44,16 @@ void requireBuffers(std::size_t sites, std::size_t sweeps,
 }
 
 void report(const ExecutionContext* execution, const char* model,
-            std::size_t sweep, std::size_t sweeps) {
+            std::size_t sweep, std::size_t sweeps,
+            const std::vector<double>& observations) {
     if (!execution || sweeps == 0) return;
     const std::size_t stride = std::max<std::size_t>(1, sweeps / 100);
-    if ((sweep + 1) % stride == 0 || sweep + 1 == sweeps)
-        execution->report({"lattice", std::string("Advanced ") + model,
+    if ((sweep + 1) % stride != 0 && sweep + 1 != sweeps) return;
+    static const std::vector<std::string> observableNames{"Order parameter", "Energy per site"};
+    if (execution->trajectoryHeartbeat)
+        execution->trajectoryHeartbeat({model, observableNames, 0, 1, sweep + 1,
+            2, sweep + 1 == sweeps, nullptr, observations.data()});
+    execution->report({"lattice", std::string("Advanced ") + model,
             static_cast<double>(sweep + 1) / sweeps, sweep + 1, sweeps});
 }
 
@@ -192,7 +197,7 @@ IsingResult runIsing2D(const IsingRequest& request,
             result.spins, request.size, request.coupling, request.field);
         result.observations[sweep * 2] = observation[0];
         result.observations[sweep * 2 + 1] = observation[1];
-        report(execution, "2-D Ising lattice", sweep, request.sweeps);
+        report(execution, "2-D Ising lattice", sweep, request.sweeps, result.observations);
         checkpoint(request.checkpoint, sweep, request.sweeps, result);
     }
     return result;
@@ -253,7 +258,7 @@ IsingResult runIsing3D(const IsingRequest& request,
             result.spins, request.size, request.coupling, request.field);
         result.observations[sweep * 2] = observation[0];
         result.observations[sweep * 2 + 1] = observation[1];
-        report(execution, "3-D Ising lattice", sweep, request.sweeps);
+        report(execution, "3-D Ising lattice", sweep, request.sweeps, result.observations);
         checkpoint(request.checkpoint, sweep, request.sweeps, result);
     }
     return result;
@@ -328,7 +333,7 @@ PottsResult runPotts2D(const PottsRequest& request,
             request.coupling, request.field);
         result.observations[sweep * 2] = observation[0];
         result.observations[sweep * 2 + 1] = observation[1];
-        report(execution, "2-D Potts lattice", sweep, request.sweeps);
+        report(execution, "2-D Potts lattice", sweep, request.sweeps, result.observations);
         checkpoint(request.checkpoint, sweep, request.sweeps, result);
     }
     return result;

@@ -106,6 +106,7 @@ public:
 
     ~ExtensionSystem() override { if (instance_ && api_.destroy) api_.destroy(instance_); }
     void resetRuntimeState() override { if (api_.reset) api_.reset(instance_); }
+    [[nodiscard]] bool hasRuntimeState() const override { return api_.reset != nullptr; }
     const SystemDescriptor& descriptor() const override { return descriptor_; }
     const SystemConfiguration& configuration() const override { return configuration_; }
     std::vector<double> initialState() const override {

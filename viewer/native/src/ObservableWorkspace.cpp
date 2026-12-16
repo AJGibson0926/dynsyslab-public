@@ -1,7 +1,9 @@
+#include "ArchiveSystem.hpp"
 #include "ObservablePayload.hpp"
 #include "dynsyslab_viewer/Backend.hpp"
 #include "dynsyslab_viewer/NativePayload.hpp"
 #include "HierarchyPayload.hpp"
+#include "LiveSolvePayload.hpp"
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
@@ -61,7 +63,7 @@ void appendObservablePayload(Payload& target, Payload source, const std::string&
 bool supportsObservableWorkspace(const CatalogItem& item) {
     return item.kind == "trajectory" || item.kind == "controlled_trajectory"
         || item.kind == "batch" || item.kind == "system_run" || item.kind == "cluster"
-        || item.kind == "forcing_campaign" || std::find(item.views.begin(), item.views.end(),
+        || item.kind == "forcing_campaign" || isLiveSolve(item) || std::find(item.views.begin(), item.views.end(),
             "observable_time") != item.views.end();
 }
 
@@ -76,7 +78,7 @@ Payload Backend::loadObservables(const std::vector<CatalogItem>& items,
         Figure combined;
         for (const auto& item : items) {
             try {
-                const auto phase = loadPayload(item, hierarchy(item) ? "ensemble_phase" : "phase").figures.front();
+                const auto phase = loadPayload(item, hierarchy(item) ? "ensemble_phase" : isLiveSolve(item) ? "document" : "phase").figures.front();
                 if (combined.traces.empty()) combined = phase;
                 else if (phase.coordinates == combined.coordinates) {
                     combined.traces.insert(combined.traces.end(), phase.traces.begin(), phase.traces.end());
@@ -93,8 +95,9 @@ Payload Backend::loadObservables(const std::vector<CatalogItem>& items,
         Payload payload;
         if (hierarchy(items[i])) payload = buildHierarchyPayload(items[i], "observable_workspace",
             config_.projectRoot, config_.archiveRoot, phaseDomain);
+        else if (isLiveSolve(items[i])) payload = buildLiveSolveObservables(items[i], config_.projectRoot, config_.archiveRoot, phaseDomain);
         else {
-            const auto source = resolveSource(items[i]);
+            const auto source = stateTrajectory(resolveSource(items[i]), config_.projectRoot, config_.archiveRoot);
             const auto record = dynsyslab::core::readNpz(source);
             const auto metadata = json::parse(record.metadataJson());
             payload = buildObservablePayload(source, "observable_workspace", record, metadata, phaseDomain);

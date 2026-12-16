@@ -160,7 +160,7 @@ std::optional<std::string> showKromValidationDialog(
         area.top+(area.bottom-area.top-height)/2,width,height,owner,nullptr,
         GetModuleHandleW(nullptr),&state);
     if(!state.window)return std::nullopt;dsl::theme::configureTitleBar(state.window);
-    EnableWindow(owner,FALSE);ShowWindow(state.window,SW_SHOW);UpdateWindow(state.window);
+    dsl::theme::beginModal(state.window, owner);ShowWindow(state.window,SW_SHOW);UpdateWindow(state.window);
     MSG event{};while(IsWindow(state.window)&&GetMessageW(&event,nullptr,0,0)>0)
         if(!IsDialogMessageW(state.window,&event)){TranslateMessage(&event);DispatchMessageW(&event);}
     EnableWindow(owner,TRUE);SetForegroundWindow(owner);return state.output;

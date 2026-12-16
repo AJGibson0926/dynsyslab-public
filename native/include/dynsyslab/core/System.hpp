@@ -94,6 +94,8 @@ class ODESystem {
 public:
     virtual ~ODESystem() = default;
     virtual void resetRuntimeState() {}
+    // Whether the equations depend on what this instance went through (what resetRuntimeState clears).
+    [[nodiscard]] virtual bool hasRuntimeState() const { return false; }
     [[nodiscard]] virtual const SystemDescriptor& descriptor() const = 0;
     [[nodiscard]] virtual const SystemConfiguration& configuration() const = 0;
     [[nodiscard]] CoordinateScaling coordinates() const;

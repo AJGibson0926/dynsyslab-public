@@ -25,6 +25,8 @@ struct PackedSweepMetadata {
     std::filesystem::path path;
     SweepChunkRecord record;
     std::string sha256;
+    std::uint64_t bytes{};
+    std::int64_t modifiedUnixNanoseconds{};
 };
 std::vector<PackedSweepMetadata> readPackedSweepMetadata(
     const std::filesystem::path& status);

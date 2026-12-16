@@ -149,7 +149,7 @@ const std::pair<const char*, const char*> kSettings[] = {
      "binned_defect dataset_role history:b horizons krom retain_validation_pointer:b segments start:n stop:n "
      "validation_delta_t:n windows"},
     {"krom_extract",
-     "eigenfunction_representation interpolation_domain interpolation_method krom mode_selection reconstructions "
+     "eigenfunction_representation interpolation_domain interpolation_method krom lattice_members mode_selection reconstructions "
      "refit_reconstructions selected_modes"},
     {"krom_readout",
      "readouts"},
@@ -226,11 +226,11 @@ const std::pair<const char*, const char*> kSettings[] = {
     {"state_readout",
      "equilibrium:l mode:s neighbors:n ridge:n scales training"},
     {"controller_loops",
-     "controller frequency_points:n initial_state:l root_locus:b root_locus_gains:l solver state:l step_responses times:l"},
+     "controller frequency_points:n initial_state:l root_locus:b root_locus_gains:l solver state:l step_responses system times"},
     {"controller_floquet",
      "controller initial_state:l period:n samples_per_period:n solver start:n"},
     {"tracking_prediction",
-     "bound:b certificate:b certificate_domain certificate_step:n controller directions:n disturbance:n history_loop_stride:n initial_radius:n initial_state:l kroms:l output:n path:b settle:n solver "
+     "bound:b certificate:b certificate_domain certificate_period:n certificate_step:n controller directions:n disturbance:n history_loop_stride:n initial_radius:n initial_state:l kroms:l output:n path:b settle:n solver "
      "state_scale:l time tolerance:n tube:b"},
 };
 

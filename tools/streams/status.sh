@@ -6,7 +6,7 @@ cd "$MAIN"
 printf '%-18s %6s %6s %6s  %-28s %s\n' stream ahead behind dirty "last build" size
 for wt in "$WT_ROOT"/stream-*; do
   [ -d "$wt" ] || continue
-  name=${wt##*/stream-}
+  branch=$(git -C "$wt" branch --show-current); name=${branch#stream/}   # a reused worktree holds its new stream
   ahead=$(git rev-list --count "main..stream/$name" 2>/dev/null)
   behind=$(git rev-list --count "stream/$name..main" 2>/dev/null)
   dirty=$(git -C "$wt" status --porcelain --untracked-files=no | wc -l)

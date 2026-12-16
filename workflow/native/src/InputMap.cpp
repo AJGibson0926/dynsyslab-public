@@ -54,7 +54,9 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 
 namespace dynsyslab::workflow::postprocess_detail {
@@ -240,6 +242,32 @@ json::Value::Object coordinateRegression(c::KoopmanModel& model, const std::vect
             {"relative_residual_by_mode", json::Value(std::move(perMode))}};
 }
 
+// Least squares weighs a sample by the size of psi, and far from rest an eigenfunction can grow without a practical bound (the
+// bubble's passes 1e60 near twice its rest radius). Samples 1e12 times the typical one leave the others below rounding.
+void requireComparableSizes(const c::KoopmanModel& model, const std::vector<double>& states) {
+    const std::size_t dimension = model.stateDimension(), count = states.size() / dimension;
+    const char* advice = " on these runs. Restrict the states used (state_window), or use a run with a gentler input";
+    std::vector<double> sizes(count);
+    for (std::size_t k = 0; k < count; ++k) {
+        std::vector<std::complex<double>> psi;
+        try { psi = model.evaluate(states.data() + k * dimension); } catch (const std::runtime_error&) {}
+        double size = psi.empty() ? std::numeric_limits<double>::infinity() : 0;
+        for (const auto& z : psi) size = std::isfinite(std::abs(z)) ? std::max(size, std::abs(z)) : std::numeric_limits<double>::infinity();
+        if (!std::isfinite(size)) throw std::invalid_argument(std::string("input_map: the eigenfunctions are not finite everywhere") + advice);
+        sizes[k] = size;
+    }
+    if (sizes.empty()) return;
+    const double largest = *std::max_element(sizes.begin(), sizes.end());
+    std::nth_element(sizes.begin(), sizes.begin() + std::ptrdiff_t(count / 2), sizes.end());
+    if (largest > 1e12 * sizes[count / 2]) {
+        std::ostringstream text;
+        text.precision(2);
+        text << "input_map: an eigenfunction reaches " << largest << ", against " << sizes[count / 2] << " at a typical sample, so a few samples would decide the map"
+             << advice;
+        throw std::invalid_argument(text.str());
+    }
+}
+
 json::Value::Object stateRegression(c::KoopmanModel& model, const std::vector<std::filesystem::path>& sources,
                                     const json::Value& settings, const std::string& representation,
                                     const std::string& fit, const std::string& mapName) {
@@ -303,6 +331,7 @@ json::Value::Object stateRegression(c::KoopmanModel& model, const std::vector<st
         }
         if (data.empty()) throw std::invalid_argument("input_map fit_start/state_window keeps no forced samples");
     }
+    requireComparableSizes(model, states);
     const double ridge = settings.at("ridge").number(0.0);
     const std::size_t dimension = loaded.front().dimension(), count = states.size() / dimension;
     double relative = 0;

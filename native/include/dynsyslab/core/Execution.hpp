@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace dynsyslab::core {
 
@@ -43,11 +44,27 @@ public:
         : std::runtime_error(message) {}
 };
 
+// Borrowed view over the accepted samples of one trajectory. The callback may
+// use the arrays only until it returns. No sample copies are made by the integrator.
+struct TrajectoryHeartbeat {
+    std::string_view system;
+    const std::vector<std::string>& stateNames;
+    std::size_t trajectory;
+    std::size_t trajectoryCount;
+    std::size_t samples;
+    std::size_t dimension;
+    bool complete;
+    const double* time;
+    const double* states;
+    std::size_t run = 0;   // the position of its system in a job of several (solve_set)
+};
+
 class ExecutionContext {
 public:
     ExecutionLimits limits;
     CancellationProbe cancellation;
     ExecutionProgressCallback progress;
+    std::function<void(const TrajectoryHeartbeat&)> trajectoryHeartbeat;
 
     [[nodiscard]] bool cancelled() const {
         return cancellation && cancellation();

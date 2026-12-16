@@ -1,7 +1,7 @@
 #include "PlotColorbar.hpp"
 
 #include "DomainColor.hpp"
-#include "MathTextDrawing.hpp"
+#include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "PlotHeatmap.hpp"
 #include "PlotHeatmapBands.hpp"
 #include "PlotSeries.hpp"
@@ -16,9 +16,18 @@ namespace dsl {
 namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr float kReserve = 74.0f;  // bar, gap and tick labels
+constexpr float kBeside = 24.0f;   // a banded bar's label, set along it
 
 bool domainEncoded(const Trace& trace) {
-    return trace.encoding == "domain-color" || trace.encoding == "slice-domain-color";
+    return trace.encoding == "domain-color" || trace.encoding == "slice-domain-color" || trace.encoding == "phase";
+}
+bool banded(const Figure& figure) {   // a contoured range: its label runs along the bar, whose ends are pointed
+    return std::any_of(figure.traces.begin(), figure.traces.end(), [](const auto& t) { return t.heatmap && t.colorBands > 1; });
+}
+// The colour of an argument in the map of the figure's phase trace.
+Gdiplus::Color phaseColor(const Figure& figure, double phase) {
+    for (const auto& trace : figure.traces) if (trace.encoding == "phase") return heatmapColor(trace, (phase + kPi) / (2 * kPi));
+    return domainColor(phase);
 }
 std::wstring number(double value) {
     wchar_t text[32]{};
@@ -28,6 +37,7 @@ std::wstring number(double value) {
 }  // namespace
 
 std::optional<PlotColorbar> plotColorbar(const Figure& figure) {
+    if (!figure.colorKey) return std::nullopt;
     for (const auto& trace : figure.traces)
         if (domainEncoded(trace))
             return PlotColorbar{PlotColorbar::Kind::phase, -kPi, kPi,
@@ -50,7 +60,9 @@ std::optional<PlotColorbar> plotColorbar(const Figure& figure) {
 }
 
 float plotColorbarReserve(const Figure& figure) {
-    return figure.kind != "krom_spectrum" && plotColorbar(figure) ? kReserve : 0.0f;
+    // A spectrum keeps the room of its pseudospectrum's banded bar when that is off: the square is the same size either way.
+    if (figure.kind == "spectrum") return kReserve + kBeside;
+    return figure.kind != "krom_spectrum" && plotColorbar(figure) ? kReserve + (banded(figure) ? kBeside : 0.0f) : 0.0f;
 }
 float plotColorbarReserveBelow(const Figure& figure) {
     return figure.kind == "krom_spectrum" && plotColorbar(figure) ? 62.0f : 0.0f;
@@ -79,6 +91,21 @@ void drawColorbarBelow(Gdiplus::Graphics& graphics, const PlotColorbar& bar, con
 }
 }  // namespace
 
+void drawPhaseKey(Gdiplus::Graphics& graphics, const Figure& of, const Gdiplus::RectF& area, const theme::Fonts& fonts) {
+    const auto text = [&](const char* label, float x, float width, Gdiplus::StringAlignment align) {
+        drawMathText(graphics, wide(scientificMathLabel(label)), {x, area.Y, width, area.Height}, fonts.caption, theme::plotMuted, align);
+    };
+    const float unit = area.Width / 10, left = area.X + 4 * unit, width = 3.5f * unit;
+    text("\\arg\\,\\psi:", area.X, 3 * unit, Gdiplus::StringAlignmentFar);
+    text("-\\pi", area.X + 3 * unit, 0.9f * unit, Gdiplus::StringAlignmentFar);
+    text("\\pi", left + width + 0.1f * unit, unit, Gdiplus::StringAlignmentNear);
+    constexpr int slices = 128;
+    for (int i = 0; i < slices; ++i) {
+        Gdiplus::SolidBrush brush(phaseColor(of, -kPi + 2 * kPi * (i + 0.5) / slices));
+        graphics.FillRectangle(&brush, left + width * float(i) / slices, area.Y + 0.4f * area.Height, width / slices + 0.5f, 0.4f * area.Height);
+    }
+}
+
 void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const Gdiplus::RectF& plot,
                       const theme::Fonts& fonts) {
     const auto bar = plotColorbar(figure);
@@ -86,7 +113,9 @@ void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const G
     if (figure.kind == "krom_spectrum") { drawColorbarBelow(graphics, *bar, plot, fonts); return; }
     const float scale = scientificTextScale(fonts.body);
     const float x = plot.GetRight() + 12 * scale, width = 12 * scale;
-    const float top = plot.Y + 18 * scale, height = std::max(1.0f, plot.Height - 18 * scale);
+    const bool pointed = bar->kind == PlotColorbar::Kind::scalar && banded(figure);
+    const float tip = pointed ? 11 * scale : 0;
+    const float top = plot.Y + (pointed ? tip : 18 * scale), height = std::max(1.0f, plot.Height - (pointed ? 2 * tip : 18 * scale));
     const auto valueScale = scalesColorValues(figure) ? resolveValueScale(figure) : ValueScale{};
     const bool logScale = bar->kind == PlotColorbar::Kind::scalar && valueScale.kind != ValueScaleKind::linear;
     const double lower = logScale ? valueScale.forward(bar->low) : bar->low;
@@ -97,7 +126,7 @@ void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const G
     constexpr int slices = 128;
     for (int i = 0; i < slices; ++i) {  // bottom = low, top = high
         const double fraction = (i + 0.5) / slices;
-        const auto color = bar->kind == PlotColorbar::Kind::phase ? domainColor(lower + (upper - lower) * fraction)
+        const auto color = bar->kind == PlotColorbar::Kind::phase ? phaseColor(figure, lower + (upper - lower) * fraction)
                          : bar->kind == PlotColorbar::Kind::time ? trajectoryTimeColor(fraction)
                          : heat ? heatmapColor(*heat, fraction) : theme::heatColor(fraction);
         Gdiplus::SolidBrush brush(color);
@@ -105,6 +134,20 @@ void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const G
     }
     Gdiplus::Pen outline(theme::color(theme::plotBorder), 1.0f);
     graphics.DrawRectangle(&outline, x, top, width, height);
+    if (pointed && heat) {   // values beyond the range take the end colours
+        for (const bool upper : {false, true}) {
+            const float edge = upper ? top : top + height, point = upper ? edge - tip : edge + tip;
+            const Gdiplus::PointF end[3] = {{x, edge}, {x + width, edge}, {x + width / 2, point}};
+            Gdiplus::SolidBrush brush(heatmapColor(*heat, upper ? 1.0 : 0.0));
+            graphics.FillPolygon(&brush, end, 3);
+            graphics.DrawLine(&outline, end[0], end[2]); graphics.DrawLine(&outline, end[1], end[2]);
+        }
+        const auto state = graphics.Save();
+        graphics.TranslateTransform(x + (kReserve - 8) * scale, plot.GetBottom());
+        graphics.RotateTransform(-90.0f);
+        drawMathText(graphics, wide(scientificMathLabel(bar->label)), {0, 0, plot.Height, 22 * scale}, fonts.caption, theme::plotText, Gdiplus::StringAlignmentCenter);
+        graphics.Restore(state);
+    }
     const auto tick = [&](double fraction, const std::wstring& text) {
         const float y = top + height * float(1.0 - fraction);
         graphics.DrawLine(&outline, x + width, y, x + width + 3 * scale, y);
@@ -129,7 +172,7 @@ void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const G
         }
         else for (const double fraction : {0.0, 0.5, 1.0}) tick(fraction, number(valueAt(fraction)));
     }
-    if (!bar->label.empty())  // what the colours mean, above the bar
+    if (!bar->label.empty() && !pointed)  // what the colours mean, above the bar
         drawMathText(graphics, wide(scientificMathLabel(bar->label)),
                      {x - 4 * scale, plot.Y - 4 * scale, (kReserve + 8) * scale, 20 * scale}, fonts.caption,
                      theme::plotMuted);

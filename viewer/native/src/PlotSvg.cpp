@@ -127,7 +127,7 @@ namespace {
 struct SvgLegendEntry { std::string label, plain, color, style; };
 std::vector<SvgLegendEntry> svgLegendEntries(const Figure& figure) {
     std::vector<SvgLegendEntry> entries;
-    for (const auto t : legendTraces(figure)) {
+    for (const auto t : legendTraces(figure, false)) {
         if (entries.size() == 8) break;
         const auto& trace = figure.traces[t];
         entries.push_back({trace.label, plainLabel(trace.label), exportColor(trace, t),
@@ -231,16 +231,18 @@ std::string figureSvgBody(const Figure& figure, double left, double top, double 
             << "\" y2=\"" << number(plotTop + plotHeight) << "\" stroke=\"#E5E5E5\"/><text x=\"" << number(sx(tick))
             << "\" y=\"" << number(plotTop + plotHeight + 16 * k) << "\" text-anchor=\"middle\" font-size=\"" << font(11) << "\">"
             << number(tick) << "</text>";
+    const auto ink = [&](bool onRight) { return onRight ? right ? right->color : std::string{} : figure.yColor; };
+    const auto fill = [&](bool onRight) { const auto color = ink(onRight); return color.empty() ? std::string{} : "\" fill=\"" + color; };
     const auto yTick = [&](double at, const std::string& text, bool onRight) {
         out << "<line x1=\"" << number(plotLeft) << "\" x2=\"" << number(plotLeft + plotWidth) << "\" y1=\""
             << number(sy(at)) << "\" y2=\"" << number(sy(at)) << "\" stroke=\"#E5E5E5\"/><text x=\""
             << number(onRight ? plotLeft + plotWidth + 6 : plotLeft - 6) << "\" y=\"" << number(sy(at) + 4 * k)
-            << "\" text-anchor=\"" << (onRight ? "start" : "end") << "\" font-size=\"" << font(11) << "\">" << text << "</text>";
+            << "\" text-anchor=\"" << (onRight ? "start" : "end") << "\" font-size=\"" << font(11) << fill(onRight) << "\">" << text << "</text>";
     };
     const auto yTitle = [&](const std::string& text, double low, double high, bool onRight) {
         if (text.empty()) return;
         out << "<text transform=\"translate(" << number(onRight ? plotLeft + plotWidth + 52 * k : left + 16 * k) << ' '
-            << number((sy(low) + sy(high)) / 2) << ") rotate(-90)\" text-anchor=\"middle\" font-size=\"" << font(12) << "\">"
+            << number((sy(low) + sy(high)) / 2) << ") rotate(-90)\" text-anchor=\"middle\" font-size=\"" << font(12) << fill(onRight) << "\">"
             << label(text) << "</text>";
     };
     if (banded) {  // stacked axes: each band its own ticks, in its own units
@@ -254,8 +256,13 @@ std::string figureSvgBody(const Figure& figure, double left, double top, double 
         for (const double tick : niceTicks(y0, y1)) {
             const double value = figure.kind == "three_d" ? tick : scale.inverse(tick);
             yTick(tick, number(value), false);
-            if (right) out << "<text x=\"" << number(plotLeft + plotWidth + 6) << "\" y=\"" << number(sy(tick) + 4 * k)
-                           << "\" font-size=\"" << font(11) << "\">" << number((value - right->offset) / right->scale) << "</text>";
+        }
+        if (right) for (const double value : niceTicks((y0 - right->offset) / right->scale, (y1 - right->offset) / right->scale)) {   // round in its own units
+            const double at = right->offset + right->scale * value;
+            out << "<line x1=\"" << number(plotLeft + plotWidth - 5) << "\" x2=\"" << number(plotLeft + plotWidth) << "\" y1=\"" << number(sy(at))
+                << "\" y2=\"" << number(sy(at)) << "\" stroke=\"" << (ink(true).empty() ? "#555555" : ink(true)) << "\"/><text x=\""
+                << number(plotLeft + plotWidth + 6) << "\" y=\"" << number(sy(at) + 4 * k) << "\" font-size=\"" << font(11) << fill(true) << "\">"
+                << number(value) << "</text>";
         }
         yTitle(figure.yLabel, y0, y1, false);
         if (right) yTitle(right->label, y0, y1, true);

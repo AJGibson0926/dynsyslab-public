@@ -7,7 +7,10 @@
 //  "amplitude_range":[A0, A1], "initial_step":dA, "levels":10, "settle_periods":2000, "parameter_tolerance":1e-13,
 //  "orbit_tolerance":1e-11, "start_period":1, "shooting":"single", "max_newton_iterations":40}
 // The driver amplitude is the bifurcation parameter, followed from amplitude_range[0] toward amplitude_range[1] (downward
-// when the second is smaller). start_period > 1 follows a window's attracting orbit and its cascade; "shooting":"multiple"
+// when the second is smaller). "parameter":"<name>" makes a system parameter the bifurcation parameter instead (the system is
+// rebuilt at each value; e.g. the pendulum's bias_torque_n_m, a Josephson junction's bias current), its interval given as
+// "parameter_range" (or amplitude_range) and the driver amplitude held fixed; each flip then reports "parameter_value" and
+// no "amplitude". start_period > 1 follows a window's attracting orbit and its cascade; "shooting":"multiple"
 // solves orbits by multiple shooting (ForcedOrbitShooting.hpp), which keeps deep levels accurate. Levels found are kept when
 // a deeper one fails; "stop" gives the reason, amplitude and period where the search ended. Returns dynsyslab.flip-cascade/v1: per flip the period that loses
 // stability, the amplitude A_k, the multipliers and the determinant of D P^p (check: e^{p T tr} for constant divergence),
@@ -23,7 +26,9 @@
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <memory>
 #include <stdexcept>
+#include <string>
 
 namespace dynsyslab::workflow {
 namespace c = dynsyslab::core;
@@ -33,6 +38,13 @@ namespace {
 json::Value numbers(const std::vector<double>& v) {
     json::Value::Array a;
     for (const double x : v) a.emplace_back(x);
+    return a;
+}
+
+// The orbit's points in time order (the input of a bifurcation prediction, core/BifurcationPrediction.hpp).
+json::Value cycle(const c::ForcedOrbit& o) {
+    json::Value::Array a;
+    for (const auto& point : o.points) a.push_back(numbers(point));
     return a;
 }
 
@@ -66,7 +78,7 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
     // undriven, so its rhs() and jacobian() are the autonomous field and no configured physical driver leaks in.
     const c::SinusoidalDriver drive{driver.at("amplitude").number(), driver.at("frequency_hz").number(),
                                     driver.at("phase_radians").number(0)};
-    const auto system = c::createSystem(config);
+    const std::shared_ptr<const c::ODESystem> system = c::createSystem(config);
 
     c::StroboscopicSettings settings;
     settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
@@ -75,8 +87,31 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
     for (const auto& x : request.at("initial_state").array()) start.push_back(x.number());
     if (start.size() != system->descriptor().stateDimension) throw std::invalid_argument("flip_cascade: initial_state dimension");
 
-    const auto& range = request.at("amplitude_range").array();
-    if (range.size() != 2) throw std::invalid_argument("flip_cascade: amplitude_range must be [start, end]");
+    // The bifurcation parameter: the driver amplitude (default) or a named system parameter.
+    const std::string parameter = request.at("parameter").string("driver_amplitude");
+    const bool amplitude = parameter == "driver_amplitude";
+    const auto& range = (request.at("parameter_range").isNull() ? request.at("amplitude_range") : request.at("parameter_range")).array();
+    if (range.size() != 2) throw std::invalid_argument("flip_cascade: parameter_range (amplitude_range) must be [start, end]");
+    c::DrivenFamily family;
+    if (amplitude) {
+        family = [system, drive](double a) { auto d = drive; d.amplitude = a; return std::make_pair(system, d); };
+    } else {
+        // One system per parameter value; the last is kept, since the search asks for the same value many times running.
+        auto last = std::make_shared<std::pair<double, std::shared_ptr<const c::ODESystem>>>(std::numeric_limits<double>::quiet_NaN(), nullptr);
+        family = [config, parameter, drive, last](double mu) {
+            if (!(last->first == mu)) {
+                auto at = config;
+                at.parameters[parameter] = mu;
+                *last = {mu, std::shared_ptr<const c::ODESystem>(c::createSystem(at))};
+            }
+            return std::make_pair(last->second, drive);
+        };
+        // A name the system does not use would leave the field unchanged: refuse it rather than report no flips.
+        std::vector<double> f0(start.size()), f1(start.size());
+        family(range[0].number()).first->rhs(0.0, start.data(), f0.data());
+        family(range[1].number()).first->rhs(0.0, start.data(), f1.data());
+        if (f0 == f1) throw std::invalid_argument("flip_cascade: the field does not depend on parameter " + parameter);
+    }
     c::FlipCascadeOptions options;
     options.amplitudeStart = range[0].number();
     options.amplitudeEnd = range[1].number();
@@ -93,7 +128,7 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
     if (options.startPeriod < 1 || options.startPeriod > 4096) throw std::invalid_argument("flip_cascade: start_period out of range");
     if (options.levels < 1 || options.levels > 16) throw std::invalid_argument("flip_cascade: levels must lie in 1..16");
 
-    const auto report = c::flipCascadeReport(*system, drive, settings, start, options);
+    const auto report = c::flipCascadeReport(family, settings, start, options);
     const auto& flips = report.flips;
     json::Value::Array out, deltas, alphas, alphasMax;
     std::vector<double> split, splitMax;
@@ -104,13 +139,15 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
         split.push_back(splitting(f.orbit, settings, false));
         splitMax.push_back(splitting(f.orbit, settings, true));
         json::Value::Object row{{"period", double(f.period)},
-                                {"amplitude", f.amplitude},
+                                {"parameter_value", f.amplitude},
                                 {"multipliers", multipliers},
                                 {"determinant", det.real()},
                                 {"residual", f.orbit.residual},
                                 {"newton_iterations", double(f.orbit.iterations)},
                                 {"state", numbers(f.orbit.points.front())},
+                                {"cycle", cycle(f.orbit)},
                                 {"flip_vector", numbers(f.flipVector)}};
+        if (amplitude) row["amplitude"] = f.amplitude;
         if (std::isfinite(split.back())) { row["splitting_min"] = split.back(); row["splitting_max"] = splitMax.back(); }
         out.push_back(row);
     }
@@ -123,10 +160,11 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
         }
     json::Value::Object stop;
     stop["reason"] = report.stopReason;
-    stop["amplitude"] = report.stoppedAt;
+    stop[amplitude ? "amplitude" : "parameter_value"] = report.stoppedAt;
     stop["period"] = double(report.stoppedPeriod);
     return json::Value::Object{{"schema", "dynsyslab.flip-cascade/v1"},
                                {"system", system->descriptor().identifier},
+                               {"parameter", parameter},
                                {"steps_per_period", double(settings.stepsPerPeriod)},
                                {"flips", out},
                                {"delta_ratios", deltas},

@@ -93,6 +93,8 @@ LeaseInputs sweepLeaseInputs(const json::Value& job, const fs::path& archiveRoot
     std::vector<std::string> keys;
     for (const auto& orbit : orbits) keys.push_back(orbit.orbitKey);
     for (auto& [key, record] : index.find(keys)) chosen.emplace(key, std::move(record));
+    if (!keys.empty() && std::all_of(keys.begin(), keys.end(), [&](const auto& key) { return chosen.count(key); }))
+        return {{}, {}, true};
     if (context.settings.continuation) {
         // Match the continuation step in SweepChunk: an ordinary point starts at its
         // predecessor. Only a line joining an existing branch starts at the origin.
@@ -196,8 +198,9 @@ json::Value publishRemoteChunk(const fs::path& archiveRoot, const PublishRequest
         std::vector<std::string> keys;
         for (const auto& orbit : detail::sweepOrbits(resolved, context, first, count)) keys.push_back(orbit.orbitKey);
         const auto known = core::SweepPointIndex(database(archiveRoot)).find(keys);
-        if (known.size() != keys.size())
-            throw std::invalid_argument("no archive was uploaded but " + std::to_string(keys.size() - known.size())
+        const auto absent = std::count_if(keys.begin(), keys.end(), [&](const auto& key) { return !known.count(key); });
+        if (absent)
+            throw std::invalid_argument("no archive was uploaded but " + std::to_string(absent)
                                         + " orbits of the chunk are unknown");
     }
     // The local publication path: the chunk finds its archive and records it (no recomputation).

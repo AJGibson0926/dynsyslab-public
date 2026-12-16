@@ -123,6 +123,7 @@ PrescribedControl waveform(const json::Value& settings,
     if (!std::isfinite(offset)) throw std::invalid_argument("waveform offset must be finite");
     constexpr double twoPi = 6.283185307179586476925286766559;
     PrescribedControl result;
+    result.shared = true;
     result.law = [frequencies = std::move(frequencies), amplitudes = std::move(amplitudes),
                   phases = std::move(phases), offset, scaling, physicalFrequency]
         (std::size_t, double time, const double*) {

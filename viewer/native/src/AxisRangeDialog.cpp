@@ -174,7 +174,7 @@ bool showAxisRangeDialog(HWND owner, PlotCanvas& canvas, const theme::Fonts& fon
         x, y, width, height, owner, nullptr, GetModuleHandleW(nullptr), &state);
     if (!state.window) return false;
     theme::configureTitleBar(state.window);
-    EnableWindow(owner, FALSE); ShowWindow(state.window, SW_SHOW); UpdateWindow(state.window);
+    dsl::theme::beginModal(state.window, owner); ShowWindow(state.window, SW_SHOW); UpdateWindow(state.window);
     MSG event{};
     while (IsWindow(state.window) && GetMessageW(&event, nullptr, 0, 0) > 0) {
         if (!IsDialogMessageW(state.window, &event)) {

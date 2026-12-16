@@ -1,4 +1,5 @@
 #include "dynsyslab_viewer/PlotCanvas.hpp"
+#include "ConjugateChoices.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 
 #include <algorithm>
@@ -52,11 +53,6 @@ void PlotCanvas::notifyCompositionChanged() {
     PostMessageW(GetParent(window_), kPlotCompositionChangedMessage, 0, 0);
 }
 
-void PlotCanvas::setBackgroundDragMode(PlotBackgroundDragMode mode) {
-    if (backgroundDragMode_ == mode) return;
-    pointerUp(); backgroundDragMode_ = mode;
-}
-
 void PlotCanvas::ensureComposition() {
     if (composed_ || !payload_ || verticallyScrollable()) return;
     const auto indices = visibleIndices(*payload_, page_);
@@ -102,6 +98,17 @@ void PlotCanvas::appendPanel(Figure figure) {
 void PlotCanvas::removePanel(std::size_t visualIndex) {
     ensureComposition();
     if (!payload_ || visualIndex >= payload_->figures.size()) return;
+    if (splitWorkspace()) {   // panels and selected eigenvalues correspond: closing one deselects the other; the spectrum stays
+        const auto& closing = payload_->figures[visualIndex];
+        if (spectrumPanel(closing)) return;
+        if (const int id = closing.eigenpair; id >= 0) {
+            auto kept = payload_->selectedModes;
+            const auto partner = conjugateChoice(*payload_, std::size_t(id));
+            kept.erase(std::remove_if(kept.begin(), kept.end(), [&](std::size_t k) { return k == std::size_t(id) || (partner && k == *partner); }), kept.end());
+            selectKromModes(std::move(kept));
+            return;
+        }
+    }
     rasterCache_.reset();
     payload_->figures.erase(payload_->figures.begin()
         + static_cast<std::ptrdiff_t>(visualIndex));

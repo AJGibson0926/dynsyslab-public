@@ -52,12 +52,23 @@ computes only the new values. `sweep submit` prints `reused_orbits` and `orbits_
 continuation line joins a known branch that reached its first value (or a value upstream of it), so
 its known values are reused and new ones continue that branch.
 
+The scheduler checks unpublished orbit keys when it leases a chunk. When another active chunk
+is computing a shared key, the second chunk waits and can reuse the first result after publication.
+Queue readiness reports this as `sweep_overlap` with the active chunk's ID. Different initial
+states, solver or sampling settings, and continuation branches can legitimately share the same
+parameter value. Attractor searches choose multiple starts, and density sweeps keep the starts
+and retain more cycles.
+
 ## 3. Check progress
 
 ```
 dynsyslab-cli sweep status <sweep id>
 dynsyslab-cli sweep list
 ```
+
+The Solver shows a system's sweep beside its initial conditions, and the Viewer lists one diagram for each system under
+**Bifurcations**. Sweeps that are in another archive are found once it is listed in `<archive root>/management/sweep-archives.json`
+(`{"schema": "dynsyslab.sweep-archives/v1", "archives": ["<other archive root>"]}`), which **Add sweeps…** in the Solver writes.
 
 You can also read `<archive root>/sweeps/<sweep id>/status.json` directly. It reports:
 
@@ -132,10 +143,10 @@ The plot looks and behaves like the published HTML explorer:
 - the strip below gives γ and θ under the cursor, the parameter range shown and the number of
   points in view.
 
-Zooming and panning immediately move the cached raster. For large view changes,
-the background worker first assembles a coarse image across the full viewport.
-It then swaps in the full-resolution image from the same snapshot. Indexing and
-new sweep data stay off the window thread.
+A zoom or pan shows the new view at full resolution within a few hundredths of a second, drawn from a sample of
+the orbits, and refines it many times a second until every point in view is included. The first visit to a region
+reads its archives and takes longer; later ones use a compact local copy (at most 6 GB in the temporary folder, safe
+to delete). Reset and Back are immediate. See [SWEEP_DISPLAY.md](architecture/SWEEP_DISPLAY.md).
 
 The file tree on the left is resized by dragging its splitter, down to a 48 px strip; the tab in the
 middle of the splitter shelves it (and brings it back at its width). Width and state are remembered.
@@ -154,16 +165,17 @@ whole problem of an archive root, give the root with any of its sweeps:
 DynSysLabViewer --archive-root <archive root> --sweep <archive root>/sweeps/<sweep id>/status.json
 ```
 
-`--sweep-mode bands` (or `sweep`, `address`, `resonance`, `attractor`, with `+clock` and `+log` as
-wanted, and `+runs` to open the job board) opens the plot in that mode; `render --view sweep_composite:bands+clock` does
+`--sweep-mode bands` (or `sweep`, `address`, `resonance`, `attractor`, `ergodic`, with `+clock`, `+log` and
+`+constants` as wanted, and `+runs` to open the job board) opens the plot in that mode; `render --view sweep_composite:bands+clock` does
 the same for a PNG. Every flag and the full grammar are in [SWEEP_COLOURING.md](architecture/SWEEP_COLOURING.md#viewer).
 
 ### Plot slices in 3D
 
 The bifurcation Viewer opens in **2D**. Click **2D** to open the 3D view,
 and click the depth-axis button to cycle through the other system parameters.
-**Reset view** returns to the 45° azimuth and elevation. Drag to orbit and
-use the wheel to zoom.
+**Reset view** returns to the 45° azimuth and elevation. Drag to pan, Ctrl+drag
+to orbit, and use the wheel to zoom. A sweep opened in the Viewer has a tab of
+its own, **Bifurcations**, in place of Main.
 
 The original parameter and section value keep their units. Sweeps at
 different fixed values of the depth parameter lie on parallel sheets.
@@ -242,7 +254,7 @@ Grey marks unavailable labels. One-piece addresses and attractors with too few l
 have their own entries. Label published data directly or queue labelling at low priority.
 
 ```
-dynsyslab-cli sweep labels <sweep id>... [--runs "long runs"] --archive-root <archive root>
+dynsyslab-cli sweep labels <sweep id>... [--runs "long runs"] [--threads N] --archive-root <archive root>
 dynsyslab-cli sweep labels <sweep id>... --submit --archive-root <archive root>
 dynsyslab-cli sweep clock merges.json --key pendulum --archive-root <archive root>
 ```
@@ -295,6 +307,11 @@ into one overlay. Each branch supplies its own interval, seeds, and period.
 To use an output as a Viewer overlay, include the matching `settings_key` from the sweep
 status in the request and save the output as `sweep-curves.json` beside that sweep's
 `status.json`. The **P-curves** icon and **Q-curves** toggle are independent.
+On a wrapped-angle pendulum amplitude sheet, **Find curves** looks for periodic
+orbits and validated critical images from its archived stroboscopic trajectories.
+The button shows a clock while the search runs. The status area counts candidate
+positions examined and identifies the current continuation or validation step.
+The counts measure work inspected. The time per position can vary substantially.
 A `sweep-q-curves.json` sidecar can supply a Q layer alongside
 `sweep-curves.json`. Use `+curves` or `+qcurves` in the sweep mode options to
 start with the corresponding overlay shown.

@@ -448,7 +448,7 @@
    ],
    "part": "point",
    "space_label": "C^{<k>}",
-   "label": "\\mathrm{Re}\\,\\lambda < <k>\\,\\lambda_{\\rm slow}",
+   "label": "\\mathrm{Re}\\,\\lambda < <k>\\,\\lambda_{\\mathrm{slow}}",
    "function_space": "C^<k> functions on a neighbourhood of the equilibrium in its basin",
    "multiplicity": "infinite",
    "description": "Re lambda < <k> lambda_slow, with lambda_slow = -delta/2",

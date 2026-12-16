@@ -135,7 +135,7 @@ std::optional<std::string> showEstimationDialog(HWND owner,const std::filesystem
     if(!registerClass())return std::nullopt;RECT area{};GetWindowRect(owner,&area);const int width=640,height=602;
     state.window=CreateWindowExW(WS_EX_DLGMODALFRAME,kClassName,L"Observability / KLQE settings",WS_CAPTION|WS_SYSMENU|WS_POPUP,
         area.left+(area.right-area.left-width)/2,area.top+(area.bottom-area.top-height)/2,width,height,owner,nullptr,GetModuleHandleW(nullptr),&state);
-    if(!state.window)return std::nullopt;dsl::theme::configureTitleBar(state.window);EnableWindow(owner,FALSE);ShowWindow(state.window,SW_SHOW);UpdateWindow(state.window);MSG event{};
+    if(!state.window)return std::nullopt;dsl::theme::configureTitleBar(state.window);dsl::theme::beginModal(state.window, owner);ShowWindow(state.window,SW_SHOW);UpdateWindow(state.window);MSG event{};
     while(IsWindow(state.window)&&GetMessageW(&event,nullptr,0,0)>0){if(!IsDialogMessageW(state.window,&event)){TranslateMessage(&event);DispatchMessageW(&event);}}
     EnableWindow(owner,TRUE);SetForegroundWindow(owner);return state.output;}
 

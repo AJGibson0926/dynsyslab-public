@@ -26,6 +26,16 @@ void ensureSchedulingSchema(sqlite3* database) {
         "CREATE INDEX IF NOT EXISTS jobs_state ON jobs(id,status,pause_requested);"
         "CREATE INDEX IF NOT EXISTS jobs_array_state ON jobs(array_id,array_index,status);"
         "CREATE INDEX IF NOT EXISTS jobs_finished ON jobs(status,updated_utc,array_id);");
+    // On existing archives the JobStore may open before any CampaignRegistry.
+    // Install its claim lookup now when the campaign table is already present.
+    bool hasCampaignChunks;
+    {
+        Statement table(database, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='campaign_chunks'",
+                        "check campaign chunk scheduling index");
+        hasCampaignChunks = table.row();
+    }
+    if (hasCampaignChunks)
+        execute(database, "CREATE INDEX IF NOT EXISTS campaign_chunks_job ON campaign_chunks(job_id);");
 }
 
 double unixNow() {
@@ -75,6 +85,26 @@ ReadinessEvaluator::ReadinessEvaluator(sqlite3* database, std::vector<Scheduling
         cache_[row.job.id] = JobStatus::running;
         running_.push_back(std::move(row.job));
     }
+    if (std::none_of(running_.begin(), running_.end(), [](const auto& job) { return !job.arrayId.empty(); }))
+        return;
+    Statement schema(database_,
+        "SELECT count(*) FROM sqlite_master WHERE type='table'"
+        " AND name IN ('campaign_chunks','sweep_members','sweep_points')", "check sweep scheduling tables");
+    if (!schema.row() || sqlite3_column_int(schema.get(), 0) != 3) return;
+    auto orbits = std::make_unique<Statement>(database_,
+        "SELECT m.orbit_key FROM campaign_chunks c JOIN sweep_members m"
+        " ON m.sweep_id=c.campaign_id AND m.point>=c.first_point AND m.point<c.first_point+c.point_count"
+        " WHERE c.job_id=? AND NOT EXISTS (SELECT 1 FROM sweep_points p WHERE p.orbit_key=m.orbit_key)",
+        "find unpublished orbits of a sweep chunk");
+    // The claim transaction protects the running set across local and remote workers.
+    // Published orbits never block admission because the solver will reuse them.
+    for (const auto& job : running_) {
+        if (job.arrayId.empty()) continue;
+        orbits->reset();
+        orbits->text(job.id);
+        while (orbits->row()) runningOrbits_.try_emplace(column(orbits->get(), 0), job.id);
+    }
+    if (!runningOrbits_.empty()) pendingOrbits_ = std::move(orbits);
 }
 
 std::size_t ReadinessEvaluator::runningIn(const std::string& arrayId) const {
@@ -134,7 +164,18 @@ JobWait ReadinessEvaluator::evaluate(const JobRecord& job, double now, std::stri
         return JobWait::arrayCap;
     if (!job.specKey.empty() && runningSpecs_.count(job.specKey)) return JobWait::specClaim;
     detail = admissionDenial(job.resources, running_, policy_);
-    return detail.empty() ? JobWait::ready : JobWait::admission;
+    if (!detail.empty()) return JobWait::admission;
+    if (pendingOrbits_ && !job.arrayId.empty()) {
+        pendingOrbits_->reset();
+        pendingOrbits_->text(job.id);
+        while (pendingOrbits_->row()) {
+            const auto shared = runningOrbits_.find(column(pendingOrbits_->get(), 0));
+            if (shared == runningOrbits_.end()) continue;
+            detail = shared->second;
+            return JobWait::sweepOverlap;
+        }
+    }
+    return JobWait::ready;
 }
 
 void insertJob(sqlite3* database, const std::string& id, const JobSubmission& item) {

@@ -1,6 +1,7 @@
 // Validated period map of the driven sine oscillator (ValidatedOscillator.hpp).
 #include <dynsyslab/core/ValidatedOscillator.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -11,9 +12,23 @@ using numerics::IMat2;
 using numerics::IVec2;
 using numerics::Mat2;
 
-struct Jet {   // Taylor coefficients 0..N of x, v, of the variational columns (dx, dv) and of the amplitude column (index 2)
-    std::vector<Interval> x, v, dx[3], dv[3];
-};
+Interval square(Interval x) {   // tight: never negative
+    const Interval p = x * x;
+    return Interval(std::max(0.0, p.lo), p.hi);
+}
+Interval restoring(const DrivenSineOscillator& o, Interval x) {
+    Interval f = Interval(o.a) * numerics::sin(x) - Interval(o.bias);
+    if (o.linear != 0) f += Interval(o.linear) * x;
+    if (o.cubic != 0) f += Interval(o.cubic) * (square(x) * x);
+    return f;
+}
+Interval stiffness(const DrivenSineOscillator& o, Interval x) {   // its derivative
+    Interval f = Interval(o.a) * numerics::cos(x) + Interval(o.linear);
+    if (o.cubic != 0) f += Interval(3) * Interval(o.cubic) * square(x);
+    return f;
+}
+
+using Jet = detail::OscillatorJet;   // Taylor coefficients 0..N of x, v, the variational columns and the amplitude column
 
 // Coefficients of the solution through (x0, v0) at time t (an interval: valid for every time in it); variational columns
 // start from phi (row-major 2x2, columns (dx, dv)) when given, and the amplitude column (d/dA, forced by kappa cos) from za.
@@ -22,7 +37,9 @@ Jet jet(const DrivenSineOscillator& o, Interval x0, Interval v0, const IMat2* ph
     const int columns = phi ? (za ? 3 : 2) : 0;
     Jet j;
     j.x.assign(n + 1, Interval(0)); j.v = j.x;
-    std::vector<Interval> s(n + 1, Interval(0)), c(n + 1, Interval(0));
+    std::vector<Interval> s(n + 1, Interval(0)), c(n + 1, Interval(0)), x2(n + 1, Interval(0));
+    std::vector<Interval> slope(n + 1, Interval(0));   // of the restoring force along the solution
+    const bool polynomial = o.linear != 0 || o.cubic != 0 || o.bias != 0;
     j.x[0] = x0; j.v[0] = v0;
     for (int m = 0; m < columns; ++m) {
         j.dx[m].assign(n + 1, Interval(0)); j.dv[m] = j.dx[m];
@@ -45,16 +62,26 @@ Jet jet(const DrivenSineOscillator& o, Interval x0, Interval v0, const IMat2* ph
             s[k] = ss / Interval(double(k));
             c[k] = -cc / Interval(double(k));
         }
+        Interval force = Interval(o.a) * s[k];
+        slope[k] = Interval(o.a) * c[k];
+        if (polynomial) {
+            x2[k] = k == 0 ? square(x0) : Interval(0);
+            for (std::size_t i = 0; k > 0 && i <= k; ++i) x2[k] += j.x[i] * j.x[k - i];
+            Interval x3(0);
+            for (std::size_t i = 0; i <= k; ++i) x3 += x2[i] * j.x[k - i];
+            force += Interval(o.linear) * j.x[k] + Interval(o.cubic) * x3 - Interval(k == 0 ? o.bias : 0.0);
+            slope[k] += Interval(k == 0 ? o.linear : 0.0) + Interval(3) * Interval(o.cubic) * x2[k];
+        }
         const Interval phase = k % 4 == 0 ? cf : k % 4 == 1 ? -sf : k % 4 == 2 ? -cf : sf;
         const Interval forcing = scale * phase;
         const Interval inv = Interval(1) / Interval(double(k + 1));
         j.x[k + 1] = j.v[k] * inv;
-        j.v[k + 1] = ((-o.beta) * j.v[k] - Interval(o.a) * s[k] + forcing) * inv;
+        j.v[k + 1] = ((-o.beta) * j.v[k] - force + forcing) * inv;
         for (int m = 0; m < columns; ++m) {
             Interval conv(0);
-            for (std::size_t i = 0; i <= k; ++i) conv += c[i] * j.dx[m][k - i];
+            for (std::size_t i = 0; i <= k; ++i) conv += slope[i] * j.dx[m][k - i];
             j.dx[m][k + 1] = j.dv[m][k] * inv;
-            j.dv[m][k + 1] = ((-o.beta) * j.dv[m][k] - Interval(o.a) * conv + (m == 2 ? scaleA * phase : Interval(0))) * inv;
+            j.dv[m][k + 1] = ((-o.beta) * j.dv[m][k] - conv + (m == 2 ? scaleA * phase : Interval(0))) * inv;
         }
         scale = scale * Interval(o.omega) / Interval(double(k + 1));
         scaleA = scaleA * Interval(o.omega) / Interval(double(k + 1));
@@ -77,8 +104,9 @@ Step step(const DrivenSineOscillator& o, Interval t0, Interval h, const IVec2& X
           bool withAmplitude = false) {
     const Interval H(0, h.hi), T = t0 + H;
     const Interval force = Interval(o.kappa) * o.amplitude * numerics::cos(Interval(o.omega) * T + Interval(o.phase));
-    auto field = [&](const IVec2& b) { return IVec2{b[1], (-o.beta) * b[1] - Interval(o.a) * numerics::sin(b[0]) + force}; };
-    // A priori enclosure of the state over the step (Picard-Lindeloef).
+    auto field = [&](const IVec2& b) { return IVec2{b[1], (-o.beta) * b[1] - restoring(o, b[0]) + force}; };
+    // A priori enclosure of the state over the step (Picard-Lindeloef). A candidate is the widened image of the last one, so a
+    // component that already fits does not keep growing while the other is still being widened.
     IVec2 f = field(X), B{X[0] + H * f[0], X[1] + H * f[1]};
     B = {numerics::inflate(B[0], 0.5, 1e-13), numerics::inflate(B[1], 0.5, 1e-13)};
     bool ok = false;
@@ -86,11 +114,11 @@ Step step(const DrivenSineOscillator& o, Interval t0, Interval h, const IVec2& X
         f = field(B);
         const IVec2 next{X[0] + H * f[0], X[1] + H * f[1]};
         if (inside(next, B)) { B = next; ok = true; }
-        else B = {numerics::inflate(numerics::hull(B[0], next[0]), 0.2, 1e-13), numerics::inflate(numerics::hull(B[1], next[1]), 0.2, 1e-13)};
+        else B = {numerics::inflate(next[0], 0.2, 1e-13), numerics::inflate(next[1], 0.2, 1e-13)};
     }
     if (!ok) throw std::runtime_error("validated oscillator: no a priori enclosure; use more steps per period");
     // A priori enclosure of the variational matrix, Phi' = J(B) Phi, Phi(0) = I.
-    const IMat2 J{Interval(0), Interval(1), Interval(-o.a) * numerics::cos(B[0]), (-o.beta)};
+    const IMat2 J{Interval(0), Interval(1), -stiffness(o, B[0]), (-o.beta)};
     const IMat2 I{Interval(1), Interval(0), Interval(0), Interval(1)};
     auto picard = [&](const IMat2& P) { IMat2 jp = numerics::multiply(J, P), out; for (int i = 0; i < 4; ++i) out[i] = I[i] + H * jp[i]; return out; };
     IMat2 P = picard(I);
@@ -101,7 +129,7 @@ Step step(const DrivenSineOscillator& o, Interval t0, Interval h, const IVec2& X
         bool in = true;
         for (int i = 0; i < 4; ++i) in = in && numerics::interiorSubset(next[i], P[i]);
         if (in) { P = next; ok = true; }
-        else for (int i = 0; i < 4; ++i) P[i] = numerics::inflate(numerics::hull(P[i], next[i]), 0.2, 1e-13);
+        else for (int i = 0; i < 4; ++i) P[i] = numerics::inflate(next[i], 0.2, 1e-13);
     }
     if (!ok) throw std::runtime_error("validated oscillator: no a priori enclosure of the variational equation");
     // A priori enclosure of the amplitude sensitivity, z' = J(B) z + (0, kappa cos(omega t + phi)), z(0) = 0.
@@ -115,7 +143,7 @@ Step step(const DrivenSineOscillator& o, Interval t0, Interval h, const IVec2& X
         for (int it = 0; it < 40 && !ok; ++it) {
             const IVec2 next = picardA(Za);
             if (inside(next, Za)) { Za = next; ok = true; }
-            else Za = {numerics::inflate(numerics::hull(Za[0], next[0]), 0.2, 1e-13), numerics::inflate(numerics::hull(Za[1], next[1]), 0.2, 1e-13)};
+            else Za = {numerics::inflate(next[0], 0.2, 1e-13), numerics::inflate(next[1], 0.2, 1e-13)};
         }
         if (!ok) throw std::runtime_error("validated oscillator: no a priori enclosure of the amplitude sensitivity");
     }
@@ -209,7 +237,8 @@ PeriodEnclosure enclosePeriod(const DrivenSineOscillator& o, const LohnerSet& st
     const Interval h = stepLength(o);
     LohnerSet s = start;
     DerivativeChain chain;
-    for (std::size_t i = 0; i < o.stepsPerPeriod; ++i) {
+    if (o.periods < 1) throw std::invalid_argument("validated oscillator: at least one period");
+    for (std::size_t i = 0; i < o.stepsPerPeriod * o.periods; ++i) {
         const Step st = step(o, Interval(double(i)) * h, h, s.hull(), s.center, amplitude);
         if (derivative || amplitude) chain.apply(st.jacobian, amplitude ? &st.amplitude : nullptr);
         s = advance(s, st);
@@ -235,6 +264,11 @@ numerics::IMat2 encloseMonodromy(const DrivenSineOscillator& o, const std::vecto
         }
     }
     return chain.value();
+}
+
+detail::OscillatorJet detail::oscillatorJet(const DrivenSineOscillator& osc, Interval x0, Interval v0, const IMat2* phi, Interval t,
+                                            std::size_t n, const IVec2* za) {
+    return jet(osc, x0, v0, phi, t, n, za);
 }
 
 }  // namespace dynsyslab::core

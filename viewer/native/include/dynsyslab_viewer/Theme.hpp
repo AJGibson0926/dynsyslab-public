@@ -55,6 +55,9 @@ struct Metrics {
 };
 
 void configureTitleBar(HWND window);
+// Disable `owner` while `dialog` is open. The owner is enabled again before the dialog hides, so Windows hands it the focus;
+// otherwise another program's window comes to the front for a moment and the whole application flickers.
+void beginModal(HWND dialog, HWND owner);
 void styleControl(HWND control, HFONT font);
 // Theme a native push-like radio/check button while retaining its checked state.
 void styleToggleButton(HWND control, HFONT font);

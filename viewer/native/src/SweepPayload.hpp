@@ -27,8 +27,7 @@ struct SweepSheetCatalog;
 [[nodiscard]] Payload buildMapShadowPayload(const dynsyslab::core::json::Value& document, const std::string& source);
 // `source` is the status file's path: result files are relative to its folder.
 [[nodiscard]] Payload buildSweepPayload(const dynsyslab::core::json::Value& status, const std::string& source,
-                                        const std::string& view = "sweep_bifurcation", bool statusOnly = false,
-                                        const std::function<void(Payload)>& publish = {});
+                                        const std::string& view = "sweep_bifurcation", bool statusOnly = false);
 // Categorical colours in fixed order: start (or sweep) i uses entry i modulo the size.
 [[nodiscard]] const std::vector<std::string>& sweepPalette();
 // Series colour `index`: the palette, then its hues darker and lighter in turn (distinct past 8 series).

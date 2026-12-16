@@ -4,6 +4,7 @@
 #include <dynsyslab/core/DataObject.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include "AnimationPayload.hpp"
+#include "SystemGraphics.hpp"
 #include "DomainFieldPayload.hpp"
 #include "SpectrumView.hpp"
 #include <dynsyslab/core/PathSimplification.hpp>
@@ -31,6 +32,8 @@
 #include "SystemViewDefaults.hpp"
 
 #include "dynsyslab_viewer/Json.hpp"
+#include "LoopAlongTargetPayload.hpp"
+#include "EstimatorPayload.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/System.hpp>
@@ -39,6 +42,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <cstring>
 #include <initializer_list>
 #include <iterator>
 #include <optional>
@@ -234,6 +238,13 @@ Payload trajectoryPayload(const std::filesystem::path& source, const std::string
                                                   estimateOverlay));
     if ((view == "control" || view == "data_overview") && states->shape[1] >= 2)
         payload.figures.push_back(phaseFigure(suffix, labels, *states, indices, target, truth, estimateOverlay));
+    if (view == "data_overview" && states->shape[1] >= 3) {
+        payload.figures.push_back(threeDimensionalFigure(suffix, labels, *states, indices));
+        if (const auto camera = systemCamera(metadataString(metadata, "system"))) {
+            payload.figures.back().cameraAzimuthDegrees = camera->first;
+            payload.figures.back().cameraElevationDegrees = camera->second;
+        }
+    }
     appendAnalyticOverlay(payload, record, coordinates, time, indices, states->shape[0], states->shape[1]);
     decorateTrajectory(payload, metadata, coordinates, time);
     return payload;
@@ -365,40 +376,7 @@ Payload decompositionPayload(const std::filesystem::path& source,
     return payload;
 }
 
-// Online estimator record: the measurement it received, the measurement it predicted
-// from its lifted estimate, and the innovation, all on the estimator clock.
-Payload estimatorPayload(const std::filesystem::path& source, const std::string& view,
-                         const NpzRecord& record, const json::Value& metadata) {
-    const NpyArray* clock = select(record, {"estimator_time"}, 1);
-    const NpyArray* measured = select(record, {"measurement_values"});
-    const NpyArray* predicted = select(record, {"measurement_estimate"});
-    if (!clock || !measured || !predicted || measured->shape.empty() || predicted->shape != measured->shape
-        || measured->shape[0] != clock->shape[0])
-        throw std::runtime_error("archive has no estimator measurement record");
-    const auto coordinates = displayCoordinateTransform(metadata, 0);
-    const auto indices = displayIndices(clock->shape[0], 200000);
-    const auto time = transformDisplayTime(sampledVector(clock, clock->shape[0], indices), coordinates);
-    const auto column = [&](const NpyArray& array, std::size_t j) {
-        return array.shape.size() == 2 ? sampledColumn(array, j, indices)
-                                       : sampledVector(&array, array.elementCount(), indices);
-    };
-    const std::size_t width = measured->shape.size() == 2 ? measured->shape[1] : 1;
-    Payload payload{source.u8string(), view, archiveLabel(metadata, source), 2};
-    for (std::size_t j = 0; j < width; ++j) {
-        const std::string name = width == 1 ? "y" : "y_{" + std::to_string(j) + "}";
-        Figure figure{"time", "Measurement and estimator prediction", coordinates.timeLabel, name, false};
-        figure.traces.push_back(line("measured", time, column(*measured, j), "data"));
-        figure.traces.push_back(line("predicted", time, column(*predicted, j), "estimate", kEstimateColor, "dash"));
-        payload.figures.push_back(std::move(figure));
-        if (const NpyArray* innovation = select(record, {"innovation"});
-            innovation && innovation->shape == measured->shape) {
-            Figure residual{"time", "Innovation", coordinates.timeLabel, name + " - predicted", false};
-            residual.traces.push_back(line("innovation", time, column(*innovation, j), "data"));
-            payload.figures.push_back(std::move(residual));
-        }
-    }
-    return payload;
-}
+
 
 }  // namespace
 
@@ -410,6 +388,41 @@ Payload buildNativePayload(const std::filesystem::path& source, const std::strin
     if (view == "spectrum") return buildSpectrumPayload(source);
     if (view == "observable_phase") return buildObservablePhasePayload(source, record, metadata);
     if (view == "animation") return buildAnimationPayload(source, record);
+    if (view == "system_graphics") {
+        const auto* states = select(record, {"values", "states", "controlled_states"}, 2);
+        const auto* time = select(record, {"time", "controlled_time", "control_time"}, 1);
+        const auto system = metadata.at("system").string();
+        if (!states || !hasSystemGraphics(system))
+            throw std::invalid_argument("System graphics are unavailable for this archive.");
+        const auto indices = displayIndices(states->shape[0], 72);
+        std::vector<std::string> names;
+        for (const auto& item : metadata.at("state_names").array()) names.push_back(item.string());
+        if (names.size() != states->shape[1] && states->shape[1] == 12)
+            names = {"radius", "radial_velocity", "translation", "translation_velocity",
+                     "shape_2", "shape_2_velocity", "shape_3", "shape_3_velocity",
+                     "shape_4", "shape_4_velocity", "shape_5", "shape_5_velocity"};
+        const auto sampledRows = [](const NpyArray& array, std::size_t width,
+                                    const std::vector<std::size_t>& retained) {
+            std::vector<double> result(retained.size() * width);
+            if (array.type == dynsyslab::core::ArrayType::float64
+                && array.data.size() / sizeof(double) == array.elementCount()) {
+                for (std::size_t row = 0; row < retained.size(); ++row)
+                    std::memcpy(result.data() + row * width,
+                        array.data.data() + retained[row] * width * sizeof(double),
+                        width * sizeof(double));
+            } else {
+                const auto converted = array.doubles();
+                for (std::size_t row = 0; row < retained.size(); ++row)
+                    std::copy_n(converted.begin() + retained[row] * width,
+                                width, result.begin() + row * width);
+            }
+            return result;
+        };
+        const auto clock = time && time->shape[0] == states->shape[0] ? sampledRows(*time, 1, indices)
+            : sampledVector(nullptr, states->shape[0], indices);
+        return buildSystemGraphics(source.u8string(), system, names, clock,
+            sampledRows(*states, states->shape[1], indices));
+    }
     if (view == "estimator") return estimatorPayload(source, view, record, metadata);
     if(view=="sindy_dynamics"||view=="sindy_dynamics_transient")
         return buildSindyDynamicsPayload(source,view,record,metadata);
@@ -431,7 +444,7 @@ Payload buildNativePayload(const std::filesystem::path& source, const std::strin
     if (view=="bifurcation") return buildBifurcationPayload(source,view,record,metadata);
     if (view=="observable_spectrum_comparison") return buildObservableSpectraPayload(source,view,record,metadata);
     if (view=="hankel_spectrum" || view=="gramian_spectrum" || view=="frequency_response" || view=="pole_zero"
-        || isClassicalLinearSystemsView(view))
+        || isAlongTargetView(view) || isClassicalLinearSystemsView(view))
         return buildLinearSystemsPayload(source,view,record,metadata);
     if (view == "spectral_measures") return spectralMeasuresPayload(source, view);
     if (view == "mode_weights") return modeWeightPayload(source, view, record, metadata);
