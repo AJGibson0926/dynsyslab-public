@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.1 — 2026-12-23
+
+0.15.0 was tagged but not released: one of its tests exceeded Windows' path limit on the release computer. This is the same
+version with that test corrected.
+
+- The archive folder's own path may be about 215 characters long, not 230; the documents now say so.
+- Figures of a job may take five minutes instead of one before they count as failed (a first run on a busy computer).
+
 ## 0.15.0 — 2026-12-23
 
 - **Starter diagram** (`sweep starter`): theory's scale, a scout for the end of chaos, then nested sweeps from coarse to fine.
@@ -28,7 +36,7 @@
 - **Submitting a large sweep takes seconds**: 12 s instead of 11 minutes for the 12,000 orbits of a starter diagram, in a store of 1 GB. The store reads known orbits in one transaction, in key order, with a cache that fits; it no longer blocks the coordinator meanwhile.
 - Remote workers get the server's reason when it refuses a request that is too large; closing the connection used to destroy the reply in one case of three.
 - Experiments, campaigns and control searches save and reuse results whose full path is longer than 260 characters; one writer
-  replaces six. The archive folder itself must stay below about 230 characters, for its databases.
+  replaces six. The archive folder itself must stay below about 215 characters, for its databases.
 - `docs/INDEX.md` lists every document (`tools/maintenance/docs_index.py`, which also checks the links).
 - **Ergodic colouring 40 times faster**: 2 s instead of 85 s for the 546,000 orbits of the pendulum diagram. Its principal axes come from one covariance matrix instead of hundreds of passes over all components, orbits are compared only when they can join, and a parameter column no longer grows past its tolerance by chaining.
 - `tools/build/sample_stacks.py` shows where a running program spends its time.

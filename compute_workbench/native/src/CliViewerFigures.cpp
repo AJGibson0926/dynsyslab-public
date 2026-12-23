@@ -50,7 +50,7 @@ bool renderFigure(const std::filesystem::path& viewerCli, const FigureRequest& r
                                         nullptr, nullptr, &startup, &process);
     if (nul != INVALID_HANDLE_VALUE) CloseHandle(nul);
     if (!started) { reason = "unable to start the Viewer CLI"; return false; }
-    const DWORD waited = WaitForSingleObject(process.hProcess, 60000);
+    const DWORD waited = WaitForSingleObject(process.hProcess, 300000);   // a first run on a busy computer took over 60 s
     DWORD code = 1;
     if (waited == WAIT_OBJECT_0) GetExitCodeProcess(process.hProcess, &code);
     else TerminateProcess(process.hProcess, 1);

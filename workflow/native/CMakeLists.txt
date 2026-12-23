@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(dynsyslab_workflow VERSION 0.15.0 LANGUAGES CXX)
+project(dynsyslab_workflow VERSION 0.15.1 LANGUAGES CXX)
 include(${CMAKE_CURRENT_LIST_DIR}/../../native/cmake/TestPrograms.cmake)
 dynsyslab_plain_links()
 

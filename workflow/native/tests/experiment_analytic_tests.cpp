@@ -154,8 +154,12 @@ int main() {
         const auto& sources = splicedRun.at("stages").array()[1].at("job").at("sources").array();
         require(!solved.empty() && sources.size() == solved.size(), "[${solve.archives}] is spliced into the list of solve archives");
 
-        // The same experiment in an archive so deep that its files lie beyond Windows' 260 characters.
-        const auto deep = root / std::string(90, 'd') / std::string(60, 'e');
+        // The same experiment in an archive so deep that its files lie beyond Windows' 260 characters. The folder itself is
+        // 215 characters whatever the temporary folder is: SQLite opens its databases without the extended form.
+        const auto shallow = root / std::string(60, 'd');
+        const auto length = shallow.wstring().size() + 1;
+        require(length < 214, "the temporary folder leaves room for a deep archive");
+        const auto deep = shallow / std::string(215 - length, 'e');
         std::filesystem::create_directories(deep);
         json::Value reusing = spliced; reusing.at("reuse_identical_stages") = json::Value(true);
         const auto far = dynsyslab::workflow::executeJob(reusing, deep).manifest;
