@@ -1,6 +1,7 @@
 #include "dynsyslab_viewer/Model.hpp"
 #include <functional>
 #include <cwctype>
+#include <dynsyslab/core/Settings.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/core/System.hpp>
 
@@ -74,6 +75,9 @@ Trace traceFrom(const json::Value& value) {
     result.hatched = value.at("hatched").boolean();
     result.colorMap = value.at("color_map").string();
     result.colorBands = static_cast<int>(value.at("color_bands").number(0));
+    result.categorical = value.at("categorical").boolean();
+    result.categoryLabels = strings(value.at("category_labels"));
+    result.categoryColors = strings(value.at("category_colors"));
     result.contourValues = numbers(value.at("contour_values"));
     result.contourLevels = numbers(value.at("contour_levels"));
     result.contourColor = value.at("contour_color").string();
@@ -150,8 +154,8 @@ Figure figureFrom(const json::Value& value) {
         if (row.array().size() == 2)
             result.table.emplace_back(row.array()[0].string(), row.array()[1].string());
     if (const auto& camera = value.at("camera"); !camera.isNull()) {
-        result.cameraAzimuthDegrees = camera.at("azimuth_degrees").number(42.0);
-        result.cameraElevationDegrees = camera.at("elevation_degrees").number(24.0);
+        result.cameraAzimuthDegrees = camera.at("azimuth_degrees").number(dynsyslab::core::settings::number("views", "camera.azimuth_degrees"));
+        result.cameraElevationDegrees = camera.at("elevation_degrees").number(dynsyslab::core::settings::number("views", "camera.elevation_degrees"));
     }
     const auto& alternate = value.at("alternate_coordinates");
     if (!alternate.isNull()) {
@@ -467,7 +471,7 @@ Payload Payload::from(const json::Value& root) {
     result.defaultFontScale = root.at("default_font_scale").number(defaultPlotFontScale);
     if (!root.at("font_scale").isNull()) result.fontScale = root.at("font_scale").number();
     if (const auto& animation = root.at("animation"); !animation.isNull())
-        result.animation = Payload::Animation{animation.at("frame_seconds").number(0.4),
+        result.animation = Payload::Animation{animation.at("frame_seconds").number(dynsyslab::core::settings::number("job-defaults", "animation-manifest.frame_seconds")),
             animation.at("loop").boolean(true), animation.at("autoplay").boolean(true)};
     if (const auto& fourier = root.at("fourier"); !fourier.isNull())
         result.fourier = FourierView{fourier.at("window_length").number(0), fourier.at("overlap").number(0.75),

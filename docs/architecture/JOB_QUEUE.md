@@ -27,6 +27,7 @@ an index only, never a manifest. Details, the single scheduler per root and the 
 | Rule | Job key | Meaning |
 |---|---|---|
 | Retry | `queue.retry_limit`, `queue.retry_backoff_seconds` | A failed attempt is requeued while attempts <= retry_limit, not before base * 2^(attempt-1) seconds (at most an hour). |
+| Computers | `queue.worker_targets` (`["local"]`, host names, or `["all"]`) | Who may take the jobs; `campaign|sweep workers ID local|all|HOST...` changes it for jobs that are not running, for example before `sweep resume`. |
 | Priority | `queue.priority` (whole number, default 0) | Higher runs first; `campaign|sweep priority ID N` sets a whole campaign. |
 | Dependencies | `queue.depends_on: [id, {"job": id, "condition": c}]` | `afterok` (default): the job completed. `afterany`: it ended (completed, failed, cancelled or quarantined). `afternotok`: it failed, was cancelled or quarantined. `aftercorr`: `job` names an array id; task *i* waits for task *i* of that array to complete. A dependency that can no longer be met cancels the job with the reason. |
 | Arrays | campaign `systems_per_job`, `queue.array`, `queue.max_concurrent` | A campaign job becomes one queue task per chunk of points; at most `max_concurrent` tasks of one array run at once. |

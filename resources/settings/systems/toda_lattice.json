@@ -1,0 +1,19 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "toda_lattice",
+  "default_preset": "periodic",
+  "parameters": {"alpha": 1, "damping": 0, "input_gain": 1, "sites": 3},
+  "initial_state": [0.3, -0.3],
+  "presets": [
+    {
+      "key": "periodic",
+      "description": "Periodic chain",
+      "parameters": {"alpha": 1, "damping": 0, "input_gain": 1, "sites": 3}
+    },
+    {
+      "key": "open",
+      "description": "Open chain",
+      "parameters": {"alpha": 1, "damping": 0, "input_gain": 1, "sites": 3}
+    }
+  ]
+}

@@ -17,6 +17,11 @@ namespace dsl::compute {
 namespace core = dynsyslab::core;
 namespace {
 
+constexpr int kStructureFirstId = 5277;   // to 5279: the toggles of what the board shows (SolverPanel.hpp lists the ids)
+constexpr const wchar_t* kStructureNames[]{L"Equilibria", L"Manifolds", L"Field"};
+constexpr const wchar_t* kStructureTips[]{L"Equilibria: filled stable, open unstable, a cross for a saddle",
+    L"Separatrices: the stable and unstable manifolds of saddles; a closed curve when the system has no damping", L"Vector field: arrows of the flow's direction"};
+
 constexpr const wchar_t* kNames[]{L"Line", L"Circle", L"Ellipse", L"Star",
     L"Uniform", L"Gaussian", L"Exponential", L"Triangular"};
 constexpr const wchar_t* kTips[]{L"Line", L"Circle", L"Ellipse", L"Star",
@@ -60,6 +65,16 @@ bool ClusterToolStrip::create(HWND parent, const dsl::theme::Fonts& fonts, int f
         tip.lpszText = const_cast<wchar_t*>(kTips[k]);
         SendMessageW(tips_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tip));
     }
+    for (int k = 0; k < 3; ++k) {
+        toggles_[k] = makeButton(parent, kStructureFirstId + k, kStructureNames[k], fonts.body);
+        if (!toggles_[k]) return false;
+        TOOLINFOW tip{sizeof(TOOLINFOW)};
+        tip.uFlags = TTF_IDISHWND | TTF_SUBCLASS;
+        tip.hwnd = parent;
+        tip.uId = reinterpret_cast<UINT_PTR>(toggles_[k]);
+        tip.lpszText = const_cast<wchar_t*>(kStructureTips[k]);
+        SendMessageW(tips_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&tip));
+    }
     caption_ = makeLabel(parent, L"Points", fonts.caption);
     points_ = makeScientificInlineValue(parent, firstId + 8, L"20", fonts.body);
     hint_ = makeLabel(parent, L"", fonts.caption);
@@ -70,6 +85,7 @@ bool ClusterToolStrip::create(HWND parent, const dsl::theme::Fonts& fonts, int f
 void ClusterToolStrip::show(bool visible) {
     const int command = visible ? SW_SHOW : SW_HIDE;
     for (HWND item : icons_) ShowWindow(item, command);
+    for (HWND item : toggles_) ShowWindow(item, command);
     for (HWND item : {caption_, points_, hint_}) ShowWindow(item, command);
 }
 
@@ -87,11 +103,21 @@ void ClusterToolStrip::layout(int x, int y, int width, int rowHeight, int rowGap
     MoveWindow(caption_, at, labelY, captionW, labelH, TRUE);
     at += captionW;
     MoveWindow(points_, at, y, valueW, rowHeight, TRUE);
-    at += valueW + scalePixels(parent_, 8);
+    at += valueW + scalePixels(parent_, 10);
+    for (HWND toggle : toggles_) { MoveWindow(toggle, at, y + (rowHeight - tall) / 2, cell, tall, TRUE); at += cell; }
+    at += scalePixels(parent_, 8);
     MoveWindow(hint_, at, labelY, std::max(1, x + width - at), labelH, TRUE);
 }
 
 bool ClusterToolStrip::command(int id, int notification) {
+    if (id >= kStructureFirstId && id < kStructureFirstId + 3) {
+        if (notification != BN_CLICKED) return true;
+        const auto k = static_cast<std::size_t>(id - kStructureFirstId);
+        on_[k] = !on_[k];
+        InvalidateRect(toggles_[k], nullptr, FALSE);
+        if (events_.structures) events_.structures();
+        return true;
+    }
     const int icon = id - firstId_;
     if (icon < 0 || icon > 8) return false;
     if (icon == 8 || notification != BN_CLICKED) return true;
@@ -132,6 +158,7 @@ void ClusterToolStrip::hint() {
 }
 
 bool ClusterToolStrip::draw(const DRAWITEMSTRUCT& item) const {
+    if (item.CtlID >= UINT(kStructureFirstId) && item.CtlID < UINT(kStructureFirstId + 3)) return drawToggle(item);
     const int icon = static_cast<int>(item.CtlID) - firstId_;
     const bool add = item.CtlID == UINT(kAddClusterId);
     if (!add && (icon < 0 || icon > 7)) return false;
@@ -170,6 +197,49 @@ bool ClusterToolStrip::draw(const DRAWITEMSTRUCT& item) const {
     if (icon >= 4) {                   // the axis the density stands on
         Gdiplus::Pen axis(dsl::boardbutton::ink(false, false), scale);
         graphics.DrawLine(&axis, x - half * 1.35f, y + half * 0.8f, x + half * 1.35f, y + half * 0.8f);
+    }
+    return true;
+}
+
+// The toggles' icons, in the style of the others: a stable and an unstable equilibrium, the two crossing manifolds of a saddle, and arrows.
+bool ClusterToolStrip::drawToggle(const DRAWITEMSTRUCT& item) const {
+    const int kind = static_cast<int>(item.CtlID) - kStructureFirstId;
+    const bool in = on_[static_cast<std::size_t>(kind)];
+    const RECT& area = item.rcItem;
+    Gdiplus::Graphics graphics(item.hDC);
+    graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    const float scale = scalePixels(item.hwndItem, 100) / 100.0f;
+    Gdiplus::SolidBrush paper(dsl::theme::color(dsl::theme::background));
+    graphics.FillRectangle(&paper, INT(area.left), INT(area.top), INT(area.right - area.left), INT(area.bottom - area.top));
+    const bool pressed = in || (item.itemState & ODS_SELECTED);
+    const Gdiplus::RectF face(area.left + scale, area.top + scale, area.right - area.left - 2 * scale - 1, area.bottom - area.top - 2 * scale - 1);
+    dsl::boardbutton::drawFace(graphics, face, scale, pressed);
+    if (item.itemState & ODS_FOCUS) {
+        Gdiplus::Pen focus(dsl::theme::color(dsl::theme::focus), scale);
+        graphics.DrawRectangle(&focus, face.X + 3 * scale, face.Y + 3 * scale, face.Width - 6 * scale, face.Height - 6 * scale);
+    }
+    const float half = 0.31f * std::min<int>(area.right - area.left, area.bottom - area.top);
+    const float x = (area.left + area.right) / 2.0f, y = (area.top + area.bottom) / 2.0f;
+    const auto ink = dsl::boardbutton::ink(pressed);
+    Gdiplus::Pen pen(ink, 1.45f * scale);
+    pen.SetLineJoin(Gdiplus::LineJoinRound);
+    Gdiplus::SolidBrush fill(ink);
+    const float r = 0.26f * half;
+    if (kind == 0) {            // a filled dot and an open one
+        graphics.FillEllipse(&fill, x - 0.55f * half - r, y - r, 2 * r, 2 * r);
+        graphics.DrawEllipse(&pen, x + 0.55f * half - r, y - r, 2 * r, 2 * r);
+    } else if (kind == 1) {     // a saddle's manifolds: one line through it, one across it
+        graphics.DrawLine(&pen, x - 1.1f * half, y + 0.5f * half, x + 1.1f * half, y - 0.5f * half);
+        Gdiplus::Pen across(ink, 1.45f * scale);
+        across.SetDashStyle(Gdiplus::DashStyleDash);
+        graphics.DrawLine(&across, x - 0.5f * half, y - 0.9f * half, x + 0.5f * half, y + 0.9f * half);
+    } else {                    // two arrows
+        for (const float row : {-0.45f, 0.45f}) {
+            const float x0 = x - 0.95f * half, x1 = x + 0.95f * half, yy = y + row * half;
+            graphics.DrawLine(&pen, x0, yy, x1, yy);
+            graphics.DrawLine(&pen, x1 - 0.4f * half, yy - 0.3f * half, x1, yy);
+            graphics.DrawLine(&pen, x1 - 0.4f * half, yy + 0.3f * half, x1, yy);
+        }
     }
     return true;
 }

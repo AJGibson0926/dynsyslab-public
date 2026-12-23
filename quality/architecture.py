@@ -48,9 +48,9 @@ def _python_metrics(paths: Iterable[Path], root: Path) -> dict:
         documented = sum(ast.get_docstring(node) is not None for node in public)
         source = relative.split("/", 1)[0]
         if not relative.startswith("tester/tests/"):
-            public_total += len(public)
-            public_documented += documented
-            if source in PACKAGES:
+            if source in PACKAGES:      # what others import; a script's helpers answer to its module docstring
+                public_total += len(public)
+                public_documented += documented
                 package_public[source][0] += len(public)
                 package_public[source][1] += documented
         if relative.startswith("tester/tests/"):
@@ -88,7 +88,7 @@ def _python_metrics(paths: Iterable[Path], root: Path) -> dict:
         "module_docstring_coverage": round(
             sum(m["module_docstring"] for m in modules) / max(1, len(modules)), 4),
         "public_docstring_coverage": round(public_documented / max(1, public_total), 4),
-        "public_docstring_scope": "top-level definitions excluding tester/tests",
+        "public_docstring_scope": "top-level definitions of the packages, without tester/tests",
         "package_public_docstrings": {
             package: {"definitions": counts[0], "documented": counts[1],
                       "coverage": round(counts[1] / max(1, counts[0]), 4)}
@@ -144,6 +144,13 @@ def _package_cycles(edges: Sequence[dict]) -> list[list[str]]:
     return sorted(components)
 
 
+def _kept_out_of_git(path: Path, root: Path) -> bool:
+    """Whether a .gitignore between the path and the root names one of its folders: a figure or archive that stays local."""
+    return any(f"{child.name}/" in (folder / ".gitignore").read_text(encoding="utf-8").split()
+               for child, folder in zip([path, *path.parents], path.parents)
+               if folder.is_relative_to(root) and folder != root and (folder / ".gitignore").is_file())
+
+
 def _documentation_metrics(root: Path) -> dict:
     pointers = root / "docs" / "LOCAL_ASSET_POINTERS.json"
     local_assets: set[Path] = set()
@@ -168,7 +175,7 @@ def _documentation_metrics(root: Path) -> dict:
             if not clean or re.match(r"^[a-zA-Z]+://", clean):
                 continue
             path = (document.parent / clean).resolve()
-            if path in local_assets:
+            if path in local_assets or _kept_out_of_git(path, root.resolve()):
                 local_links.append({"document": _relative(document, root), "target": target})
             elif not path.exists():
                 broken.append({"document": _relative(document, root), "target": target})
@@ -247,7 +254,7 @@ def audit_project(root: str | Path = PROJECT_ROOT) -> dict:
         "schema": "dynsyslab.architecture-audit/v1",
         "project_root": str(root),
         "policy": {"preferred_file_lines": 500, "maximum_file_lines": 1000,
-                   "minimum_public_docstring_coverage": 0.70},
+                   "minimum_public_docstring_coverage": 0.95, "minimum_module_docstring_coverage": 0.90},
         "python": python,
         "native": _native_metrics(root),
         "documentation": _documentation_metrics(root),
@@ -258,7 +265,8 @@ def audit_project(root: str | Path = PROJECT_ROOT) -> dict:
         python["parse_errors"] or python["over_1000_lines"] or python["package_cycles"] or
         result["native"]["over_1000_lines"] or
         result["documentation"]["broken_links"] or result["boundary_violations"] or
-        python["public_docstring_coverage"] < result["policy"]["minimum_public_docstring_coverage"]
+        python["public_docstring_coverage"] < result["policy"]["minimum_public_docstring_coverage"] or
+        python["module_docstring_coverage"] < result["policy"]["minimum_module_docstring_coverage"]
     )
     return result
 
@@ -293,7 +301,9 @@ def compare_baseline(result: dict, baseline: dict) -> dict:
         result["documentation"]["broken_links"] or
         result["native"]["over_1000_lines"] or
         result["python"]["public_docstring_coverage"] <
-        result["policy"]["minimum_public_docstring_coverage"]
+        result["policy"]["minimum_public_docstring_coverage"] or
+        result["python"]["module_docstring_coverage"] <
+        result["policy"]["minimum_module_docstring_coverage"]
     )
     return {"schema": baseline["schema"], "passes": passes,
             "regressions": regressions, "resolved_debt": resolved}

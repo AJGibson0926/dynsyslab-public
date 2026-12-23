@@ -59,6 +59,7 @@ struct SourceCoverings {
     std::vector<CoveringOutcome> outcomes;   // one per target
     std::size_t enclosures{};                // pieces mapped
     std::size_t smallestPieceLevel{};        // deepest bisection used
+    bool budgetExhausted{};                  // a ProgressSink budget (core/Progress.hpp) stopped the run: unfinished targets are unproved
 };
 
 // Checks source =f=> targets[t] + (angleShifts[t], 0) for every target at once (each edge piece is mapped once). The shift is
@@ -97,6 +98,7 @@ struct HorseshoeCertificate {
     SpectralBounds spectral;                  // of `transition`
     double entropyLowerBound{};               // log(spectral.lower) / mapIterate when disjoint, else 0
     std::size_t enclosures{};
+    bool budgetExhausted{};                   // a ProgressSink budget stopped the run (core/Progress.hpp): the rest is unproved
     std::vector<std::string> failures;        // one line per relation tried and not proved
 };
 

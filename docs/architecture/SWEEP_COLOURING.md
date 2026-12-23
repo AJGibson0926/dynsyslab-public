@@ -20,7 +20,7 @@ Toggles:
 - **Ψ-clock.** Faint stripes on every other interval between successive flip and merge parameters.
 - **log |γ − γ∞|.** The axis x' = sgn(d) · max(0, log10 |d| + 7), with d = γ − γ∞. The geometric cascade (flips below γ∞, merges above) is then evenly spaced. Ticks read ±1e-k, the point at 0 is γ∞, and the readout still gives γ.
 
-Both toggles appear only when the archive root has a clock (`sweep clock`, below).
+Both toggles appear only when the diagram's problem has a clock (`sweep clock`, below).
 
 Two neutral classes: **not labelled yet** (a cool slate, #8fa3b8, every mode) and, in Address, **one
 piece (trivial address)**, p = 1, a period-1 orbit or one-band chaos (a pale warm grey, #d3cec5).
@@ -56,11 +56,21 @@ Every colour comes from stored labels. The Viewer computes no dynamics.
   - **Dynamics.** One RK4 integration from the last sample (256 steps per period):
     - over p periods with the variational equation, for a periodic orbit: the leading multiplier of D P^p;
     - over 256 periods with a renormalized tangent vector, for a chaotic one: the largest Lyapunov exponent (Benettin et al. 1980).
+      This is a colour, not a measurement. For a quotable exponent with a block standard error from two starts, run
+      `period_map_lyapunov` on the points of interest (`ORBIT_CENSUS.md`).
+    - With `campaign.sweep.labels` `{"lyapunov":"period_map"}` a chaotic orbit's exponent is instead the long-time
+      exponent of `period_map_lyapunov` on the Taylor period map from its last state. Options are `transient` (3000
+      periods), `blocks` (8), `block_length` (2000), `taylor_order` (16) and `steps_per_period` (40). One period is
+      first checked against RK4. If the check fails, or the system has no automatic coordinates, the RK4 exponent is
+      kept. It costs about 20000 periods per chaotic orbit, so use it on small sweeps.
 
     The same integration gives the time-averaged angle, its span and its winding. For chaotic orbits it also gives the distance between the stroboscopic samples and their mirror images −x(t + T/2).
 - **Sidecars.** `core/SweepOrbitLabels.hpp` stores the labels in sidecars, one per chunk archive (or run archive), at `<root>/sweep_labels/<hash of the archive's path>.json` (`dynsyslab.sweep-orbit-labels/v1`).
   - A sidecar is written once. Chunks are never touched and no orbit is re-swept.
   - Each orbit also stores its sweep `start` and its address `radices`. These are additive fields of v1: a reader without them ignores them. The labeller computes the radices along each start in point order (continuation order), continuing from the previous chunk's last orbit. A sidecar written before radices existed gets `radices` and `start` once (`addSweepLabelRadices`), the only change a sidecar ever sees. The Viewer derives the radices the same way for any orbit that has none.
+  - The Viewer keeps the parsed sidecars of a root (these, and the ergodic averages) in one file each of its cache (`%LOCALAPPDATA%\DynSysLab\Viewer\sweep-colours-v1\labels-*.bin`,
+    `native/src/SidecarPack.cpp`), because opening thousands of small files took over a minute. An entry counts only while its sidecar has the
+    size and time it was read at. The file can be deleted at any time.
   - An orbit without a sidecar is drawn grey ("not labelled yet") until its sidecar appears. A live sweep's labels follow its chunks.
 - **Derived when drawn.** What depends on neighbours is derived when drawn, by core functions, from the stored labels:
   - **`alignAddresses`.** Along each continuation chain (computing sweep and start), it picks the cyclic shift of the address so each band continues the band it grew from. After a doubling, the halves of band j get j and j + p. This is the odometer coordinate whose characters are the cascade's Koopman eigenvalues (research THEORY.md, Theorem A, Corollary A3 and section B; Misiurewicz 1981).
@@ -75,14 +85,24 @@ Every colour comes from stored labels. The Viewer computes no dynamics.
 ```
 dynsyslab-cli sweep labels <sweep>... [--runs LABEL] [--threads N] --archive-root ROOT
 dynsyslab-cli sweep labels <sweep>... --submit [--every 8] [--priority -10] --archive-root ROOT
-dynsyslab-cli sweep clock flips-merges.json [--key pendulum] [--scale 1] --archive-root ROOT
+dynsyslab-cli sweep clock flips-merges.json [--sweep ID] [--key pendulum] [--scale 1] --archive-root ROOT
 ```
+
+Sweeps submitted with `sweep submit`, `sweep refine` or the Viewer's **Select sweep** queue this work by themselves (`--no-labels`, or
+`"labels": false` in a refinement request, leaves it out). The commands above are for sweeps made before that.
+
+The band count is the largest k for which the samples n = j (mod k) form k clouds that lie farther apart than the widest spacing
+inside any of them. It uses that one orbit alone, not its neighbours along the parameter. An orbit of n samples can show at most n/3 bands, and the limit is 256
+(`resources/settings/sweeps.json`, `labels`); labels stored before that limit was raised stop at 32 bands and period 64.
 
 `sweep labels` labels every published chunk that has no sidecar yet and adds radices to older sidecars. It also writes each chunk's and run's ergodic averages once (`sweep_ergodic/`, [ERGODIC_PARTITION.md](ERGODIC_PARTITION.md)). It is incremental, and a second run over a finished sweep does nothing. `--threads N` labels chunks on N threads, in batches that are written in point order, so an interrupted run keeps every batch it finished. A root without an ergodic box gets one spanning all the sweeps listed in that first call, so list every sweep of the root when backfilling. Adding radices to every sidecar of the sweep-trial root (about 23,000 orbits) took 75 s on 8 processes, almost all of it reading chunk headers for the orbits' starts.
 
 With `--submit` it queues the same work on the root's job store as `sweep_labels` jobs at a negative priority, so the sweeps' own chunks always go first. It submits one job now and one more after every `every`-th unpublished chunk job of each sweep (`afterany`). The labels therefore follow a running sweep. Jobs with the same sweep list never run together (spec claim), so two of them never race for a sidecar.
 
-`sweep clock` writes `<root>/sweep_labels/clock.json` (`dynsyslab.sweep-clock/v1`) from a file of flips and merges in either form:
+`sweep clock` writes `<root>/sweep_clocks/<system>-<hash>.json` (`dynsyslab.sweep-clock/v1`) for one system, set of parameters and drive
+frequency: those of `--sweep`, or of all the root's sweeps when they agree. The Viewer uses it on diagrams of that problem only, since a cascade
+moves with the damping. A `sweep_labels/clock.json` from an earlier version names no problem and is used only in a root whose sweeps
+are all of one; write it again with `--sweep`. The marks come from a file of flips and merges in either form:
 
 - `{flips: [...], merges: [...] or {"2": x, ...}, inf}`;
 - a `flip_cascade` report with `flips: [{amplitude}]`;
@@ -99,6 +119,17 @@ successive gaps on the brackets between them (they tend to δ), joins flip k+1 t
 forks with their ratio (α), and lists the sequences with their limits. Deeper levels appear as the view zooms in; the log axis
 shows all of them at equal spacing, which is what self-similarity means. The values come from the clock file, never from
 the picture. Code: `viewer/native/src/CascadeConstants.cpp`, `SweepPlotConstants.cpp`.
+
+**Theory's marks** are drawn by the same button, over a sweep of the drive amplitude (`core/BifurcationMarks.hpp`; the system and its
+parameters come from the archive, so other values move the marks):
+
+- full red line, index M: the Melnikov threshold of the pendulum's separatrix. It is first order in damping and drive and says when
+  the saddle's curves first touch; it does not say that an attractor is chaotic there (Melnikov 1963; Guckenheimer and Holmes 1983, 4.5);
+- dotted grey lines: where the averaged restoring force of the strongly driven pendulum vanishes (zeros of the Bessel function J_0).
+  The chaotic bands gather near them. This is an observation, not a theorem;
+- full violet lines: values located numerically, from `resources/settings/bifurcation-marks.json`, for exactly the parameters named there.
+
+The diagram of a drive amplitude stops at zero: a negative amplitude is the same system half a period later.
 
 `--scale` converts driver amplitudes to the axis coordinate.
 
@@ -267,6 +298,23 @@ diagram from the Viewer's persistent cache. The expanded board measures each car
 chunks. Drag the cards horizontally or use the scrollbar to view other sweeps. On a short window, the wheel also scrolls
 vertically when the chunk details exceed the board height. Composite change polling also runs off the input thread, with
 only one status check outstanding.
+
+## In a window
+
+Colouring needs every label sidecar and a partition of all orbits: two to three minutes for 336,000 orbits, longer than new
+labels take to arrive while a sweep runs, so a cache keyed by the exact input is never the current one. A program with a window
+calls `setSweepColoursInBackground(true)`: above 20,000 orbits it draws with the colours last computed for that view, matched
+orbit by orbit (`readSweepColourLatest`), and one background thread, below normal priority and at most every ten minutes per
+view, brings them up to date (`viewer/native/src/SweepColourRefresh.cpp`). The first frame also takes its colour modes, curve
+sweeps and Lyapunov strip from that store (`readSweepFirstFrame`), so the second row of buttons is there from the start. The
+first time a sweep is opened nothing is stored yet: the pass then publishes the four quick modes first (seconds once the labels
+are read) and the ergodic partition, which takes ten times as long, after them. The command
+line and exports always compute the exact colours. The newest three snapshots of each archive are kept.
+
+New colours reach the plot with a reload, which needs the header (orbits, coordinates, sample counts) of every chunk archive. A
+diagram composed of several sweeps is not covered by a packed store (`SweepPack.hpp`), and opening its 7,136 files took 65 to 95 s.
+Their headers are kept in memory whole and stored per diagram (`readSweepChunkSummaries`), each valid for one file size and time:
+a reload, or the first load of the next session, takes about 7 s in all.
 
 ## Limits
 

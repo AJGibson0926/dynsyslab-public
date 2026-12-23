@@ -5,6 +5,7 @@
 // its status file <archive root>/sweeps/<id>/status.json (dynsyslab.sweep-status/v1) is rewritten
 // atomically, at most every `status_interval_seconds`, by running chunks and by `queue serve`.
 
+#include <dynsyslab/core/Execution.hpp>
 #include <dynsyslab/workflow/Json.hpp>
 
 #include <cstddef>
@@ -68,11 +69,11 @@ json::Value indexSolutionArchives(const std::filesystem::path& archiveRoot, cons
 json::Value labelSweeps(const std::filesystem::path& archiveRoot, const std::vector<std::string>& sweeps,
                         const std::vector<std::string>& runs, std::size_t threads = 1);
 
-// Writes the root's Psi-clock (core/SweepOrbitLabels.hpp, sweepClockPath) from a file of flip and merge
+// Writes the Psi-clock (core/SweepOrbitLabels.hpp, sweepClockPath) of `sweep`'s problem, or of the root's only one, from a file of flip and merge
 // parameters: {flips: [x...] or [{amplitude: A}...], merges: [x...] or {"2": x, ...}, inf}, or an object of
 // such records chosen by `key`; the reports of the analytic queries flip_cascade and band_merges fit as they are. Values are divided by `scale` (a driver amplitude to the axis coordinate).
 json::Value writeSweepClock(const std::filesystem::path& archiveRoot, const std::filesystem::path& source,
-                            const std::string& key, double scale);
+                            const std::string& key, double scale, const std::string& sweep = {});
 
 // Queue library: submits labelSweeps as `sweep_labels` jobs at `priority` (negative: after the sweeps'
 // own jobs): one now, and one after every `every`-th unpublished chunk job of each sweep (afterany),
@@ -87,7 +88,17 @@ json::Value submitSweep(const std::filesystem::path& archiveRoot, const json::Va
 // Submit a denser registered sweep range in plotted coordinates, retaining
 // the original physics, sampling and continuation direction.
 json::Value submitSweepRefinement(const std::filesystem::path& archiveRoot, const json::Value& request);
+// Makes the sweeps of one diagram (one problem: core/SweepProblem.hpp) a single sweep to every view, whichever sweep computed an
+// orbit, and adds their chunk files to the combined store that loads fastest (core/SweepPack.hpp). Request
+// dynsyslab.sweep-consolidate/v1: source (any sweep of the diagram), label, pack (true), undo (false: true separates them again).
+// Sweeps issued later stay separate until this is asked for again. No orbit, chunk file or plan changes.
+json::Value consolidateSweeps(const std::filesystem::path& archiveRoot, const json::Value& request, const core::ExecutionContext& execution = {});
 [[nodiscard]] json::Value findSweepCurves(const std::filesystem::path& archiveRoot, const json::Value& request);
 json::Value sweepTrajectory(const std::filesystem::path& archiveRoot, const json::Value& request);
+// The torus view of one sweep point, contract "dynsyslab.torus-sections/1" (sweepTrajectory with request.contract set to
+// it): the attractor of the picked point (request.coexisting: and every other one), sampled on a drive-phase grid, and the
+// periodic orbits with Floquet multipliers and eigen-directions (core/TorusSections.hpp); request.search adds the unstable
+// ones. Stored in sweeps/<id>/trajectories and read back. docs/architecture/TORUS_SECTIONS.md.
+json::Value sweepTorusSections(const std::filesystem::path& archiveRoot, const json::Value& request);
 
 }  // namespace dynsyslab::workflow

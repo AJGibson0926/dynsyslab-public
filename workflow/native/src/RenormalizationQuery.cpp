@@ -15,6 +15,7 @@
 //      distances from g*, the first-order coordinate along delta, the folded strand's gap (2D thickness) and the cost in
 //      periods integrated (de Carvalho, Lyubich & Martens 2005, J. Stat. Phys. 121:611, for the Henon-like picture).
 #include "RenormalizationQuery.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/FeigenbaumFixedPoint.hpp>
 #include <dynsyslab/core/ForcedRenormalization.hpp>
@@ -43,9 +44,9 @@ json::Value complexes(const std::vector<std::complex<double>>& v, std::size_t li
 }  // namespace
 
 json::Value evaluateFeigenbaumFixedPointQuery(const json::Value& request) {
-    const auto order = std::size_t(request.at("order").number(24));
+    const auto order = std::size_t(request.at("order").number(jobDefault("renormalization.order")));
     const auto fixed = c::feigenbaumFixedPoint(order);
-    const auto general = c::renormalizationSpectrumWithoutSymmetry(fixed, std::size_t(request.at("order_without_symmetry").number(40)));
+    const auto general = c::renormalizationSpectrumWithoutSymmetry(fixed, std::size_t(request.at("order_without_symmetry").number(jobDefault("renormalization.order_without_symmetry"))));
     return json::Value::Object{{"schema", "dynsyslab.feigenbaum-fixed-point/v1"},
                                {"order", double(order)},
                                {"coefficients", numbers(fixed.coefficients)},
@@ -75,7 +76,7 @@ json::Value evaluateRenormalizationProfileQuery(const json::Value& request) {
     if (system->descriptor().stateDimension != 2) throw std::invalid_argument("renormalization_profile: planar systems only");
 
     c::StroboscopicSettings settings;
-    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
+    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(jobDefault("renormalization.steps_per_period")));
     for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
     std::vector<double> guess;
     for (const auto& x : request.at("orbit_guess").array()) guess.push_back(x.number());
@@ -88,18 +89,18 @@ json::Value evaluateRenormalizationProfileQuery(const json::Value& request) {
     std::size_t periods = 0;
     for (std::size_t k = 1; k <= steps; ++k) {
         drive.amplitude = from + (target - from) * double(k) / double(steps);
-        orbit = c::forcedPeriodicOrbit(*system, drive, settings, guess, period, request.at("orbit_tolerance").number(1e-11));
+        orbit = c::forcedPeriodicOrbit(*system, drive, settings, guess, period, request.at("orbit_tolerance").number(jobDefault("renormalization.orbit_tolerance")));
         periods += (orbit.iterations + 1) * period;
         guess = orbit.points.front();
     }
     drive.amplitude = target;
 
-    const auto fixed = c::feigenbaumFixedPoint(std::size_t(request.at("feigenbaum_order").number(24)));
+    const auto fixed = c::feigenbaumFixedPoint(std::size_t(request.at("feigenbaum_order").number(jobDefault("renormalization.feigenbaum_order"))));
     c::RenormalizationProfileOptions options;
-    options.seeds = std::size_t(request.at("seeds").number(240));
-    options.seedOffset = request.at("seed_offset").number(1e-6);
-    options.maxBands = std::size_t(request.at("max_bands").number(120));
-    options.gridPoints = std::size_t(request.at("grid_points").number(201));
+    options.seeds = std::size_t(request.at("seeds").number(jobDefault("renormalization.seeds")));
+    options.seedOffset = request.at("seed_offset").number(jobDefault("renormalization.seed_offset"));
+    options.maxBands = std::size_t(request.at("max_bands").number(jobDefault("renormalization.max_bands")));
+    options.gridPoints = std::size_t(request.at("grid_points").number(jobDefault("renormalization.grid_points")));
     options.locateCriticalBox = request.at("locate_critical_box").boolean(true);
     const auto r = c::renormalizationProfile(*system, drive, settings, orbit, fixed, options);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

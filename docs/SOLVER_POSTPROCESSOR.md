@@ -235,8 +235,8 @@ the gestures of the initial conditions, applied to the target as a whole:
 |---|---|
 | drag | moves it; its centre catches on an axis it passes close to |
 | Shift-wheel, or Shift-drag | makes it larger or smaller |
-| Ctrl+Shift-wheel, or Ctrl-drag | changes its width |
-| Alt+Shift-wheel, or Alt-drag | changes its height |
+| Alt+Shift-wheel, or Ctrl-drag | changes its width |
+| Ctrl+Shift-wheel, or Alt-drag | changes its height |
 | Ctrl+Alt+Shift-wheel, or Ctrl+Alt-drag | turns it about its centre |
 | Ctrl+Alt+Shift-drag, or middle-button drag | turns and sizes it |
 

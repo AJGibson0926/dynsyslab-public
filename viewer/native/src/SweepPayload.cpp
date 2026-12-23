@@ -3,19 +3,23 @@
 // axis. The orbits come from the point store (core/SweepPointIndex.hpp), so samples another sweep
 // computed and this one reused are drawn too, and samples of other sweeps that share a chunk are not.
 // The Viewer arranges the numbers the sweeps computed; it computes nothing new.
+#include "SweepTheoryMarks.hpp"
 #include "SweepPayload.hpp"
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "Sweep3D.hpp"
 
 #include "SweepActivity.hpp"
 #include "SweepDisplayData.hpp"
 #include "SweepOverviewCache.hpp"
 #include "SweepColouring.hpp"
+#include "SweepColourRefresh.hpp"
 #include "SweepCatalogRead.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/SectionSampling.hpp>
 #include <dynsyslab/core/SweepPointIndex.hpp>
 #include <dynsyslab/core/SweepPack.hpp>
+#include <dynsyslab/core/SweepProblem.hpp>
 #include <dynsyslab/core/SweepResults.hpp>
 
 #include <algorithm>
@@ -68,53 +72,13 @@ struct Selected {
     bool fromIndex = false;
 };
 
-// Numbers rounded to 12 significant digits, as the point store's keys round them (SweepKeys.cpp).
-json::Value rounded(const json::Value& value) {
-    if (const auto* number = std::get_if<double>(&value.storage())) {
-        char text[40];
-        std::snprintf(text, sizeof(text), "%.12g", *number);
-        const double result = std::strtod(text, nullptr);
-        return json::Value(result == 0.0 ? 0.0 : result);
-    }
-    if (const auto* array = std::get_if<json::Value::Array>(&value.storage())) {
-        json::Value::Array result;
-        for (const auto& item : *array) result.push_back(rounded(item));
-        return json::Value(std::move(result));
-    }
-    if (const auto* object = std::get_if<json::Value::Object>(&value.storage())) {
-        json::Value::Object result;
-        for (const auto& [key, item] : *object) result[key] = rounded(item);
-        return json::Value(std::move(result));
-    }
-    return value;
-}
-
-// A settings group's problem: the system with its swept values removed (older store entries kept the
-// plan's base value there), the axes (path and scale: the plotted coordinate's meaning) and the
-// section. Starts, time window, retained cycles, transient, solver and block size do not separate
-// sweeps: they are one diagram.
-std::string problemOf(const std::string& descriptionJson) {
-    const auto description = json::parse(descriptionJson);
-    json::Value holder(json::Value::Object{{"system", description.at("system")}});
-    for (const auto& axis : description.at("axes").array()) {
-        const auto path = axis.array().empty() ? std::string() : axis.array().front().string();
-        if (path.empty()) continue;
-        try { json::setPath(holder, path, json::Value{}); } catch (const std::exception&) {}
-    }
-    json::Value::Object section;
-    for (const auto& [name, value] : description.at("section").object())
-        if (name != "cycles_per_block" && name != "transient" && name != "segments") section[name] = value;
-    return json::dump(rounded(json::Value(json::Value::Object{{"system", holder.at("system")},
-        {"axes", description.at("axes")}, {"section", json::Value(std::move(section))}})));
-}
-
 std::set<std::string> equivalentSettings(sqlite3* catalog, const std::string& key) {
     auto anchor = sweepCatalogQuery(catalog,
         "SELECT system,description_json FROM sweep_settings WHERE settings_key=?");
     if (!anchor || sqlite3_bind_text(anchor.get(), 1, key.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK
         || sqlite3_step(anchor.get()) != SQLITE_ROW) return {};
     const auto system = catalogText(anchor.get(), 0);
-    const auto problem = problemOf(catalogText(anchor.get(), 1));
+    const auto problem = dynsyslab::core::sweepProblem(catalogText(anchor.get(), 1));
     auto groups = sweepCatalogQuery(catalog,
         "SELECT settings_key,description_json FROM sweep_settings WHERE system=?");
     if (!groups || sqlite3_bind_text(groups.get(), 1, system.c_str(), -1, SQLITE_TRANSIENT) != SQLITE_OK)
@@ -122,7 +86,7 @@ std::set<std::string> equivalentSettings(sqlite3* catalog, const std::string& ke
     std::set<std::string> equivalent;
     int code{};
     while ((code = sqlite3_step(groups.get())) == SQLITE_ROW) {
-        if (problemOf(catalogText(groups.get(), 1)) == problem)
+        if (dynsyslab::core::sweepProblem(catalogText(groups.get(), 1)) == problem)
             equivalent.insert(catalogText(groups.get(), 0));
     }
     if (code != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(catalog));
@@ -188,12 +152,23 @@ void selectProblem(sqlite3* catalog, const fs::path& root, const std::string& ke
                    Selected& result) {
     const auto settings = equivalentSettings(catalog, key);
     if (settings.empty()) return;
-    auto query = sweepCatalogQuery(catalog,
-        "SELECT chunk_path,sweep_id,created_utc,CASE WHEN branch_key='solution_archive' THEN orbit_key ELSE '' END,"
-        " orbit_row,sample_count,coordinate FROM sweep_points WHERE settings_key=?");
+    // Orbits that repeat another at the same parameters are not drawn twice (SweepPointIndex::recordCycles); a store that no
+    // newer program has opened yet has no list of them.
+    const std::string drawn = "SELECT chunk_path,sweep_id,created_utc,CASE WHEN branch_key='solution_archive' THEN orbit_key ELSE '' END,"
+        " orbit_row,sample_count,coordinate FROM sweep_points WHERE settings_key=?";
+    const bool listed = [&] {
+        const auto table = sweepCatalogQuery(catalog, "SELECT 1 FROM sqlite_master WHERE name='sweep_repeats'");
+        return table && sqlite3_step(table.get()) == SQLITE_ROW;
+    }();
+    auto query = sweepCatalogQuery(catalog, (listed ? drawn + " AND orbit_key NOT IN (SELECT orbit_key FROM sweep_repeats)" : drawn).c_str());
     auto members = sweepCatalogQuery(catalog, "SELECT orbit_key FROM sweep_members WHERE sweep_id=?");
     if (!query || !members) throw std::runtime_error(sqlite3_errmsg(catalog));
-    struct Group { std::string id, first, firstCompact, chunk; };
+    // Consolidated sweeps (SweepPointIndex::setBatch) are one: the sweep an orbit came from no longer matters.
+    std::unordered_map<std::string, std::pair<std::string, std::string>> batches;
+    if (auto batch = sweepCatalogQuery(catalog, "SELECT sweep_id,batch,label FROM sweep_batches"))
+        while (sqlite3_step(batch.get()) == SQLITE_ROW)
+            batches[catalogText(batch.get(), 0)] = {catalogText(batch.get(), 1), catalogText(batch.get(), 2)};
+    struct Group { std::string id, first, firstCompact, chunk, label; };
     std::vector<Group> groups;
     std::unordered_map<std::string, std::size_t> groupNumbers;
     std::unordered_map<std::string, Selection::iterator> chunks;
@@ -219,12 +194,21 @@ void selectProblem(sqlite3* catalog, const fs::path& root, const std::string& ke
                 if (!entry->second.empty() && !entry->second.count(run)) continue;
             }
             const auto path = catalogText(query.get(), 0);
-            const auto [group, newGroup] = groupNumbers.try_emplace(id, groups.size());
-            if (newGroup) groups.push_back({id, {}, {}, path});
+            const bool newGroup = groupNumbers.try_emplace(id, groups.size()).second;
+            if (newGroup) {
+                const auto batch = batches.find(id);
+                if (batch == batches.end()) groups.push_back({id, {}, {}, path, {}});
+                else {
+                    const auto [one, first] = groupNumbers.try_emplace("batch " + batch->second.first, groups.size());
+                    if (first) groups.push_back({batch->second.first, {}, {}, path, batch->second.second});
+                    groupNumbers[id] = one->second;
+                }
+            }
+            const auto number = groupNumbers.at(id);
             if (const auto* stored = sqlite3_column_text(query.get(), 2)) {
                 const std::string_view stamp(reinterpret_cast<const char*>(stored),
                     static_cast<std::size_t>(sqlite3_column_bytes(query.get(), 2)));
-                auto& dates = groups[group->second];
+                auto& dates = groups[number];
                 const bool compact = stamp.size() == 16 && stamp[8] == 'T' && stamp.back() == 'Z';
                 auto& first = compact ? dates.firstCompact : dates.first;
                 if (!stamp.empty() && (first.empty() || stamp < first)) first = stamp;
@@ -233,7 +217,7 @@ void selectProblem(sqlite3* catalog, const fs::path& root, const std::string& ke
             if (inserted) cached->second = result.orbits.try_emplace(
                 (root / fs::u8path(path)).lexically_normal().wstring()).first;
             auto& [file, rows] = *cached->second;
-            rows[static_cast<std::size_t>(sqlite3_column_int64(query.get(), 4))] = group->second;
+            rows[static_cast<std::size_t>(sqlite3_column_int64(query.get(), 4))] = number;
             if (!run.empty()) result.runs[file] = {
                 sqlite3_column_double(query.get(), 6), static_cast<std::size_t>(sqlite3_column_int64(query.get(), 5))};
         }
@@ -257,7 +241,7 @@ void selectProblem(sqlite3* catalog, const fs::path& root, const std::string& ke
     for (const auto& entry : order) {
         const auto& group = groups[entry.second];
         palette[entry.second] = result.groups.size();
-        result.groups.push_back(sweepName(root, group.id, group.chunk));
+        result.groups.push_back(group.label.empty() ? sweepName(root, group.id, group.chunk) : group.label);
     }
     for (auto& [file, rows] : result.orbits) for (auto& [row, group] : rows) group = palette[group];
 }
@@ -349,7 +333,7 @@ static std::vector<double> curveNumbers(const json::Value& values) {
     return out;
 }
 
-static void appendSweepCurves(Figure::SweepCurves& result, const json::Value& data, bool q,
+static void appendSweepCurves(SweepFigure::SweepCurves& result, const json::Value& data, bool q,
                               bool hasReflectedCritical = false) {
     const auto sharedX = curveNumbers(data.at("x"));
     std::size_t fileSeries = 0;
@@ -378,9 +362,9 @@ static void appendSweepCurves(Figure::SweepCurves& result, const json::Value& da
     }
 }
 
-static std::shared_ptr<const Figure::SweepCurves> loadSweepCurves(const fs::path& folder,
+static std::shared_ptr<const SweepFigure::SweepCurves> loadSweepCurves(const fs::path& folder,
                                                                 const json::Value& sweep) {
-    auto result = std::make_shared<Figure::SweepCurves>();
+    auto result = std::make_shared<SweepFigure::SweepCurves>();
     result->label = "Computed curves";
     for (const auto* filename : {L"sweep-curves.json", L"sweep-q-curves.json", L"sweep-prediction.json"}) {
         const auto path = folder / filename;
@@ -408,6 +392,32 @@ static std::shared_ptr<const Figure::SweepCurves> loadSweepCurves(const fs::path
     return result->series.empty() ? nullptr : result;
 }
 
+// Curves computed for other sweeps of the problem, for the kinds (P, Q) that `curves` lacks. On return `ids` holds the sweeps used.
+static void addSiblingCurves(std::shared_ptr<const SweepFigure::SweepCurves>& curves, const fs::path& root, std::vector<std::string>& ids) {
+    auto shared = curves ? std::make_shared<SweepFigure::SweepCurves>(*curves) : std::make_shared<SweepFigure::SweepCurves>();
+    shared->label = "Computed curves";
+    const auto has = [&](bool q) {
+        return std::any_of(shared->series.begin(), shared->series.end(), [q](const auto& series) { return (series.period == 0) == q; });
+    };
+    std::vector<std::string> used;
+    for (const auto& id : ids) {
+        const bool haveP = has(false), haveQ = has(true);
+        if (haveP && haveQ) break;
+        const auto directory = root / "sweeps" / fs::u8path(id);
+        if (!fs::exists(directory / "sweep-curves.json") && !fs::exists(directory / "sweep-q-curves.json")) continue;
+        try {
+            const auto sibling = json::load((directory / "status.json").wstring());
+            if (const auto overlays = loadSweepCurves(directory, sibling.at("sweep"))) {
+                used.push_back(id);
+                for (const auto& series : overlays->series)
+                    if (series.period == 0 ? !haveQ : !haveP) shared->series.push_back(series);
+            }
+        } catch (const std::exception&) {}
+    }
+    ids = std::move(used);
+    if (!shared->series.empty()) curves = std::move(shared);
+}
+
 Payload buildMapShadowPayload(const json::Value& document, const std::string& source) {
     const auto& p = document.at("p_curves");
     const auto& q = document.at("q_curves");
@@ -415,7 +425,7 @@ Payload buildMapShadowPayload(const json::Value& document, const std::string& so
     const auto& critical = q.at("critical_points").array();
     const bool reflected = family == "negative_sine" && q.at("family").at("name").string() == family
         && critical.size() == 2 && critical[0].number() > 0.0 && critical[1].number() == -critical[0].number();
-    auto curves = std::make_shared<Figure::SweepCurves>();
+    auto curves = std::make_shared<SweepFigure::SweepCurves>();
     curves->label = "Map shadow curves";
     appendSweepCurves(*curves, p, false);
     appendSweepCurves(*curves, q, true, reflected);
@@ -439,8 +449,8 @@ Payload buildMapShadowPayload(const json::Value& document, const std::string& so
     Payload payload{source, "map_shadow_curves", title, 1};
     Figure figure{"sweep_bifurcation", title, family == "logistic" ? "Parameter r" : "Parameter c", "State x", false};
     figure.traces.push_back(std::move(scatter));
-    figure.sweepCurves = std::move(curves);
-    figure.showSweepCurves = true;
+    figure.sweep().sweepCurves = std::move(curves);
+    figure.sweep().showSweepCurves = true;
     payload.figures.push_back(std::move(figure));
     return payload;
 }
@@ -449,7 +459,9 @@ bool isSweepStatus(const json::Value& document) {
     return document.at("schema").string() == dynsyslab::core::kSweepStatusSchema;
 }
 
-Payload buildSweepPayload(const json::Value& status, const std::string& source, const std::string& requestedView, bool statusOnly) {
+Payload buildSweepPayload(const json::Value& status, const std::string& source, const std::string& requestedView, bool startupFrame) {
+    // "startup" among the options asks for the first frame alone, as the Viewer's window shows it before the full load.
+    const bool statusOnly = startupFrame || requestedView.find(":startup") != std::string::npos;
     const auto started = std::chrono::steady_clock::now();
     const auto timePhase = [&](const char* name) {
         if (std::getenv("DYNSYSLAB_SWEEP_PROFILE")) std::fprintf(stderr, "Sweep %s at %.0f ms\n", name,
@@ -469,7 +481,9 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
     const std::string sampling = sweep.at("sampling").string("stroboscopic");
     const auto component = static_cast<std::size_t>(sweep.at("value_component").number(0.0));
     const double wrap = sweep.at("wrap_period").number(0.0);
-    auto curves = statusOnly ? nullptr : loadSweepCurves(folder, sweep);
+    timePhase("start");
+    auto curves = loadSweepCurves(folder, sweep);   // a millisecond: the curve buttons are there from the first frame
+    timePhase("curves");
     Payload payload{source, view, status.at("label").string("sweep"), 1};
 
     auto selected = statusOnly ? Selected{} : selectOrbits(status, view, payload.warnings);
@@ -498,6 +512,7 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
         packed.emplace(chunk.path.wstring(), PackedSummary{
             std::make_shared<const dynsyslab::core::SweepChunkRecord>(std::move(chunk.record)),
             sweepPackedIdentity(chunk.sha256, chunk.bytes, chunk.modifiedUnixNanoseconds)});
+    if (files.size() >= 16) restoreSweepChunkMetadata(source);
     const auto readMetadata = [&](std::size_t i) {
         auto& result = metadata[i];
         const auto run = selected.runs.find(files[i]);
@@ -546,8 +561,9 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
             first += count;
         }
     }
+    if (files.size() >= 16) keepSweepChunkMetadata(source, sources);
     if (!statusOnly) timePhase("archive metadata");
-    std::vector<Figure::SweepMode> modes(1);
+    std::vector<SweepFigure::SweepMode> modes(1);
     std::size_t groups = 1;
     for (const auto& item : shown) {
         auto& input = sources[item.source];
@@ -566,7 +582,10 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
         + std::string(" vs ") + xLabel;
     if (view == "sweep_union") title = "All known orbits, " + title;
     if (view == "sweep_composite") title = "All sweeps of this problem, " + title;
-    const auto clock = readSweepClock(root);
+    const auto clock = readSweepClock(root, sweep.at("settings_key").string());
+    const bool drive = !axes.empty() && axes[0].at("path").string() == "system.driver.amplitude";
+    const auto marks = drive ? sweepTheoryMarks(root, sweep.at("settings_key").string(), axes[0].at("scale").number(1.0))
+                             : std::vector<SweepFigure::SweepMark>{};
     std::size_t firstMode = kModeSweep;
     for (const auto& [name, index] : std::initializer_list<std::pair<const char*, std::size_t>>{{"address", kModeAddress},
              {"bands", kModeBands}, {"resonance", kModeResonance}, {"attractor", kModeAttractor}, {"ergodic", kModeErgodic}})
@@ -589,32 +608,23 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
         try { activitySheets.axes = readSweepAxisHints(root, status); }
         catch (const std::exception&) {}
     }
+    // What a window showed of this view last time stands in for what the archive has not told yet: the sweeps' names, their
+    // siblings' curves, the colours of every mode and the exponents. The buttons are then all there from the first frame.
+    const auto stored = overviewKey + "|colours";
+    dynsyslab::core::SweepFirstFrame firstFrame;
+    dynsyslab::core::SweepColourLatest latest;
+    const bool restored = statusOnly && cachedOverview && readSweepFirstFrame(stored, firstFrame) && readSweepColourLatest(stored, latest);
+    std::vector<std::string> curveSweeps = std::move(firstFrame.curveSweeps);
+    if (statusOnly && groupActivity) addSiblingCurves(curves, root, curveSweeps);
     if (!statusOnly && groupActivity) {
-        auto shared = curves ? std::make_shared<Figure::SweepCurves>(*curves) : std::make_shared<Figure::SweepCurves>();
-        shared->label = "Computed curves";
-        const auto has = [&](bool q) {
-            return std::any_of(shared->series.begin(), shared->series.end(),
-                [q](const auto& series) { return (series.period == 0) == q; });
-        };
-        for (const auto& id : activitySheets.currentSweepIds) {
-            const bool haveP = has(false), haveQ = has(true);
-            if (haveP && haveQ) break;
-            if (id == status.at("sweep_id").string()) continue;
-            const auto directory = root / "sweeps" / fs::u8path(id);
-            if (!fs::exists(directory / "sweep-curves.json") && !fs::exists(directory / "sweep-q-curves.json")) continue;
-            try {
-                const auto sibling = json::load((directory / "status.json").wstring());
-                if (const auto overlays = loadSweepCurves(directory, sibling.at("sweep")))
-                    for (const auto& series : overlays->series)
-                        if (series.period == 0 ? !haveQ : !haveP) shared->series.push_back(series);
-            } catch (const std::exception&) {}
-        }
-        if (!shared->series.empty()) curves = std::move(shared);
+        for (const auto& id : activitySheets.currentSweepIds) if (id != status.at("sweep_id").string()) curveSweeps.push_back(id);
+        addSiblingCurves(curves, root, curveSweeps);
     }
     // Progressive frames from this build share one coherent job-board snapshot.
     Figure activity;
     if (statusOnly) addSweepActivitySnapshot(activity, status, root);
     else addSweepActivity(activity, status, root, groupActivity, {}, &activitySheets);
+    std::shared_ptr<const SweepFigure::SweepLyapunov> lyapunov;   // from the stored labels, once they are read
     const auto assemble = [&](Payload& target, SweepDisplayPages pages, bool loading) {
         std::uint64_t samples = 0;
         for (const auto& entry : pages) samples += entry.second.data->count;
@@ -633,10 +643,11 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
                     display.data->count = cachedOverview->visible;
                 }
             }
-            figure.sweepData = display.data;
-            figure.sweepWrapPeriod = wrap;
-            figure.sweepCurves = curves;
-            figure.showSweepCurves = options.find("+curves") != std::string::npos;
+            figure.sweep().sweepData = display.data;
+            figure.sweep().sweepWrapPeriod = wrap;
+            figure.sweep().sweepCurves = curves;
+            figure.sweep().sweepLyapunov = lyapunov;
+            figure.sweep().showSweepCurves = options.find("+curves") != std::string::npos;
             figure.legendPlacement = legend ? "bottom" : "none";
             figure.automaticInset = false;
             if (pages.size() > 1) {
@@ -647,25 +658,28 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
             }
             if (loading) figure.title += " (updating samples)";
             if (view != "sweep_union") figure.title += " (" + progress + ")";
-            figure.sweepModes = modes;
-            figure.sweepMode = firstMode;
-            figure.sweepClock = clock.marks;
-            figure.sweepAccumulation = clock.accumulation;
-            figure.sweepCascade = clock.cascade;
-            figure.sweepConstants = options.find("+constants") != std::string::npos && clock.cascade.has_value();
-            figure.sweepStripes = options.find("+clock") != std::string::npos && !clock.marks.empty();
-            figure.sweepLogAxis = options.find("+log") != std::string::npos && clock.accumulation.has_value();
-            figure.sweepRunsOpen = options.find("+runs") != std::string::npos;
+            figure.sweep().sweepModes = modes;
+            figure.sweep().sweepColoursPending = modes.size() < 2;   // the other colour modes follow
+            figure.sweep().sweepMode = firstMode;
+            figure.sweep().sweepClock = clock.marks;
+            figure.sweep().sweepAccumulation = clock.accumulation;
+            figure.sweep().sweepCascade = clock.cascade;
+            figure.sweep().sweepConstants = options.find("+constants") != std::string::npos && (clock.cascade || !marks.empty());
+            figure.sweep().sweepMarks = marks;
+            if (drive) figure.sweep().sweepParameterFloor = 0.0;
+            figure.sweep().sweepStripes = options.find("+clock") != std::string::npos && !clock.marks.empty();
+            figure.sweep().sweepLogAxis = options.find("+log") != std::string::npos && clock.accumulation.has_value();
+            figure.sweep().sweepRunsOpen = options.find("+runs") != std::string::npos;
             if (axes.size() == 1 || (axes.size() == 2 && samples > 0)) {
-                figure.sweepRefinementSource = status.at("sweep_id").string();
-                if (axes.size() == 2) figure.sweepRefinementSlice = value;
+                figure.sweep().sweepRefinementSource = status.at("sweep_id").string();
+                if (axes.size() == 2) figure.sweep().sweepRefinementSlice = value;
             }
             if (!root.empty() && !axes.empty() && !sweep.at("settings_key").string().empty())
-                figure.sweepVolumeSource = std::make_shared<SweepVolumeSource>(SweepVolumeSource{
+                figure.sweep().sweepVolumeSource = std::make_shared<SweepVolumeSource>(SweepVolumeSource{
                     root, sweep.at("settings_key").string(), axes[0].at("path").string(),
-                    axes[0].at("scale").number(1.0), figure.sweepRefinementSlice, wrap, component, activitySheets.axes,
+                    axes[0].at("scale").number(1.0), figure.sweep().sweepRefinementSlice, wrap, component, activitySheets.axes,
                     fs::u8path(source)});
-            auto& provenance = figure.sweepModes[kModeSweep];
+            auto& provenance = figure.sweep().sweepModes[kModeSweep];
             provenance.name = "Sweep";
             if (traces.empty()) traces[0];
             for (auto& [group, trace] : traces) {
@@ -691,17 +705,26 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
             }
             if (provenance.legend.size() > 6)
                 provenance.key.push_back({{}, "+" + std::to_string(provenance.legend.size() - 6) + " more"});
-            figure.sweepRuns = activity.sweepRuns;
-            figure.sweepJobs = activity.sweepJobs;
-            figure.sweepQueueDatabase = activity.sweepQueueDatabase;
-            figure.sweepPageEta = activity.sweepPageEta;
-            figure.sweepSystemEta = activity.sweepSystemEta;
+            if (restored) provenance = firstFrame.sweeps;
+            else if (!statusOnly && pages.size() == 1 && !overviewKey.empty() && root != fs::path{})
+                dynsyslab::core::writeSweepFirstFrame(stored, {provenance, curveSweeps});
+            figure.sweep().sweepRuns = activity.sweep().sweepRuns;
+            figure.sweep().sweepJobs = activity.sweep().sweepJobs;
+            figure.sweep().sweepQueueDatabase = activity.sweep().sweepQueueDatabase;
+            figure.sweep().sweepPageEta = activity.sweep().sweepPageEta;
+            figure.sweep().sweepSystemEta = activity.sweep().sweepSystemEta;
             target.figures.push_back(std::move(figure));
             ++page;
         }
         if (!samples && !loading) target.warnings.push_back("no orbit of this sweep is published yet");
     };
-    const auto colours = colourSweepOrbits(root, refs, modes);
+    SweepColourState colourState{};
+    const auto colours = statusOnly ? std::vector<SweepOrbitColour>{}
+        : windowSweepColours(root, overviewKey.empty() ? std::string{} : stored, refs, modes, colourState);
+    if (restored) {
+        for (auto& mode : latest.snapshot.modes) modes.push_back(std::move(mode));
+        lyapunov = sweepLyapunovProfile(latest.coordinates, latest.snapshot.colours);
+    }
     std::vector<std::size_t> nextRow(sources.size());
     for (std::size_t o = 0; o < shown.size(); ++o) {
         const auto& item = shown[o];
@@ -715,6 +738,11 @@ Payload buildSweepPayload(const json::Value& status, const std::string& source, 
         style.addressBase = colour.addressBase;
         style.bands = colour.bands;
         style.shift = colour.shift;
+    }
+    if (!statusOnly && colourState != SweepColourState::pending) {
+        std::vector<double> coordinates;
+        for (const auto& ref : refs) coordinates.push_back(ref.coordinate);
+        lyapunov = sweepLyapunovProfile(coordinates, colours);
     }
     if (!statusOnly) timePhase("colour labels");
     auto pages = buildSweepDisplay(sources, component, wrap, payload.warnings);
@@ -757,8 +785,15 @@ std::optional<double> sweepGroupCounter(const fs::path& statusFile, const SweepS
 
 bool SweepRefresh::observe(const std::string& source, double counter) {
     const bool changed = source == source_ && counter != counter_;
+    if (source != source_) begun_ = -1.0;
     source_ = source; counter_ = counter;
     return changed;
+}
+
+bool SweepRefresh::due(double seconds, double processor, double share, double longest) {
+    if (begun_ >= 0 && share > 0 && seconds - begun_ < std::min(longest, (processor - used_) / share)) return false;
+    begun_ = seconds; used_ = processor;
+    return true;
 }
 
 }  // namespace dsl

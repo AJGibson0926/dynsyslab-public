@@ -1,5 +1,6 @@
 #pragma once
 // The spatial (3-D) state of a sweep plot, shared by its sheets (SweepPlot3D.cpp) and its cylinder (SweepPlotCylinder.cpp).
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "SweepPlot.hpp"
 #include "Sweep3D.hpp"
 #include "dynsyslab_viewer/SweepLabels.hpp"
@@ -25,7 +26,7 @@ inline Plot3DCameraState initialCamera(bool circular) {
 }
 
 template<class Project>
-void drawProjectedCurves(Gdiplus::Graphics& g, const Figure::SweepCurves& overlay, bool showP, bool showQ, bool showK,
+void drawProjectedCurves(Gdiplus::Graphics& g, const SweepFigure::SweepCurves& overlay, bool showP, bool showQ, bool showK,
                          float scale, double first, double last, double seam, Project project) {
     const auto& curves = overlay;
     for (std::size_t i = 0; i < curves.series.size(); ++i) {

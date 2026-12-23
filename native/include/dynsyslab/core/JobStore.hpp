@@ -190,6 +190,8 @@ public:
     // backoff). Completed and running jobs are left alone.
     std::size_t resumeJobs(const std::vector<std::string>& ids, const std::string& message);
     std::size_t setPriority(const std::vector<std::string>& ids, int priority);
+    // Which computers may take the jobs that are not running (workerTargets above).
+    std::size_t setWorkerTargets(const std::vector<std::string>& ids, const std::string& targets);
     // Shift unfinished jobs together, preserving the priority order within progressive sweeps.
     std::size_t shiftPriority(const std::vector<std::string>& ids, int delta);
     // Reset the retry budget of failed or quarantined jobs without resuming paused work.

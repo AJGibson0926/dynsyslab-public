@@ -199,6 +199,9 @@ void interruptedRegistration(const fs::path& root) {
         sqlite3_close(raw);
         require(ok, "simulate the interruption");
     }
+    const auto moved = dynsyslab::workflow::campaignWorkers(root, id, dynsyslab::core::json::Value::Array{"Local", "other-pc"});
+    require(moved.at("workers").string() == "local,other-pc" && moved.at("changed").number() > 0, "waiting jobs move to other workers");
+    require(dynsyslab::workflow::campaignWorkers(root, id, dynsyslab::core::json::Value::Array{"all"}).at("workers").string() == "all", "and back to all");
     const auto resumed = dynsyslab::workflow::campaignControl(root, id, "resume");
     require(resumed.at("registered_chunks").number() == 2.0 && resumed.at("jobs").number() == 3.0,
             "the two missing chunks are registered");

@@ -15,7 +15,8 @@
    "parameters": {
     "system": "nonlinear_pendulum",
     "parameters": {
-     "damping_n_m_s": 0
+     "damping_n_m_s": 0,
+     "gravity_m_s2": 9.80665
     },
     "observable": "angle",
     "band": "libration_phase",

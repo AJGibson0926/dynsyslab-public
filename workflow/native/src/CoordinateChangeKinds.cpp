@@ -1,3 +1,4 @@
+#include <dynsyslab/core/LongPath.hpp>
 #include "CoordinateChangeKinds.hpp"
 #include "ObjectPublishing.hpp"
 #include "CoordinateChannels.hpp"
@@ -183,7 +184,7 @@ FittedHistory fitHistoryCoordinates(const SourceData& source, const J& settings,
     meta.object()["dataset_references"] = c::koopmanDatasetReferencesJson(references);
     meta.object()["history_decimation"] = double(stride);
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::coordinateMap);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, source.path.stem().u8string() + "__history-transform__" + timestamp());
     c::saveFrozenHistoryTransform(path, transform, withDataObject(json::dump(meta), dynsyslab::core::object_kind::coordinateMap, {}));
     const auto measurement = c::TimeSeries(decimate(first.time(), stride), decimate(first.values(), stride), 1);

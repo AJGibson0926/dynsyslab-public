@@ -1,4 +1,5 @@
 #include "CascadeConstants.hpp"
+#include "dynsyslab_viewer/SweepFigure.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +23,7 @@ std::wstring sequence(const std::wstring& name, const std::vector<double>& value
 }
 }  // namespace
 
-CascadeConstants cascadeConstants(const Figure::SweepCascade& cascade, const std::wstring& symbol) {
+CascadeConstants cascadeConstants(const SweepFigure::SweepCascade& cascade, const std::wstring& symbol) {
     CascadeConstants out;
     // flips ascend towards the accumulation, merges descend to it; index 0 is the symmetric start of the cascade when known.
     std::vector<std::pair<std::size_t, double>> flips, merges;

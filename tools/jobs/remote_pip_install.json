@@ -1,0 +1,1 @@
+{"tool":"remote_pip_install","cmd":["py","-3.12","tools/remote_pip_install.py"],"args":"(none; --selftest only prints the command it would run)","purpose":"Installs exactly numpy 2.1.3 and scipy 1.14.1 (binary wheels, default PyPI, --user) on the machine that runs it, then prints their versions as JSON; deliberately not a general pip tool","runtime":"minutes","remote_ok":true}

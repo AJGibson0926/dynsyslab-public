@@ -5,6 +5,7 @@ add_library(dynsyslab_viewer_interaction STATIC
   ${DYNSYSLAB_VIEWER_NATIVE}/src/MathText.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/TexMath.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepLabels.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepFigure.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotScale.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotPresentation.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/ConjugateChoices.cpp
@@ -36,6 +37,10 @@ add_library(dynsyslab_ui_support STATIC
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotFigureDrawing.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotProse.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/Plot3DDrawing.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/TrajectoryTorusDrawing.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/TorusSectionData.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SectionPlot.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/TorusLegend.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotCanvasScrolling.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotCanvasRaster.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotCanvas.cpp
@@ -54,6 +59,12 @@ add_library(dynsyslab_ui_support STATIC
   ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotChrome.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotOverlay.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotConstants.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPanBuffer.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotAdhere.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotSelection.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/DiagramSelection.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotColour.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotLyapunov.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/CascadeConstants.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepPlotCylinder.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/SweepText.cpp
@@ -76,6 +87,7 @@ add_library(dynsyslab_ui_support STATIC
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotGestures.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PointBoard.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PointBoardDrawing.cpp
+  ${DYNSYSLAB_VIEWER_NATIVE}/src/PointBoardStructures.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PlotStateDomain.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/ClusterSketch.cpp
   ${DYNSYSLAB_VIEWER_NATIVE}/src/PointGroup.cpp
@@ -122,7 +134,7 @@ target_compile_definitions(dynsyslab_ui_support PUBLIC UNICODE _UNICODE
   WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(dynsyslab_ui_support PUBLIC comctl32 comdlg32 ole32 gdiplus shell32
   shlwapi dwmapi uxtheme dynsyslab_viewer_interaction
-  dynsyslab_foundation dynsyslab_operations)
+  dynsyslab_foundation dynsyslab_cascade dynsyslab_operations)
 if(MSVC)
   target_compile_options(dynsyslab_ui_support PRIVATE /W4 /permissive- /EHsc /utf-8)
 else()

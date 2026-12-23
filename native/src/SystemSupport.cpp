@@ -28,24 +28,31 @@ FunctionalSystem::FunctionalSystem(SystemDescriptor descriptor, SystemConfigurat
         throw std::invalid_argument("native system initial-state dimension mismatch");
     if (!controlledInitialState_.empty() && controlledInitialState_.size() != descriptor_.stateDimension)
         throw std::invalid_argument("native system controlled initial-state dimension mismatch");
-    dynamicalKnowledge_ = builtInDynamicalKnowledge(descriptor_, configuration_);
-    analyticSolutions_ = oscillatorAnalyticSolutions(configuration_);
-    auto bubble = rpeAnalyticSolutions(configuration_);
-    auto other = otherAnalyticSolutions(descriptor_, configuration_);
-    auto integrable = integrableAnalyticSolutions(configuration_);
-    analyticSolutions_.insert(analyticSolutions_.end(), bubble.begin(), bubble.end());
-    analyticSolutions_.insert(analyticSolutions_.end(), other.begin(), other.end());
-    analyticSolutions_.insert(analyticSolutions_.end(), integrable.begin(), integrable.end());
-    for (auto& family : analyticSolutions_) {
-        auto instantiate = family.instantiate;
-        auto dimension = descriptor_.stateDimension;
-        family.instantiate = [instantiate, dimension](const AnalyticState& initial, double t0) {
-            if (initial.size() != dimension || !std::isfinite(t0)
-                || !std::all_of(initial.begin(), initial.end(), [](double x) { return std::isfinite(x); }))
-                return AnalyticTrajectory{{}, "Initial state/time must be finite and match the system dimension"};
-            return instantiate(initial, t0);
-        };
-    }
+}
+
+const FunctionalSystem::Knowledge& FunctionalSystem::knowledge() const {
+    std::call_once(knowledge_->once, [this] {
+        auto& k = *knowledge_;
+        k.dynamical = builtInDynamicalKnowledge(descriptor_, configuration_);
+        k.analytic = oscillatorAnalyticSolutions(configuration_);
+        auto bubble = rpeAnalyticSolutions(configuration_);
+        auto other = otherAnalyticSolutions(descriptor_, configuration_);
+        auto integrable = integrableAnalyticSolutions(configuration_);
+        k.analytic.insert(k.analytic.end(), bubble.begin(), bubble.end());
+        k.analytic.insert(k.analytic.end(), other.begin(), other.end());
+        k.analytic.insert(k.analytic.end(), integrable.begin(), integrable.end());
+        for (auto& family : k.analytic) {
+            auto instantiate = family.instantiate;
+            auto dimension = descriptor_.stateDimension;
+            family.instantiate = [instantiate, dimension](const AnalyticState& initial, double t0) {
+                if (initial.size() != dimension || !std::isfinite(t0)
+                    || !std::all_of(initial.begin(), initial.end(), [](double x) { return std::isfinite(x); }))
+                    return AnalyticTrajectory{{}, "Initial state/time must be finite and match the system dimension"};
+                return instantiate(initial, t0);
+            };
+        }
+    });
+    return *knowledge_;
 }
 
 void FunctionalSystem::rhs(double time, const double* state, double* derivative) const {
@@ -86,33 +93,24 @@ std::string inferredUnit(const std::string& name) {
 }
 }  // namespace
 
-double resolvedParameter(SystemConfiguration& configuration, const char* name,
-                         double fallback, const char* unit) {
-    const double value = parameter(configuration, name, fallback);
+double resolvedParameter(SystemConfiguration& configuration, const char* name, const char* unit) {
+    const auto given = configuration.parameters.find(name);
+    const double value = given == configuration.parameters.end() ? defaultParameter(configuration, name) : given->second;
     configuration.parameters[name] = value;
     configuration.parameterUnits[name] = unit ? unit : inferredUnit(name);
     return value;
 }
 
-std::size_t integerParameter(const SystemConfiguration& configuration,
-                             const char* name, std::size_t fallback) {
-    const double value = parameter(configuration, name, static_cast<double>(fallback));
+std::size_t resolvedIntegerParameter(SystemConfiguration& configuration,
+                                     const char* name) {
+    const double value = resolvedParameter(configuration, name, "count");
     if (!std::isfinite(value) || value < 1.0 || std::floor(value) != value)
         throw std::invalid_argument(std::string(name) + " must be a positive integer");
     return static_cast<std::size_t>(value);
 }
 
-std::size_t resolvedIntegerParameter(SystemConfiguration& configuration,
-                                     const char* name, std::size_t fallback) {
-    const auto value = integerParameter(configuration, name, fallback);
-    configuration.parameters[name] = static_cast<double>(value);
-    configuration.parameterUnits[name] = "count";
-    return value;
-}
-
-std::vector<double> selectedInitial(const SystemConfiguration& configuration,
-                                    std::vector<double> fallback) {
-    return configuration.initialState.empty() ? fallback : configuration.initialState;
+std::vector<double> selectedInitial(const SystemConfiguration& configuration) {
+    return configuration.initialState.empty() ? defaultInitialState(configuration) : configuration.initialState;
 }
 
 std::vector<double> finiteDifferenceJacobian(const ODESystem& system, double time,

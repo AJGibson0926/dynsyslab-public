@@ -12,6 +12,9 @@
 #include <dynsyslab/core/CertifiedJets.hpp>
 
 #include "certify/Certificates.hpp"
+#include "certify/ClassM.hpp"
+#include "certify/UnimodalMap.hpp"
+#include "certify/WindowFold.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -123,6 +126,29 @@ Element fixedPoint(const Algebra& A, const Element& phi, double c) {
     return X;
 }
 
+// Upper bounds, over x in [0, 1], of the numerator F' F''' - 1.5 F''^2 of the Schwarzian derivative of F(x) = psi(x^2),
+// psi(z) = 1 + z phi(z - c), and of psi'(x^2). Negative numerator: S F < 0 on (0, 1] (and S F = -infinity at the
+// critical point), so S f < 0 for f = R F (S(A o B) = (S A o B) B'^2 + S B) on [-1, 1] when F(s x) and s x lie in [-1, 1].
+// Singer (1978, SIAM J. Appl. Math. 35:260): every non-repelling cycle of such a unimodal map attracts the critical point or
+// a boundary point of the invariant interval.
+struct SchwarzBound { double numerator{-1e300}, psiPrime{-1e300}; };
+SchwarzBound schwarzianOnUnit(const Disk& D, const Ball& phi, double c) {
+    SchwarzBound r;
+    const int pieces = 1024;   // dyadic: the piece midpoints and radii are exact doubles
+    for (int i = 0; i < pieces; ++i) {
+        const Interval x(DD((i + 0.5) / pieces), 0.5 / pieces);
+        const Interval z = x * x, w = z - Interval(c);
+        const Interval p0 = derivativeAt(D, phi, 0, w), p1 = derivativeAt(D, phi, 1, w), p2 = derivativeAt(D, phi, 2, w),
+                       p3 = derivativeAt(D, phi, 3, w);
+        const Interval s1 = p0 + z * p1, s2 = Interval(2) * p1 + z * p2, s3 = Interval(3) * p2 + z * p3;   // psi', psi'', psi'''
+        const Interval F1 = Interval(2) * x * s1, F2 = Interval(2) * s1 + Interval(4) * z * s2,
+                       F3 = Interval(12) * x * s2 + Interval(8) * x * z * s3;
+        r.numerator = std::max(r.numerator, (F1 * F3 - Interval(1.5) * F2 * F2).upper());
+        r.psiPrime = std::max(r.psiPrime, s1.upper());
+    }
+    return r;
+}
+
 using Functional = std::function<Element(const Algebra&, const Element&, double)>;
 struct Event { const char* name; double low, high; Functional phi; };
 std::vector<Event> eventList() {
@@ -174,10 +200,48 @@ Element pulled(const Setup& s, const Manifold& M, const Layout* E, Interval u, I
     return K;   // F; the event functionals apply R through mapValue
 }
 
+// Hypothesis M at an event box X (merge: c_3 = p; full chaos: c_3 = c_2): the critical orbit 0 -> 1 -> c_2 -> c_3 lands on
+// a fixed point; its multiplier, s = F(1) and the Schwarzian bounds of F = K(u / delta). A separate, non-inlined function keeps
+// these locals out of the stack frame of certifyManifoldAndEvents, whose tail stage recurses deeply.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
+MisiurewiczCheck misiurewiczAt(const Setup& s, const Manifold& M, const Layout* L1, Interval X, Interval delta,
+                               const std::vector<Interval>& lambda, const char* name) {
+    const Algebra& A = s.A;
+    const Element phiX = pulled(s, M, L1, X, delta, lambda);
+    const Element c2 = critical(A, phiX, 2, s.k.c);
+    const Element land = std::string(name) == "merge" ? fixedPoint(A, phiX, s.k.c) : c2;
+    const SchwarzBound sb = schwarzianOnUnit(A.D, phiX.c[0], s.k.c);
+    MisiurewiczCheck mc;
+    mc.name = name;
+    const Element sF = psiAt(A, phiX, A.constant(phiX.L, Interval(1)), s.k.c);
+    mc.scaleF = enclosure(scalarOf(sF.c[0]));
+    mc.innerMin = enclosure(scalarOf(psiAt(A, phiX, A.mul(sF, sF), s.k.c).c[0]));   // F decreasing on [0, 1]: min at |s|
+    mc.secondIterate = enclosure(scalarOf(c2.c[0]));
+    mc.landing = enclosure(scalarOf(land.c[0]));
+    mc.multiplier = enclosure(scalarOf(mapSlope(A, phiX, land, s.k.c).c[0]));
+    mc.schwarzianNumerator = sb.numerator;
+    mc.psiPrimeMax = sb.psiPrime;
+    return mc;
+}
+
+// The window's fold (certify/WindowFold.hpp) from the superstable parameter u0; non-inlined for the stack (as above).
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
+void windowFoldAt(const Setup& s, const Manifold& M, const Layout* L1, double u0, Interval delta, const std::vector<Interval>& lambda,
+                  CertifiedJets& out) {
+    const auto fold = windowFold(s.A.D, s.k.c, [&](Interval u) { return pulled(s, M, L1, u, delta, lambda).c[0]; }, u0);
+    out.windowFold = fold.boxes;
+    out.windowFoldHolds = fold.holds;
+    out.log.push_back(fold.note);
+}
+
 }  // namespace
 
 void certifyManifoldAndEvents(const Setup& s, const Ball& g, const Operator& B, const std::vector<Eigenpair>& pairs, int order, int termsU,
-                              int stage, CertifiedJets& out) {
+                              int stage, const ClassMOptions& classM, CertifiedJets& out) {
     const int m = int(pairs.size()) - 1;
     const int P = termsU;
     const Interval delta = pairs[0].mu;
@@ -316,6 +380,27 @@ void certifyManifoldAndEvents(const Setup& s, const Ball& g, const Operator& B, 
         if (std::getenv("DSL_CERT_VERBOSE")) { std::fprintf(stderr, "  u %s slope %s\n", decimal(X, 20).c_str(), decimal(slope, 6).c_str());
             for (std::size_t t = 1; t < LV.e.size(); ++t) std::fprintf(stderr, "  H%zu %s\n", t, decimal(H.c[t].a[0], 12).c_str()); }
         out.log.push_back(std::string(ev.name) + ": u = " + decimal(X) + ", slope " + decimal(slope, 6));
+        if (std::string(ev.name) == "window_3") windowFoldAt(s, M, &L1, X.mid(), delta, lambda, out);
+        if (std::string(ev.name) == "merge" || std::string(ev.name) == "full_chaos") {
+            out.misiurewicz.push_back(misiurewiczAt(s, M, &L1, X, delta, lambda, ev.name));
+            const auto& mc = out.misiurewicz.back();
+            out.log.push_back(std::string(ev.name) + " Misiurewicz: s = F(1) " + mc.scaleF.text + ", F(s) " + mc.innerMin.text + ", c2 " + mc.secondIterate.text +
+                              ", landing " + mc.landing.text + ", multiplier " + mc.multiplier.text +
+                              ", sup Schwarzian numerator of F on [0, 1] " + number(mc.schwarzianNumerator) + ", sup psi_F' " + number(mc.psiPrimeMax));
+            if (classM.enabled && classM.event == ev.name) {   // the landing constants of this event's map (ClassMLanding.hpp), then stop
+                const Element phiEvent = pulled(s, M, &L1, X, delta, lambda);
+                const auto ds = classM.delta1List.empty() ? std::vector<double>{classM.delta1} : classM.delta1List;
+                const auto ls = classM.lambdaList.empty() ? std::vector<double>{classM.lambdaStar} : classM.lambdaList;
+                for (const double d1 : ds)
+                    for (const double l1 : ls) {
+                        ClassMOptions o = classM;
+                        o.delta1 = d1; o.lambdaStar = l1;
+                        out.classM.push_back(classMForMap(A, phiEvent.c[0], s.k.c, o));
+                        out.log.push_back(out.classM.back().log.front());
+                    }
+                return;
+            }
+        }
     }
     // Invariants, gauge fixed on the flips.
     std::vector<std::size_t> unit;

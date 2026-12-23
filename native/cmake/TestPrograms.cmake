@@ -1,0 +1,20 @@
+# Test programs share the build's bin folder, where the libraries already have the DLLs they need, so vcpkg's search for DLLs after each
+# link (a PowerShell script per program) is left out for them. Around every group of test programs:
+#   dynsyslab_tests_begin() ... dynsyslab_tests_end()      (end before the next library or application)
+# dynsyslab_plain_links(): in a directory whose only programs are tests: ordinary links, not incremental ones, which run twice.
+include_guard(DIRECTORY)
+macro(dynsyslab_tests_begin)
+  if(NOT DEFINED _dynsyslab_applocal)
+    set(_dynsyslab_applocal "${VCPKG_APPLOCAL_DEPS}")
+    set(VCPKG_APPLOCAL_DEPS OFF)
+  endif()
+endmacro()
+macro(dynsyslab_tests_end)
+  if(DEFINED _dynsyslab_applocal)
+    set(VCPKG_APPLOCAL_DEPS "${_dynsyslab_applocal}")
+    unset(_dynsyslab_applocal)
+  endif()
+endmacro()
+macro(dynsyslab_plain_links)
+  string(REGEX REPLACE "/INCREMENTAL( |$)" "/INCREMENTAL:NO\\1" CMAKE_EXE_LINKER_FLAGS_RELEASE "${CMAKE_EXE_LINKER_FLAGS_RELEASE}")
+endmacro()

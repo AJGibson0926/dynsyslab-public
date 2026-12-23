@@ -1,4 +1,5 @@
 #include "InputMapMemory.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/HeldInputKernel.hpp>
 
@@ -93,7 +94,7 @@ double ceiling(Complex lambda, Complex b, Complex bd, const std::vector<Complex>
 json::Value::Object heldInputMemoryRegression(c::KoopmanModel& model, const HeldInputRecords& records,
     const json::Value& settings, const std::string& mapName, std::size_t lags) {
     const auto& rows = records.rows;
-    const double dt = records.sampleTime, ridge = settings.at("ridge").number(1e-10);
+    const double dt = records.sampleTime, ridge = settings.at("ridge").number(jobDefault("input-map-memory.ridge"));
     const auto driftKind = settings.at("drift").string("none");
     if (driftKind != "none" && driftKind != "affine") throw std::invalid_argument("input_map drift must be none or affine");
     const bool drift = driftKind == "affine";

@@ -46,14 +46,14 @@ struct Range {
 };
 void drawText(Gdiplus::Graphics& graphics, const std::wstring& value,
               const Gdiplus::RectF& area, HFONT font, COLORREF color,
-              Gdiplus::StringAlignment align) {
+              Gdiplus::StringAlignment align, Gdiplus::StringAlignment vertical) {
     HDC dc = graphics.GetHDC();
     Gdiplus::Font display(dc, font);
     graphics.ReleaseHDC(dc);
     Gdiplus::SolidBrush brush(theme::color(color));
     Gdiplus::StringFormat format;
     format.SetAlignment(align);
-    format.SetLineAlignment(Gdiplus::StringAlignmentCenter);
+    format.SetLineAlignment(vertical);
     format.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
     graphics.DrawString(value.c_str(), -1, &display, area, &format, &brush);
 }
@@ -96,13 +96,14 @@ int axisExponent(double low, double high) {
 
 // A tick's label: three digits, or as many as tell neighbouring ticks apart (89.35, 89.40 rather than 89.4 twice).
 std::wstring tickText(double value, double step) {
+    if (const int end = piEnd(value)) return end < 0 ? L"-\\pi" : L"\\pi";
     const double size = std::abs(value);
     const int digits = step > 0 && size > 0 ? std::clamp(int(std::floor(std::log10(size) + 1e-9) - std::floor(std::log10(step) + 1e-9)) + 1, 3, 9) : 3;
     wchar_t label[40]{};
     swprintf_s(label, L"%.*g", digits, value);
     return label;
 }
-double tickStep(const std::vector<double>& ticks) { return ticks.size() > 1 ? ticks[1] - ticks[0] : 0; }
+double tickStep(const std::vector<double>& ticks) { return ticks.size() > 1 ? ticks[ticks.size() / 2] - ticks[ticks.size() / 2 - 1] : 0; }   // in the middle: an end may be pi
 
 // The text around the plot, measured: what the margins hold and nothing more (pixels).
 struct AxisMetrics {
@@ -201,8 +202,7 @@ std::optional<LegendPlan> legendPlanFor(const Figure& figure, const Gdiplus::Rec
 Gdiplus::RectF plotArea(const Figure& figure, const Gdiplus::RectF& card, const theme::Fonts& fonts, bool withBand = true) {
     const float scale = scientificTextScale(fonts.body);
     if (figure.trajectoryTorus) {
-        const auto margin = std::min({8.0f * scale, card.Width / 8.0f, card.Height / 8.0f});
-        return {card.X + margin, card.Y + margin, card.Width - 2 * margin, card.Height - 2 * margin};
+        return {card.X + 1, card.Y + 1, std::max(1.0f, card.Width - 2), std::max(1.0f, card.Height - 2)};   // the frame's line
     }
     const auto band = withBand ? topLegendBand(figure, card, plotArea(figure, card, fonts, false), fonts) : std::nullopt;
     const auto m = axisMetrics(figure, fonts);

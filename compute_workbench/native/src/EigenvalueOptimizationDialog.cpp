@@ -5,6 +5,7 @@
 #include "dynsyslab_viewer/Json.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/Settings.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/Text.hpp>
 
@@ -44,7 +45,7 @@ std::string systemKey(std::string value){value=lower(std::move(value));
     if(value.find("duffing")!=std::string::npos)return "duffing";
     if(value.find("marmottant")!=std::string::npos)return "marmottant";
     if(value.find("reddy")!=std::string::npos)return "reddy_szeri";return value;}
-std::string quoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
+std::string jsonQuoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
 std::string array(const std::string& value,const char* field){
     const auto parsed=dsl::json::parse(value.empty()?"[]":value);
     if(!std::holds_alternative<dsl::json::Value::Array>(parsed.storage()))
@@ -89,19 +90,19 @@ void createChildren(State& state){
         ES_AUTOHSCROLL,0,18,187,600,25,state.fonts->mono);
     label(state,L"Complex component lower bound",18,228,185);
     label(state,L"Upper bound",218,228,185);label(state,L"Max iterations",418,228,200);
-    state.lower=control(state.window,L"EDIT",dynsyslab::core::wide(std::to_string(
-        settings.at("lower_bound").number(-1.05))).c_str(),ES_AUTOHSCROLL,0,18,247,185,25,state.fonts->mono);
-    state.upper=control(state.window,L"EDIT",dynsyslab::core::wide(std::to_string(
-        settings.at("upper_bound").number(1.05))).c_str(),ES_AUTOHSCROLL,0,218,247,185,25,state.fonts->mono);
+    state.lower=control(state.window,L"EDIT",dynsyslab::core::wide(dynsyslab::core::shortestNumber(
+        settings.at("lower_bound").number(dynsyslab::core::settings::number("job-defaults", "eigenvalue-optimization-postprocess.lower_bound")))).c_str(),ES_AUTOHSCROLL,0,18,247,185,25,state.fonts->mono);
+    state.upper=control(state.window,L"EDIT",dynsyslab::core::wide(dynsyslab::core::shortestNumber(
+        settings.at("upper_bound").number(dynsyslab::core::settings::number("job-defaults", "eigenvalue-optimization-postprocess.upper_bound")))).c_str(),ES_AUTOHSCROLL,0,218,247,185,25,state.fonts->mono);
     state.iterations=control(state.window,L"EDIT",dynsyslab::core::wide(std::to_string(
-        static_cast<std::size_t>(settings.at("max_iterations").number(500)))).c_str(),
+        static_cast<std::size_t>(settings.at("max_iterations").number(dynsyslab::core::settings::number("job-defaults", "eigenvalue-optimization-postprocess.max_iterations"))))).c_str(),
         ES_AUTOHSCROLL,0,418,247,200,25,state.fonts->mono);
     label(state,L"L-BFGS memory",18,288,185);label(state,L"Tolerance",218,288,185);
     state.memory=control(state.window,L"EDIT",dynsyslab::core::wide(std::to_string(
-        static_cast<std::size_t>(settings.at("memory").number(8)))).c_str(),
+        static_cast<std::size_t>(settings.at("memory").number(dynsyslab::core::settings::number("job-defaults", "eigenvalue-optimization-postprocess.memory"))))).c_str(),
         ES_AUTOHSCROLL,0,18,307,185,25,state.fonts->mono);
-    state.tolerance=control(state.window,L"EDIT",dynsyslab::core::wide(std::to_string(
-        settings.at("tolerance").number(1.0e-10))).c_str(),ES_AUTOHSCROLL,
+    state.tolerance=control(state.window,L"EDIT",dynsyslab::core::wide(dynsyslab::core::shortestNumber(
+        settings.at("tolerance").number(dynsyslab::core::settings::number("job-defaults", "eigenvalue-optimization-postprocess.tolerance")))).c_str(),ES_AUTOHSCROLL,
         0,218,307,185,25,state.fonts->mono);
     state.conjugates=control(state.window,L"BUTTON",L"Preserve seeded conjugate pairs",
         BS_AUTOCHECKBOX,0,418,304,200,28,state.fonts->body);
@@ -117,8 +118,8 @@ void createChildren(State& state){
 
 void accept(State& state){try{
     state.output=mergeSettingsObject(state.current,{
-        {"initial_spectrum",quoted(utf8Text(state.spectrum))},
-        {"observable",quoted(selectedText(state.observable))},
+        {"initial_spectrum",jsonQuoted(utf8Text(state.spectrum))},
+        {"observable",jsonQuoted(selectedText(state.observable))},
         {"additional_sources",array(utf8Text(state.additional),"Additional sources")},
         {"mode_groups",array(utf8Text(state.groups),"Mode groups")},
         {"lower_bound",utf8Text(state.lower)},{"upper_bound",utf8Text(state.upper)},

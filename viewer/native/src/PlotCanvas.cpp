@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/PlotCanvas.hpp"
 #include "PlotSubplots.hpp"
 #include "dynsyslab_viewer/PanelWorkspace.hpp"
@@ -228,8 +229,9 @@ void PlotCanvas::paint(HDC target, bool interactive) {
         const float center = static_cast<float>(height) * 0.44f;
         drawText(graphics, messageTitle_, {40, center - 30, static_cast<float>(width - 80), 42},
                  fonts_->title, theme::text, Gdiplus::StringAlignmentCenter);
-        drawText(graphics, messageDetail_, {60, center + 14, static_cast<float>(width - 120), 40},
-                 fonts_->body, theme::muted, Gdiplus::StringAlignmentCenter);
+        const float side = std::min(60.0f, static_cast<float>(width) / 20);
+        drawText(graphics, messageDetail_, {side, center + 14, static_cast<float>(width) - 2 * side, std::max(40.0f, height - center - 28)},
+                 fonts_->body, theme::muted, Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentNear);   // over lines in a narrow pane
     } else {
         std::vector<std::pair<std::size_t, const Figure*>> displayed;
         for (const auto index : figureIndices(*payload_, page_, composed_))
@@ -369,7 +371,7 @@ void PlotCanvas::paint(HDC target, bool interactive) {
                     cardWidth*placement.columnSpan+gap*(placement.columnSpan-1),
                     scrollRowHeight_*placement.rowSpan+gap*(placement.rowSpan-1));
                 if (card.GetBottom() <= 0 || card.Y >= height) {
-                    if (!first(placement.panel).sweepData && !first(placement.panel).subplots)
+                    if (!first(placement.panel).sweep().sweepData && !first(placement.panel).subplots)
                         queueCachedPanel(displayed[cells[placement.panel].front()].first,card);
                     continue;
                 }
@@ -405,7 +407,7 @@ void PlotCanvas::paint(HDC target, bool interactive) {
                     fixedGrid ? first(k).gridRow : -1, fixedGrid ? first(k).gridColumn : -1});
             const auto placements = packPanelGrid(spans, columns);
             const int rows = packedPanelRows(placements);
-            const float gap = 8.0f, margin = 8.0f;
+            const float gap = 8.0f, margin = count == 1 && first(0).trajectoryTorus ? 0.0f : 8.0f;   // a torus fills its pane
             const float cardWidth = (workspaceWidth - margin * 2 - gap * (columns - 1)) / columns;
             const float cardHeight = (height - margin * 2 - gap * (rows - 1)) / rows;
             layoutColumns_ = columns; layoutRows_ = rows;

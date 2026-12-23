@@ -22,6 +22,7 @@
 // a score with nothing to compare (no rollout fitted in the record) is null. With controls, "controls" (halved-step change, restart against
 // the original rollout on common times, visit separations).
 #include "FieldModelPostprocess.hpp"
+#include "JobDefaults.hpp"
 #include "KromDatasetSupport.hpp"
 #include "PostprocessInternal.hpp"
 
@@ -108,7 +109,7 @@ J fit(const std::string& kind, const std::vector<c::FieldRecord>& records, const
         return c::fitPairedPhaseField(records, po);
     }
     if (kind == "second_order") return c::fitSecondOrderField(records, map);
-    if (kind == "pair_network") return c::fitPairNetwork(records, numbers(o.at("lags")), numbers(o.at("weights")), map, o.at("tolerance").number(1e-12));
+    if (kind == "pair_network") return c::fitPairNetwork(records, numbers(o.at("lags")), numbers(o.at("weights")), map, o.at("tolerance").number(jobDefault("field-model-postprocess.tolerance")));
     if (kind == "interior") {
         c::InteriorOptions io;
         io.gamma = numbers(o.at("gamma"));
@@ -125,7 +126,7 @@ J fit(const std::string& kind, const std::vector<c::FieldRecord>& records, const
 // Rate relative L2 and free-rollout relative RMS from evenly spaced starts over `horizon`.
 J score(const c::Observable& field, const std::vector<c::FieldRecord>& records, const std::vector<std::string>& names, const J& rollout) {
     const double horizon = rollout.at("horizon").number(0), step = rollout.at("maximum_step").number(0);
-    const auto starts = std::size_t(rollout.at("starts").number(4));
+    const auto starts = std::size_t(rollout.at("starts").number(jobDefault("field-model-postprocess.starts")));
     double error = 0, energy = 0, rollError = 0, rollEnergy = 0;
     std::size_t completed = 0, attempted = 0;
     J::Array rows;

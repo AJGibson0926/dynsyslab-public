@@ -1,3 +1,4 @@
+#include <dynsyslab/core/LongPath.hpp>
 #include "HankelAnalysis.hpp"
 #include "OperatorFitSupport.hpp"
 #include "PostprocessInternal.hpp"
@@ -90,7 +91,7 @@ std::filesystem::path runExtensionPostprocess(
         throw std::runtime_error(
             "extension postprocessor did not return an archive path");
     if (output.is_relative()) output = root / output;
-    if (!std::filesystem::is_regular_file(output))
+    if (!std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(output)))
         throw std::runtime_error("extension postprocessor archive does not exist");
     return output;
 }

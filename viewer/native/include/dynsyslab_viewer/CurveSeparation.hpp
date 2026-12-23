@@ -13,6 +13,10 @@ namespace dsl {
 // labels take the curves' colours and there is no legend. False, unchanged, when it cannot be split.
 bool splitOrdinates(Figure& figure);
 void joinOrdinates(Figure& figure);
+// The same for curves chosen by position: those from trace `first` on (guides excepted) get the right ordinate, titled
+// `rightLabel`; the rest keep the left, which keeps the figure's y label. Axis ink stays the plot's text colour, for the curves
+// differ in line style rather than colour. False, unchanged, when either side has no finite value.
+bool putOnRightOrdinate(Figure& figure, std::size_t first, const std::string& rightLabel);
 
 // Whether the curves could lie in several regions; cheap, and not a promise.
 [[nodiscard]] bool maySeparateRegions(const Figure& figure);

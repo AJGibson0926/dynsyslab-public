@@ -22,26 +22,24 @@ class LiuNative final : public ODESystem {
 public:
     explicit LiuNative(SystemConfiguration configuration)
         : configuration_(std::move(configuration)), descriptor_(descriptorFor("liu")) {
-        // Liu & Wang (2016) Table II case (a): rho 1000, mu 1 mPa s, gamma 0, R0 10 um, Gs 0.5 N/m, Gb 1e-13 N m,
-        // mu_s 1e-8 kg/s; nu (Love bending) 0.5 as in Liu, Calvisi & Wang (2018).
-        const BubbleMedium reference{1000.0, 1.0e-3, 0.0, 0.0, 1.4};
-        const auto medium = bubbleMedium(configuration_, reference);
+        // The defaults (systems/liu.json) are Liu & Wang (2016) Table II case (a); nu (Love bending) 0.5 as in Liu,
+        // Calvisi & Wang (2018).
+        const auto medium = bubbleMedium(configuration_);
         p_.density = medium.density; p_.viscosity = medium.viscosity; p_.surfaceTension = medium.surfaceTension;
         p_.vaporPressure = medium.vaporPressure; p_.kappa = medium.kappa;
-        p_.radius0 = resolvedParameter(configuration_, "equilibrium_radius_m", 10.0e-6);
-        p_.ambientPressure = resolvedParameter(configuration_, "ambient_pressure_pa", 101325.0);
-        p_.shearModulus = resolvedParameter(configuration_, "shell_shear_modulus_n_m", 0.5);
-        p_.bendingModulus = resolvedParameter(configuration_, "shell_bending_modulus_n_m", 1.0e-13);
-        p_.shellViscosity = resolvedParameter(configuration_, "shell_viscosity_kg_s", 1.0e-8);
-        p_.bendingRatio = resolvedParameter(configuration_, "bending_poisson_ratio", 0.5);
+        p_.radius0 = resolvedParameter(configuration_, "equilibrium_radius_m");
+        p_.ambientPressure = resolvedParameter(configuration_, "ambient_pressure_pa");
+        p_.shearModulus = resolvedParameter(configuration_, "shell_shear_modulus_n_m");
+        p_.bendingModulus = resolvedParameter(configuration_, "shell_bending_modulus_n_m");
+        p_.shellViscosity = resolvedParameter(configuration_, "shell_viscosity_kg_s");
+        p_.bendingRatio = resolvedParameter(configuration_, "bending_poisson_ratio");
         if (!(p_.radius0 > 0.0 && p_.ambientPressure > 0.0 && p_.density > 0.0 && p_.viscosity > 0.0
               && p_.shearModulus >= 0.0 && p_.bendingModulus >= 0.0 && p_.shellViscosity >= 0.0
               && p_.surfaceTension >= 0.0))
             throw std::invalid_argument("Liu model: radius, pressure, density and viscosity must be positive; "
                                         "shell moduli, shell viscosity and surface tension nonnegative");
         initializeSpectrum();
-        const std::vector<double> standard{1.2, 0.0, 0.01, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0};
-        initial_ = selectedInitial(configuration_, standard);
+        initial_ = selectedInitial(configuration_);
         if (initial_.size() != kStates) throw std::invalid_argument("Liu model initial state must have size 14");
     }
 

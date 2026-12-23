@@ -1,0 +1,147 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "duffing",
+  "parameters": {"alpha": 1, "beta": 1, "delta": 0.2, "input_gain": 1},
+  "initial_state": [0, 0],
+  "presets": [
+    {
+      "key": "double_well_reference",
+      "description": "Canonical double well",
+      "parameters": {"alpha": 1, "beta": 1, "delta": 0.2, "input_gain": 1},
+      "initial_state": [0.1, 0],
+      "driver": {"amplitude": 0.3, "frequency_hz": 1.2, "phase_radians": 0},
+      "reference": "Canonical nondimensional Duffing benchmark."
+    },
+    {
+      "key": "hardening_single_well",
+      "description": "Hardening single well",
+      "parameters": {"alpha": -1, "beta": 1, "delta": 0.2, "input_gain": 1},
+      "initial_state": [0.2, 0],
+      "driver": {"amplitude": 0.2, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Standard Duffing sign-convention variant."
+    },
+    {
+      "key": "gibson_undamped_klqr_2022",
+      "description": "Undamped KLQR benchmark",
+      "parameters": {"alpha": 1, "beta": 1, "delta": 0, "input_gain": 1},
+      "initial_state": [0, -2.8],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Gibson, Calvisi & Yee, Koopman Linear Quadratic Regulator Using Complex Eigenfunctions for Nonlinear Dynamical Systems, SIADS 21 (2022), Sec. 4.1.2, doi:10.1137/21M1456078.",
+      "processing": {
+        "control": {
+          "activation_time": 3.85,
+          "dynsyslab_mapping": "paper alpha -> dynsyslab beta; paper beta -> -dynsyslab alpha",
+          "initial_state": [0, -2.8],
+          "paper_parameters": {"alpha": 1, "beta": -1, "delta": 0},
+          "target_state": [1, 0]
+        },
+        "hdmd": {
+          "observable": {"name": "x", "state_index": 0},
+          "training_initial_conditions": "Three random trajectories were used for the damping comparison; their coordinates are not reported."
+        }
+      }
+    },
+    {
+      "key": "gibson_undamped_vdp_tracking_2022",
+      "description": "Undamped tracking benchmark",
+      "parameters": {"alpha": 1, "beta": 1, "delta": 0.2, "input_gain": 1},
+      "initial_state": [0, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Gibson, Calvisi & Yee, Koopman Linear Quadratic Regulator Using Complex Eigenfunctions for Nonlinear Dynamical Systems, SIADS 21 (2022), Sec. 4.1.4, doi:10.1137/21M1456078. The paper restates the physical parameters but does not state a new Duffing initial condition.",
+      "processing": {
+        "control": {
+          "dynsyslab_mapping": "paper alpha -> dynsyslab beta; paper beta -> -dynsyslab alpha",
+          "eigenfunction_representation": "one complex-conjugate pair",
+          "initial_condition_reported": false,
+          "paper_parameters": {"alpha": 1, "beta": -1, "delta": 0},
+          "target_source": "separately simulated Van der Pol trajectory"
+        }
+      }
+    },
+    {
+      "key": "gibson_damped_stabilization_2022",
+      "description": "Damped stabilization benchmark",
+      "parameters": {"alpha": 1, "beta": 4, "delta": 0.5, "input_gain": 1},
+      "initial_state": [0.5, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Gibson, Calvisi & Yee, Koopman Linear Quadratic Regulator Using Complex Eigenfunctions for Nonlinear Dynamical Systems, SIADS 21 (2022), Sec. 4.1.5, doi:10.1137/21M1456078.",
+      "processing": {
+        "control": {
+          "active_time_window": [1, 10],
+          "dynsyslab_mapping": "paper alpha -> dynsyslab beta; paper beta -> -dynsyslab alpha",
+          "initial_state": [0.5, 0],
+          "paper_parameters": {"alpha": 4, "beta": -1, "delta": 0.5},
+          "source_note": "The retained MATLAB cleanup experiment activates control on [1,10]; this supersedes the earlier [1,5] transcription.",
+          "target_state": [-0.25, 0]
+        },
+        "koopman": {
+          "eigenfunction_method": "SINDy with monomial basis",
+          "eigenvalue_method": "Korda et al. non-recurrent-set method",
+          "selected_complex_eigenvalues": 8,
+          "training_ensemble": {
+            "forcing": "unforced",
+            "initial_conditions": "randomly generated around the unit circle",
+            "trajectory_count": 30
+          }
+        }
+      }
+    },
+    {
+      "key": "korda_mezic_optimal_2020",
+      "description": "Koopman MPC benchmark",
+      "parameters": {"alpha": 1, "beta": 4, "delta": 0.5, "input_gain": 0.5},
+      "initial_state": [0, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Korda & Mezic, Optimal construction of Koopman eigenfunctions for prediction and control, IEEE TAC; companion Duffing.m dated March 2020.",
+      "processing": {
+        "controlled_training": {
+          "delta_t": 0.01,
+          "dynsyslab_equivalent_input_distribution": "independent uniform [-0.5,0.5] when input_gain=1",
+          "exact_control_stream": "depends on intervening MATLAB RNG use; export Ubig for parity",
+          "hold": "one value per fixed RK4 interval",
+          "input_distribution": "independent uniform [-1,1] in source convention",
+          "top_level_seed": 2141442,
+          "trajectory_count": 100,
+          "transition_count": 200
+        },
+        "equation_reconciliation": {
+          "autonomous_equivalent": true,
+          "canonical": "qdot=v; vdot=-0.5*v+q-4*q^3+0.5*u",
+          "input_gain_difference_from_standard_dynsyslab": 0.5
+        },
+        "free_training": {
+          "delta_t": 0.01,
+          "final_sample_time": 7.99,
+          "initial_conditions": "normalized two-dimensional randn draws",
+          "sample_count": 800,
+          "seed": 2141442,
+          "trajectory_count": 100
+        }
+      }
+    },
+    {
+      "key": "survey_holmes_double_well",
+      "description": "Survey: Holmes double well, damping 0.3, w = 1.2",
+      "parameters": {"alpha": 1, "beta": 1, "delta": 0.3, "input_gain": 1},
+      "initial_state": [1, 0],
+      "driver": {"amplitude": 0.3, "frequency_hz": 0.19098593171027442, "phase_radians": 0},
+      "reference": "Period-doubling survey (research/koopman-renormalization/survey-forced): x'' + 0.3 x' - x + x^3 = F cos(1.2 t); Holmes 1979, Phil. Trans. R. Soc. A 292:419. F scanned 0.15-0.4."
+    },
+    {
+      "key": "survey_ueda_k02",
+      "description": "Survey: Ueda hardening, damping 0.2, w = 1",
+      "parameters": {"alpha": 0, "beta": 1, "delta": 0.2, "input_gain": 1},
+      "initial_state": [1, 0],
+      "driver": {"amplitude": 7, "frequency_hz": 0.15915494309189535, "phase_radians": 0},
+      "reference": "Period-doubling survey: x'' + 0.2 x' + x^3 = B cos t; Ueda 1979, J. Stat. Phys. 20:181. B scanned 2-20; the cascade lies near B = 6.49."
+    },
+    {
+      "key": "survey_ueda_k01",
+      "description": "Survey: Ueda hardening, damping 0.1, w = 1",
+      "parameters": {"alpha": 0, "beta": 1, "delta": 0.1, "input_gain": 1},
+      "initial_state": [1, 0],
+      "driver": {"amplitude": 5.5, "frequency_hz": 0.15915494309189535, "phase_radians": 0},
+      "reference": "Period-doubling survey: x'' + 0.1 x' + x^3 = B cos t; Ueda 1979; the cascade ends in a boundary crisis near 5.56."
+    }
+  ]
+}

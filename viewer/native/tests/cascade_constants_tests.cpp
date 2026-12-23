@@ -1,4 +1,5 @@
 // The ratios drawn over a bifurcation diagram, from an exactly geometric cascade and from the pendulum's.
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "CascadeConstants.hpp"
 
 #include <cmath>
@@ -10,7 +11,7 @@ namespace { void require(bool condition, const char* message) { if (!condition) 
 int main() {
     using Kind = dsl::CascadeBracket::Kind;
     try {
-        dsl::Figure::SweepCascade exact;
+        dsl::SweepFigure::SweepCascade exact;
         exact.accumulation = 1.0;
         for (int k = 1; k <= 5; ++k) exact.flips.push_back(1.0 - std::pow(dsl::kFeigenbaumDelta, -k));
         for (int k = 1; k <= 4; ++k) exact.merges.push_back(1.0 + dsl::kMergeRatio * std::pow(dsl::kFeigenbaumDelta, -(k + 1)));
@@ -26,7 +27,7 @@ int main() {
         require(drawn.summary.size() == 4 && drawn.forks[0].second.empty() && drawn.forks[2].second == L"\\div (-2.503)", "the forks shrink by alpha");
         require(drawn.marks.size() == 10 && drawn.marks[5].kind == dsl::CascadeMark::Kind::accumulation, "marks ascend through the limit");
 
-        dsl::Figure::SweepCascade pendulum;   // docs/reports/koopman-renormalization-2026-12
+        dsl::SweepFigure::SweepCascade pendulum;   // docs/reports/koopman-renormalization-2026-12
         pendulum.flips = {1.06637286245521, 1.07931390590372, 1.08208438429422, 1.08267835274040, 1.08280559115502};
         pendulum.merges = {1.0859472189742, 1.0835033054022};
         pendulum.accumulation = 1.08284027060011373;

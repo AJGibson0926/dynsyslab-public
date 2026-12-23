@@ -71,7 +71,8 @@ void framing() {
     const auto response = remote::httpRequest({"127.0.0.1", server.port()}, request);
     require(response.status == 200 && response.body == "POST /v1/hello {}" && response.header("x-echo") == "1", "round trip");
     request.body.assign(2048, 'x');
-    require(remote::httpRequest({"127.0.0.1", server.port()}, request).status == 413, "server refuses an oversize body");
+    for (int i = 0; i < 40; ++i)   // every time: a reset on closing used to destroy the reply in one case of three
+        require(remote::httpRequest({"127.0.0.1", server.port()}, request).status == 413, "server refuses an oversize body");
     server.stop();
     bool unreachable = false;
     try { (void)remote::httpRequest({"127.0.0.1", server.port()}, request, {2.0, 2.0, 1 << 20}); }

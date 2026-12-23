@@ -30,21 +30,18 @@ std::vector<double> numericalJacobian(const RHSFunction& rhs, const SinusoidalDr
 }
 
 std::unique_ptr<ODESystem> nonlinearPendulum(SystemConfiguration configuration) {
-    double length = 1.0, mass = 1.0, gravity = 9.80665, damping = 0.02;
-    std::vector<double> initial{0.2, 0.0};
-    if (configuration.preset == "large_angle_low_damping") damping = 0.003, initial = {2.4, 0.0};
-    if (configuration.preset == "driven_damped") damping = 0.08, initial = {0.4, 0.0};
-    if (configuration.preset == "holmes_chaotic") damping = 0.5, initial = {-3.141592653589793, 0.0};
-    length = resolvedParameter(configuration, "length_m", length);
-    mass = resolvedParameter(configuration, "mass_kg", mass);
-    gravity = resolvedParameter(configuration, "gravity_m_s2", gravity);
-    damping = resolvedParameter(configuration, "damping_n_m_s", damping, "N m s");
+    // The default (systems/nonlinear_pendulum.json) is the pendulum of the bifurcation sweeps, theta'' + 0.75 theta'
+    // + 2.25 sin(theta) = 2.25 gamma cos(w t). The survey presets are in natural units (g = L = m = 1;
+    // docs/reports/koopman-renormalization): theta'' + c theta' + sin theta = A cos(w t), A the cascade parameter.
+    const double length = resolvedParameter(configuration, "length_m"), mass = resolvedParameter(configuration, "mass_kg");
+    const double gravity = resolvedParameter(configuration, "gravity_m_s2");
+    const double damping = resolvedParameter(configuration, "damping_n_m_s", "N m s");
     // A constant bias torque b: I theta'' + c theta' + m g l sin(theta) = b + u(t). With I = m g l = 1 this is the RCSJ
     // model of a current-biased Josephson junction, theta the phase difference and b = I_dc / I_c (Josephson 1962;
     // Stewart 1968; McCumber 1968; Levi, Hoppensteadt & Miranker 1978). Recorded only when set, so a pendulum without it
     // keeps its parameter set and fingerprint; the catalogue reads it as 0 (nonlinear_pendulum.json "parameter_defaults").
     const double bias = configuration.parameters.count("bias_torque_n_m")
-                            ? resolvedParameter(configuration, "bias_torque_n_m", 0.0, "N m") : 0.0;
+                            ? resolvedParameter(configuration, "bias_torque_n_m", "N m") : 0.0;
     const double inertia = mass * length * length;
     auto rhs = [length, gravity, damping, inertia, bias](double, const double* x, double input,
                                                          double* out) {
@@ -85,7 +82,7 @@ std::unique_ptr<ODESystem> nonlinearPendulum(SystemConfiguration configuration) 
         addPhase("phase_gaussian_velocity",1,OscillatorEnvelope::gaussianVelocity);
     }
     return std::make_unique<FunctionalSystem>(descriptorFor("nonlinear_pendulum"), configuration,
-        selectedInitial(configuration, std::move(initial)), rhs, jacobian, input,
+        selectedInitial(configuration), rhs, jacobian, input,
         [](double, const double* x) { return genericInvalid(x, 2); }, std::vector<double>{},
         std::move(observables), std::map<std::string,std::string>{},
         std::map<std::string,std::vector<std::string>>{},
@@ -95,22 +92,11 @@ std::unique_ptr<ODESystem> nonlinearPendulum(SystemConfiguration configuration) 
 }
 
 std::unique_ptr<ODESystem> doublePendulum(SystemConfiguration configuration) {
-    double m1 = 1.0, m2 = 1.0, l1 = 1.0, l2 = 1.0, gravity = 9.80665;
-    double damping1 = 0.01, damping2 = 0.01;
-    std::vector<double> initial{0.5, 0.0, 0.7, 0.0};
-    if (configuration.preset == "classic_chaotic_release")
-        damping1 = damping2 = 0.001, initial = {2.1, 0.0, 1.2, 0.0};
-    if (configuration.preset == "unequal_lab_rig") {
-        m1 = 0.8; m2 = 1.2; l1 = 0.75; l2 = 1.1; damping1 = 0.015; damping2 = 0.02;
-        initial = {0.9, 0.0, -0.6, 0.2};
-    }
-    m1 = resolvedParameter(configuration, "mass1_kg", m1);
-    m2 = resolvedParameter(configuration, "mass2_kg", m2);
-    l1 = resolvedParameter(configuration, "length1_m", l1);
-    l2 = resolvedParameter(configuration, "length2_m", l2);
-    gravity = resolvedParameter(configuration, "gravity_m_s2", gravity);
-    damping1 = resolvedParameter(configuration, "damping1_n_m_s", damping1);
-    damping2 = resolvedParameter(configuration, "damping2_n_m_s", damping2);
+    const double m1 = resolvedParameter(configuration, "mass1_kg"), m2 = resolvedParameter(configuration, "mass2_kg");
+    const double l1 = resolvedParameter(configuration, "length1_m"), l2 = resolvedParameter(configuration, "length2_m");
+    const double gravity = resolvedParameter(configuration, "gravity_m_s2");
+    const double damping1 = resolvedParameter(configuration, "damping1_n_m_s");
+    const double damping2 = resolvedParameter(configuration, "damping2_n_m_s");
     auto rhs = [m1, m2, l1, l2, gravity, damping1, damping2]
         (double, const double* x, double input, double* out) {
         const double a = x[0], w1 = x[1], b = x[2], w2 = x[3], delta = a - b;
@@ -134,29 +120,19 @@ std::unique_ptr<ODESystem> doublePendulum(SystemConfiguration configuration) {
         return std::vector<double>{0.0, 1.0 / (m1 * l1 * l1), 0.0, 0.0};
     };
     return std::make_unique<FunctionalSystem>(descriptorFor("double_pendulum"), configuration,
-        selectedInitial(configuration, std::move(initial)), rhs, jacobian, input,
+        selectedInitial(configuration), rhs, jacobian, input,
         [](double, const double* x) { return genericInvalid(x, 4); });
 }
 
 std::unique_ptr<ODESystem> springPendulums(SystemConfiguration configuration) {
-    double m1 = 1.0, m2 = 1.0, l1 = 1.0, l2 = 1.0, pivot = 1.0, spring = 1.0,
-        rest = 1.0, gravity = 9.80665, damping1 = 0.01, damping2 = 0.01;
-    std::vector<double> initial{0.45, 0.0, -0.2, 0.0};
-    if (configuration.preset == "symmetric_weak_coupling") spring = 0.5;
-    if (configuration.preset == "strong_nonlinear_coupling")
-        spring = 20.0, damping1 = damping2 = 0.005, initial = {1.1, 0.0, -0.9, 0.0};
-    if (configuration.preset == "detuned_energy_exchange") {
-        m1 = 0.8; m2 = 1.2; l1 = 0.85; l2 = 1.15; spring = 3.0;
-        damping1 = 0.01; damping2 = 0.015; initial = {0.7, 0.0, 0.05, 0.0};
-    }
-    m1 = resolvedParameter(configuration, "mass1_kg", m1); m2 = resolvedParameter(configuration, "mass2_kg", m2);
-    l1 = resolvedParameter(configuration, "length1_m", l1); l2 = resolvedParameter(configuration, "length2_m", l2);
-    pivot = resolvedParameter(configuration, "pivot_separation_m", pivot);
-    spring = resolvedParameter(configuration, "spring_constant_n_m", spring);
-    rest = resolvedParameter(configuration, "spring_rest_length_m", rest);
-    gravity = resolvedParameter(configuration, "gravity_m_s2", gravity);
-    damping1 = resolvedParameter(configuration, "damping1_n_m_s", damping1);
-    damping2 = resolvedParameter(configuration, "damping2_n_m_s", damping2);
+    const double m1 = resolvedParameter(configuration, "mass1_kg"), m2 = resolvedParameter(configuration, "mass2_kg");
+    const double l1 = resolvedParameter(configuration, "length1_m"), l2 = resolvedParameter(configuration, "length2_m");
+    const double pivot = resolvedParameter(configuration, "pivot_separation_m");
+    const double spring = resolvedParameter(configuration, "spring_constant_n_m");
+    const double rest = resolvedParameter(configuration, "spring_rest_length_m");
+    const double gravity = resolvedParameter(configuration, "gravity_m_s2");
+    const double damping1 = resolvedParameter(configuration, "damping1_n_m_s");
+    const double damping2 = resolvedParameter(configuration, "damping2_n_m_s");
     auto rhs = [m1, m2, l1, l2, pivot, spring, rest, gravity, damping1, damping2]
         (double, const double* x, double input, double* out) {
         const double a = x[0], w1 = x[1], b = x[2], w2 = x[3];
@@ -181,18 +157,13 @@ std::unique_ptr<ODESystem> springPendulums(SystemConfiguration configuration) {
         return std::vector<double>{0.0, 1.0 / (m1 * l1 * l1), 0.0, 0.0};
     };
     return std::make_unique<FunctionalSystem>(descriptorFor("spring_coupled_pendulums"),
-        configuration, selectedInitial(configuration, std::move(initial)), rhs, jacobian, input,
+        configuration, selectedInitial(configuration), rhs, jacobian, input,
         [](double, const double* x) { return genericInvalid(x, 4); });
 }
 
 std::unique_ptr<ODESystem> fput(SystemConfiguration configuration) {
-    const bool preset32 = configuration.preset == "alpha_fput_32"
-        || configuration.preset == "beta_fput_32";
-    const std::size_t sites = resolvedIntegerParameter(configuration, "sites", preset32 ? 32 : 16);
-    const double alpha = resolvedParameter(configuration, "alpha",
-        configuration.preset == "beta_fput_32" ? 0.0 : 0.25);
-    const double beta = resolvedParameter(configuration, "beta",
-        configuration.preset == "alpha_fput_32" ? 0.0 : 0.25);
+    const std::size_t sites = resolvedIntegerParameter(configuration, "sites");
+    const double alpha = resolvedParameter(configuration, "alpha"), beta = resolvedParameter(configuration, "beta");
     auto rhs = [sites, alpha, beta](double, const double* x, double input, double* out) {
         std::copy(x + sites, x + 2 * sites, out);
         auto vPrime = [alpha, beta](double r) { return r + alpha*r*r + beta*r*r*r; };
@@ -222,20 +193,17 @@ std::unique_ptr<ODESystem> fput(SystemConfiguration configuration) {
     auto input = [sites](const double*) {
         std::vector<double> matrix(2 * sites, 0.0); matrix[sites] = 1.0; return matrix;
     };
-    std::vector<double> initial(2 * sites, 0.0); initial[0] = 0.1;
+    auto initial = selectedInitial(configuration);   // the first displacements; the other states start at 0
+    if (configuration.initialState.empty()) initial.resize(2 * sites, 0.0);
     return std::make_unique<FunctionalSystem>(descriptorFor("fput", 2 * sites), configuration,
-        selectedInitial(configuration, std::move(initial)), rhs, jacobian, input,
+        std::move(initial), rhs, jacobian, input,
         [sites](double, const double* x) { return genericInvalid(x, 2 * sites); });
 }
 
 std::unique_ptr<ODESystem> kuramoto(SystemConfiguration configuration) {
-    const bool preset32 = configuration.preset == "weak_coupling"
-        || configuration.preset == "synchronizing";
-    const std::size_t count = resolvedIntegerParameter(configuration, "oscillators", preset32 ? 32 : 16);
-    const double coupling = resolvedParameter(configuration, "coupling",
-        configuration.preset == "weak_coupling" ? 0.1
-            : configuration.preset == "synchronizing" ? 5.0 : 1.0);
-    const double spread = resolvedParameter(configuration, "frequency_spread", 0.5);
+    const std::size_t count = resolvedIntegerParameter(configuration, "oscillators");
+    const double coupling = resolvedParameter(configuration, "coupling");
+    const double spread = resolvedParameter(configuration, "frequency_spread");
     auto rhs = [count, coupling, spread](double, const double* x, double input, double* out) {
         for (std::size_t row = 0; row < count; ++row) {
             double interaction = 0.0;
@@ -260,12 +228,13 @@ std::unique_ptr<ODESystem> kuramoto(SystemConfiguration configuration) {
         return matrix;
     };
     auto input = [count](const double*) { return std::vector<double>(count, 1.0); };
-    std::vector<double> initial(count);
+    auto initial = selectedInitial(configuration);   // without a given state: phases spread evenly over the circle
     constexpr double twoPi = 6.283185307179586476925286766559;
-    for (std::size_t index = 0; index < count; ++index)
+    if (initial.empty()) initial.resize(count);
+    if (configuration.initialState.empty()) for (std::size_t index = 0; index < count; ++index)
         initial[index] = twoPi * static_cast<double>(index) / static_cast<double>(count);
     return std::make_unique<FunctionalSystem>(descriptorFor("kuramoto", count), configuration,
-        selectedInitial(configuration, std::move(initial)), rhs, jacobian, input,
+        std::move(initial), rhs, jacobian, input,
         [count](double, const double* x) { return genericInvalid(x, count, 1.0e12); });
 }
 

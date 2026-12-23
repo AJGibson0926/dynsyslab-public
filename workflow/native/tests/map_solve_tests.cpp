@@ -22,7 +22,7 @@ void require(bool ok, const std::string& message) { if (!ok) throw std::runtime_
 int main() {
     try {
         std::size_t maps = 0;
-        for (const auto& system : c::availableSystems()) maps += system.family == "map";
+        for (const auto& system : c::availableSystems()) maps += system.family == "map" && system.stateDimension == 1;
         require(maps == 12, "twelve maps in the catalogue, found " + std::to_string(maps));
         const auto definition = w::resolveSystemDefinition({"tent_map", "", {{"s", 1.5}}});
         require(definition.descriptor.family == "map" && definition.configuration.parameters.at("s") == 1.5, "tent map resolves");

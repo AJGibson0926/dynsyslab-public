@@ -68,16 +68,17 @@ class NativeUiDesignContractTests(unittest.TestCase):
         self.assertNotIn("DarkMode_Explorer", native_sources)
 
     def test_solver_and_viewer_layouts_preserve_the_approved_information_architecture(self):
-        solver = (ROOT / "compute_workbench/native/src/WorkbenchLayout.cpp").read_text(
+        solver = (ROOT / "compute_workbench/native/src/SolverPanel.cpp").read_text(
             encoding="utf-8")
         solver_shell = (ROOT / "compute_workbench/native/src/Workbench.cpp").read_text(
             encoding="utf-8")
         viewer = (ROOT / "viewer/native/src/WorkbenchLayout.cpp").read_text(
             encoding="utf-8")
-        for stage in ("1  System", "2  ICs", "3  Control", "4  Integrator", "5  Review"):
-            self.assertIn(stage, solver_shell)
+        for tab in ("Solver", "Post-processor", "Viewer", "Assistant"):      # the tabs of the window
+            self.assertRegex(solver_shell, rf'button\(window_,\w+,L"{tab}"')
+        for page in ("System", "Koopman spectrum", "Control+", "Estimator+"):  # the pages of its Solver
+            self.assertRegex(solver, rf'makeButton\(parent, \w+, L"{re.escape(page)}"')
         self.assertIn("Review, output, and provenance", solver_shell)
-        self.assertIn("collapsedReviewH", solver)
         self.assertIn("contentHeight * 28 / 100", viewer)
         self.assertLess(viewer.index("{sortDate_"), viewer.index("{navigation_.handle()"))
         self.assertIn("selectionContext_", viewer)

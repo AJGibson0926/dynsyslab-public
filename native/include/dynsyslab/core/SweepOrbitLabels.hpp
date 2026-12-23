@@ -56,10 +56,14 @@ struct SweepOrbitLabels {
 
 // The sidecar of an archive; `key` is its path relative to the archive root, plus "|<samples>" for a run.
 [[nodiscard]] std::filesystem::path sweepLabelsPath(const std::filesystem::path& archiveRoot, const std::string& key);
-// The Psi-clock marks of the root (dynsyslab.sweep-clock/v1, `sweep clock`): {flips: [...], merges:
-// [...], accumulation, source}, in the first axis' coordinate. The Viewer stripes the intervals between
-// successive marks and offers a log axis about the accumulation point.
-[[nodiscard]] std::filesystem::path sweepClockPath(const std::filesystem::path& archiveRoot);
+// The Psi-clock marks of one problem (dynsyslab.sweep-clock/v1, `sweep clock`): {flips: [...], merges: [...], accumulation,
+// problem, source}, in the first axis' coordinate. The Viewer stripes the intervals between successive marks and offers a log
+// axis about the accumulation point, on diagrams of that problem only: at another damping the cascade lies elsewhere.
+// The problem of a settings group's description: {system, parameters (the system's defaults filled in), frequency_hz}.
+[[nodiscard]] json::Value sweepClockProblem(const json::Value& description);
+[[nodiscard]] std::filesystem::path sweepClockPath(const std::filesystem::path& archiveRoot, const json::Value& problem);
+// The one file a root had before clocks named their problem. It holds for a root whose sweeps are all of one problem.
+[[nodiscard]] std::filesystem::path unnamedSweepClockPath(const std::filesystem::path& archiveRoot);
 // Atomic; fails when the sidecar exists (labels are immutable like the chunks they describe).
 void writeSweepLabels(const std::filesystem::path& path, const SweepOrbitLabels& labels);
 [[nodiscard]] std::optional<SweepOrbitLabels> readSweepLabels(const std::filesystem::path& path);

@@ -13,6 +13,7 @@
 // saddle, say) has no basin: the result then carries the orbit, its multipliers, its type and, for a planar saddle, the
 // crisis exponent, with "fields" null (operation forced_orbit searches, continues and certifies such orbits).
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/ForcedOrbitShooting.hpp>
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
@@ -38,7 +39,7 @@ json::Value evaluateCycleFieldsQuery(const json::Value& request) {
     if (system->descriptor().stateDimension != 2) throw std::invalid_argument("cycle_fields: planar systems only");
 
     c::StroboscopicSettings settings;
-    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
+    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(jobDefault("cycle-fields.steps_per_period")));
     for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
     std::vector<double> guess;
     for (const auto& x : request.at("orbit_guess").array()) guess.push_back(x.number());
@@ -75,8 +76,8 @@ json::Value evaluateCycleFieldsQuery(const json::Value& request) {
             starts.push_back({gx[0].number() + (gx[1].number() - gx[0].number()) * double(i) / double(nx - 1),
                               gy[0].number() + (gy[1].number() - gy[0].number()) * double(j) / double(ny - 1)});
     const auto field = c::forcedCycleField(*system, drive, settings, orbit, starts,
-                                           std::size_t(request.at("max_periods").number(2000)),
-                                           request.at("capture_radius").number(1e-3));
+                                           std::size_t(request.at("max_periods").number(jobDefault("cycle-fields.max_periods"))),
+                                           request.at("capture_radius").number(jobDefault("cycle-fields.capture_radius")));
     json::Value::Array points, index, psi, steps;
     for (const auto& q : orbit.points) points.push_back(json::Value::Array{q[0], q[1]});
     for (std::size_t k = 0; k < starts.size(); ++k) {

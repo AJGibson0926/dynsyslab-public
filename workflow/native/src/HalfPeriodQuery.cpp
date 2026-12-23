@@ -10,6 +10,7 @@
 // Returns dynsyslab.half-period-map/v1 with the sections asked for. A symmetric orbit of P is a fixed point of an odd power
 // of Q; an asymmetric one and its mirror twin Q(orbit) are exchanged by Q. Numerical evidence, not a certificate.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/HalfPeriodMap.hpp>
 
@@ -47,7 +48,7 @@ json::Value evaluateHalfPeriodMapQuery(const json::Value& request) {
     const std::size_t n = system->descriptor().stateDimension;
 
     c::HalfPeriodSettings settings;
-    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
+    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(jobDefault("half-period.steps_per_period")));
     for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
     settings.reflection = vectorOf(request.at("reflection"));
     // Q needs the field's symmetry S f(x, u) = f(S x, -u), which a constant term such as the pendulum's bias torque breaks:
@@ -89,7 +90,7 @@ json::Value evaluateHalfPeriodMapQuery(const json::Value& request) {
         const auto& o = request.at("orbit");
         const auto p = std::size_t(o.at("half_periods").number(1));
         const auto orbit = c::halfPeriodOrbit(*system, drive, settings, vectorOf(o.at("guess")), p,
-                                              o.at("tolerance").number(1e-11));
+                                              o.at("tolerance").number(jobDefault("half-period.tolerance")));
         json::Value::Array points, multipliers;
         for (const auto& q : orbit.points) points.push_back(numbers(q));
         for (const auto& m : orbit.multipliers) multipliers.push_back(json::Value::Array{m.real(), m.imag()});
@@ -103,7 +104,7 @@ json::Value evaluateHalfPeriodMapQuery(const json::Value& request) {
     }
     if (!request.at("iterate").isNull()) {
         const auto& it = request.at("iterate");
-        const auto count = std::size_t(it.at("count").number(1000));
+        const auto count = std::size_t(it.at("count").number(jobDefault("half-period.count")));
         if (count > 2000000) throw std::invalid_argument("half_period_map: iterate count at most 2000000");
         const auto start = vectorOf(it.at("start"));
         if (start.size() != n) throw std::invalid_argument("half_period_map: start dimension");

@@ -1,6 +1,7 @@
 // JSON result documents as Viewer payloads (DocumentPayload.hpp).
 #include "DocumentPayload.hpp"
 #include "IntervalMapPayload.hpp"
+#include "TransferOperatorPayload.hpp"
 #include "LiveSolvePayload.hpp"
 #include "SystemGraphics.hpp"
 #include "ResolventPayload.hpp"
@@ -161,8 +162,8 @@ bool isDocumentPayload(const json::Value& document) {
         || data.at("method").string() == "periodic-spectral-comparison"
         || schema == "dynsyslab.viewer.payload/v1"   // a presented document, e.g. a teaching-gallery entry
         || schema == "dynsyslab.phase-cover-geometry/v1" || schema == "dynsyslab.research-figure/v1"
-        || schema == "dynsyslab.map-shadow-curves/v1" || schema == "dynsyslab.resolvent-plot/v1"
-        || schema == kLiveSolveSchema || isIntervalMapDocument(schema) || isSweepStatus(document);
+        || schema == "dynsyslab.map-shadow-curves/v1" || schema == "dynsyslab.parameter-atlas/v1" || schema == "dynsyslab.resolvent-plot/v1"
+        || schema == kLiveSolveSchema || isIntervalMapDocument(schema) || isTransferOperatorDocument(schema) || isSweepStatus(document);
 }
 
 bool isDocumentPayloadFile(const std::filesystem::path& path) {
@@ -179,10 +180,16 @@ Payload buildDocumentPayload(const json::Value& document, const std::string& vie
         return payload;
     }
     if (data.at("schema").string() == kLiveSolveSchema) return buildLiveSolvePayload(data, view, source);
+    if (data.at("schema").string() == "dynsyslab.parameter-atlas/v1") {   // analytic query parameter_atlas: its own presentation
+        auto payload = Payload::from(data.at("viewer_payload"));
+        payload.source = source;
+        return payload;
+    }
     if (data.at("method").string() == "periodic-spectral-comparison") return periodicComparison(data, view, source);
     if (data.at("schema").string() == "dynsyslab.phase-cover-geometry/v1") return phaseCover(data, source);
     if (data.at("schema").string() == "dynsyslab.map-shadow-curves/v1") return buildMapShadowPayload(data, source);
     if (isIntervalMapDocument(data.at("schema").string())) return buildIntervalMapPayload(data, source);
+    if (isTransferOperatorDocument(data.at("schema").string())) return buildTransferOperatorPayload(data, source);
     if (data.at("schema").string() == "dynsyslab.resolvent-plot/v1") return buildResolventPayload(data, view, source);
     if (data.at("schema").string() == "dynsyslab.research-figure/v1") {
         auto payload = buildResearchFigurePayload(data);
@@ -199,6 +206,25 @@ std::map<std::string, std::string> sweepSystemsBySettings(const std::filesystem:
     while (query && sqlite3_step(query.get()) == SQLITE_ROW)
         systems.emplace(catalogText(query.get(), 0), catalogText(query.get(), 1));
     return systems;
+}
+
+std::map<std::string, std::map<std::string, double>> sweepParametersBySettings(const std::filesystem::path& root) {
+    std::map<std::string, std::map<std::string, double>> groups;
+    const auto connection = openSweepCatalog(root);
+    const auto query = sweepCatalogQuery(connection.get(), "SELECT settings_key, description_json FROM sweep_settings");
+    while (query && sqlite3_step(query.get()) == SQLITE_ROW) {
+        try {
+            const auto description = json::parse(catalogText(query.get(), 1));
+            std::map<std::string, double> fixed;
+            for (const auto& [name, value] : description.at("system").at("parameters").object())
+                if (std::holds_alternative<double>(value.storage())) fixed.emplace(name, value.number());
+            for (const auto& axis : description.at("axes").array())
+                if (const auto path = axis.array().empty() ? std::string{} : axis.array().front().string(); path.rfind("system.parameters.", 0) == 0)
+                    fixed.erase(path.substr(18));
+            groups.emplace(catalogText(query.get(), 0), std::move(fixed));
+        } catch (const std::exception&) {}
+    }
+    return groups;
 }
 
 std::string sweepSystemIdentifier(const json::Value& status, const std::filesystem::path& source,

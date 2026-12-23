@@ -5,6 +5,8 @@
 // it, coarse in samples but never in pixels, and SweepRasterWorker runs that in the background for the newest view.
 // Nothing here alters or thins the archive: a settled raster counts every sample in view exactly once.
 #include "SweepSamples.hpp"
+#include <dynsyslab/core/LogDistanceAxis.hpp>
+
 #include <array>
 #include <memory>
 #include <string>
@@ -20,12 +22,11 @@ struct SweepLodStats { std::size_t samples{}, orbits{}, passes{}; };
 struct SweepProjection {
     SweepView view;
     int width{1}, height{1};
-    bool logarithmic{};
-    double accumulation{};
+    dynsyslab::core::LogDistanceAxis axis;   // no centre: linear
     double valuePeriod{};      // > 0: the value axis is an angle and the view may cross its seam
     double x(double parameter) const;
     bool sameAxes(const SweepProjection& o) const {
-        return logarithmic == o.logarithmic && (!logarithmic || accumulation == o.accumulation);
+        return axis == o.axis;
     }
     bool operator==(const SweepProjection& o) const {
         return width == o.width && height == o.height && sameAxes(o) && valuePeriod == o.valuePeriod
@@ -73,6 +74,7 @@ struct SweepRasterRequest {
     std::vector<std::uint32_t> colors;                        // of `mode`, by category
     std::size_t mode{};
     std::array<std::vector<std::uint32_t>, kSweepModeCount> palettes;       // of every mode, for the overview
+    int marginX{}, marginY{};                                 // pixels drawn beyond the view on every side, for panning
     bool saveOverview = false;                                // the home view: keep an overview once it has settled
     bool operator==(const SweepRasterRequest&) const;
 };

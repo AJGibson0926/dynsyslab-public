@@ -1,4 +1,5 @@
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 #include "SpectrumSource.hpp"
 #include "TimeSeriesSource.hpp"
 #include "KromDatasetSupport.hpp"
@@ -70,9 +71,9 @@ std::filesystem::path runBoundaryEigenfunctions(
     dynsyslab::core::BoundaryEigenfunctionOptions options;
     options.modeGroups=modeGroupSetting(settings,eigenvalues.size(),"boundary_eigenfunctions");
     options.interpolationNeighbors=static_cast<std::size_t>(
-        settings.at("interpolation_neighbors").number(8.0));
-    options.gradientRelativeStep=settings.at("gradient_relative_step").number(1.0e-6);
-    options.singularValueTolerance=settings.at("svd_tolerance").number(1.0e-12);
+        settings.at("interpolation_neighbors").number(jobDefault("boundary-postprocess.interpolation_neighbors")));
+    options.gradientRelativeStep=settings.at("gradient_relative_step").number(jobDefault("boundary-postprocess.gradient_relative_step"));
+    options.singularValueTolerance=settings.at("svd_tolerance").number(jobDefault("boundary-postprocess.svd_tolerance"));
     options.recurrenceTolerance=settings.at("recurrence_tolerance").number(options.recurrenceTolerance);
     auto fit=dynsyslab::core::fitBoundaryEigenfunctions(
         eigenvalues,deltaTime,ensemble,observable,options);

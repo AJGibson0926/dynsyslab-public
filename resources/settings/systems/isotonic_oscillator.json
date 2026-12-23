@@ -1,0 +1,15 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "isotonic_oscillator",
+  "default_preset": "regular_bounded",
+  "parameters": {"damping": 0, "input_gain": 1, "inverse_square_strength": 1, "omega": 1},
+  "initial_state": [1.4, 0],
+  "presets": [
+    {
+      "key": "regular_bounded",
+      "description": "Positive isochronous orbit",
+      "parameters": {"damping": 0, "input_gain": 1, "inverse_square_strength": 1, "omega": 1},
+      "initial_state": [1.4, 0]
+    }
+  ]
+}

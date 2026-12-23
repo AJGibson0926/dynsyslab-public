@@ -149,7 +149,7 @@ bool isSweepSchedulingOperation(const Arguments& args) {
     if (args.positional.size() < 2) return false;
     const auto operation = narrow(args.positional[1]);
     return operation == "cancel" || operation == "pause" || operation == "resume" || operation == "priority"
-        || operation == "queue";
+        || operation == "workers" || operation == "queue";
 }
 
 int sweepSchedulingCommand(const Arguments& args) {
@@ -173,6 +173,10 @@ int sweepSchedulingCommand(const Arguments& args) {
     if (operation == "priority") {
         if (operands.size() < 2) throw std::invalid_argument("sweep priority needs an id and a priority");
         print("priority", dynsyslab::workflow::campaignPriority(root, id, std::stoi(operands[1])));
+        return 0;
+    }
+    if (operation == "workers") {
+        print("workers", dynsyslab::workflow::campaignWorkers(root, id, json::Value::Array(operands.begin() + 1, operands.end())));
         return 0;
     }
     auto result = dynsyslab::workflow::campaignControl(root, id, operation);

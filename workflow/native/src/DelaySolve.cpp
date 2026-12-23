@@ -1,4 +1,5 @@
 #include <dynsyslab/workflow/DelaySolve.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/workflow/Hierarchy.hpp>
 #include "WorkflowSupport.hpp"
 #include "AnalyticArchive.hpp"
@@ -159,7 +160,7 @@ SolveResult executeDelaySolve(
     options.initialTime = job.at("time").at("start").number();
     options.finalTime = job.at("time").at("stop").number();
     options.step = job.at("solver").at("step_size").number(
-        job.at("time").at("output_step").number(0.05));
+        job.at("time").at("output_step").number(jobDefault("delay-solve.output_step")));
     const std::string created = detail::timestamp();
     const auto hierarchy = prepareHierarchy(job, resolved, histories.size(), archiveRoot,
                                             created);

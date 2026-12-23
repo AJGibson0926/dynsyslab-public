@@ -1,5 +1,7 @@
 // The catalogue of one-dimensional maps and their exact facts (core/IntervalMaps.hpp).
+// Default parameter values, start states and presets are data: resources/settings/systems/<id>.json (core/SystemSettings.hpp).
 #include <dynsyslab/core/IntervalMaps.hpp>
+#include <dynsyslab/core/SystemSettings.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +14,6 @@ constexpr double kPi = 3.141592653589793238462643383279502884;
 constexpr double kLn2 = 0.693147180559945309417232121458176568;
 // The accumulation of the logistic map's period doublings (Feigenbaum 1978, J. Stat. Phys. 19:25): entropy 0 up to it.
 constexpr double kLogisticFeigenbaum = 3.5699456718695445;
-constexpr double kGolden = 1.6180339887498949;
 
 double arcsine01(double x) { return (x <= 0 || x >= 1) ? 0.0 : 1 / (kPi * std::sqrt(x * (1 - x))); }
 double arcsineSymmetric(double x) { return std::abs(x) >= 1 ? 0.0 : 1 / (kPi * std::sqrt(1 - x * x)); }
@@ -37,36 +38,45 @@ std::function<double(double)> parryDensity(double beta) {
 }
 
 std::vector<IntervalMapDescriptor> build() {
-    return {
+    std::vector<IntervalMapDescriptor> out{
         {"logistic_map", "Logistic map", R"(x_{n+1} = r\,x_n(1 - x_n))",
-         {{"r", 4.0, 0.0, 4.0, "growth rate"}}, 0.2, "May 1976, Nature 261:459"},
+         {{"r", {}, 0.0, 4.0, "growth rate"}}, {}, "May 1976, Nature 261:459"},
         {"tent_map", "Tent map", R"(x_{n+1} = s\,\min(x_n,\,1 - x_n))",
-         {{"s", 2.0, 0.0, 2.0, "slope"}}, 0.2, "Collet & Eckmann 1980, Iterated Maps on the Interval"},
+         {{"s", {}, 0.0, 2.0, "slope"}}, {}, "Collet & Eckmann 1980, Iterated Maps on the Interval"},
         {"doubling_map", "Doubling (Bernoulli) map", R"(x_{n+1} = b\,x_n \bmod 1)",
-         {{"b", 2.0, 2.0, 16.0, "integer multiplier"}}, 0.2, "Lasota & Mackey 1994, Chaos, Fractals and Noise, sec. 4.1"},
+         {{"b", {}, 2.0, 16.0, "integer multiplier"}}, {}, "Lasota & Mackey 1994, Chaos, Fractals and Noise, sec. 4.1"},
         {"beta_transformation", "Beta-transformation", R"(x_{n+1} = \beta\,x_n \bmod 1)",
-         {{"beta", kGolden, 1.0001, 16.0, "base"}}, 0.2, "Renyi 1957, Acta Math. Acad. Sci. Hungar. 8:477; Parry 1960, ibid. 11:401"},
-        {"gauss_map", "Gauss map", R"(x_{n+1} = 1/x_n \bmod 1)", {}, 0.3819660112501051,
+         {{"beta", {}, 1.0001, 16.0, "base"}}, {}, "Renyi 1957, Acta Math. Acad. Sci. Hungar. 8:477; Parry 1960, ibid. 11:401"},
+        {"gauss_map", "Gauss map", R"(x_{n+1} = 1/x_n \bmod 1)", {}, {},
          "Khinchin 1964, Continued Fractions; Lasota & Mackey 1994, sec. 6.5"},
         {"sine_map", "Sine map", R"(x_{n+1} = a\,\sin(\pi x_n))",
-         {{"a", 1.0, 0.0, 1.0, "amplitude"}}, 0.2, "Collet & Eckmann 1980, sec. II"},
+         {{"a", {}, 0.0, 1.0, "amplitude"}}, {}, "Collet & Eckmann 1980, sec. II"},
         {"cubic_map", "Cubic map", R"(x_{n+1} = a\,x_n^3 + (1 - a)\,x_n)",
-         {{"a", 4.0, 0.0, 4.0, "cubic coefficient"}}, 0.3, "Skjolding, Branner-Jorgensen, Christiansen & Jensen 1983, SIAM J. Appl. Math. 43:520"},
+         {{"a", {}, 0.0, 4.0, "cubic coefficient"}}, {}, "Skjolding, Branner-Jorgensen, Christiansen & Jensen 1983, SIAM J. Appl. Math. 43:520"},
         {"circle_map", "Circle map (Arnold)", R"(\theta_{n+1} = \theta_n + \Omega - \tfrac{K}{2\pi}\sin(2\pi\theta_n) \bmod 1)",
-         {{"omega", 0.6066610634702, 0.0, 1.0, "bare winding number"}, {"k", 1.0, 0.0, 4.0, "nonlinearity"}}, 0.1,
+         {{"omega", {}, 0.0, 1.0, "bare winding number"}, {"k", {}, 0.0, 4.0, "nonlinearity"}}, {},
          "Arnold 1961, Izv. Akad. Nauk SSSR Ser. Mat. 25:21; Shenker 1982, Physica D 5:405"},
         {"manneville_pomeau", "Manneville-Pomeau map", R"(x_{n+1} = x_n + x_n^{1+\alpha} \bmod 1)",
-         {{"alpha", 0.5, 0.01, 4.0, "order of tangency at 0"}}, 0.3,
+         {{"alpha", {}, 0.01, 4.0, "order of tangency at 0"}}, {},
          "Pomeau & Manneville 1980, Commun. Math. Phys. 74:189; Liverani, Saussol & Vaienti 1999, Ergod. Th. Dynam. Sys. 19:671"},
         {"chebyshev_map", "Chebyshev map", R"(x_{n+1} = T_n(x_n) = \cos(n \arccos x_n))",
-         {{"n", 2.0, 2.0, 12.0, "degree"}}, 0.3, "Adler & Rivlin 1964, Proc. Amer. Math. Soc. 15:794"},
+         {{"n", {}, 2.0, 12.0, "degree"}}, {}, "Adler & Rivlin 1964, Proc. Amer. Math. Soc. 15:794"},
         {"unimodal_map", "Unimodal map of degree z", R"(x_{n+1} = 1 - a\,\lvert x_n\rvert^{z})",
-         {{"a", 2.0, 0.0, 2.0, "height"}, {"z", 4.0, 1.01, 12.0, "degree of the critical point"}}, 0.3,
+         {{"a", {}, 0.0, 2.0, "height"}, {"z", {}, 1.01, 12.0, "degree of the critical point"}}, {},
          "Collet & Eckmann 1980; van der Weele, Capel & Kluiving 1987, Physica A 145:425"},
         {"lorenz_map", "Lorenz-like map", R"(x_{n+1} = \operatorname{sign}(x_n)\,(a\,\lvert x_n\rvert^{\nu} - 1))",
-         {{"a", 2.0, 0.0, 2.0, "height"}, {"nu", 0.8, 0.05, 3.0, "exponent at the discontinuity"}}, 0.3,
+         {{"a", {}, 0.0, 2.0, "height"}, {"nu", {}, 0.05, 3.0, "exponent at the discontinuity"}}, {},
          "Guckenheimer & Williams 1979, Publ. Math. IHES 50:59; Rovella 1993, Bol. Soc. Bras. Mat. 24:233"},
     };
+    for (auto& d : out) {
+        SystemConfiguration standard;
+        standard.identifier = d.identifier;
+        for (auto& p : d.parameters) standard.parameters[p.name] = p.value = defaultParameter(standard, p.name);
+        const auto start = defaultInitialState(standard);
+        if (start.size() != 1) throw std::runtime_error("the settings file systems/" + d.identifier + ".json needs one initial value");
+        d.defaultStart = start[0];
+    }
+    return out;
 }
 }  // namespace
 

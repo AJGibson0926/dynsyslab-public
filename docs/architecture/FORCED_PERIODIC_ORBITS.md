@@ -15,6 +15,12 @@ Checks built into the output:
 - **Ratios.** The ratios (A_k − A_{k−1})/(A_{k+1} − A_k) tend to Feigenbaum's δ = 4.6692… in a cascade of the unimodal class (Feigenbaum 1978, *J. Stat. Phys.* 19:25; for dissipative maps of the plane, Collet, Eckmann and Koch 1981, *J. Stat. Phys.* 25:1).
 - **Splittings.** The largest splitting of a cycle point from its half-period partner scales by |α| = 2.5029…; the smallest scales by α².
 
+**Integrator.** `StroboscopicSettings::integrator` is `"dop853"` (the default) or `"taylor"`. The Taylor option uses the
+Taylor period map of `ORBIT_CENSUS.md`, compiled from the system's expressions: order `taylorOrder` (16) with
+`stepsPerPeriod` steps (40 is enough for the pendulum). One period agrees with DOP853 at 256 steps to 1e-11. In a query it is `"integrator":"taylor"`, with `"taylor_order"`; `flip_cascade` takes it too (`steps_per_period`
+then defaults to 40, and the report records the integrator). Long-time statistics on the period
+map, such as exponents with error bars, band counts, merges, basins and orbit counts, are in `ORBIT_CENSUS.md`.
+
 This is numerical continuation in double precision. It does not enclose anything and does not certify an infinite cascade.
 
 The compiled gate is `dynsyslab-cli analytic request.json` with operation `flip_cascade`:
@@ -31,6 +37,8 @@ The compiled gate is `dynsyslab-cli analytic request.json` with operation `flip_
 Optional fields: `"start_period"` (the period of the attracting orbit followed first; `initial_state` is settled onto it),
 `"shooting": "multiple"` and `"max_newton_iterations"`. An `amplitude_range` with a smaller second entry searches downward.
 
+`"multiplier_slope": true` adds to each flip `multiplier_slope` and `multiplier_slope_tolerance`, the derivative of the multiplier through -1 in the parameter (Richardson over two steps; SPECTRAL_ENTRY.md), which the operation `spectral_entry` turns into the flip-lattice prediction of the entry numbers.
+
 The result has schema `dynsyslab.flip-cascade/v1`. It carries `"stop": {"reason", "amplitude", "period"}`: `"levels reached"`,
 or why and where the search ended, with every level found before it. Per flip it gives:
 - the period, the amplitude A_k and the multipliers;
@@ -38,7 +46,33 @@ or why and where the search ended, with every level found before it. Per flip it
 - one cycle point and the flip eigenvector;
 - for periods of 2 and more, the smallest and largest splittings.
 
-It also gives `delta_ratios`, `splitting_min_ratios` and `splitting_max_ratios`. For the driven pendulum above, the first flips fall at γ = A/2.25 = 1.0663729, 1.0793139 and 1.0820844, which agree with Taylor (*Classical Mechanics*, 2005, section 12.5). Tests: `native/tests/forced_periodic_orbits_tests.cpp`.
+It also gives `delta_ratios`, `splitting_min_ratios` and `splitting_max_ratios`.
+
+**Bracketing and the area shrink.** Each flip is bracketed on the sign of χ = det(DP^p + I) (`"bracket": "determinant"`, the
+default). χ changes sign at a multiplier −1 whether the two multipliers were real or a complex pair before it. The earlier rule
+(`"multiplier"`) bracketed on the real multiplier nearest −1. At small damping the newborn orbit's multipliers are a complex
+pair that reaches the negative axis only just before the next flip, and that rule stepped over the short real window and
+missed flips.
+
+Other rules of the search:
+- **Newton steps.** Single-shooting steps are capped at `"newton_step_cap"` (default 0.02; 0 is plain Newton).
+- **March steps.** A march step may not move the orbit by more than half its splitting, nor land on the orbit it doubled from.
+- **Doubled orbit.** It is seeded along the −1 eigenvector past the flip. The nearest cycle of minimal period 2p with every
+  multiplier in the closed unit disc is kept.
+- **Area shrink.** Each flip reports `"log_det"`, the sum of ln |det DP(x_i)| over its orbit (each determinant from one
+  period's variational equation, so nothing underflows), and `"shrink_s"` = −log_det. `"crossover"` lists per ratio δ_m its
+  s_m, for [CASCADE_ANALYSIS.md](CASCADE_ANALYSIS.md).
+
+At β = 0.02 the old rule stopped after two flips. The default now finds them all: 8.6297, 8.2542, 7.2555, 5.6820, 4.7748, as
+the Taylor-series research driver did, with s_m = 2^m βT. For the driven pendulum above, the first flips fall at γ = A/2.25 = 1.0663729, 1.0793139 and 1.0820844, which agree with Taylor (*Classical Mechanics*, 2005, section 12.5). Tests: `native/tests/forced_periodic_orbits_tests.cpp`.
+
+### Autonomous flows
+
+A flow without a driver has no stroboscopic map. Its cascades are followed on a Poincaré return map by the operation
+`poincare_cascade` ([POINCARE_CASCADES.md](POINCARE_CASCADES.md)). It uses the same bracketing on χ = det(DP^p + I) and writes
+the same `log_det`, `shrink_s` and `crossover` fields. It also reports the return-time drift that only an autonomous flip
+has, and band merges as homoclinic tangencies of the return map (the merge to $O(b_k)$; exactly, a heteroclinic tangency:
+[MAP_RENORMALIZATION.md](MAP_RENORMALIZATION.md)).
 
 ### A system parameter as the bifurcation parameter
 
@@ -138,6 +172,27 @@ exp(−2πβp/ω), and computes interval multipliers from the characteristic pol
 a_s = det/a_u. A saddle is proved when the discriminant is positive and |a_u| > 1 > |a_s|; the exponent χ is then enclosed.
 The enclosure of the number is rigorous; that this number is the exponent of a particular crisis is the GORY scaling theory,
 not proved here. Tests: `native/tests/certified_saddle_tests.cpp`.
+
+**Damping intervals and damping derivatives** (`certifySaddleOverBox`, `certifyOrbitOverBox`, `saddleSensitivity` in
+`native/src/CertifiedSaddleBox.cpp`). The `validated` block also takes `"damping"`: a number, `[lo, hi]` or
+`{"lo":..,"hi":..}`, in the units of `damping_n_m_s` (default: the system's damping). One run then proves the saddle and
+encloses its multipliers for every (β, A) in the box β × `amplitude_interval`. Over a damping interval the shooting boxes
+move along both numerical tangents, x = x̂ + t_A (A − A₀) + t_β (β − β₀) + Y. The residual's dependence on the parameters
+is bounded by the mean-value theorem, with ∂P/∂A and ∂P/∂β enclosed by the jet integrator (`enclosePeriodJet`). The
+Krawczyk test (Krawczyk 1969; Moore 1977) is then applied to Y. With `"splits":k` (default 0, at most 12), a cell that
+fails is bisected along its relatively wider side, up to k times. The certificate then reports the hull over the cells and
+lists each cell under `cells`. Each cell is proved on its own: the cells' orbits are not linked into one branch.
+
+With `"sensitivity":true` (the default; plain pendulum only), the certificate also encloses the β-derivatives at fixed
+amplitude under `beta_derivatives`. They come from the second-order variational equations in (x, v, β). These are carried
+by the Lohner-type interval Taylor method (Lohner 1987) in its C^r form (Wilczak and Zgliczyński 2011). The orbit moves with
+β, so dx₀/dβ = (I − M)⁻¹ ∂P^p/∂β, and dM/dβ is the sum over i of the products
+A_{p−1} ⋯ A_{i+1} (D²P(x_i)[dx_i/dβ] + ∂_β DP(x_i)) A_{i−1} ⋯ A_0.
+A simple root a of z² − tr z + det moves as a′ = (a tr′ − det′)/(2a − tr). Here det′ = −τ det, exactly, by Liouville's
+formula, where τ = 2πp/ω. With L = ln|a_u|, the ratio r = ln|a_u|/|ln|a_s|| = L/(βτ + L) is the crisis exponent minus 1/2.
+Its derivative is dr/dβ = τ(βL′ − L)/(βτ + L)². When the enclosure excludes 0, `ratio_derivative_sign` reports the certified
+sign. A damping interval needs the plain pendulum, with no bias. Tests: `native/tests/certified_saddle_tests.cpp`, which
+compares the derivatives with central differences.
 
 ## Batched stroboscopic powers
 

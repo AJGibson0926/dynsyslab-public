@@ -1,0 +1,6 @@
+{"schema":"dynsyslab.analytic-query/v1","operation":"transfer_operator",
+ "map":{"name":"blaschke_circle","parameters":{"r":0.5,"alpha":0.7}},
+ "spaces":[{"kind":"analytic","radius":0.05},{"kind":"l2"},{"kind":"sobolev","order":1}],
+ "size":24, "refine":1.5, "noise":0.001, "eigenvalues":16, "vectors":3,
+ "pseudospectrum":{"box":[-1.2,1.2,-1.2,1.2],"points":41},
+ "cycle_expansion":{"max_period":10}, "resdmd":{"degree":24,"samples":2000}}

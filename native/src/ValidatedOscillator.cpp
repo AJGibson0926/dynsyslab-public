@@ -101,7 +101,7 @@ struct Step { IVec2 center; IMat2 jacobian; IVec2 amplitude; };   // amplitude: 
 
 // One step from time t0 by h: enclosures of phi_h(point) and of D phi_h over the box X (both for every amplitude).
 Step step(const DrivenSineOscillator& o, Interval t0, Interval h, const IVec2& X, const std::array<double, 2>& point,
-          bool withAmplitude = false) {
+          bool withAmplitude = false, const Interval* pointAmplitude = nullptr) {
     const Interval H(0, h.hi), T = t0 + H;
     const Interval force = Interval(o.kappa) * o.amplitude * numerics::cos(Interval(o.omega) * T + Interval(o.phase));
     auto field = [&](const IVec2& b) { return IVec2{b[1], (-o.beta) * b[1] - restoring(o, b[0]) + force}; };
@@ -152,7 +152,11 @@ Step step(const DrivenSineOscillator& o, Interval t0, Interval h, const IVec2& X
     const Jet r = jet(o, B[0], B[1], &P, T, n + 1, withAmplitude ? &Za : nullptr);
     Interval hn(1);
     for (std::size_t k = 0; k <= n; ++k) hn = hn * h;
-    const Jet c = jet(o, Interval(point[0]), Interval(point[1]), nullptr, t0, n);
+    // The point is integrated at pointAmplitude when given (the family form below); the remainder over B holds for every
+    // amplitude of o, so also for that one.
+    DrivenSineOscillator op = o;
+    if (pointAmplitude) op.amplitude = *pointAmplitude;
+    const Jet c = jet(op, Interval(point[0]), Interval(point[1]), nullptr, t0, n);
     Step out;
     out.center = {horner(c.x, n, h) + r.x[n + 1] * hn, horner(c.v, n, h) + r.v[n + 1] * hn};
     const IVec2 zero{Interval(0), Interval(0)};
@@ -233,6 +237,14 @@ LohnerSet lohnerImage(const LohnerSet& set, const numerics::IVec2& imageOfCenter
     return advance(set, Step{imageOfCenter, jacobian, {}});
 }
 
+LohnerSet amplitudeShift(const LohnerSet& atCenter, const numerics::IVec2& column, double center, Interval amplitudes) {
+    const Interval delta = amplitudes - Interval(center);
+    const IVec2 moved = numerics::multiply(numerics::inverseEnclosure(atCenter.basis), IVec2{column[0] * delta, column[1] * delta});
+    LohnerSet out = atCenter;
+    out.radius = {atCenter.radius[0] + moved[0], atCenter.radius[1] + moved[1]};
+    return out;
+}
+
 PeriodEnclosure enclosePeriod(const DrivenSineOscillator& o, const LohnerSet& start, bool derivative, bool amplitude) {
     const Interval h = stepLength(o);
     LohnerSet s = start;
@@ -243,8 +255,46 @@ PeriodEnclosure enclosePeriod(const DrivenSineOscillator& o, const LohnerSet& st
         if (derivative || amplitude) chain.apply(st.jacobian, amplitude ? &st.amplitude : nullptr);
         s = advance(s, st);
     }
+    // A diverging enclosure (radius not finite, or wider than 1e8) is an error, never a silently useless result.
+    for (const auto& r : s.radius)
+        if (!std::isfinite(r.lo) || !std::isfinite(r.hi) || r.hi - r.lo > 1e8)
+            throw std::runtime_error("validated oscillator: the enclosure diverged; use more steps per period");
     PeriodEnclosure out{s, derivative || amplitude ? chain.value() : numerics::IMat2{}, {}};
     if (amplitude) out.amplitudeDerivative = chain.amplitudeValue();
+    return out;
+}
+
+FamilyEnclosure enclosePeriodFamily(const DrivenSineOscillator& o, const numerics::IVec2& box, double center) {
+    if (!o.amplitude.contains(center)) throw std::invalid_argument("validated oscillator: the family centre lies outside the amplitudes");
+    const Interval h = stepLength(o), a(center), delta = o.amplitude - a;
+    LohnerSet s = LohnerSet::box(box);
+    IVec2 g{Interval(0), Interval(0)};   // the set is { center + Q (r + g (A - center)) }
+    for (std::size_t i = 0; i < o.stepsPerPeriod * o.periods; ++i) {
+        // The step's Jacobians are taken over the hull of the whole family and the point the centre leaves from.
+        const numerics::IMat2 q{Interval(s.basis[0]), Interval(s.basis[1]), Interval(s.basis[2]), Interval(s.basis[3])};
+        const auto spread = numerics::multiply(q, IVec2{s.radius[0] + g[0] * delta, s.radius[1] + g[1] * delta});
+        IVec2 hull{Interval(s.center[0]) + spread[0], Interval(s.center[1]) + spread[1]};
+        for (int k = 0; k < 2; ++k) hull[k] = numerics::hull(hull[k], Interval(s.center[k]));
+        const Step st = step(o, Interval(double(i)) * h, h, hull, s.center, true, &a);
+        const numerics::IMat2 jb = numerics::multiply(st.jacobian, s.basis);
+        LohnerSet next;
+        next.center = {st.center[0].mid(), st.center[1].mid()};
+        next.basis = orthonormalBasis(numerics::midpoint(jb));
+        const numerics::IMat2 qi = numerics::inverseEnclosure(next.basis), m = numerics::multiply(qi, jb);
+        const IVec2 r = numerics::multiply(m, s.radius);
+        const IVec2 shift = numerics::multiply(qi, IVec2{st.center[0] - Interval(next.center[0]), st.center[1] - Interval(next.center[1])});
+        const IVec2 mg = numerics::multiply(m, g), ga = numerics::multiply(qi, st.amplitude);
+        next.radius = {r[0] + shift[0], r[1] + shift[1]};
+        g = {mg[0] + ga[0], mg[1] + ga[1]};
+        s = next;
+    }
+    return {s, g, center};
+}
+
+LohnerSet FamilyEnclosure::at(Interval amplitudes) const {
+    const Interval d = amplitudes - Interval(center);
+    LohnerSet out = image;
+    out.radius = {image.radius[0] + column[0] * d, image.radius[1] + column[1] * d};
     return out;
 }
 

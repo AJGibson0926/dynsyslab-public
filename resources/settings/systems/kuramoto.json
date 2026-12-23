@@ -1,0 +1,21 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "kuramoto",
+  "parameters": {"coupling": 1, "frequency_spread": 0.5, "oscillators": 16},
+  "presets": [
+    {
+      "key": "weak_coupling",
+      "description": "Weak coupling",
+      "parameters": {"coupling": 0.1, "frequency_spread": 0.5, "oscillators": 32},
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Kuramoto mean-field weak-coupling regime."
+    },
+    {
+      "key": "synchronizing",
+      "description": "Synchronizing coupling",
+      "parameters": {"coupling": 5, "frequency_spread": 0.5, "oscillators": 32},
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Kuramoto mean-field synchronization regime."
+    }
+  ]
+}

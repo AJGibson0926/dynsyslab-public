@@ -19,9 +19,10 @@ namespace dynsyslab::core::detail {
 std::unique_ptr<ODESystem> makeRPEDimensionalBaseline(const SystemConfiguration& configuration) {
     auto model = configuration;
     model.identifier = "rpe";
-    if (model.preset.empty()) model.preset = "air_water_20c";
-    model.parameters.emplace("ambient_pressure_pa", 101325.0);
-    model.parameters.emplace("pressure_input_sign", 1.0);
+    if (model.preset.empty()) model.preset = systemSettings(configuration.identifier).defaultPreset;
+    // This entry's own defaults (the ambient pressure and the drive's sign) come before those of `rpe`.
+    for (const auto& item : systemSettings(configuration.identifier).defaults.parameters)
+        if (!model.parameters.count(item.first)) model.parameters[item.first] = defaultParameter(configuration, item.first);
     // An initial state is given in metres and m/s; the model takes R/R0 and dR/dtau.
     const auto physicalInitial = model.initialState;
     model.initialState.clear();
@@ -39,7 +40,7 @@ std::unique_ptr<ODESystem> makeRPEDimensionalBaseline(const SystemConfiguration&
     SystemDescriptor legacy{
         configuration.identifier, "Rayleigh-Plesset (dimensional baseline)", 2,
         "dimensional", {"radius", "radial_velocity"}, {"R [m]", "dR/dt [m/s]"},
-        {{"air_water_20c", "Air in water at 20 C"}}};
+        systemSettings(configuration.identifier).presets};
     legacy.research.papers = rpe->descriptor().research.papers;
     legacy.shortLabel = "RPE (dimensional)";
     return dimensionalSystem(std::move(rpe), legacy);

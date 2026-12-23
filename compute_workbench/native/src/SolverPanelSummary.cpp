@@ -7,12 +7,14 @@
 #include "InputMapPane.hpp"
 #include "TargetEditor.hpp"
 #include "dynsyslab_viewer/PointBoard.hpp"
+#include "dynsyslab_viewer/PointBoardStructures.hpp"
 #include "dynsyslab_compute/SolveJobModel.hpp"
 #include "dynsyslab_compute/PanelCommon.hpp"
 #include "dynsyslab_compute/ScientificParameterGrid.hpp"
 #include "dynsyslab_viewer/Json.hpp"
 
 #include <dynsyslab/core/PDE.hpp>
+#include <dynsyslab/core/PlaneStructures.hpp>
 #include <dynsyslab/workflow/SystemResolution.hpp>
 #include <dynsyslab/workflow/CurveCluster.hpp>
 #include <dynsyslab/workflow/Solve.hpp>
@@ -273,6 +275,17 @@ void SolverPanel::updatePhaseSlices() {
         content.curve.movable = false;
     }
     dsl::setPointBoard(phaseSlices_, std::move(content));
+    updateStructures();
+}
+
+// The board's equilibria, separatrices and arrows come from the core, for the system as resolved (an undriven one: the source
+// zeroes the driver). The board asks for them by the window it shows; nothing for a system without a vector field.
+void SolverPanel::updateStructures() {
+    const bool field = inspection_ && inspection_->error.empty() && clusterDrawable();
+    if (!field) { dsl::setPointBoardStructures(phaseSlices_, {}, {}, {}); return; }
+    dsl::setPointBoardStructures(phaseSlices_, inspectionKey_, [configuration = inspection_->resolved.configuration](const dynsyslab::core::PlaneStructureRequest& request) {
+        return dynsyslab::core::planeStructures(*dynsyslab::core::createSystem(configuration), request);
+    }, clusterTools_->structures());
 }
 
 void SolverPanel::setBoardLevel(const SolveNodeAddress& level) {

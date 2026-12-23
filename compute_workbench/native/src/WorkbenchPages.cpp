@@ -4,14 +4,47 @@
 
 #include "AssistantWindow.hpp"
 #include "dynsyslab_compute/PanelCommon.hpp"
+#include "dynsyslab_viewer/FolderTab.hpp"
 #include "dynsyslab_viewer/RedrawHold.hpp"
 #include "dynsyslab_viewer/RuntimePaths.hpp"
 #include "dynsyslab_viewer/Workbench.hpp"
+
+#include <commctrl.h>
+#include <windowsx.h>
 
 #include <algorithm>
 #include <stdexcept>
 
 namespace dsl::compute {
+namespace {
+
+// A click on the cross of a system tab, pressed and let go on it, closes the system; the rest of the tab is the button it is.
+LRESULT CALLBACK crossOfTab(HWND tab, UINT message, WPARAM wparam, LPARAM lparam, UINT_PTR, DWORD_PTR) {
+    const auto onCross = [&] {
+        RECT area{};
+        GetClientRect(tab, &area);
+        const RECT cross = dsl::folderTabCross(area);
+        return PtInRect(&cross, {GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}) != FALSE;
+    };
+    if ((message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK) && onCross()) {
+        SetWindowLongPtrW(tab, GWLP_USERDATA, 1);
+        SetCapture(tab);
+        return 0;
+    }
+    if (GetWindowLongPtrW(tab, GWLP_USERDATA)) {
+        if (message == WM_CAPTURECHANGED) SetWindowLongPtrW(tab, GWLP_USERDATA, 0);
+        if (message == WM_MOUSEMOVE) return 0;
+        if (message == WM_LBUTTONUP) {
+            ReleaseCapture();
+            if (onCross()) PostMessageW(GetParent(tab), WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(tab), kCloseSystemTab), reinterpret_cast<LPARAM>(tab));
+            return 0;
+        }
+    }
+    if (message == WM_NCDESTROY) RemoveWindowSubclass(tab, crossOfTab, 1);
+    return DefSubclassProc(tab, message, wparam, lparam);
+}
+
+}  // namespace
 
 void Workbench::hideWorkspaces() {
     solver_.showEditor(false);
@@ -105,9 +138,12 @@ void Workbench::showPane(AppPage page) {
     SetFocus(pane);
 }
 
-HWND Workbench::ensureViewer() {
+// A new Viewer starts on `source` itself (the launch request names the figure), so it never builds the default first figure
+// of the archive only to be moved afterwards.
+HWND Workbench::ensureViewer(const std::filesystem::path& source) {
     if (viewer_) return viewer_->pane();
     dsl::WorkbenchArguments arguments;
+    arguments.initialSource = source;
     const auto& backend = arguments_.backend;
     arguments.backend.projectRoot = backend.projectRoot;
     arguments.backend.archiveRoot = backend.archiveRoot;
@@ -124,8 +160,9 @@ HWND Workbench::ensureViewer() {
 }
 
 void Workbench::showInViewer(const std::filesystem::path& source) {
-    if (!ensureViewer()) return;
-    viewer_->show(source);
+    const bool fresh = !viewer_;
+    if (!ensureViewer(source)) return;
+    if (!fresh) viewer_->show(source);
     showPane(AppPage::viewer);
 }
 
@@ -159,8 +196,10 @@ void Workbench::updateSystemTabs() {
     for (std::size_t index = 0; batch && index < batch->systems.size() && used < kSystemTabLimit; ++index) {
         const auto& draft = batch->systems[index];
         if (draft.jobJson.empty()) continue;
-        if (used == systemTabs_.size())
+        if (used == systemTabs_.size()) {
             systemTabs_.push_back({makeButton(window_, kSystemTabFirstId + static_cast<int>(used), L"", fonts_.body), {}});
+            SetWindowSubclass(systemTabs_.back().button, crossOfTab, 1, 0);
+        }
         auto& tab = systemTabs_[used++];
         tab.system = {node->batch, index};
         const auto definition = std::find_if(registry_.systems.begin(), registry_.systems.end(),
@@ -183,7 +222,7 @@ void Workbench::layoutSystemTabs(int x, int y, int width, int height) {
         const auto title = windowText(tab.button);
         SIZE size{};
         GetTextExtentPoint32W(dc, title.c_str(), static_cast<int>(title.size()), &size);
-        lengths.push_back(std::clamp(static_cast<int>(size.cx) + scalePixels(window_, 38), scalePixels(window_, 76), scalePixels(window_, 220)));
+        lengths.push_back(std::clamp(static_cast<int>(size.cx) + scalePixels(window_, 52), scalePixels(window_, 76), scalePixels(window_, 234)));
         total += lengths.back() + gap;
     }
     SelectObject(dc, old);
@@ -208,6 +247,15 @@ void Workbench::openSystem(const SolveSystemAddress& system) {
     storeActiveSolve();
     solveJobs_.select({SolveNodeKind::system, system.batch, system.system, 0, 0});
     solveJobs_.dropUnconfigured();
+    activeSolveSystem_.reset();
+    selectSolveNode();
+}
+
+// Out of the data tree with its clusters and trajectories, as Del does there; archives are not touched.
+void Workbench::closeSystem(const SolveSystemAddress& system) {
+    const dsl::RedrawHold hold(window_);
+    storeActiveSolve();
+    solveJobs_.removeSystem(system);
     activeSolveSystem_.reset();
     selectSolveNode();
 }

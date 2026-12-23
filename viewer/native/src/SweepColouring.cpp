@@ -1,8 +1,11 @@
 // Colour modes of the sweep diagram from stored orbit labels (SweepColouring.hpp).
 #include "SweepColouring.hpp"
+#include "SweepTheoryMarks.hpp"
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "SweepPayload.hpp"
 
 #include <dynsyslab/core/Json.hpp>
+#include <dynsyslab/core/SweepColourData.hpp>
 #include <dynsyslab/core/SweepOrbitLabels.hpp>
 
 #include <algorithm>
@@ -24,61 +27,12 @@ namespace dsl {
 namespace {
 namespace core = dynsyslab::core;
 namespace fs = std::filesystem;
-using LabelFiles = std::unordered_set<std::wstring>;
-
-struct IndexedLabels {
-    core::SweepOrbitLabels labels;
-    std::vector<std::size_t> sparseRows;
-
-    explicit IndexedLabels(core::SweepOrbitLabels data) : labels(std::move(data)) {
-        const auto& rows = labels.orbits;
-        std::size_t row = 0;
-        for (; row < rows.size() && rows[row].row == row; ++row) {}
-        if (row == rows.size()) return;  // Native sidecars store each row in orbit order.
-        sparseRows.resize(rows.size());
-        std::iota(sparseRows.begin(), sparseRows.end(), std::size_t{});
-        std::stable_sort(sparseRows.begin(), sparseRows.end(),
-            [&](std::size_t a, std::size_t b) { return rows[a].row < rows[b].row; });
-    }
-
-    const core::SweepOrbitLabel* find(std::size_t row) const {
-        const auto& rows = labels.orbits;
-        if (sparseRows.empty()) return row < rows.size() ? &rows[row] : nullptr;
-        const auto match = std::lower_bound(sparseRows.begin(), sparseRows.end(), row,
-            [&](std::size_t index, std::size_t value) { return rows[index].row < value; });
-        return match != sparseRows.end() && rows[*match].row == row ? &rows[*match] : nullptr;
-    }
-};
-using IndexedLabelsPtr = std::shared_ptr<const IndexedLabels>;
-
 // The two neutral classes every mode shares: orbits not labelled yet (a cool slate) and, in the address
 // mode, the trivial address of a single piece (a pale warm grey, lighter than the slate).
 const char* kGrey = "#8fa3b8";
 const char* kTrivial = "#b49f7b";
 const char* kUnresolved = "#9679aa";
-using Key = Figure::SweepMode::KeyItem;
-
-// Sidecars are immutable once written; one that is missing is looked for again on the next build.
-IndexedLabelsPtr labels(const fs::path& root, const std::string& key, const LabelFiles* files) {
-    static std::mutex lock;
-    static std::map<std::string, IndexedLabelsPtr> cache;
-    const std::string id = root.generic_u8string() + "|" + key;
-    {
-        std::lock_guard<std::mutex> guard(lock);
-        if (const auto found = cache.find(id); found != cache.end()) return found->second;
-    }
-    std::optional<core::SweepOrbitLabels> read;
-    try {
-        const auto path = core::sweepLabelsPath(root, key);
-        if (files && files->find(path.filename().wstring()) == files->end()) return nullptr;
-        read = core::readSweepLabels(path);
-    } catch (const std::exception&) {}
-    if (!read) return nullptr;
-    auto result = std::make_shared<const IndexedLabels>(std::move(*read));
-    std::lock_guard<std::mutex> guard(lock);
-    cache[id] = result;
-    return result;
-}
+using Key = SweepFigure::SweepMode::KeyItem;
 
 // A colour lighter (amount > 0, toward white) or darker (amount < 0, toward black).
 std::string shade(const std::string& hex, double amount) {
@@ -127,9 +81,9 @@ std::string radixText(const std::vector<std::size_t>& radices) {
 // Address mode: category 0 not labelled, 1 the trivial address (one piece), then for each radix pattern
 // present one category per address, its colour from addressColor. The radices are the stored ones
 // (core addressRadices continues them along each chain; derived the same way for an older sidecar).
-Figure::SweepMode addressMode(std::vector<SweepOrbitColour>& colours, const std::vector<core::LabelledOrbit>& labelled,
+SweepFigure::SweepMode addressMode(std::vector<SweepOrbitColour>& colours, const std::vector<core::LabelledOrbit>& labelled,
                               const std::vector<std::size_t>& which) {
-    Figure::SweepMode mode{"Address", {"No usable label", "One piece", "Address unresolved"}, {kGrey, kTrivial, kUnresolved}, {}};
+    SweepFigure::SweepMode mode{"Address", {"No usable label", "One piece", "Address unresolved"}, {kGrey, kTrivial, kUnresolved}, {}};
     const auto radices = core::addressRadices(labelled);
     std::map<std::vector<std::size_t>, std::size_t> base, orbitsOf;
     std::size_t firstRadixMax = 1;
@@ -170,18 +124,18 @@ Figure::SweepMode addressMode(std::vector<SweepOrbitColour>& colours, const std:
     return mode;
 }
 
-Figure::SweepMode bandMode() {
-    Figure::SweepMode mode{"Band count", {}, {}, {}};
+SweepFigure::SweepMode bandMode() {
+    SweepFigure::SweepMode mode{"Band count", {}, {}, {}};
     mode.colors.push_back(kGrey); mode.labels.push_back("not labelled yet");
-    // Sequential for 1, 2, 4, ..., 64 (viridis-like stops; van der Walt & Smith 2015), starting at a
+    // Sequential for 1, 2, 4, ..., 256 (viridis-like stops; van der Walt & Smith 2015), starting at a
     // mid-tone violet so one band never reads as uncoloured; distinct hues for windows.
-    static const char* ramp[]{"#8b78c4", "#31688e", "#35b779", "#b5de2b", "#e8c51a", "#fdae61", "#f46d43"};
+    static const char* ramp[]{"#8b78c4", "#31688e", "#35b779", "#b5de2b", "#e8c51a", "#fdae61", "#f46d43", "#d53e4f", "#9e0142"};
     static const char* windows[]{"#ec4647", "#ee7fac", "#f47230", "#8c564b", "#e377c2", "#6a4ce2", "#00a888", "#f2a600"};
     std::size_t window = 0;
-    for (std::size_t p = 1; p <= 64; ++p) {
+    for (std::size_t p = 1; p <= 256; ++p) {
         int level = 0;
         while ((std::size_t{1} << level) < p) ++level;
-        mode.colors.push_back(powerOfTwo(p) ? ramp[std::min(level, 6)] : windows[window++ % 8]);
+        mode.colors.push_back(powerOfTwo(p) ? ramp[std::min(level, 8)] : windows[window++ % 8]);
         mode.labels.push_back(p == 1 ? "1 (period 1 or one band)" : std::to_string(p));
     }
     mode.key = {{{ramp[0], ramp[1], ramp[2], ramp[3], ramp[4]}, "1, 2, 4, 8, 16, \xe2\x80\xa6 (period or bands)"},
@@ -193,8 +147,8 @@ Figure::SweepMode bandMode() {
 // blue family for z > 0, red for z < 0 and violet for complex z; chaotic orbits on a grey ramp in the
 // largest Lyapunov exponent per drive period.
 const double kExponentBins[]{0.0, 0.05, 0.1, 0.2, 0.4};
-Figure::SweepMode resonanceMode() {
-    Figure::SweepMode mode{"Slowest resonance", {}, {}, {}};
+SweepFigure::SweepMode resonanceMode() {
+    SweepFigure::SweepMode mode{"Slowest resonance", {}, {}, {}};
     mode.colors.push_back(kGrey); mode.labels.push_back("not labelled yet");
     const char* hues[]{"#257de0", "#ec4647", "#6a4ce2"};
     const char* names[]{"z > 0", "z < 0", "z complex"};
@@ -246,8 +200,37 @@ std::uint16_t sweepAddressCategory(const SweepOrbitColour& orbit, std::size_t sa
     return static_cast<std::uint16_t>(orbit.addressBase + (sample + orbit.shift) % orbit.bands);
 }
 
+namespace {
+std::vector<SweepOrbitColour> computeSweepColours(const fs::path& root, const std::vector<SweepOrbitRef>& orbits,
+                                                  std::vector<SweepFigure::SweepMode>& modes, bool ergodic);
+}  // namespace
+
+// A pure function of the orbit list and the sidecars: the result is cached (core/SweepColourData.hpp), so only the first
+// session after new labels arrive pays for reading them and for the ergodic partition.
 std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std::vector<SweepOrbitRef>& orbits,
-                                                std::vector<Figure::SweepMode>& modes) {
+                                                std::vector<SweepFigure::SweepMode>& modes, bool ergodic) {
+    if (orbits.empty()) return computeSweepColours(root, orbits, modes, ergodic);
+    const auto signature = core::sweepColourSignature(root, orbits);
+    core::SweepColourSnapshot snapshot;
+    if (core::readSweepColourCache(root, signature, snapshot) && snapshot.colours.size() == orbits.size()) {
+        for (auto& mode : snapshot.modes) modes.push_back(std::move(mode));
+        return std::move(snapshot.colours);
+    }
+    const auto before = modes.size();
+    snapshot.colours = computeSweepColours(root, orbits, modes, ergodic);
+    snapshot.modes.assign(modes.begin() + std::ptrdiff_t(before), modes.end());
+    if (ergodic) {
+        core::writeSweepColourCache(root, signature, snapshot);
+        // Few or none left to wait for: the next opening takes the snapshot, so what it was made from need not stay in memory.
+        if (50 * std::count_if(snapshot.colours.begin(), snapshot.colours.end(), [](const auto& c) { return !c.labelled || !c.ergodic; }) < std::ptrdiff_t(orbits.size()))
+            core::releaseSweepSidecars();
+    }
+    return std::move(snapshot.colours);
+}
+
+namespace {
+std::vector<SweepOrbitColour> computeSweepColours(const fs::path& root, const std::vector<SweepOrbitRef>& orbits,
+                                                  std::vector<SweepFigure::SweepMode>& modes, bool ergodic) {
     const auto started = std::chrono::steady_clock::now();
     const bool profile = !orbits.empty() && std::getenv("DYNSYSLAB_SWEEP_PROFILE") != nullptr;
     const auto timePhase = [&](const char* phase) {
@@ -259,36 +242,12 @@ std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std:
     std::vector<std::size_t> which;   // labelled entry -> orbit
     std::size_t dimension = 0;
     std::vector<std::size_t> angles;
-    // A live composite can have thousands of chunks and many missing sidecars.
-    // List the directory once and load the sidecars with bounded concurrency.
-    // Each refresh takes a new snapshot so new sidecars become visible.
-    std::map<std::string, IndexedLabelsPtr> sidecars;
-    for (const auto& orbit : orbits) sidecars.try_emplace(orbit.key);
-    if (sidecars.size() < 16) {
-        for (auto& [key, data] : sidecars) data = labels(root, key, nullptr);
-    } else {
-        LabelFiles files;
-        std::error_code error;
-        for (fs::directory_iterator it(core::sweepClockPath(root).parent_path(), error), end;
-             !error && it != end; it.increment(error))
-            files.insert(it->path().filename().wstring());
-        const LabelFiles* listed = !error || error == std::errc::no_such_file_or_directory ? &files : nullptr;
-        std::vector<decltype(sidecars)::value_type*> entries;
-        entries.reserve(sidecars.size());
-        for (auto& entry : sidecars) entries.push_back(&entry);
-        std::array<std::future<void>, 6> readers;
-        for (std::size_t worker = 0; worker < readers.size(); ++worker) {
-            readers[worker] = std::async(std::launch::async, [&, worker] {
-                for (std::size_t i = worker; i < entries.size(); i += readers.size()) {
-                    auto& [key, data] = *entries[i];
-                    data = labels(root, key, listed);
-                }
-            });
-        }
-        for (auto& reader : readers) reader.get();
-    }
+    const auto sidecars = core::loadSweepLabelIndex(root, orbits);
     timePhase("sidecars");
-    const IndexedLabelsPtr* current = nullptr;
+    // The time averages are another set of files and another category of each orbit: worked out beside the labels.
+    std::future<SweepFigure::SweepMode> averages;
+    if (ergodic) averages = std::async(std::launch::async, [&] { return ergodicSweepMode(root, orbits, result); });
+    const core::SweepLabelPtr* current = nullptr;
     const core::SweepOrbitLabels* geometry = nullptr;
     std::string_view key;
     for (std::size_t i = 0; i < orbits.size(); ++i) {
@@ -309,22 +268,29 @@ std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std:
         auto& colour = result[i];
         colour.labelled = true;
         colour.bands = label->bands;
-        colour.band = static_cast<std::uint16_t>(std::min<std::size_t>(label->bands, 64));
+        colour.band = static_cast<std::uint16_t>(std::min<std::size_t>(label->bands, 256));
         colour.resonance = resonanceCategory(*label);
+        // The exponent per drive period: stored for a chaotic orbit; ln|z| / p of the leading Floquet multiplier otherwise.
+        if (label->resonance == "lyapunov") colour.lambda = static_cast<float>(label->exponent);
+        else if (label->resonance == "floquet" && label->period > 0)
+            colour.lambda = static_cast<float>(std::log(std::max(std::hypot(label->multiplierReal, label->multiplierImag), 1e-12))
+                                               / static_cast<double>(label->period));
         labelled.push_back({orbits[i].chain, orbits[i].coordinate, label->bands, label->centroids.data(), label->diameter,
                             core::classifyOrbit(*label), label->hasRadices ? &label->radices : nullptr});
         which.push_back(i);
     }
     timePhase("orbit lookup");
+    // Counted from what the caller already has: the background pass starts from an empty list, a figure from its "Sweep" mode.
+    const auto address = modes.size(), attractor = address + (kModeAttractor - kModeAddress);
     modes.push_back(addressMode(result, {}, {}));   // the neutral classes; filled below once aligned
     modes.push_back(bandMode());
     modes.push_back(resonanceMode());
-    Figure::SweepMode attractors{"Attractor identity", {"No usable label", "Too few linked orbits to assign identity"}, {kGrey, kUnresolved}, {}};
+    SweepFigure::SweepMode attractors{"Attractor identity", {"No usable label", "Too few linked orbits to assign identity"}, {kGrey, kUnresolved}, {}};
     if (!labelled.empty()) {
         const auto shifts = core::alignAddresses(labelled, dimension, angles);
         timePhase("address alignment");
         for (std::size_t j = 0; j < which.size(); ++j) result[which[j]].shift = shifts[j];
-        modes[kModeAddress] = addressMode(result, labelled, which);
+        modes[address] = addressMode(result, labelled, which);
         // One parameter value: closer than a millionth of the swept range.
         double low = labelled.front().coordinate, high = low;
         for (const auto& orbit : labelled) { low = std::min(low, orbit.coordinate); high = std::max(high, orbit.coordinate); }
@@ -390,20 +356,23 @@ std::vector<SweepOrbitColour> colourSweepOrbits(const fs::path& root, const std:
                       {{shade("#257de0", 0.35), shade("#257de0", -0.35)}, "mirror twins (+ lighter, \xe2\x88\x92 darker)"},
                       {{kUnresolved}, "Too few linked orbits"}, {{kGrey}, "No usable label"}};
     modes.push_back(std::move(attractors));
-    modes.push_back(ergodicSweepMode(root, orbits, result));
+    if (ergodic) modes.push_back(averages.get());
+    else modes.push_back({"Ergodic component", {"Being computed"}, {kGrey}, {0}});
     timePhase("ergodic components");
     if (!orbits.empty()) {
         const auto coverage = std::to_string(labelled.size()) + " / " + std::to_string(orbits.size()) + " with usable labels";
-        modes[kModeAddress].key.push_back({{}, coverage});
-        modes[kModeAttractor].key.push_back({{}, coverage});
+        modes[address].key.push_back({{}, coverage});
+        modes[attractor].key.push_back({{}, coverage});
     }
     return result;
 }
+}  // namespace
 
-SweepClock readSweepClock(const fs::path& root) {
+SweepClock readSweepClock(const fs::path& root, const std::string& settingsKey) {
     SweepClock clock;
     try {
-        const auto path = core::sweepClockPath(root);
+        const auto path = sweepClockFile(root, settingsKey);
+        if (path.empty()) return clock;
         std::error_code error;
         if (!fs::exists(path, error)) return clock;
         const auto document = core::json::load(path.wstring());
@@ -412,7 +381,7 @@ SweepClock readSweepClock(const fs::path& root) {
         std::sort(clock.marks.begin(), clock.marks.end());
         const double accumulation = document.at("accumulation").number(0.0);
         if (accumulation != 0.0) clock.accumulation = accumulation;
-        Figure::SweepCascade cascade;
+        SweepFigure::SweepCascade cascade;
         for (const auto& value : document.at("flips").array()) cascade.flips.push_back(value.number());
         for (const auto& value : document.at("merges").array()) cascade.merges.push_back(value.number());
         std::sort(cascade.flips.begin(), cascade.flips.end());

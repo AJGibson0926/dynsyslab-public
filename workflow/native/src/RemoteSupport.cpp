@@ -138,6 +138,7 @@ std::vector<fs::path> bundleFiles(const fs::path& binDir) {
 }
 
 bool identityFile(const fs::path& relative) {
+    if (!relative.empty() && *relative.begin() == "tool-repo") return true;  // a changed tool checkout is a new build
     const auto extension = lowerExtension(relative);
     return extension == ".exe" || extension == ".dll" || extension == ".so" || extension == ".dylib"
         || (extension.empty() && relative.filename().u8string().rfind("dynsyslab", 0) == 0);

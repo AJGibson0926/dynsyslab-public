@@ -41,6 +41,8 @@ References are resolved when a stage starts:
 | `${id.output:METHOD}` | the primary object a postprocess stage produced for METHOD |
 | `${id.object:KIND}` | its one data object of that kind, e.g. `krom` or `matrix` ([DATA_OBJECTS.md](DATA_OBJECTS.md)) |
 | `${id.manifest}` | its hierarchy, campaign or experiment manifest |
+| `${id.result}` | the path of its result document: an analytic stage's result record, otherwise its primary archive |
+| `${id.result.PATH}` | a value in that document: a field of an analytic query's result, or of the archive's metadata. As a whole string it is the JSON value (a number stays a number); inside a longer string it is its text. Dotted segments index arrays (`-1` is the last entry) and `length` counts them |
 | `${params.NAME}` | a named parameter; as a whole string it is replaced by the JSON value |
 
 `dynsyslab-cli plan` rejects references to later or unknown stages before any
@@ -189,6 +191,51 @@ script.
   missing metric, a non-finite score).
 - `${id.archives}` as a whole string is the list of a stage's archives (for example every
   projected validation record as the sources of one pooled method).
+
+## Analytic stages and result tables
+
+Most research drivers loop a query command (`dynsyslab-cli analytic`, `koopman-spectral`, ...)
+over a grid and collect a few numbers. An **analytic** stage runs one query as a job, so a sweep
+of them plus a **table** stage replaces such a script.
+
+```json
+{"id":"families","sweep":{"variables":{"family":[{"name":"logistic","family":{"name":"logistic"},"start":2.8},
+                                                  {"name":"sine","family":{"name":"sine"},"start":0.6}]},
+   "stages":[
+     {"id":"cascade","job":{"kind":"analytic","on_error":"record","query":{"operation":"map_cascade",
+        "family":"${sweep.family.family}","parameter_start":"${sweep.family.start}","parameter_step":0.01,"levels":18},
+        "outputs":{"accumulation":"accumulation","flips":"flips.length","delta_last":"delta_ratios.-1.value"}}},
+     {"id":"modes","job":{"kind":"analytic","query":{"operation":"renormalization_modes",
+        "family":"${sweep.family.family}","parameter":"${cascade.result.accumulation}","terms":40}}}]}},
+{"id":"cascades","table":{"sweep":"families","stage":"cascade"}}
+```
+
+- `{"kind":"analytic"}` is also a job of its own (`dynsyslab-cli run`, the queue). `command` names
+  the query command: `analytic` (default), `koopman_spectral`, `observable`, `krom_audit`,
+  `special_function`, `periodic_analysis`, `lie_algebra`, `observable_closure`, `mathematics`,
+  `phase_space` or `research` (the CLI spelling with hyphens is accepted). `query` is the query
+  JSON that command reads; a query without `schema` gets its command's.
+- The stage writes `dynsyslab.analytic-result/v1` under `<archive root>/campaigns/analytic/`: the
+  query, the full result, the named `outputs` (`{"NAME":"path"}`, or a list of paths that name
+  themselves; a missing path is null and listed under `missing_outputs`), the build and the
+  seconds taken. That record is the stage's manifest and its `${id.result}`. Identical analytic
+  stages are reused like other stages.
+- `"on_error":"record"` records a failed query (`status` `failed`, its `error`) instead of stopping
+  the experiment. A recording stage whose references name such a failure records that as its own
+  failure, so one point of a sweep fails as a whole and the others continue.
+- A **table** stage, `{"table":{"sweep":ID,"stage":INNER}}` or `{"table":{"candidates":[ids]}}`,
+  has one row per point (or stage): the point's variables (object-valued ones as dotted columns,
+  such as `case.degree`), the row's status and either the stage's named outputs or `"columns":
+  {"NAME":"path"}` read from each stage's result (for a stage that is not analytic, from its
+  primary archive's metadata). It writes `dynsyslab.result-table/v1` JSON and CSV next to the
+  experiment manifest, and a figure object (`objects/figure/...table.npz`) with a `row` clock and
+  one array per numeric column. `${id.archive}` is that object, so a `viewer_figure` stage, or
+  `DynSysLabViewerCli time-series --source TABLE.npz --time-key b --curve accumulation`, plots one
+  column against another (the clock must increase).
+
+Job specs that replace research drivers this way are in `examples/native/experiments/`:
+`renormalization-spectra/spectra.json`, `map-cascade-families/cascades.json` and
+`pendulum-flip-approach/approach.json`.
 
 ## Job groups
 

@@ -1,6 +1,7 @@
 #include <dynsyslab/workflow/SystemResolution.hpp>
 
 #include <dynsyslab/core/Delay.hpp>
+#include <dynsyslab/core/DiscreteMaps.hpp>
 #include <dynsyslab/core/IntervalMapSystems.hpp>
 #include <dynsyslab/core/Lattice.hpp>
 #include <dynsyslab/core/PDE.hpp>
@@ -19,6 +20,10 @@ ResolvedSystemDefinition resolveSystemDefinition(
         const auto resolved=dynsyslab::core::resolveHeatEquation(requested);
         const auto points=static_cast<std::size_t>(resolved.parameters.at("points"));
         return {dynsyslab::core::heatEquationDescriptor(points),resolved,{}};
+    }
+    if (dynsyslab::core::isDiscreteMap(requested.identifier)) {
+        const auto resolved=dynsyslab::core::resolveDiscreteMapSystem(requested);
+        return {dynsyslab::core::discreteMapSystemDescriptor(resolved.identifier),resolved,{}};
     }
     if (dynsyslab::core::isIntervalMapSystem(requested.identifier)) {
         const auto resolved=dynsyslab::core::resolveIntervalMapSystem(requested);

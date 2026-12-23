@@ -1,0 +1,24 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "hindmarsh_rose",
+  "parameters": {"a": 1, "b": 3, "c": 1, "current": 3.25, "d": 5, "r": 0.006, "s": 4, "x_r": -1.6},
+  "initial_state": [-0.5, -1, 3],
+  "presets": [
+    {
+      "key": "canonical_bursting",
+      "description": "Canonical bursting",
+      "parameters": {"a": 1, "b": 3, "c": 1, "current": 3.25, "d": 5, "r": 0.006, "s": 4, "x_r": -1.6},
+      "initial_state": [-0.5, -1, 3],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Hindmarsh--Rose bursting-model regime."
+    },
+    {
+      "key": "standard_spiking",
+      "description": "Standard spiking",
+      "parameters": {"a": 1, "b": 2.7, "c": 1, "current": 4, "d": 5, "r": 0.01, "s": 4, "x_r": -1.6},
+      "initial_state": [-1, -10, 1],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Hindmarsh & Rose (1982) style parameter set."
+    }
+  ]
+}

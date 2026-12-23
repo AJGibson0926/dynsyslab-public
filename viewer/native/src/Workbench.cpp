@@ -5,6 +5,9 @@
 #include "AxisRangeDialog.hpp"
 #include "PanelPickerDialog.hpp"
 #include "SweepPlot.hpp"
+#include "SweepColourRefresh.hpp"
+#include "SectionPlot.hpp"
+#include "PointMovieButtons.hpp"
 #include "Sweep3D.hpp"
 #include "SweepBoard.hpp"
 #include "dynsyslab_viewer/Help.hpp"
@@ -52,7 +55,8 @@ constexpr int kViewSelectId = 200;
 constexpr int kWorkerSelectId = 201, kAddWorkerId = 202, kWorkerDefaultsId = 203;
 constexpr int kPreviousSheetAxisId = 204, kNextSheetAxisId = 205;
 constexpr int kSweepEtaId = 206;
-constexpr int kPointTrajectoryCloseId = 207, kPointTrajectorySaveId = 208;
+constexpr int kPointTrajectoryCloseId = 207, kPointTrajectorySaveId = 208, kPointTrajectoryPlayId = 209;
+constexpr int kPointViewResetId = 210, kPointMovieFramesId = 211;
 constexpr UINT_PTR kTaskTimer = 301;
 constexpr UINT_PTR kArchiveWatchTimer = 303;  // 302 is the background-check timeout
 constexpr UINT_PTR kSweepWatchTimer = 304;
@@ -180,6 +184,7 @@ HWND Workbench::createPane(HWND parent, int controlId, std::function<void(const 
 }
 
 bool Workbench::createChildren() {
+    setSweepColoursInBackground(true);
     search_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE |
         WS_TABSTOP |
         ES_AUTOHSCROLL, 0, 0, 0, 0, window_,
@@ -204,8 +209,14 @@ bool Workbench::createChildren() {
     addTooltip(sortTooltip_, refresh_, L"Refresh the archive index");
     pointTrajectoryClose_ = button(window_, kPointTrajectoryCloseId, L"Close trajectory", fonts_.heading);
     pointTrajectorySave_ = button(window_, kPointTrajectorySaveId, L"Save animation", fonts_.body);
+    pointTrajectoryPlay_ = button(window_, kPointTrajectoryPlayId, L"Pause", fonts_.body);
+    pointViewReset_ = button(window_, kPointViewResetId, L"Reset view", fonts_.body);
+    pointMovieFramesButton_ = button(window_, kPointMovieFramesId, L"Frames", fonts_.body);
+    addTooltip(sortTooltip_, pointViewReset_, L"Reset view \u00b7 Restore the views of the torus and of the Poincar\u00e9 section");
+    addTooltip(sortTooltip_, pointMovieFramesButton_, L"Number of frames of the animation. Frames already computed are kept.");
     addTooltip(sortTooltip_, pointTrajectoryClose_, L"Close trajectory and restore the full plot");
-    addTooltip(sortTooltip_, pointTrajectorySave_, L"Save the selected trajectory animation");
+    addTooltip(sortTooltip_, pointTrajectorySave_, L"Save the animation");
+    addTooltip(sortTooltip_, pointTrajectoryPlay_, L"Pause or continue the animation");
     previous_ = button(window_, kPreviousId, L"‹", fonts_.heading);
     next_ = button(window_, kNextId, L"›", fonts_.heading);
     viewSelect_ = button(window_, kViewSelectId, L"", fonts_.caption);
@@ -362,7 +373,11 @@ void Workbench::drawButton(const DRAWITEMSTRUCT& item) {
         : pressed ? theme::panelRaised : checked ? theme::accentStrong : theme::text);
     SelectObject(item.hDC, fonts_.caption);
     std::wstring label = buttonText(item.hwndItem);
-    if (item.CtlID == kPointTrajectoryCloseId) label = L"\u00d7";
+    if (item.CtlID == kPointTrajectoryPlayId || item.CtlID == kPointTrajectorySaveId || item.CtlID == kPointViewResetId) {
+        drawMovieIcon(item.hDC, item.rcItem, item.CtlID == kPointTrajectorySaveId ? MovieIcon::save : item.CtlID == kPointViewResetId ? MovieIcon::reset
+            : pointMoviePaused_ ? MovieIcon::play : MovieIcon::pause, GetTextColor(item.hDC));
+        label.clear();
+    } else if (item.CtlID == kPointTrajectoryCloseId) label = L"\u00d7";
     else if (item.CtlID == kRefreshId) label = L"\u21BB";
     else if (item.CtlID == kSortDateId) label = L"\u25F7";
     else if (item.CtlID == kSortTrajectoriesId) label = L"\u223F";
@@ -617,6 +632,7 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         return 0;
     }
     if (messageValue == WM_TIMER && wparam == kTaskTimer) { pollTask(); return 0; }
+    if (messageValue == WM_TIMER && wparam == kPointMovieTimer) { pollPointTrajectory(); return 0; }
     if (messageValue == WM_TIMER && wparam == kArchiveWatchTimer) { watchArchive(); return 0; }
     if (messageValue == WM_TIMER && wparam == kSweepWatchTimer) { watchSweep(); return 0; }
     if (messageValue == WM_TIMER && wparam == 302 && arguments_.backgroundCheck) {
@@ -635,6 +651,10 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         return 0;
     }
     if (messageValue == kSweepPointSelectedMessage) { selectSweepPoint(); return 0; }
+    if (messageValue == kPointSolvedMessage) { pollPointTrajectory(); return 0; }
+    if (messageValue == kSweepPointClosedMessage) { if (pointTrajectoryPlot_) closePointTrajectoryPane(); return 0; }
+    if (messageValue == kSweepLyapunovMessage) { submitLyapunovBackfill(); return 0; }
+    if (messageValue == kSweepConsolidateMessage) { consolidateSweeps(); return 0; }
     if (messageValue == kSweepFindCurvesMessage) { findSweepCurves(); return 0; }
     if (messageValue == kPlotPageChangedMessage) {
         updatePageSelector(); return 0;
@@ -744,6 +764,9 @@ LRESULT Workbench::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         if (id == kWorkerDefaultsId) { chooseSweepWorkers(); return 0; }
         if (id == kPointTrajectoryCloseId && HIWORD(wparam) == BN_CLICKED) { closePointTrajectoryPane(); return 0; }
         if (id == kPointTrajectorySaveId && HIWORD(wparam) == BN_CLICKED) { savePointTrajectory(); return 0; }
+        if (id == kPointTrajectoryPlayId && HIWORD(wparam) == BN_CLICKED) { togglePointMovie(); return 0; }
+        if (id == kPointViewResetId && HIWORD(wparam) == BN_CLICKED) { resetPointViews(); return 0; }
+        if (id == kPointMovieFramesId && HIWORD(wparam) == BN_CLICKED) { choosePointMovieFrames(); return 0; }
         if (id == kCopyId) { copyPlots(); return 0; }
         if (id == kSaveId) { savePlots(); return 0; }
         if (id == kAxesId) {

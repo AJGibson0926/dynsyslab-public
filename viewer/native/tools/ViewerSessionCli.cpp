@@ -135,6 +135,10 @@ Options parse(int argc,wchar_t** argv) {
         if (series && key==L"--integer-x-ticks") { result.overlay.integerTicks=true; continue; }
         if (key == L"--json") continue;
         if (key == L"--samples") { result.samples = true; continue; }
+        if (!key.empty() && key[0] != L'-') {   // a plain argument is the archive or document
+            if (!result.values.emplace(L"--source",key).second) throw std::runtime_error("Unexpected argument: " + dsl::narrow(key));
+            continue;
+        }
         if (!(series?seriesKeys:keys).count(key)) throw std::runtime_error("Unknown option: " + dsl::narrow(key));
         if (++i >= argc) throw std::runtime_error("Missing value: " + dsl::narrow(key));
         if (!result.values.emplace(key,argv[i]).second) throw std::runtime_error("Duplicate option: " + dsl::narrow(key));
@@ -231,7 +235,7 @@ void applyInsetChoice(dsl::Payload& payload, const Options& args) {
 
 void viewerSessionUsage() {
     std::cout
-        << "  Archive views (see docs/architecture/VIEWER_CLI.md):\n"
+        << "  Archive views (see docs/architecture/VIEWER_CLI.md); --source may be left out before the path:\n"
         << "  panels (--id id | --source path)              routes and panel labels of one archive\n"
         << "  render (--id id | --source path) --output plot.png|plot.svg|plot.html [--view route|label] [--panel label]\n"
         << "         .svg: the page as vector graphics; .html: every page, interactive (zoom, pan, readout), offline\n"

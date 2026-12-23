@@ -1,4 +1,5 @@
 #include <dynsyslab/workflow/EchoHistoryKoopman.hpp>
+#include "JobDefaults.hpp"
 
 #include "PostprocessInternal.hpp"
 #include "ObservationSource.hpp"
@@ -185,7 +186,7 @@ std::filesystem::path runEchoHistoryKoopman(
     edmdOptions.degree = positiveInteger(settings, "polynomial_degree", 5);
     edmdOptions.pairStride = positiveInteger(settings, "pair_stride", 1);
     edmdOptions.sampleTime = sourceStep * static_cast<double>(decimation);
-    edmdOptions.relativeRidge = settings.at("relative_ridge").number(1.0e-10);
+    edmdOptions.relativeRidge = settings.at("relative_ridge").number(jobDefault("echo-history-koopman.relative_ridge"));
     const auto edmd = dynsyslab::core::fitPooledPolynomialEDMD(
         fitValues, retainedRank, edmdOptions);
     // history_koopman searches every oscillating mode (with include_real_modes, real eigenvalues too) unless its

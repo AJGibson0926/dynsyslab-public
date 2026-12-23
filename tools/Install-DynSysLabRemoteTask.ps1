@@ -6,6 +6,7 @@ param(
     [string] $Cli,
     [string] $ArchiveRoot,
     [string] $Scratch,
+    [string] $Repo,
     [ValidateRange(0,128)][int] $Workers = 0,
     [switch] $Start
 )
@@ -39,6 +40,7 @@ if ($PSCmdlet.ShouldProcess($user, "Install $taskName at logon")) {
         archive_root = $ArchiveRoot
         scratch = $Scratch
         workers = $Workers
+        repo = $Repo
     } | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $action = New-ScheduledTaskAction -Execute $powershell -Argument (

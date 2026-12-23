@@ -104,6 +104,14 @@ the drawing in Viewer. Nothing below depends on anything above it.
   level set of q, so it cannot separate states that q does not.
 - `operation: "input_action"` is β = ∇ψ·g and `"gradient_norm"` is |∇ψ| over the state (the quantities that scale the
   input of KLQR on eigenfunctions; Kaiser, Kutz & Brunton, *Mach. Learn.: Sci. Technol.* 2, 2021).
+- `operation: "conformal_distortion"` (planar states) gives, per function, two real outputs: the distortion
+  $D = \lvert \nabla \psi \rvert^2 / (2 \lvert \det J \rvert)$, with $J$ the Jacobian of
+  $(\operatorname{Re} \psi, \operatorname{Im} \psi)$, which is 1 exactly where ψ is conformal (the Cauchy-Riemann
+  equations) and larger the more ψ stretches one direction against the other; and the shear share, the part of
+  $\lvert \nabla \psi \rvert^2$ from the phase changing across the level sets of $\lvert \psi \rvert$ (0 where ψ
+  vanishes). `scales` divides each partial derivative, to read D in coordinates such as $(\omega_0 r, \dot r)$.
+  Ported from the isochron study of 2026-12-01, where the mean of $\log D$ along a target ranked how hard a K-ROM's
+  eigenfunction is to control.
 - `divide_by`: `[re, im]`, `{"input_map_of": krom}` or `{"input_action_at": [x...]}`, so that eigenfunctions with
   different normalisations can be compared.
 

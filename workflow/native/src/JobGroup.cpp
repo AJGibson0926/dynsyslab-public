@@ -1,6 +1,7 @@
 // Runs a flattened job group through executeJob: resume from a ledger, symbolic archive
 // references, reference-counted cleanup of intermediates and a free-space floor.
 #include <dynsyslab/workflow/JobGroup.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/FileDigest.hpp>
@@ -254,8 +255,8 @@ RunResult executeJobGroup(const json::Value& job, const std::filesystem::path& a
     auto previous = fresh ? json::Value(json::Value::Object{}) : readLedger(ledgerPath);
     if (previous.at("schema").string() != "dynsyslab.job-ledger/v1") previous = json::Value(json::Value::Object{});
     const auto& referenceMap = job.at("runtime").at("reference_map");
-    const AgreementTolerance tolerance{job.at("runtime").at("relative_tolerance").number(1e-9),
-                                       job.at("runtime").at("absolute_tolerance").number(1e-12)};
+    const AgreementTolerance tolerance{job.at("runtime").at("relative_tolerance").number(jobDefault("job-group.relative_tolerance")),
+                                       job.at("runtime").at("absolute_tolerance").number(jobDefault("job-group.absolute_tolerance"))};
 
     std::map<std::string, std::size_t> consumers;
     std::set<std::string> keptLeaves;

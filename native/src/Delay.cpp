@@ -1,4 +1,5 @@
 #include <dynsyslab/core/Delay.hpp>
+#include <dynsyslab/core/SystemSettings.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -8,10 +9,9 @@
 namespace dynsyslab::core {
 namespace {
 
-double parameter(const SystemConfiguration& configuration, const char* name,
-                 double fallback) {
-    const auto found = configuration.parameters.find(name);
-    return found == configuration.parameters.end() ? fallback : found->second;
+// A parameter of a resolved configuration, which holds them all.
+double parameter(const SystemConfiguration& configuration, const char* name) {
+    return configuration.parameters.at(name);
 }
 
 std::size_t roundedCount(double value, const char* label) {
@@ -36,7 +36,7 @@ const SystemDescriptor& mackeyGlassDescriptor() {
     static const SystemDescriptor value = [] {
       SystemDescriptor result{
         "mackey_glass", "Mackey-Glass delay system", 1, "dimensional",
-        {"x"}, {"x"}, {{"classic_chaos", "Classic chaotic delay dynamics"}},
+        {"x"}, {"x"}, systemSettings("mackey_glass").presets,
         "dde"};
       result.research = mackeyGlassKnowledge();
       result.analyticSolutions = mackeyGlassAnalyticSolutions;
@@ -48,13 +48,9 @@ const SystemDescriptor& mackeyGlassDescriptor() {
 SystemConfiguration resolveMackeyGlass(const SystemConfiguration& requested) {
     SystemConfiguration result = requested;
     result.identifier = "mackey_glass";
-    if (result.preset.empty()) result.preset = "classic_chaos";
-    const std::pair<const char*, double> defaults[]{
-        {"beta", 0.2}, {"gamma", 0.1}, {"delay", 17.0},
-        {"exponent", 10.0}, {"history_value", 1.2}};
-    for (const auto& item : defaults)
-        if (result.parameters.find(item.first) == result.parameters.end())
-            result.parameters[item.first] = item.second;
+    if (result.preset.empty()) result.preset = systemSettings(result.identifier).defaultPreset;
+    for (const auto& item : systemSettings(result.identifier).defaults.parameters)
+        if (!result.parameters.count(item.first)) result.parameters[item.first] = defaultParameter(result, item.first);
     result.parameterUnits = {{"beta", "1/time"}, {"gamma", "1/time"},
         {"delay", "time"}, {"exponent", "dimensionless"},
         {"history_value", "state"}};
@@ -68,10 +64,10 @@ DelaySolution integrateMackeyGlass(
     const DelayIntegrationOptions& options, const ExecutionContext* execution) {
     static_cast<void>(registered);
     const auto configuration = resolveMackeyGlass(requested);
-    const double beta = parameter(configuration, "beta", 0.2);
-    const double gamma = parameter(configuration, "gamma", 0.1);
-    const double delay = parameter(configuration, "delay", 17.0);
-    const double exponent = parameter(configuration, "exponent", 10.0);
+    const double beta = parameter(configuration, "beta");
+    const double gamma = parameter(configuration, "gamma");
+    const double delay = parameter(configuration, "delay");
+    const double exponent = parameter(configuration, "exponent");
     if (historyValues.empty()) throw std::invalid_argument("delay solve needs history values");
     if (!std::isfinite(options.initialTime) || !std::isfinite(options.finalTime)
         || options.finalTime <= options.initialTime || !std::isfinite(options.step)

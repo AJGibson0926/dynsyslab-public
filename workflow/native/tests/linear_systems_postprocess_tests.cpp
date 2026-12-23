@@ -84,7 +84,9 @@ int main() {
                 {"settings", json::Value::Object{{"loops", json::Value::Array{
                     json::Value::Object{{"name", "nominal"}, {"plant", lag}, {"controller", gain}},
                     json::Value::Object{{"name", "late"}, {"plant", lag}, {"controller", gain}, {"input_delay", 2.0}},
-                    json::Value::Object{{"name", "source"}, {"controller", gain}}}}}}}}}};
+                    json::Value::Object{{"name", "source"}, {"controller", gain}}}},
+                    {"minimum_phase", true},
+                    {"plant_fit", json::Value::Object{{"numerator_degree", 0.0}, {"denominator_degree", 1.0}}}}}}}}};
         const auto analyzed = dynsyslab::workflow::executeJob(loopJob, root / "loops");
         const auto loopRecord = core::readNpz(analyzed.archives.front());
         for (const char* name : {"loop__nominal__response", "loop__nominal__load_sensitivity",
@@ -97,6 +99,14 @@ int main() {
         require(analysis.at("nominal").at("closed_loop_stable").boolean(), "nominal loop stable");
         require(std::abs(analysis.at("nominal").at("delay_margin").number() - 1.2091995761561452) < 1e-6, "delay margin recorded");
         require(analysis.at("late").at("closed_loop_unstable_poles").number() >= 2, "delay beyond the margin");
+        // Minimum-phase reading (Bode) and Levy plant fit: 2/(s+1) is minimum phase; the 2 s input delay is the excess lag.
+        const auto& nominalPhase = analysis.at("nominal").at("minimum_phase");
+        require(std::abs(nominalPhase.at("excess_phase_deg").number()) < 1.0, "a lag is minimum phase");
+        require(std::abs(analysis.at("late").at("minimum_phase").at("equivalent_delay").number() - 2.0) < 0.05,
+                "the input delay is the excess lag");
+        const auto& plantFit = analysis.at("nominal").at("plant_fit");
+        require(plantFit.at("maximum_relative_error").number() < 1e-6
+                    && std::abs(plantFit.at("poles").array().at(0).array().at(0).number() + 1.0) < 1e-6, "Levy fit of 1/(s+1)");
         // KLQE/KLQR stage option parser.
         using dynsyslab::workflow::parseBalancedTruncation;
         require(!parseBalancedTruncation(json::Value{}) && !parseBalancedTruncation(json::Value(false)), "absent option");

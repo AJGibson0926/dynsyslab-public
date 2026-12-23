@@ -4,6 +4,7 @@
 #include "SolverPageChrome.hpp"
 #include "ActionIcons.hpp"
 #include "ClusterToolStrip.hpp"
+#include "dynsyslab_viewer/FolderTab.hpp"
 
 namespace dsl::compute {
 namespace {
@@ -21,7 +22,7 @@ void Workbench::drawButton(const DRAWITEMSTRUCT& item) {
         return;
     }
     if (id == kAddSystemId || (id >= kSystemTabFirstId && id < kSystemTabFirstId + static_cast<int>(kSystemTabLimit))) {
-        drawSolverFolderTab(item, systemTabActive(id), fonts_.body);
+        dsl::drawFolderTab(item, systemTabActive(id), fonts_.body, id != kAddSystemId);
         return;
     }
     if (id == kAddBatchId || (id >= kBatchTabFirstId && id < kBatchTabFirstId + static_cast<int>(kBatchTabLimit))) {

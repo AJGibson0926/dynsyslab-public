@@ -19,6 +19,7 @@
 // Fourier enclosure of (theta(0), theta'(0), A): then both proofs are of the same flip). Returns dynsyslab.certified-hill-flip/v1.
 // Rigour rests on outward-rounded interval arithmetic with the library sin/cos/exp accuracy assumption (numerics/Interval.hpp).
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/CertifiedFlipCurves.hpp>
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
@@ -81,10 +82,10 @@ Setup setup(const json::Value& request, std::size_t levels) {
     s.curve.kappa = 1 / inertia;
     s.curve.omega = omega;
     s.curve.phase = s.config.driver.phaseRadians;
-    s.curve.stepsPerPeriod = std::size_t(request.at("validated_steps_per_period").number(64));
-    s.curve.order = std::size_t(request.at("taylor_order").number(18));
-    s.curve.segments = std::size_t(request.at("segments").number(8));
-    s.settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
+    s.curve.stepsPerPeriod = std::size_t(request.at("validated_steps_per_period").number(jobDefault("flip-curves.validated_steps_per_period")));
+    s.curve.order = std::size_t(request.at("taylor_order").number(jobDefault("flip-curves.taylor_order")));
+    s.curve.segments = std::size_t(request.at("segments").number(jobDefault("flip-curves.segments")));
+    s.settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(jobDefault("flip-curves.steps_per_period")));
     for (const auto& a : request.at("angle_components").array()) s.settings.angles.push_back(std::size_t(a.number()));
     const auto& range = request.at("damping_range").array();
     s.lo = range.at(0).number();
@@ -98,7 +99,7 @@ Setup setup(const json::Value& request, std::size_t levels) {
     options.amplitudeEnd = amplitudes.at(1).number();
     options.initialStep = request.at("initial_step").number(0);
     options.levels = levels;
-    options.settlePeriods = std::size_t(request.at("settle_periods").number(2000));
+    options.settlePeriods = std::size_t(request.at("settle_periods").number(jobDefault("flip-curves.settle_periods")));
     s.flips = c::flipCascade(*s.system, s.config.driver, s.settings, start, options);
     if (s.flips.size() < levels) throw std::runtime_error("flip curves: the numerical cascade found fewer levels than asked");
     return s;
@@ -119,7 +120,7 @@ c::FlipPoint seedPoint(const Setup& s, std::size_t k) {
 }
 
 std::size_t continuationSteps(const json::Value& request, double from, double to) {
-    return std::max<std::size_t>(1, std::size_t(std::ceil(std::abs(to - from) * request.at("continuation_steps").number(60) / 0.1)));
+    return std::max<std::size_t>(1, std::size_t(std::ceil(std::abs(to - from) * request.at("continuation_steps").number(jobDefault("flip-curves.continuation_steps")) / 0.1)));
 }
 
 json::Value flipBoxJson(const c::FlipBoxCertificate& b, double gammaScale) {
@@ -145,12 +146,12 @@ json::Value certifyFlipCurves(const json::Value& request) {
     const std::size_t top = *std::max_element(levels.begin(), levels.end());
     const Setup s = setup(request, top);
     c::FlipCoverOptions o;
-    o.initialWidth = request.at("initial_width").number(1e-3);
-    o.minimumWidth = request.at("minimum_width").number(1e-7);
-    o.maxBoxes = std::size_t(request.at("max_boxes").number(2000));
+    o.initialWidth = request.at("initial_width").number(jobDefault("flip-curves.initial_width"));
+    o.minimumWidth = request.at("minimum_width").number(jobDefault("flip-curves.minimum_width"));
+    o.maxBoxes = std::size_t(request.at("max_boxes").number(jobDefault("flip-curves.max_boxes")));
     o.normalForm = request.at("normal_form").boolean(true);
     const bool includeLinks = request.at("include_link_witnesses").boolean(false);
-    const std::size_t threads = std::clamp<std::size_t>(std::size_t(request.at("threads").number(2)), 1, 2);
+    const std::size_t threads = std::clamp<std::size_t>(std::size_t(request.at("threads").number(jobDefault("flip-curves.threads"))), 1, 2);
     std::vector<c::FlipCurveCover> covers(levels.size());
     std::vector<std::string> errors(levels.size());
     std::vector<double> seedResidual(levels.size());
@@ -213,13 +214,13 @@ json::Value certifyHillFlip(const json::Value& request) {
     hs.a = s.curve.a;
     hs.kappa = s.curve.kappa;
     if (s.curve.omega != 1 || s.curve.phase != 0) throw std::invalid_argument("certify_hill_flip: needs omega = 1 and phase 0");
-    hs.harmonics = int(request.at("harmonics").number(24));
-    hs.rho = request.at("rho").number(1.02);
+    hs.harmonics = int(request.at("harmonics").number(jobDefault("flip-curves.harmonics")));
+    hs.rho = request.at("rho").number(jobDefault("flip-curves.rho"));
     hs.modelDegree = int(request.at("model_degree").number(0));
-    hs.expTerms = int(request.at("exp_terms").number(60));
+    hs.expTerms = int(request.at("exp_terms").number(jobDefault("flip-curves.exp_terms")));
     // Samples theta(t_k), t_k = 2 pi k / M, of the period-1 orbit at the flip: the shooting flip point (refined at the seed
     // damping) carried forward by the validated integrator's midpoints.
-    const std::size_t M = std::max<std::size_t>(8, std::size_t(request.at("samples").number(64)));
+    const std::size_t M = std::max<std::size_t>(8, std::size_t(request.at("samples").number(jobDefault("flip-curves.samples"))));
     c::FlipCurveSettings one = s.curve;
     one.segments = 1;
     const auto fp = c::refineFlipPoint(one, s.seedBeta, seedPoint(s, 1), 4);
@@ -238,8 +239,8 @@ json::Value certifyHillFlip(const json::Value& request) {
     double residual = 0;
     seed = c::refineHillFlip(hs, s.seedBeta, seed, 2, &residual);
     const auto start = c::continueHillFlip(hs, s.seedBeta, s.lo, seed, continuationSteps(request, s.seedBeta, s.lo));
-    const auto cover = c::coverHillFlip(hs, s.lo, s.hi, start, request.at("initial_width").number(1e-3),
-                                        request.at("minimum_width").number(1e-7), std::size_t(request.at("max_boxes").number(2000)));
+    const auto cover = c::coverHillFlip(hs, s.lo, s.hi, start, request.at("initial_width").number(jobDefault("flip-curves.initial_width")),
+                                        request.at("minimum_width").number(jobDefault("flip-curves.minimum_width")), std::size_t(request.at("max_boxes").number(jobDefault("flip-curves.max_boxes"))));
     const double gammaScale = s.curve.kappa / s.curve.a;
     const bool compare = request.at("compare_with_taylor").boolean(true);
     json::Value::Array boxes;

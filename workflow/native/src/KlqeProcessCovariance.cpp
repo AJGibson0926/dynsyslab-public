@@ -1,4 +1,5 @@
 #include "KlqeProcessCovariance.hpp"
+#include "JobDefaults.hpp"
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/KoopmanSplit.hpp>
@@ -84,7 +85,7 @@ std::vector<double> residualCovariance(const json::Value& spec, const core::Koop
     for (auto& v : S) v *= scale / (double(count) * horizonUsed);
     // keep W positive definite: raise eigenvalues below floor * max
     const auto eig = numerics::symmetricEigensystem(S, n);
-    const double top = eig.eigenvalues.back(), floor = spec.at("floor").number(1e-6) * top;
+    const double top = eig.eigenvalues.back(), floor = spec.at("floor").number(jobDefault("klqe-process-covariance.floor")) * top;
     std::vector<double> W(n * n, 0.0);
     json::Value::Array spectrum;
     for (std::size_t k = 0; k < n; ++k) {

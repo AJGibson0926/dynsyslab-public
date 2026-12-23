@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/PlotCanvas.hpp"
 #include "PlotFigureDrawing.hpp"
 #include "SweepPlot.hpp"
@@ -42,7 +43,7 @@ PlotTransform PlotCanvas::drawCachedPanel(Gdiplus::Graphics& g, std::size_t inde
     if (!rasterCache_) rasterCache_ = std::make_shared<RasterCache>();
     auto& cache = *rasterCache_;
     cache.pending.erase(index);
-    if (interactive && figure.kind == "sweep_bifurcation" && figure.sweepData && figure.interaction != "none") {
+    if (interactive && figure.kind == "sweep_bifurcation" && figure.sweep().sweepData && figure.interaction != "none") {
         auto& plot = cache.sweepPanels[index];
         if (plot.figure() != &figure) plot.load(figure, std::to_string(index));
         if (limits) plot.setView({limits->xMin, limits->xMax, limits->yMin, limits->yMax});

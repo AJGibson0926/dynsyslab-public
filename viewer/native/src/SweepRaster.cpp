@@ -26,6 +26,7 @@ constexpr std::chrono::milliseconds kFirstSlice{5}, kShortestSlice{16}, kLongest
 
 bool SweepRasterRequest::operator==(const SweepRasterRequest& o) const {
     return data == o.data && projection == o.projection && mode == o.mode && saveOverview == o.saveOverview
+        && marginX == o.marginX && marginY == o.marginY
         && colors == o.colors && palettes == o.palettes;
 }
 

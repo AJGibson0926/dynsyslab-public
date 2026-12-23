@@ -1,5 +1,148 @@
 # Changelog
 
+## 0.15.0 — 2026-12-23
+
+- **Starter diagram** (`sweep starter`): theory's scale, a scout for the end of chaos, then nested sweeps from coarse to fine.
+- **Basins of attraction** in the Poincare section of a picked point: an option of the legend colours each state by the attractor it settles on.
+- **Where the band count changes**: a sweep that puts its values around flips, band merges and window edges, from the stored labels.
+- The last 457 default numbers inside the solver, analysis and controller requests moved to `resources/settings/job-defaults.json`; `tools/build/settings-check.py` keeps code and file together.
+- The eigenvalue-optimization and boundary dialogs showed small tolerances such as `1e-10` as `0.000000`, and saved them as zero; every number now keeps its digits.
+- `tools/build/ui-loop.sh`: build one program for fast edits, run its tests, open a copy (`DYNSYSLAB_DEV_UI`, docs/BUILD_SPEED.md).
+- New job kind `reference_learning`: repeats a controlled run and corrects the reference its controller is given until the output follows the wanted waveform (docs/architecture/REFERENCE_LEARNING.md).
+- The workbench opens saved jobs of every kind.
+- Certified series products are 4 to 70 times faster (interval rounding without library calls, products bounded as dot products).
+- New query `stable_windows`: every attracting cycle in a parameter range, with where it is born and ends, however small its basin.
+- The search for coexisting attractors is 2.4 times faster, finds a few more cycles, and lists each cycle once: windows that end in a pitchfork now end exactly there.
+- **Large diagrams open faster.** The band labels and ergodic averages of a sweep archive are read from one packed copy in the Viewer's cache instead of thousands of small files.
+- `DynSysLabViewerCli` opens a diagram or result file without listing the whole archive first, takes the file as a plain argument (`render status.json`), and answers `--help` after any command.
+- A large sweep diagram opens in 14 s instead of 23 s when its labels changed (8 s otherwise) and keeps 0.5 GB instead of 1.2 GB afterwards: mirror twins are found through an index, averages are worked out beside the labels, and what a stored colouring was made from is let go.
+- Builds: `tools/build/ui-loop.sh` compiles the interface for fast edits (one file: 36 s to 12 s); all test programs link again in 84 s instead of 350 s (docs/BUILD_SPEED.md).
+- Analytic query `bubble_twist`: a proof with interval arithmetic that the period of the undamped bubble grows with its energy, in seconds (docs/architecture/BUBBLE_TWIST.md).
+- `dynsyslab-cli analytic list` prints every analytic operation with one line each; an unknown operation is an error that says so.
+- `dynsyslab-cli COMMAND [OPERATION] --help` (or `help COMMAND`) prints that command only; an unknown command is an error that says so.
+- `sweep workers ID local|all|HOST...` (and `campaign workers`) moves a waiting or stopped sweep to another computer.
+- Basins are drawn in the pale colour of their attractor, over the whole section shown.
+- Long labels no longer break a run: file names are shortened (with a hash of the full name) and atomic writes accept paths over 260 characters. A sweep with a long label in a deep folder computed its points and then failed, three times, to publish them.
+- **Cascade constants belong to their problem.** The flips, merges, limit and log axis of `sweep clock` were drawn on every diagram of an archive, also at another damping. They are now stored for a system, its parameters and drive frequency (`sweep clock --sweep ID`) and drawn on those diagrams only.
+- The theory's marks for the pendulum go on as far as the diagram does, not only to the eighth.
+- **Submitting a large sweep takes seconds**: 12 s instead of 11 minutes for the 12,000 orbits of a starter diagram, in a store of 1 GB. The store reads known orbits in one transaction, in key order, with a cache that fits; it no longer blocks the coordinator meanwhile.
+- Remote workers get the server's reason when it refuses a request that is too large; closing the connection used to destroy the reply in one case of three.
+- Experiments, campaigns and control searches save and reuse results whose full path is longer than 260 characters; one writer
+  replaces six. The archive folder itself must stay below about 230 characters, for its databases.
+- `docs/INDEX.md` lists every document (`tools/maintenance/docs_index.py`, which also checks the links).
+- **Ergodic colouring 40 times faster**: 2 s instead of 85 s for the 546,000 orbits of the pendulum diagram. Its principal axes come from one covariance matrix instead of hundreds of passes over all components, orbits are compared only when they can join, and a parameter column no longer grows past its tolerance by chaining.
+- `tools/build/sample_stacks.py` shows where a running program spends its time.
+- **Quiet while sweeps run**: a diagram that grows while it is shown is redrawn as often as a quarter of a processor core allows, at least once a minute, and not at all while the window is minimized (`live_refresh` in `views.json`). It used to rebuild after every published chunk.
+- **Smooth panning of a bifurcation diagram.** The picture is drawn larger than the view and moved, not drawn again from a coarse one.
+- **Theory's marks** under Constants: the pendulum's Melnikov threshold, the strong-drive bands and located values. Job labels keep clear of
+  the constants, and a drive amplitude stops at zero.
+- **Select parts of a bifurcation diagram.** A click takes the connected component under the pointer, Ctrl + click the branch, window or
+  region that can be told apart at the present zoom; Shift adds, Alt removes. The torus and the Poincare section show the selection only
+  (`docs/architecture/DIAGRAM_COMPONENTS.md`).
+- **Log-distance about any cascade.** The diagram's cascades are found from its data and ordered by which lies in whose chaos; the log axis
+  has up to three centres, of the selected cascades or the outermost ones in view.
+- **Sweeps started in the Viewer get their labels** (period, band count, resonance) like those from the command line, every pass
+  of a progressive one included. They stayed grey, "not labelled yet".
+- **Search for coexisting attractors** finds attracting cycles by Newton's method and continuation, so an attractor with a tiny
+  basin is found without a run that starts in it. Each new window gets a sweep of its own that starts on the cycle.
+- **Band counts up to 256** (32 before) and cycles up to period 256 (64 before) in the labels of new orbits.
+- **Even out the density**: a sweep whose values go where the diagram has fewest, on the axis shown. The dialog explains each target.
+- **Finer sweeps follow every known attractor.** A refinement also starts on each attractor the diagram shows in its range.
+- **Poincare section like the diagram**: zoom, box zoom, pan and wrap-around from -π to π. Shift + wheel zooms the parameter axis (it was
+  Alt). A tray above the torus resets the views, plays, saves and sets the movie's number of frames; frames follow log-distance.
+- **Repeated orbits are recognised** when a sweep is computed or consolidated, and a point's orbits are solved once each. The fixed points
+  of the period map at nearby flips, folds and pitchforks can be opened from the legend.
+- **Default settings are files** (`resources/settings`, `docs/architecture/SETTINGS.md`): systems and their presets, sweeps, the torus panes.
+- **Select point: a simpler, faster torus pane.** The torus and the Poincare section are two plots of equal size with a legend strip
+  between them (phase, orbits, options). Only the selected trajectory is drawn at first; other attractors, unstable orbits and
+  eigen-directions are options. A pick solves its own attractor only, and every solved trajectory is stored in the sweep's
+  `trajectories/` folder and read back. Orbits are reported at their minimal period (slowly converging period-1 orbits no longer
+  appear as "P2, P3, P11" sinks). Dragging the red line moves the trajectory with it; Shift + drag computes a movie, four frames
+  at a time, with a Play/Pause button. The nearest-orbit lookup of large sweeps has its own index (4.3 s before).
+  `docs/architecture/TORUS_SECTIONS.md`.
+- **Large sweeps in the Viewer: colours and the second row of buttons at once.** The window draws with the last computed colours and
+  brings them up to date in the background; the first pass shows the quick modes before the ergodic partition. The headers of the
+  chunk archives are stored per diagram, so a reload of 7,136 files takes seconds instead of a minute and a half
+  (`docs/architecture/SWEEP_COLOURING.md`, "In a window").
+- **Preview and Bifurcations tabs keep their own plots** and load independently; switching no longer empties either.
+- **Structures on the initial-condition board** are red and on by default and follow the system's parameters: the separatrix is a closed curve
+  only when the system has no damping; with damping the saddle's manifolds spiral into the wells.
+- **The Bifurcations tab shows the sweep made at the system's parameters** (`bifurcationDiagrams` with a system and its parameters):
+  an undamped system gets the undamped sweep and a damped one a damped sweep; without an exact match, the parameters with the most
+  points. The Viewer's P and Q buttons keep their places, greyed, on a page whose curves have not been searched for.
+- **System tabs** have a cross that takes the system out of the data tree, and each remembers whether it shows Preview or
+  Bifurcations. The library's description has a cross too, and a selected card is highlighted in one piece.
+- **Torus pane: the diagram's colours, an even movie, a hand on the red line.** The torus, the Poincare section and the legend have the
+  colours of the diagram's colour mode and follow it (`SweepPlot::pointColours`). A drag turns the torus and Shift + drag moves it; it opens
+  at 40/25 degrees with the phase at its top left. A movie plays once all frames are solved and repeats, with pause/play and save icons.
+  The legend takes room only for what it shows. The red line has a hand pointer, and Ctrl snaps it before or during a drag.
+- **Every attractor of the diagram is in the torus and the section.** The solver starts from the nearest archived orbit of every line of
+  the diagram on both sides of the parameter (it took the 12 nearest orbits, which often lay on one attractor), and groups them by
+  attractor from their archived samples, so that each is solved once (`SweepSeeds.hpp`, `SweepPointIndex::nearLines`). "All attractors"
+  is on by default, and all points picked at one parameter share one stored result.
+- **The pendulum's default is the sweeps' pendulum**: damping 0.75 N m s and gravity 2.25 m/s^2 with unit mass and length, in the
+  solver, the command line and the application. It was 0.02 and 9.80665, which the preset `earth_small_angle` keeps; the other
+  presets are unchanged. A job without a preset that leaves these values out now runs with the new ones.
+- **Log-spaced sweeps.** A sweep issued while the diagram shows log-distance has its values evenly spaced in it (`log_center`).
+- **Consolidate sweeps** makes every sweep of a diagram one, and puts their files into the combined store that loads fastest
+  (`sweep consolidate`, `SweepPackWriter.cpp`). Issue sweep, Select point, Find curves and Consolidate are icons with tooltips.
+- **Angles end at -π and π**, with ticks there, on the diagram's axis. The section plot starts its range where no curve crosses it, so
+  neighbours on the torus are neighbours in the plot, and "All phases" draws the curves its points follow as the plane turns.
+- **Mouse wheel: Ctrl zooms the vertical axis and Alt the horizontal one** in every plot (they were the other way round), and with
+  Shift the same for a target or a group of initial conditions.
+- **Torus pane: Poincare section, turnable plane, periodic orbits (stream torus-poincare).** The selected-point pane of the bifurcation diagram now shows, under the torus, the Poincare section at the plane's angle; dragging the plane turns it about the vertical drive axis (labelled with $\omega$ and a winding arrow) and the section follows live, the movie waiting while it is held. Every coexisting attractor of the point is shown (both mirror branches of the pendulum, e.g. the top branch of a flip), with the periodic orbits found by Newton on the period map: sinks (filled), saddles (open diamonds), sources (open circles), their Floquet multipliers, eigen-direction arrows and the bifurcation they indicate (flip, fold, Neimark-Sacker). New core API `core/TorusSections.hpp`, `core/SectionGrid.hpp` and contract `dynsyslab.torus-sections/1`; trajectories are sampled 256 steps per period with a cubic between grid samples (the polygonal kinks of the old 64-per-period archive are gone). `docs/architecture/TORUS_SECTIONS.md`.
+- **Workbench: structures on the initial-condition board, one time-series plot, direct "Open in Viewer" (stream ic-board).** Three toggles
+  after "Points" draw equilibria (filled stable, open unstable, cross saddle), saddle separatrices and a sparse arrow field, computed by
+  the new core call `planeStructures` (`docs/architecture/PLANE_STRUCTURES.md`, test `dynsyslab_plane_structures_tests`). The preview and
+  live-solve time series are one plot with two ordinates (state 1 solid on the left, state 2 dashed on the right) for any number of
+  initial conditions. "Open in Viewer" on the Bifurcations tab starts the Viewer on the diagram itself instead of building the default figure first.
+- **Lyapunov strip fixes.** The missing-exponent note sits above the strip and now works on finished sweeps (the sweep is named by its status file); the strip has y ticks; the Select point line and range also show on it and a click there selects; a tooltip "γ = value · event" follows the pointer while Select point is on or Ctrl is held (event name when snapped).
+- **Sweeps label themselves.** `sweep submit`, `run` and `refine` queue the `sweep_labels` jobs (Lyapunov exponent, Floquet multiplier, period, bands) behind the new sweep at priority -10 and report them under `labels`; `--no-labels`, `--label-every`, `--label-priority` adjust it. Thin client over `submitSweepLabels`; test `dynsyslab_cli_sweep_labels_chain`. Specs for the two massive pendulum sweeps (beta 0.75 and 0): `examples/native/pendulum-massive-beta*-sweep.json`.
+- **Job board groups the passes of a refinement.** Sweeps named "<name> · Pass N" show as one card with "<" and ">" marks (and "n/N") that page through the passes; display only, the jobs stay independent. The Λ button moved to the end of the second toolbar row and the toolbar reserves height for a fourth row.
+- **Bifurcation diagram viewer fixes (stream bifviewer).** Colour-mode switches never blank the diagram and the Q/P/K buttons exist from the startup frame; the colour pass is cached on disk (197 s to seconds); the Bifurcations tab loads in two stages. The Constants legend moved out of the plot above the axis title. Shift zooms to a box, Ctrl auto-adheres to the flip/merge markers and switches Select point on while held. Select point and range submission use the sweep's own archive root (no more "Trajectory unavailable" or "no scheduler campaign registry"); switching it off clears the line and closes the pane. New Λ button: Lyapunov strip with a locked parameter axis and a back-fill of missing exponents.
+- **Remote tool checkout travels in the bundle.** `queue bundle stage-tools` copies the `remote_ok` tools into `BIN/tool-repo`; a worker
+  uses `--repo`, `DYNSYSLAB_TOOL_REPO`, then that folder; it is part of the build digest. New `tool:remote_probe` readiness check.
+  New `tool:remote_pip_install`: installs exactly numpy 2.1.3 and scipy 1.14.1 (binary wheels, PyPI, `--user`) on a worker; no arguments,
+  not a general pip tool.
+- **New certificate tools**: analytic operations `spectral_entry`, `class_m_landing`, `criticality_ladder`, `certificate_cover`,
+  `family_certificate`, `hr_constants` and `planar_box`, and crossed-form constants in the `horseshoe` query. `flip_cascade` takes
+  `"multiplier_slope":true`.
+- **Remote jobs of any kind (REMOTE_JOBS).** The coordinator and worker now also run generic jobs: any allowlisted `dynsyslab-cli`
+  operation (`analytic`, `mathematics`, ...) or a `tools/jobs` spec marked `remote_ok` that the worker approves, with inputs by content
+  hash, outputs hash-verified, idempotent by a hash of the work, resumable by lease, BelowNormal on the worker with the tree killed on
+  timeout. `dynsyslab-cli queue rjob submit|status|fetch|cancel|capacity|ops`; `jobs.sh submit --remote | --remote-ok [--host H]`.
+  Sweep chunks are unchanged. `docs/architecture/REMOTE_JOBS.md`.
+- **Bifurcation curves, parameter atlas (ATLAS).** `bifurcation_curve` continues fold, flip and pitchfork
+  curves in two parameters on the Taylor period map, with tips, and can emit or run `certify_flip_curves` sections.
+  `parameter_atlas` is an adaptive quadtree attractor atlas with adaptive transients and Newton on close returns, extra starts
+  only where attractors coexist, and mirror twins from the half-period map. The Viewer opens its result
+  (`PARAMETER_ATLAS.md`). Job specs in `examples/native/experiments/pendulum-atlas/`.
+  The Viewer draws categorical heat maps: nearest-cell classes, named and coloured per class on the colour bar.
+- **Heteroclinic merges (MERGEFIX).** `heteroclinicTangency` (`core/HomoclinicTangency.hpp`) and `band_merges` with a merge
+  `"source"` or `"tangency":"heteroclinic"|"both"` locate merge k exactly, as the first contact of W^u(P_k) with W^s(Q_(k−1)) on
+  the level map; the homoclinic search finds it to O(b_k). `"contacts"` follows several folds and keeps the first contact.
+  Docs no longer call planar merges homoclinic tangencies outright (`MAP_RENORMALIZATION.md`).
+- **Taylor period map, orbit census and band merges (S1).** `TaylorPeriodMap` (order 16, about 40 steps per period, close to
+  1e-14 against DOP853) is an `"integrator":"taylor"` option of `stroboscopic_map`. New queries `period_map_lyapunov`,
+  `attractor_census`, `basin_uncertainty`, `periodic_orbit_census` and `window_order` (`ORBIT_CENSUS.md`). Band merges are
+  found as homoclinic tangencies of the period-2^(k−1) saddle (merges k = 1..7), not by a statistical gap scan.
+- **Cascade finder and crossover analysis (S2).** `flip_cascade` brackets flips on det(DP^p + I) and caps Newton steps;
+  `map_cascade` takes Hénon with b < 0 and two new families; new queries `crossover_curve` and `cascade_corrections`
+  (`CASCADE_ANALYSIS.md`). Duffing takes an optional cubic damping `damping_cubic`.
+- **Cascades of autonomous flows (S3).** `poincare_cascade` finds flips, merges and the return-time drift of Rössler, Lorenz and
+  Chua on a hyperplane section, with switching planes for piecewise-linear fields (`POINCARE_CASCADES.md`, library
+  `dynsyslab_poincare`).
+- **Analytic stages and small ports (S6).** Experiment stages of kind `analytic`, result `table` stages and
+  `${id.result.PATH}` splicing; `koopman_spectral` band counts, loop `minimum_phase` and `plant_fit`, `domain_field`
+  `conformal_distortion` and the `history_linearity` post-processing method.
+- **Transfer operators (S7).** `transfer_operator` computes spectra, essential radii and Ruelle–Pollicott resonances on a chosen
+  function space (BV, analytic, C^k, L2, Sobolev, anisotropic), with cycle expansions and a Viewer page
+  (`TRANSFER_OPERATORS.md`, library `dynsyslab_transfer`).
+- **Consolidation (S8).** The numerics DLL, at 65528 of 65535 exports, is split into `dynsyslab_numerics_core`,
+  `dynsyslab_linear_systems`, `dynsyslab_cascade` and `dynsyslab_gallery` (`dynsyslab_numerics` names the first two).
+  A system's built-in knowledge is built on first use, once and thread-safely. `flip_cascade` takes `"integrator":"taylor"`, and the Taylor map is
+  checked against DOP853 on Duffing with cubic damping. A sweep option gives chaotic orbits the long-time exponent.
+
 ## 0.14.0 — 2026-12-16
 
 - **Teaching gallery.** Teaching figures are made in the core (`core/TeachingGallery.hpp`, query `teaching_entry`) as ordinary

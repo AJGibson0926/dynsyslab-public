@@ -5,6 +5,7 @@
 // IEEE TAC 67 (2022) 2715-2728; Bruder, Fu & Vasudevan, IEEE RA-L 6 (2021) 4369-4376;
 // Van Loan, IEEE TAC 23 (1978) 395-404; Boyd et al., LMIs in System and Control Theory,
 // SIAM 1994; Bernussou, Peres & Geromel, Syst. Control Lett. 13 (1989) 65-72.
+#include <dynsyslab/core/LongPath.hpp>
 #include "MeasurementMap.hpp"
 #include "BilinearCertificateBinding.hpp"
 #include "HeldInputRecords.hpp"
@@ -266,7 +267,7 @@ std::filesystem::path runBilinearCertificate(const std::vector<std::filesystem::
     record.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
 
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::report);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__bilinear-certificate__" + timestamp());
     stampDataObject(record, dynsyslab::core::object_kind::report, "bilinear-certificate", {});
     c::writeNpzAtomicNew(path, record);

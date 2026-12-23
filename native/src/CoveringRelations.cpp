@@ -1,6 +1,7 @@
 // Covering relations of planar h-sets checked on interval enclosures (CoveringRelations.hpp; Zgliczynski & Gidea 2004,
 // J. Differential Equations 202:32; Galias & Zgliczynski 2001, Nonlinearity 14:909).
 #include <dynsyslab/core/CoveringRelations.hpp>
+#include <dynsyslab/core/Progress.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -113,6 +114,11 @@ SourceCoverings checkCoverings(const ValidatedSetMap& f, const HSet& source, con
         if (alive[t]) { alive[t] = 0; out.outcomes[t].reason = why; }
     };
     while (!work.empty()) {
+        if (!ProgressSink::get().poll("covering", out.enclosures, work.size(), int(work.back().level))) {
+            out.budgetExhausted = true;
+            for (std::size_t t = 0; t < nt; ++t) kill(t, "budget exhausted");
+            break;
+        }
         Piece p = std::move(work.back());
         work.pop_back();
         std::vector<std::size_t> pending;
@@ -246,6 +252,7 @@ HorseshoeCertificate certifyHorseshoe(const ValidatedSetMap& f, const HorseshoeR
         for (const auto& c : bySource[i]) { targets.push_back(r.sets[c.to]); shifts.push_back(Interval(double(c.winding)) * twoPi()); }
         const auto check = checkCoverings(f, r.sets[i], targets, shifts, r.options);
         out.enclosures += check.enclosures;
+        out.budgetExhausted = out.budgetExhausted || check.budgetExhausted;
         for (std::size_t t = 0; t < targets.size(); ++t) {
             const auto& c = bySource[i][t];
             const auto& o = check.outcomes[t];

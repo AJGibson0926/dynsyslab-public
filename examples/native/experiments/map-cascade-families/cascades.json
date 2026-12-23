@@ -1,0 +1,40 @@
+{
+  "schema": "dynsyslab.compute-job/v1",
+  "kind": "experiment",
+  "label": "map-cascade-families",
+  "description": "Replaces research/koopman-renormalization/claude-final/maps/run.py and program/questions/q6_cascades.py. Period-doubling flips and band merges of one-dimensional families (analytic operation map_cascade, double-double Newton continuation), then the renormalization coordinates of each family at its own accumulation point (renormalization_modes, Chebyshev collocation), the accumulation spliced in with ${cascade.result.accumulation}. Henon families have no one-dimensional modes and run in a second sweep. References: Feigenbaum 1978; Collet, Eckmann and Lanford 1980; Lanford 1982. Unlike q6, the accumulation is passed as a double, not the 40-digit double-double sum.",
+  "reuse_identical_stages": true,
+  "parameters": {"levels": 18, "merges": 15, "henon_levels": 15, "mode_terms": 40, "modes": 8, "mode_levels": 14},
+  "stages": [
+    {"id": "families", "sweep": {
+      "variables": {"family": [
+        {"name": "logistic", "family": {"name": "logistic"}, "start": 2.8, "step": 0.01},
+        {"name": "quadratic", "family": {"name": "quadratic"}, "start": 0.5, "step": 0.01},
+        {"name": "sine", "family": {"name": "sine"}, "start": 0.6, "step": 0.005},
+        {"name": "quartic-0.3", "family": {"name": "quartic_quadratic", "epsilon": -0.3}, "start": 0.5, "step": 0.01},
+        {"name": "quartic-0.1", "family": {"name": "quartic_quadratic", "epsilon": -0.1}, "start": 0.5, "step": 0.01},
+        {"name": "quartic+0.1", "family": {"name": "quartic_quadratic", "epsilon": 0.1}, "start": 0.5, "step": 0.01},
+        {"name": "quartic+0.3", "family": {"name": "quartic_quadratic", "epsilon": 0.3}, "start": 0.5, "step": 0.01}]},
+      "stages": [
+        {"id": "cascade", "job": {"kind": "analytic", "on_error": "record", "query": {
+            "operation": "map_cascade", "family": "${sweep.family.family}",
+            "parameter_start": "${sweep.family.start}", "parameter_step": "${sweep.family.step}",
+            "levels": "${params.levels}", "merges": "${params.merges}"},
+          "outputs": {"accumulation": "accumulation", "flips": "flips.length", "merges": "merges.length",
+                      "delta_last": "delta_ratios.-1.value", "rho_last": "rho.-1"}}},
+        {"id": "modes", "job": {"kind": "analytic", "on_error": "record", "query": {
+            "operation": "renormalization_modes", "family": "${sweep.family.family}",
+            "parameter": "${cascade.result.accumulation}", "terms": "${params.mode_terms}",
+            "modes": "${params.modes}", "levels": "${params.mode_levels}"},
+          "outputs": {"alpha": "alpha", "delta": "modes.0.eigenvalue", "fixed_point_residual": "fixed_point_residual"}}}]}},
+    {"id": "cascades", "table": {"sweep": "families", "stage": "cascade"}},
+    {"id": "coordinates", "table": {"sweep": "families", "stage": "modes"}},
+    {"id": "henon", "sweep": {
+      "variables": {"b": [-0.3, -0.2, -0.1, 0.1, 0.2, 0.3]},
+      "stages": [{"id": "cascade", "job": {"kind": "analytic", "on_error": "record", "query": {
+          "operation": "map_cascade", "family": {"name": "henon", "b": "${sweep.b}"},
+          "parameter_start": 0.05, "parameter_step": 0.01, "levels": "${params.henon_levels}"},
+        "outputs": {"accumulation": "accumulation", "flips": "flips.length", "delta_last": "delta_ratios.-1.value"}}}]}},
+    {"id": "henon_table", "table": {"sweep": "henon", "stage": "cascade"}}
+  ]
+}

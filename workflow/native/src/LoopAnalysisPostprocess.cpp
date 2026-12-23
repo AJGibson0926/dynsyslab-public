@@ -2,9 +2,12 @@
 // gain, state space, transfer function, delay taps, input delay), several loops side by side in one archive,
 // so a model's loop and the plant's own loop can be compared. Nothing is designed here; `linear_systems` does
 // the design. References: core/LoopAnalysis.hpp (Nyquist 1932; Evans 1948; Astrom & Murray 2008).
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/ControlDesign.hpp>
+#include <dynsyslab/core/FrequencyResponseFit.hpp>
 #include <dynsyslab/core/LoopAnalysis.hpp>
 #include <dynsyslab/core/SystemNorms.hpp>
 
@@ -244,19 +247,54 @@ StateSpaceModel openLoopModel(const StateSpaceModel& plant, const StateSpaceMode
 }
 }  // namespace
 
+// "minimum_phase": true reads, at the gain crossover of a stable loop, the excess lag of L (and of a
+// single-output plant and its controller) over Bode's minimum phase; "plant_fit": {"numerator_degree",
+// "denominator_degree", "maximum_frequency"} fits the single-output plant by Levy's method
+// (core/FrequencyResponseFit.hpp: Bode 1945, Levy 1959).
+void phaseReadings(const json::Value& s, const FeedbackAnalysis& a, json::Value::Object& summary) {
+    const auto& r = a.loop;
+    const auto reading = [&](const std::vector<Cx>& h) {
+        const auto m = minimumPhaseReading(r.frequencies, h, r.gainCrossover);
+        return json::Value::Object{{"frequency", m.frequency}, {"measured_phase_deg", m.measuredPhase * 180 / 3.14159265358979323846},
+            {"minimum_phase_deg", m.minimumPhase * 180 / 3.14159265358979323846},
+            {"excess_phase_deg", m.excessPhase * 180 / 3.14159265358979323846}, {"equivalent_delay", m.equivalentDelay}};
+    };
+    if (s.at("minimum_phase").boolean(false)) {
+        if (!std::isfinite(r.gainCrossover) || a.openLoopUnstablePoles) {
+            summary["minimum_phase"] = json::Value::Object{{"skipped", "needs a stable open loop with a gain crossover"}};
+        } else {
+            auto block = reading(r.response);
+            if (std::isfinite(r.phaseMargin))
+                block["phase_margin_if_minimum_phase_deg"] = r.phaseMargin + block["excess_phase_deg"].number();
+            if (a.outputs == 1) { block["plant"] = reading(a.plant); block["controller"] = reading(a.controller); }
+            summary["minimum_phase"] = std::move(block);
+        }
+    }
+    if (const auto& fit = s.at("plant_fit"); !fit.isNull()) {
+        if (a.outputs != 1) { summary["plant_fit"] = json::Value::Object{{"skipped", "needs a single-output plant"}}; return; }
+        const auto f = levyRationalFit(r.frequencies, a.plant, static_cast<std::size_t>(fit.at("numerator_degree").number(jobDefault("loop-analysis-postprocess.numerator_degree"))),
+            static_cast<std::size_t>(fit.at("denominator_degree").number(jobDefault("loop-analysis-postprocess.denominator_degree"))), fit.at("maximum_frequency").number(0));
+        json::Value::Array num, den;
+        for (const auto c : f.numerator) num.emplace_back(c);
+        for (const auto c : f.denominator) den.emplace_back(c);
+        summary["plant_fit"] = json::Value::Object{{"numerator", num}, {"denominator", den}, {"zeros", pairs(f.zeros)},
+            {"poles", pairs(f.poles)}, {"maximum_relative_error", f.maximumRelativeError}, {"samples", double(f.samples)}};
+    }
+}
+
 std::filesystem::path runLoopAnalysis(const std::filesystem::path& sourcePath, const json::Value& s,
                                       const std::filesystem::path& root, const std::string& label) {
     const auto archive = readNpz(sourcePath);
     SourceData source; source.path = sourcePath; source.metadataJson = archive.metadataJson();
     const auto& specs = s.at("loops").array();
     if (specs.empty()) throw std::invalid_argument("loop_analysis needs a nonempty \"loops\" list");
-    const double points = s.at("frequency_points").number(2000);
+    const double points = s.at("frequency_points").number(jobDefault("loop-analysis-postprocess.frequency_points"));
     if (!(points >= 16) || points > 1e6) throw std::invalid_argument("frequency_points must be 16..1e6");
     NpzRecord out;
     json::Value::Object loops; json::Value::Array order, responses;
     const auto& steps = s.at("step_responses");
-    const double horizon = steps.isNull() ? 0.0 : steps.at("horizon").number(10.0);
-    const double stepSamples = steps.isNull() ? 0.0 : steps.at("samples").number(1001);
+    const double horizon = steps.isNull() ? 0.0 : steps.at("horizon").number(jobDefault("loop-analysis-postprocess.horizon"));
+    const double stepSamples = steps.isNull() ? 0.0 : steps.at("samples").number(jobDefault("loop-analysis-postprocess.samples"));
     if (!steps.isNull() && (!(horizon > 0) || !(stepSamples >= 2) || stepSamples > 1e6))
         throw std::invalid_argument("step_responses needs a positive horizon and 2..1e6 samples");
     std::set<std::string> seen;
@@ -356,6 +394,7 @@ std::filesystem::path runLoopAnalysis(const std::filesystem::path& sourcePath, c
             stepArrays(out, summary, prefix, system, p, horizon, static_cast<std::size_t>(stepSamples));
             responses.push_back(name);
         }
+        phaseReadings(s, a, summary);
         loops[name] = std::move(summary);
         order.push_back(name);
     }
@@ -376,9 +415,9 @@ std::filesystem::path runInlineLoopAnalysis(const json::Value& s, const std::fil
     std::uint64_t hash = 1469598103934665603ull;  // FNV-1a, names the record by its content
     for (unsigned char c : text) hash = (hash ^ c) * 1099511628211ull;
     const auto directory = root / "inputs";
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = directory / ("loops-" + std::to_string(hash) + ".npz");
-    if (!std::filesystem::exists(path)) {
+    if (!std::filesystem::exists(dynsyslab::core::extendedLengthPath(path))) {
         NpzRecord record;
         record.arrays["metadata_json"] = NpyArray::fromString(json::dump(json::Value(json::Value::Object{
             {"label", "loop definitions"}, {"loop_settings", s}})));

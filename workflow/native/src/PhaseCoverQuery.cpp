@@ -11,6 +11,7 @@
 // period, clock error, closure error and samples. A finite sampled covering, not a conjugacy or an
 // infinite-limit certificate.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/math/Arithmetic.hpp>
 
@@ -27,7 +28,7 @@ json::Value evaluatePhaseCoverQuery(const json::Value& request) {
     const double prime = request.at("prime").number(0);
     if (prime != 2 && prime != 3 && prime != 5 && prime != 7)
         throw std::invalid_argument("phase_cover prime must be 2, 3, 5 or 7");
-    const double tolerance = request.at("relative_frequency_tolerance").number(1e-6);
+    const double tolerance = request.at("relative_frequency_tolerance").number(jobDefault("phase-cover.relative_frequency_tolerance"));
     if (!(tolerance >= 0 && tolerance <= 0.01)) throw std::invalid_argument("phase_cover tolerance must lie in [0, 0.01]");
     const auto levels = math::phaseCoverTower(static_cast<std::uint32_t>(prime),
                                               std::vector<std::uint32_t>(states.size() - 1, 0));
@@ -39,7 +40,7 @@ json::Value evaluatePhaseCoverQuery(const json::Value& request) {
         sample.at("operation") = json::Value("periodic");
         sample.at("initial_state") = states[j];
         sample.at("observables") = json::Value(json::Value::Array{});
-        sample.at("samples") = json::Value(request.at("samples").number(1024));
+        sample.at("samples") = json::Value(request.at("samples").number(jobDefault("phase-cover.samples")));
         sample.object().erase("initial_states");
         const auto result = evaluateAnalyticQuery(sample);
         const double omega = result.at("angular_frequency").number();
@@ -60,7 +61,7 @@ json::Value evaluatePhaseCoverQuery(const json::Value& request) {
             {"equations_fingerprint", result.at("equations_fingerprint")}});
     }
     return json::Value(json::Value::Object{{"schema", json::Value("dynsyslab.phase-cover-geometry/v1")},
-        {"prime", json::Value(prime)}, {"samples", json::Value(request.at("samples").number(1024))},
+        {"prime", json::Value(prime)}, {"samples", json::Value(request.at("samples").number(jobDefault("phase-cover.samples")))},
         {"orbits", json::Value(std::move(orbits))}, {"equations_fingerprint", json::Value(fingerprint)},
         {"phase_convention", json::Value("Uniform physical time from each supplied initial state; endpoint omitted")},
         {"scope", json::Value("Finite sampled circle coverings; not a physical-state conjugacy or an infinite-limit certificate")}});

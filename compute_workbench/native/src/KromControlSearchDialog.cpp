@@ -5,6 +5,7 @@
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
+#include <dynsyslab/core/Settings.hpp>
 #include <dynsyslab/core/Text.hpp>
 
 #include <commdlg.h>
@@ -44,7 +45,7 @@ HWND combo(State& state,const std::vector<std::string>& values,int selected,int 
         style|WS_VSCROLL,id,x,y,width,130,state.fonts->body);setComboItems(result,values,selected);return result;}
 void field(State& state,const wchar_t* name,const wchar_t* value,int x,int y,int width,HWND& output){
     label(state,name,x,y,width);output=edit(state,value,x,y+19,width);}
-std::string quoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
+std::string jsonQuoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
 std::string literal(HWND item,const char* fallback){const auto text=utf8Text(item);
     return dsl::json::dump(dsl::json::parse(text.empty()?fallback:text));}
 std::string scalarOrList(HWND item,const char* fallback){std::string text=utf8Text(item);
@@ -86,7 +87,7 @@ void addSources(State& state){auto text=windowText(state.sources);for(const auto
 std::string sourceArray(HWND source){std::istringstream stream(utf8Text(source));std::string line,result="[";
     bool first=true;while(std::getline(stream,line)){while(!line.empty()&&(line.back()=='\r'
         ||std::isspace(static_cast<unsigned char>(line.back()))))line.pop_back();const auto begin=line.find_first_not_of(" \t");
-        if(begin==std::string::npos)continue;if(!first)result+=',';result+=quoted(line.substr(begin));first=false;}
+        if(begin==std::string::npos)continue;if(!first)result+=',';result+=jsonQuoted(line.substr(begin));first=false;}
     return result+"]";}
 std::filesystem::path initialParent(const std::filesystem::path& selected){if(selected.empty())return {};
     try{(void)dynsyslab::core::loadKoopmanModel(selected);return selected;}catch(...){return {};}}
@@ -98,6 +99,9 @@ std::wstring defaults(const std::filesystem::path& parent,bool initial){try{cons
     const auto values=initial?system->controlledInitialState():system->initialState();std::ostringstream out;
     for(std::size_t i=0;i<values.size();++i){if(i)out<<',';out<<values[i];}return dynsyslab::core::wide(out.str());
     }catch(...){return L"0,0";}}
+
+// What a field starts with: resources/settings/control-search.json.
+std::wstring setting(const char* name){return dynsyslab::core::wide(dynsyslab::core::settings::text("control-search",std::string("form.")+name));}
 
 void createChildren(State& state,const std::filesystem::path& selected){const auto parent=initialParent(selected);
     control(state.window,L"STATIC",L"Bounded KROM control-candidate campaign",SS_LEFT,0,18,12,430,25,state.fonts->heading);
@@ -118,30 +122,30 @@ void createChildren(State& state,const std::filesystem::path& selected){const au
     field(state,L"Initial state",initialValue.c_str(),x0,184,width,state.initial);
     field(state,L"Controlled target state",initialValue.c_str(),x1,184,width,state.target);
     field(state,L"Final reference after release",initialValue.c_str(),x2,184,width,state.finalState);
-    field(state,L"Start time",L"0",x0,239,width,state.start);field(state,L"Active start",L"1",x1,239,width,state.activeStart);
-    field(state,L"Active stop / release",L"10",x2,239,width,state.activeStop);
-    field(state,L"Final time",L"20",x0,294,width,state.stop);field(state,L"Output step",L"0.001",x1,294,width,state.outputStep);
+    field(state,L"Start time",setting("start").c_str(),x0,239,width,state.start);field(state,L"Active start",setting("activeStart").c_str(),x1,239,width,state.activeStart);
+    field(state,L"Active stop / release",setting("activeStop").c_str(),x2,239,width,state.activeStop);
+    field(state,L"Final time",setting("stop").c_str(),x0,294,width,state.stop);field(state,L"Output step",setting("outputStep").c_str(),x1,294,width,state.outputStep);
     label(state,L"Integrator",x2,294,width);state.solver=combo(state,{"BDF","RK45","RK4"},0,x2,313,width);
-    field(state,L"Relative tolerance",L"1e-8",x0,349,width,state.rtol);field(state,L"Absolute tolerance",L"1e-10",x1,349,width,state.atol);
-    field(state,L"Maximum internal step",L"0.01",x2,349,width,state.maxStep);
+    field(state,L"Relative tolerance",setting("rtol").c_str(),x0,349,width,state.rtol);field(state,L"Absolute tolerance",setting("atol").c_str(),x1,349,width,state.atol);
+    field(state,L"Maximum internal step",setting("maxStep").c_str(),x2,349,width,state.maxStep);
     label(state,L"Controller evaluation",x0,404,width);state.clock=combo(state,{"continuous_rhs","sampled"},0,x0,423,width);
-    field(state,L"KLQR Q (scalar/diagonal/matrix)",L"12500",x1,404,width,state.Q);
-    field(state,L"KLQR R (scalar/matrix)",L"0.01",x2,404,width,state.R);
-    field(state,L"Maximum attempts (hard limit 25)",L"25",x0,459,width,state.maxAttempts);
-    field(state,L"Maximum candidate modes",L"4",x1,459,width,state.maxModes);
-    field(state,L"Virtual candidate pool",L"5000",x2,459,width,state.virtualCount);
-    field(state,L"Seed modes",L"12",x0,514,width,state.seedModes);
+    field(state,L"KLQR Q (scalar/diagonal/matrix)",setting("Q").c_str(),x1,404,width,state.Q);
+    field(state,L"KLQR R (scalar/matrix)",setting("R").c_str(),x2,404,width,state.R);
+    field(state,L"Maximum attempts (hard limit 25)",setting("maxAttempts").c_str(),x0,459,width,state.maxAttempts);
+    field(state,L"Maximum candidate modes",setting("maxModes").c_str(),x1,459,width,state.maxModes);
+    field(state,L"Virtual candidate pool",setting("virtualCount").c_str(),x2,459,width,state.virtualCount);
+    field(state,L"Seed modes",setting("seedModes").c_str(),x0,514,width,state.seedModes);
     label(state,L"Constant B fit",x1,514,width);state.constantMethod=combo(state,
         {"multistep-output","controlled-residual","exact-map"},0,x1,533,width);
     label(state,L"Bilinear B fit",x2,514,width);state.bilinearMethod=combo(state,
         {"controlled-residual","exact-map"},0,x2,533,width);
     label(state,L"Observable reconstruction C",x0,569,width);state.reconstruction=combo(state,{"state"},0,x0,588,width);
-    field(state,L"Regression ridge",L"1e-12",x1,569,width,state.ridge);field(state,L"Exact-map sample stride",L"1",x2,569,width,state.stride);
-    field(state,L"Error-map grid size",L"81",x0,624,width,state.grid);
-    field(state,L"Release error tolerance",L"0.02",x1,624,width,state.releaseTolerance);
-    field(state,L"Final-state error tolerance",L"0.1",x2,624,width,state.finalTolerance);
-    field(state,L"Settling measurement starts",L"2",x0,679,width,state.settlingStart);
-    field(state,L"Per-case timeout (seconds)",L"300",x1,679,width,state.timeout);
+    field(state,L"Regression ridge",setting("ridge").c_str(),x1,569,width,state.ridge);field(state,L"Exact-map sample stride",setting("stride").c_str(),x2,569,width,state.stride);
+    field(state,L"Error-map grid size",setting("grid").c_str(),x0,624,width,state.grid);
+    field(state,L"Release error tolerance",setting("releaseTolerance").c_str(),x1,624,width,state.releaseTolerance);
+    field(state,L"Final-state error tolerance",setting("finalTolerance").c_str(),x2,624,width,state.finalTolerance);
+    field(state,L"Settling measurement starts",setting("settlingStart").c_str(),x0,679,width,state.settlingStart);
+    field(state,L"Per-case timeout (seconds)",setting("timeout").c_str(),x1,679,width,state.timeout);
     state.conjugate=control(state.window,L"BUTTON",L"Conjugate-complete bilinear features",BS_AUTOCHECKBOX,0,x2,680,width,23,state.fonts->body);
     state.stopOnSuccess=control(state.window,L"BUTTON",L"Stop after first successful bilinear case",BS_AUTOCHECKBOX,0,x2,710,width,23,state.fonts->body);
     SendMessageW(state.stopOnSuccess,BM_SETCHECK,BST_CHECKED,0);updateReconstruction(state);
@@ -153,18 +157,18 @@ void createChildren(State& state,const std::filesystem::path& selected){const au
 
 void accept(State& state,KromControlSearchRequest::Action action){try{const auto grid=literal(state.grid,"81");
     std::ostringstream out;out<<"{\"schema\":\"dynsyslab.compute-job/v1\",\"kind\":\"krom_control_search\"," 
-        "\"label\":"<<quoted(utf8Text(state.jobLabel))<<",\"parent_krom\":"<<quoted(utf8Text(state.parent))
+        "\"label\":"<<jsonQuoted(utf8Text(state.jobLabel))<<",\"parent_krom\":"<<jsonQuoted(utf8Text(state.parent))
         <<",\"controlled_sources\":"<<sourceArray(state.sources)<<",\"initial_state\":"<<list(state.initial)
         <<",\"target_state\":"<<list(state.target)<<",\"final_reference_state\":"<<list(state.finalState)
         <<",\"time\":{\"start\":"<<literal(state.start,"0")<<",\"active_window\":["<<literal(state.activeStart,"1")
         <<','<<literal(state.activeStop,"10")<<"],\"stop\":"<<literal(state.stop,"20")<<",\"output_step\":"
         <<literal(state.outputStep,"0.001")<<",\"coordinate_system\":\"automatic\"},\"solver\":{\"method\":"
-        <<quoted(selectedText(state.solver))<<",\"rtol\":"<<literal(state.rtol,"1e-8")<<",\"atol\":"
+        <<jsonQuoted(selectedText(state.solver))<<",\"rtol\":"<<literal(state.rtol,"1e-8")<<",\"atol\":"
         <<literal(state.atol,"1e-10")<<",\"max_step\":"<<literal(state.maxStep,"0.01")
-        <<",\"control_evaluation\":"<<quoted(selectedText(state.clock))<<"},\"controller\":{\"Q\":"
+        <<",\"control_evaluation\":"<<jsonQuoted(selectedText(state.clock))<<"},\"controller\":{\"Q\":"
         <<scalarOrList(state.Q,"12500")<<",\"R\":"<<scalarOrList(state.R,"0.01")<<"},\"regression\":{\"constant_method\":"
-        <<quoted(selectedText(state.constantMethod))<<",\"bilinear_method\":"<<quoted(selectedText(state.bilinearMethod))
-        <<",\"reconstruction\":"<<quoted(selectedText(state.reconstruction))<<",\"ridge\":"<<literal(state.ridge,"1e-12")
+        <<jsonQuoted(selectedText(state.constantMethod))<<",\"bilinear_method\":"<<jsonQuoted(selectedText(state.bilinearMethod))
+        <<",\"reconstruction\":"<<jsonQuoted(selectedText(state.reconstruction))<<",\"ridge\":"<<literal(state.ridge,"1e-12")
         <<",\"conjugate_complete\":"<<(checked(state.conjugate)?"true":"false")<<",\"map_sample_stride\":"
         <<literal(state.stride,"1")<<",\"grid_columns\":"<<grid<<",\"grid_rows\":"<<grid
         <<"},\"screening\":{\"max_attempts\":"<<literal(state.maxAttempts,"25")<<",\"maximum_mode_count\":"

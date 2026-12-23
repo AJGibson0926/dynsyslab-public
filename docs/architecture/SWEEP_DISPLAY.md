@@ -57,6 +57,10 @@ exact after their first few hundred samples, so curves and windows are sharp in 
 - Drawing uses half the processors, at most six, at a priority below the window's own thread. Work nobody waits for
   (reading further chunks, the saved overview) runs lower still.
 - The last settled views are kept, so Reset and Back appear immediately.
+- A zoomed view is drawn with a quarter of its size to spare on every side (less above 4.2 million pixels). A drag moves that
+  picture; it is drawn again around the view near its edge and when the drag ends. A pan along the parameter moves the drawn
+  columns with their samples; along the value axis, the drawn rows stand until their columns are read again
+  (`SweepPanBuffer.cpp`, `SweepRefiner::carry`). The number of points in view leaves out the margin.
 - The home view is shown from the saved overview until its own picture is complete.
 
 Painting copies cached label images, writes the background and blends samples four pixels at a time, and reuses one
@@ -96,3 +100,24 @@ samples). Reading the whole diagram once took 16 s in the background. After open
 in for about 5 s while the orbit list loads; zooming then enlarges that picture.
 
 The first session after installing this version reads the archives once. It starts with the region on screen.
+
+## Colour labels, cache and the Λ strip
+
+The colour modes other than Sweep need the label sidecars (`sweep_labels`) and the ergodic sidecars (`sweep_ergodic`). On the
+448-million-sample pendulum sweep reading them and partitioning the orbits took 197 s cold and 128 s warm, and until then the
+Viewer held only the startup frame (one mode, no curves). Now:
+
+- the startup frame already carries the curve files (Q, P, K buttons), and the toolbar shows the other colour modes greyed
+  ("Colour labels are being read") until they arrive; a mode whose raster is not yet available draws the pixels of the one that
+  is, never a blank plot;
+- the result of the colour pass is cached in `%LOCALAPPDATA%\DynSysLab\Viewer\sweep-colours-v1\` (`core/SweepColourData.hpp`: `sweepColourSignature`, `readSweepColourCache`, `writeSweepColourCache`; the Viewer only maps the categories to colours), keyed by the
+  archive root and a signature of the orbit set and the sidecar modification times; a second load takes seconds;
+- the ergodic lookup is a hash map per sidecar instead of a linear scan;
+- the Workbench Bifurcations tab loads in two stages (startup frame, then the full payload).
+
+The **Λ button** (after Q, P, K) splits the workspace: two thirds diagram, one third the largest Lyapunov exponent per drive period
+of every labelled orbit (envelope, mean and the λ = 0 line) against the same parameter. Both plots read one `view_`, so
+zooming or panning either moves the other. For a periodic orbit the exponent is ln|z|/p from its Floquet multiplier z
+(Eckmann and Ruelle 1985); chaotic orbits store the Benettin et al. (1980) estimate. Orbits without a label are counted in the
+strip; clicking the note submits the existing `sweep_labels` jobs at the lowest priority and the strip fills in through the live
+reload as they finish.

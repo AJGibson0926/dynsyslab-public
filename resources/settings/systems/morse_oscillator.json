@@ -1,0 +1,15 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "morse_oscillator",
+  "default_preset": "regular_bounded",
+  "parameters": {"damping": 0, "depth": 1, "input_gain": 1, "inverse_length": 1, "mass": 1},
+  "initial_state": [0.5, 0],
+  "presets": [
+    {
+      "key": "regular_bounded",
+      "description": "Bound Morse orbit",
+      "parameters": {"damping": 0, "depth": 1, "input_gain": 1, "inverse_length": 1, "mass": 1},
+      "initial_state": [0.5, 0]
+    }
+  ]
+}

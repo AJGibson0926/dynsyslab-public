@@ -1,19 +1,31 @@
 #pragma once
 // Interval arithmetic with outward rounding (Moore, Kearfott & Cloud, Introduction to Interval Analysis, SIAM 2009, ch. 2-4).
-// Each result is widened by one ulp on each side (std::nextafter) after the round-to-nearest operation, which encloses the
+// Each result is widened by one ulp on each side after the round-to-nearest operation, which encloses the
 // exact result of +, -, *, /, sqrt. sin, cos, exp and log widen the library value by 4 ulps (sin and cos also add the extrema the
 // interval contains); this assumes the C library's sin, cos, exp and log are accurate to within 4 ulps (true of the common libraries by a wide margin, but
 // not a proved property: a proof that relies on it says so). Header-only.
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 
 namespace dynsyslab::numerics {
 
-inline double roundDown(double x) { return std::nextafter(x, -std::numeric_limits<double>::infinity()); }
-inline double roundUp(double x) { return std::nextafter(x, std::numeric_limits<double>::infinity()); }
+// The next double above and below: the value of std::nextafter towards an infinity (tested), without its library call. Doubles of
+// one sign are ordered like their bit patterns (IEEE 754-2019, sec. 3.4), so the neighbour is one step in the integer.
+inline double roundUp(double x) {
+    if (!(x < std::numeric_limits<double>::infinity())) return x;   // +infinity and NaN
+    x += 0.0;                                                       // -0 becomes +0
+    std::int64_t bits;
+    std::memcpy(&bits, &x, sizeof bits);
+    bits += 1 | (bits >> 63);                                       // away from zero when positive, towards it when negative
+    std::memcpy(&x, &bits, sizeof bits);
+    return x;
+}
+inline double roundDown(double x) { return -roundUp(-x); }
 
 struct Interval {
     double lo{}, hi{};
@@ -32,8 +44,8 @@ inline Interval operator+(Interval a, Interval b) { return {roundDown(a.lo + b.l
 inline Interval operator-(Interval a, Interval b) { return {roundDown(a.lo - b.hi), roundUp(a.hi - b.lo)}; }
 inline Interval operator-(Interval a) { return {-a.hi, -a.lo}; }
 inline Interval operator*(Interval a, Interval b) {
-    const double p[4] = {a.lo * b.lo, a.lo * b.hi, a.hi * b.lo, a.hi * b.hi};
-    return {roundDown(*std::min_element(p, p + 4)), roundUp(*std::max_element(p, p + 4))};
+    const double p = a.lo * b.lo, q = a.lo * b.hi, r = a.hi * b.lo, s = a.hi * b.hi;
+    return {roundDown(std::min(std::min(std::min(p, q), r), s)), roundUp(std::max(std::max(std::max(p, q), r), s))};
 }
 inline Interval operator/(Interval a, Interval b) {
     if (b.lo <= 0 && b.hi >= 0) throw std::domain_error("interval division by an interval containing zero");

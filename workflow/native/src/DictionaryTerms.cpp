@@ -1,5 +1,6 @@
 // Dictionary terms written in a job (DictionaryTerms.hpp).
 #include "DictionaryTerms.hpp"
+#include "JobDefaults.hpp"
 #include <dynsyslab/core/AnalyticExpression.hpp>
 
 #include <stdexcept>
@@ -45,7 +46,7 @@ c::DictionaryTerm dictionaryTerm(const J& spec, std::size_t dimension, const std
             t.kind = kind;
             t.vector = numbers(radial.at("node"));
             t.width = radial.at("width").number(1);
-            t.smoothness = radial.at("smoothness").number(2);
+            t.smoothness = radial.at("smoothness").number(jobDefault("dictionary-terms.smoothness"));
             t.amplitude = radial.at("amplitude").number(1);
             return t;
         }
@@ -76,7 +77,7 @@ std::shared_ptr<const c::ExpansionDictionary> jobDictionary(const J& spec, std::
             t.vector = numbers(center);
             if (t.vector.size() != dimension) throw std::invalid_argument("a dictionary center needs one value per coordinate");
             t.width = spec.at("width").number(1);
-            t.smoothness = spec.at("smoothness").number(2);
+            t.smoothness = spec.at("smoothness").number(jobDefault("dictionary-terms.smoothness"));
             terms.push_back(std::move(t));
         }
         if (terms.empty()) throw std::invalid_argument("a radial dictionary needs centers");

@@ -29,7 +29,9 @@
 //      "band": "phase", "harmonics": 255,
 //      "packets": [{"observable": "echo", "measure": {"band": "packets", "observable": "coordinates", "output": 150}}]}}
 // A report: validation_frequency (sorted), reference_packet_rms__<obs>__<k>, packet_rms__<obs>__<k>.
+#include <dynsyslab/core/LongPath.hpp>
 #include "OrbitAverages.hpp"
+#include "JobDefaults.hpp"
 #include "HankelAnalysis.hpp"
 #include "KoopmanSpectralSettings.hpp"
 #include "ObjectPublishing.hpp"
@@ -53,7 +55,7 @@ namespace {
 std::filesystem::path writeReport(const std::filesystem::path& root, c::NpzRecord record, const std::string& stem,
                                   const std::string& method, const std::vector<std::filesystem::path>& inputs) {
     const auto directory = kindFolder(root, c::object_kind::report);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     for (std::size_t suffix = 0; suffix < 10000; ++suffix) {
         const auto path = directory / c::wide(safeName(stem) + (suffix ? "__" + std::to_string(suffix) : "") + ".npz");
         if (std::filesystem::exists(path)) continue;
@@ -97,7 +99,7 @@ std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>
     const auto band = recordBand(records.front(), settings.at("band").string());
     const auto observables = strings(settings.at("observables"));
     if (observables.empty()) throw std::invalid_argument("band_projection needs observables");
-    const int harmonics = int(settings.at("harmonics").number(64));
+    const int harmonics = int(settings.at("harmonics").number(jobDefault("band-projection-postprocess.harmonics")));
     std::vector<OrbitSeries> orbits;
     for (const auto& r : records) orbits.push_back(orbitSeries(r, band, observables, harmonics, settings.at("invariant").string()));
     const auto weights = recordWeights(settings.at("weights"), records);
@@ -203,7 +205,7 @@ std::filesystem::path runBandProjection(const std::vector<std::filesystem::path>
         const J meta = J::Object{{"schema", "dynsyslab.derived/v1"}, {"method", "band_projection"}, {"label", label},
                                  {"source_krom", kromPath.generic_u8string()}};
         const auto directory = kindFolder(root, c::object_kind::krom);
-        std::filesystem::create_directories(directory);
+        std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
         const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__band-projection__" + timestamp());
         auto withInputs = inputs;
         withInputs.push_back(kromPath);
@@ -233,7 +235,7 @@ std::filesystem::path runPacketValidation(const std::vector<std::filesystem::pat
     std::vector<SourceData> records;
     for (const auto& path : paths) records.push_back(loadSource(path));
     const auto band = recordBand(records.front(), settings.at("band").string());
-    const int harmonics = int(settings.at("harmonics").number(64));
+    const int harmonics = int(settings.at("harmonics").number(jobDefault("band-projection-postprocess.harmonics")));
     std::vector<std::string> names;
     for (const auto& item : settings.at("packets").array()) names.push_back(item.at("observable").string());
     std::vector<OrbitSeries> orbits;

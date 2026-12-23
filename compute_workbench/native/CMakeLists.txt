@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(dynsyslab_compute VERSION 0.1.0 LANGUAGES CXX)
+include(${CMAKE_CURRENT_LIST_DIR}/../../native/cmake/TestPrograms.cmake)
 
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
@@ -31,7 +32,7 @@ endif()
 if(DYNSYSLAB_COMPUTE_BUILD_CLI)
 add_executable(dynsyslab_cli src/Cli.cpp src/CliArguments.cpp src/CliRuntimePaths.cpp
   src/CliQuickstart.cpp src/CliViewerFigures.cpp src/CliResources.cpp
-  src/CliHub.cpp src/CliMcp.cpp src/CliProcess.cpp src/CliAgentSetup.cpp src/CliUsage.cpp src/CliArchiveTools.cpp src/CliArchive.cpp src/CliExperimentReport.cpp src/CliQueue.cpp src/CliSweep.cpp src/CliRemote.cpp
+  src/CliHub.cpp src/CliMcp.cpp src/CliProcess.cpp src/CliAgentSetup.cpp src/CliUsage.cpp src/CliArchiveTools.cpp src/CliArchive.cpp src/CliExperimentReport.cpp src/CliQueue.cpp src/CliSweep.cpp src/CliRemote.cpp src/CliRemoteJobs.cpp
   src/CliDataPack.cpp src/CliScheduler.cpp src/CliSchedulerHelp.cpp)
   target_link_libraries(dynsyslab_cli PRIVATE dynsyslab_queue dynsyslab_remote dynsyslab_math)
   target_compile_features(dynsyslab_cli PRIVATE cxx_std_17)
@@ -99,7 +100,20 @@ endif()
 
 install(TARGETS dynsyslab_cli dynsyslab_compute RUNTIME DESTINATION bin)
 
+# Generic remote jobs (docs/architecture/REMOTE_JOBS.md): loopback coordinator and worker running a real analytic query.
+if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+  dynsyslab_tests_begin()
+  add_executable(dynsyslab_remote_job_tests ../../workflow/native/tests/remote_job_tests.cpp)
+  target_include_directories(dynsyslab_remote_job_tests PRIVATE ../../workflow/native/src)
+  target_link_libraries(dynsyslab_remote_job_tests PRIVATE dynsyslab_remote)
+  target_compile_features(dynsyslab_remote_job_tests PRIVATE cxx_std_17)
+  add_dependencies(dynsyslab_remote_job_tests dynsyslab_cli)
+  add_test(NAME dynsyslab_remote_job_tests COMMAND dynsyslab_remote_job_tests $<TARGET_FILE:dynsyslab_cli>)
+  set_tests_properties(dynsyslab_remote_job_tests PROPERTIES LABELS "native;workflow;queue;remote" TIMEOUT 300)
+endif()
+
 if(BUILD_TESTING AND DYNSYSLAB_COMPUTE_BUILD_TESTS)
+  dynsyslab_tests_begin()
   add_executable(dynsyslab_cli_runtime_paths_tests tests/cli_runtime_paths_tests.cpp src/CliRuntimePaths.cpp)
   target_link_libraries(dynsyslab_cli_runtime_paths_tests PRIVATE dynsyslab_queue)
   add_test(NAME dynsyslab_cli_runtime_paths_tests COMMAND dynsyslab_cli_runtime_paths_tests)
@@ -245,6 +259,13 @@ if(BUILD_TESTING AND DYNSYSLAB_COMPUTE_BUILD_TESTS)
       -DROOT=${CMAKE_BINARY_DIR}/cli-sweep-detach-contract
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/CliSweepDetachContract.cmake)
   set_tests_properties(dynsyslab_cli_sweep_detach_contract PROPERTIES LABELS "native;cli;sweep" TIMEOUT 90)
+  add_test(NAME dynsyslab_cli_sweep_labels_chain
+    COMMAND ${CMAKE_COMMAND}
+      -DCLI=$<TARGET_FILE:dynsyslab_cli>
+      -DSPEC=${CMAKE_SOURCE_DIR}/examples/native/pendulum-cascade-sweep.json
+      -DROOT=${CMAKE_BINARY_DIR}/cli-sweep-labels-chain
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/CliSweepLabelsChain.cmake)
+  set_tests_properties(dynsyslab_cli_sweep_labels_chain PROPERTIES LABELS "native;cli;sweep" TIMEOUT 90)
   add_test(NAME dynsyslab_cli_legacy_import_contract
     COMMAND ${CMAKE_COMMAND}
       -DCLI=$<TARGET_FILE:dynsyslab_cli>
@@ -262,6 +283,7 @@ if(BUILD_TESTING AND DYNSYSLAB_COMPUTE_BUILD_TESTS)
       -DCLI=$<TARGET_FILE:dynsyslab_cli>
       -DJOB=${CMAKE_SOURCE_DIR}/examples/native/duffing-free-solve.json
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/CliInitialConditionContract.cmake)
+  dynsyslab_tests_end()
   add_library(dynsyslab_embedded_test_extension SHARED
     ../../native/tests/test_extension.cpp)
   target_include_directories(dynsyslab_embedded_test_extension PRIVATE ../../native/include)

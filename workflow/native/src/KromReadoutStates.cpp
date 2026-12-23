@@ -1,4 +1,5 @@
 #include "KromReadoutStates.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/Integrator.hpp>
 #include <dynsyslab/core/System.hpp>
@@ -52,7 +53,7 @@ ReadoutStates readoutStates(const J& spec, const core::KoopmanModel& model) {
         for (const double shift : {-0.1, -0.05, 0.05, 0.1}) { auto x = rest; x[0] += shift * size; from.push_back(std::move(x)); }
     }
     const double duration = runs.at("duration").number(naturalDuration(model));
-    const auto points = static_cast<std::size_t>(runs.at("points").number(2000));
+    const auto points = static_cast<std::size_t>(runs.at("points").number(jobDefault("krom-readout-states.points")));
     if (!(duration > 0) || points < 2) throw std::invalid_argument("krom_readout fit: runs need a positive duration and two points");
     core::IntegrationOptions options;
     options.finalTime = duration;

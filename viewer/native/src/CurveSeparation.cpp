@@ -49,6 +49,30 @@ std::pair<double, double> extent(const Figure& figure, const std::string& key) {
 }
 }  // namespace
 
+bool putOnRightOrdinate(Figure& figure, std::size_t first, const std::string& rightLabel) {
+    if (figure.rightAxis || figure.kind == "three_d" || figure.kind == "phase" || figure.square) return false;
+    const auto right = [&](std::size_t k) { return k >= first && !guide(figure.traces[k]); };
+    double low[2] = {kInfinity, kInfinity}, high[2] = {-kInfinity, -kInfinity};
+    for (std::size_t k = 0; k < figure.traces.size(); ++k) if (!guide(figure.traces[k]))
+        for (const double y : figure.traces[k].y) if (std::isfinite(y)) { const int side = right(k); low[side] = std::min(low[side], y); high[side] = std::max(high[side], y); }
+    if (!(low[0] <= high[0]) || !(low[1] <= high[1])) return false;
+    for (int side = 0; side < 2; ++side) if (high[side] - low[side] <= 1e-6 * std::max(std::abs(low[side]), std::abs(high[side]))) {
+        const double half = low[side] == 0 ? 0.5 : 0.25 * std::abs(low[side]);   // constant: some room around it
+        low[side] -= half; high[side] += half;
+    }
+    Figure::RightAxis axis;
+    axis.label = rightLabel;
+    axis.scale = (high[0] - low[0]) / (high[1] - low[1]);
+    axis.offset = low[0] - axis.scale * low[1];
+    figure.sharedOrdinate = Figure::SharedOrdinate{figure.yLabel, figure.legendPlacement, figure.valueScale, figure.automaticInset};
+    for (std::size_t k = 0; k < figure.traces.size(); ++k) if (right(k)) {
+        figure.traces[k].rightAxis = true;
+        for (double& y : figure.traces[k].y) y = axis.offset + axis.scale * y;
+    }
+    figure.rightAxis = std::move(axis);
+    return true;
+}
+
 bool canSplitOrdinates(const Figure& figure) {
     return !figure.rightAxis && figure.kind != "three_d" && figure.kind != "phase" && !figure.square && figure.table.empty() && bool(families(figure));
 }

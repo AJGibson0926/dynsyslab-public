@@ -12,6 +12,8 @@
 #include <fstream>
 #include <utility>
 
+#include <dynsyslab/core/Settings.hpp>
+
 namespace dsl::compute {
 namespace {
 
@@ -77,8 +79,8 @@ void Workbench::layout() {
     const auto px = [&](int v) { return scalePixels(window_, v); };
     const int margin = ui.margin, gap = ui.gap, header = ui.headerHeight, splitterWidth = px(8);
     if (!paneWidthsInitialized_) {
-        navigationWidth_ = px(260);
-        inspectorWidth_ = px(300);
+        navigationWidth_ = px(int(dynsyslab::core::settings::number("views", "panes.workbench_tree")));
+        inspectorWidth_ = px(int(dynsyslab::core::settings::number("views", "panes.workbench_review")));
         paneWidthsInitialized_ = true;
     }
     layoutHeader(w);
@@ -225,8 +227,8 @@ void Workbench::loadLayoutPreferences() {
             : arguments_.preferences.parent_path() / L"archive-view.json");   // and this one
         if (arguments_.preferences.empty() || arguments_.backgroundCheck || !std::filesystem::exists(path)) return;
         const auto document = dsl::json::load(path.wstring());
-        navigationWidth_ = std::clamp(static_cast<int>(document.at("tree_width").number(260)), 48, 1200);
-        inspectorWidth_ = std::clamp(static_cast<int>(document.at("review_width").number(300)), 48, 1200);
+        navigationWidth_ = std::clamp(static_cast<int>(document.at("tree_width").number(dynsyslab::core::settings::number("views", "panes.workbench_tree"))), 48, 1200);
+        inspectorWidth_ = std::clamp(static_cast<int>(document.at("review_width").number(dynsyslab::core::settings::number("views", "panes.workbench_review"))), 48, 1200);
         navigationCollapsed_ = document.at("tree_collapsed").boolean(false);
         inspectorCollapsed_ = !document.at("review_open").boolean(false);
         paneWidthsInitialized_ = true;

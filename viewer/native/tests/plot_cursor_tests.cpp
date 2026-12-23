@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/PlotCanvas.hpp"
 #include "dynsyslab_viewer/PlotDragToolbar.hpp"
 #include "../src/SweepLod.hpp"
@@ -21,10 +22,10 @@ void require(bool condition, const char* message) {
 
 void checkSweepLegendDrag() {
     dsl::Figure figure{"sweep_bifurcation"};
-    figure.sweepModes.resize(2);
-    figure.sweepModes.front().name = "Sweep";
-    figure.sweepModes.back().name = "Address";
-    auto& provenance = figure.sweepModes.front();
+    figure.sweep().sweepModes.resize(2);
+    figure.sweep().sweepModes.front().name = "Sweep";
+    figure.sweep().sweepModes.back().name = "Address";
+    auto& provenance = figure.sweep().sweepModes.front();
     for (std::size_t index = 0; index < 30; ++index) {
         provenance.legend.push_back(index);
         provenance.labels.push_back("Sweep with a distinctive full label " + std::to_string(index + 1));
@@ -134,10 +135,10 @@ void checkSweepVolume() {
     auto volumeSource = std::make_shared<dsl::SweepVolumeSource>(source);
     volumeSource->initialAxes = {{damping.axes.at(0), 0.75, {{0.75, {}}, {0.8, {}}}},
         {damping.axes.at(1), 0.15915494309189535, {}}};
-    figure.sweepVolumeSource = std::move(volumeSource);
-    figure.sweepWrapPeriod = section.wrapPeriod;
-    figure.sweepAccumulation = 1.2;
-    figure.sweepClock = {1.0, 1.1, 1.2};
+    figure.sweep().sweepVolumeSource = std::move(volumeSource);
+    figure.sweep().sweepWrapPeriod = section.wrapPeriod;
+    figure.sweep().sweepAccumulation = 1.2;
+    figure.sweep().sweepClock = {1.0, 1.1, 1.2};
     dsl::SweepPlot plot;
     plot.load(figure, {});
     require(plot.circleAvailable() && !plot.spatialSweepShown(), "wrapped plots open in their real domain");
@@ -146,12 +147,12 @@ void checkSweepVolume() {
     plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
     {
         auto makeRun = [](std::string id, int priority) {
-            dsl::Figure::SweepRun run;
+            dsl::SweepFigure::SweepRun run;
             run.label = run.sweepId = std::move(id); run.priority = priority;
             return run;
         };
-        const std::vector<dsl::Figure::SweepRun> runs{makeRun("Low", -10), makeRun("High", 10), makeRun("Normal", 0)};
-        std::vector<dsl::Figure::SweepJob> jobs(11);
+        const std::vector<dsl::SweepFigure::SweepRun> runs{makeRun("Low", -10), makeRun("High", 10), makeRun("Normal", 0)};
+        std::vector<dsl::SweepFigure::SweepJob> jobs(11);
         for (auto& job : jobs) job.sweepId = "High";
         const auto compact = dsl::sweepboard::boardSize(graphics, runs, jobs, true, 1, true);
         const auto exportSize = dsl::sweepboard::boardSize(graphics, runs, jobs, true, 1);
@@ -160,6 +161,31 @@ void checkSweepVolume() {
         require(hit && hit->index == 1 && hit->hiddenRows == 9 && hit->onTitle, "highest tier comes first and its chunk list scrolls");
         require(dsl::sweepboard::boardPriorityAt(graphics, runs, jobs, compact.width-1, 1, 0)
             == dsl::sweepboard::PriorityLevel::low, "rightmost drop area has low priority");
+        // The passes of one refinement are one card; its "<" and ">" marks page through them.
+        const std::vector<dsl::SweepFigure::SweepRun> passes{makeRun("fine refinement \xc2\xb7 Pass 1", 0),
+            makeRun("fine refinement \xc2\xb7 Pass 2", 0), makeRun("fine refinement \xc2\xb7 Pass 3", 0)};
+        const auto grouped = dsl::sweepboard::boardSize(graphics, passes, {}, true, 1, true);
+        const auto single = dsl::sweepboard::boardSize(graphics, {passes.front()}, {}, true, 1, true);
+        require(grouped.width < 2 * single.width, "the passes of a refinement share one card");
+        float left = 0;   // the normal tier starts after the empty high tier's drop area
+        while (left < 600 && !dsl::sweepboard::boardCardAt(graphics, passes, {}, {left, 22}, 1, true)) ++left;
+        const auto first = dsl::sweepboard::boardCardAt(graphics, passes, {}, {left + 4, 22}, 1, true);
+        require(first && first->index == 0 && first->members == 3 && first->pageDelta == 0, "the card starts on the first pass");
+        float markX = 0;
+        for (float x = left; x < 900; ++x) {
+            const auto probe = dsl::sweepboard::boardCardAt(graphics, passes, {}, {x, 22}, 1, true);
+            if (!probe) break;
+            if (probe->pageDelta == 1) markX = x;
+        }
+        require(markX > 0, "the card has a '>' mark");
+        const auto next = dsl::sweepboard::boardCardAt(graphics, passes, {}, {markX, 22}, 1, true);
+        dsl::sweepboard::flipCardPage(next->group, next->members, next->pageDelta);
+        const auto second = dsl::sweepboard::boardCardAt(graphics, passes, {}, {left + 4, 22}, 1, true);
+        require(second && second->index == 1, "'>' shows the next pass");
+        dsl::sweepboard::flipCardPage(next->group, next->members, -1);
+        dsl::sweepboard::flipCardPage(next->group, next->members, -1);
+        const auto wrapped = dsl::sweepboard::boardCardAt(graphics, passes, {}, {left + 4, 22}, 1, true);
+        require(wrapped && wrapped->index == 2, "'<' wraps to the last pass");
     }
     const auto buttons = plot.toolbarTooltips();
     const std::wstring prefixes[]{L"Reset view", L"Back", L"Box zoom", L"Log distance",
@@ -168,7 +194,7 @@ void checkSweepVolume() {
     for (std::size_t i = 0; i < std::size(prefixes); ++i)
         require(buttons[i].second.rfind(prefixes[i], 0) == 0, "sweep view button order follows the toolbar");
 
-    figure.sweepRefinementSource = "anchor";
+    figure.sweep().sweepRefinementSource = "anchor";
     const auto plotTop = [&](std::optional<dsl::SweepView> viewport = {}) {
         plot.load(figure, {});
         if (viewport) plot.setView(*viewport);
@@ -180,11 +206,11 @@ void checkSweepVolume() {
     };
     const auto emptyTop = plotTop();
     const auto addTrack = [&](const char* label, double left, double right) {
-        dsl::Figure::SweepRun run;
+        dsl::SweepFigure::SweepRun run;
         run.label = run.sweepId = label;
         run.x0 = left;
         run.x1 = right;
-        figure.sweepRuns.push_back(std::move(run));
+        figure.sweep().sweepRuns.push_back(std::move(run));
     };
     addTrack("left", 0.15, 0.40);
     addTrack("right", 0.40, 0.80);
@@ -192,7 +218,7 @@ void checkSweepVolume() {
     require(sharedTop == emptyTop, "the live plot stays in place when job tracks appear");
     addTrack("overlap", 0.35, 0.75);
     require(plotTop() == sharedTop, "overlapping ranges share one row when their labels fit");
-    figure.sweepRuns.clear();
+    figure.sweep().sweepRuns.clear();
     addTrack("full width", 0.05, 0.95);
     addTrack("left 1", 0.20, 0.40);
     addTrack("left 2", 0.20, 0.40);
@@ -234,12 +260,12 @@ void checkSweepVolume() {
         && dsl::sweepCylinderRadius(0, -1, 1) < dsl::sweepCylinderRadius(1, -1, 1),
         "distinct signed values remain distinct radii");
 
-    figure.sweepVolumeSource.reset();
-    figure.sweepRuns.resize(1);
-    auto curves = std::make_shared<dsl::Figure::SweepCurves>();
+    figure.sweep().sweepVolumeSource.reset();
+    figure.sweep().sweepRuns.resize(1);
+    auto curves = std::make_shared<dsl::SweepFigure::SweepCurves>();
     curves->series.push_back({{0.2, 0.8}, {0.25, 0.5}, {}, 2});
-    figure.sweepCurves = curves;
-    figure.showSweepCurves = true;
+    figure.sweep().sweepCurves = curves;
+    figure.sweep().showSweepCurves = true;
     dsl::SweepPlot flat;
     flat.load(figure, "periodic layout");
     flat.toggleRuns();
@@ -312,10 +338,10 @@ void checkSweepCaptureDuringPan(dsl::PlotCanvas& canvas) {
     payload->source = "sweep capture regression";
     payload->view = "sweep_composite";
     dsl::Figure figure{"sweep_bifurcation"};
-    figure.sweepData = sweepData("capture-regression");
-    figure.sweepRefinementSource = "registered-test-sweep";
-    figure.sweepRefinementSlice = 0.75;
-    figure.sweepWrapPeriod = 6.283185307179586;
+    figure.sweep().sweepData = sweepData("capture-regression");
+    figure.sweep().sweepRefinementSource = "registered-test-sweep";
+    figure.sweep().sweepRefinementSlice = 0.75;
+    figure.sweep().sweepWrapPeriod = 6.283185307179586;
     payload->figures.push_back(std::move(figure));
     canvas.setPayload(payload);
     const auto window = canvas.handle();
@@ -370,9 +396,17 @@ void checkSweepCaptureDuringPan(dsl::PlotCanvas& canvas) {
         && std::isfinite(point->parameter) && std::isfinite(point->ordinate),
         "a point click carries the selected parameter, ordinate and slice to the trajectory window");
     require(!canvas.takePointSelection(), "one point click opens one trajectory");
-    SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(420, 260));
+    SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(420, 240));
+    move(window, {470, 275});
+    const auto live = canvas.takePointSelection();
+    require(live && !live->rangeStart && live->parameter > point->parameter && live->ordinate == point->ordinate,
+        "a plain drag of the line moves the trajectory with it, on the same attractor");
+    SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(420, 240));
+    const auto back = canvas.takePointSelection();
+    require(back && !back->rangeStart && back->parameter == point->parameter, "and selects one parameter, never a range");
+    SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON | MK_SHIFT, MAKELPARAM(420, 260));
     move(window, {550, 275});
-    require(!canvas.takePointSelection(), "dragging only draws a selection and does not start a solve");
+    require(!canvas.takePointSelection(), "a Shift drag only draws a range and does not start a solve");
     SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(575, 275));
     const auto movie = canvas.takePointSelection();
     require(movie && movie->rangeStart && *movie->rangeStart < movie->parameter
@@ -397,7 +431,7 @@ void checkSweepCaptureDuringPan(dsl::PlotCanvas& canvas) {
     composed->source = "composed sweep capture regression";
     composed->view = "workspace";
     composed->figures.push_back(payload->figures.front());
-    composed->figures.back().sweepData = sweepData("composed-regression");
+    composed->figures.back().sweep().sweepData = sweepData("composed-regression");
     canvas.setPayload(composed);
     SendMessageW(window, WM_PAINT, 0, 0);
     require(!visitedOnUi->load(), "a sweep card in a composed workspace must render off the UI thread");
@@ -405,7 +439,7 @@ void checkSweepCaptureDuringPan(dsl::PlotCanvas& canvas) {
     dsl::SweepPlot plot;
     dsl::Figure wrapped{"sweep_bifurcation"};
     constexpr double pi = 3.14159265358979323846;
-    wrapped.sweepWrapPeriod = 2 * pi;
+    wrapped.sweep().sweepWrapPeriod = 2 * pi;
     plot.load(wrapped, {});
     require(plot.home().y0 == -pi && plot.home().y1 == pi, "wrapped home is exactly one physical period");
     plot.setView({0, 1, -50, 60});
@@ -446,12 +480,12 @@ void checkSweepBoardDrag(dsl::PlotCanvas& canvas, dsl::PlotDragToolbar& toolbar)
     payload->view = "sweep_composite";
     dsl::Figure sweep;
     sweep.kind = "sweep_bifurcation";
-    sweep.sweepRunsOpen = true;
+    sweep.sweep().sweepRunsOpen = true;
     for (int i = 0; i < 9; ++i) {
         const auto label = "Pendulum sweep " + std::to_string(i) + std::string(i * 3, 'W');
-        sweep.sweepRuns.push_back({label, {}, 0.4, 92500, 1, 2, 2, 2, label});
-        sweep.sweepJobs.push_back({label, "slot 1", "DESKTOP-LONG-COMPUTE-HOST", {}, 1, 2, 0.3, 620, true, false});
-        sweep.sweepJobs.push_back({label, "slot 2", "DESKTOP-LONG-COMPUTE-HOST", "remote stalled 3 min",
+        sweep.sweep().sweepRuns.push_back({label, {}, 0.4, 92500, 1, 2, 2, 2, label});
+        sweep.sweep().sweepJobs.push_back({label, "slot 1", "DESKTOP-LONG-COMPUTE-HOST", {}, 1, 2, 0.3, 620, true, false});
+        sweep.sweep().sweepJobs.push_back({label, "slot 2", "DESKTOP-LONG-COMPUTE-HOST", "remote stalled 3 min",
                                   1, 2, 0.5, 1940, false, true});
     }
     payload->figures.push_back(std::move(sweep));
@@ -578,6 +612,108 @@ void checkCursorSequence(HWND window, POINT point, LPCWSTR cursor) {
     }
 }
 
+
+// Ctrl is auto-adhere: Select point while held, the line snapping to a mark with hysteresis; Select point off clears the line.
+void checkSweepAdhere() {
+    dsl::Figure figure{"sweep_bifurcation"};
+    figure.sweep().sweepModes.resize(1);
+    figure.sweep().sweepModes.front().name = "Sweep";
+    figure.sweep().sweepRefinementSource = "adhere-sweep";
+    figure.sweep().sweepWrapPeriod = 6.283185307179586;
+    dsl::SweepFigure::SweepCascade cascade;
+    cascade.flips = {1.0, 1.5};
+    figure.sweep().sweepCascade = cascade;
+    dsl::Trace trace;
+    trace.x = {0.5, 2.0};
+    trace.y = {0.0, 1.0};
+    figure.traces.push_back(trace);
+    dsl::SweepPlot plot;
+    plot.load(figure, "adhere");
+    Gdiplus::Bitmap image(800, 600, PixelFormat32bppARGB);
+    Gdiplus::Graphics graphics(&image);
+    plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    require(!plot.setAdhere(true), "without Select point, Ctrl is the selection of components");
+    require(plot.togglePointSelection() && plot.setAdhere(true) && plot.adhering(), "Ctrl starts auto-adhere");
+    const auto view = plot.view();
+    // Pixel of parameter 1.0 from the plot's own view: find it by scanning for the snap.
+    POINT at{0, 300};
+    std::optional<double> hit;
+    for (at.x = 60; at.x < 780 && !hit; ++at.x) { plot.pointerMove(at); hit = plot.snapped(); }
+    require(hit && *hit == 1.0, "the line snaps to the nearest mark");
+    const LONG snappedAt = at.x - 1;
+    plot.pointerMove({snappedAt + 12, 300});
+    require(plot.snapped() && *plot.snapped() == 1.0, "the snap holds within the release distance");
+    plot.pointerMove({snappedAt + 40, 300});
+    require(!plot.snapped(), "the snap lets go far from the mark");
+    require(view.x0 == plot.view().x0, "auto-adhere never moves the view");
+    plot.pointerMove({snappedAt, 300});
+    require(plot.pointerDown({snappedAt, 300}, false) && plot.pointerUp({snappedAt, 300}), "Ctrl click selects");
+    auto selected = plot.takePointSelection();
+    require(selected && selected->parameter == 1.0, "the click selects the snapped parameter");
+    require(plot.setAdhere(false) && !plot.adhering(), "releasing Ctrl ends auto-adhere");
+
+    // The line itself: an open hand over it, a closed one while held. Ctrl snaps it before the drag and during it.
+    const auto parameterAt = [&](LONG x) { plot.pointerMove({x, 300}); (void)plot.takePointSelection(); return plot.marker(); };
+    LONG onLine = snappedAt;   // the snap holds a few pixels before the line itself
+    while (onLine < snappedAt + 30 && plot.pointer({onLine, 300}) != dsl::gesture::Pointer::openHand) ++onLine;
+    require(plot.pointer({onLine, 300}) == dsl::gesture::Pointer::openHand, "the hand is open over the line");
+    require(plot.pointerDown({onLine, 300}, false), "the line is taken");
+    require(plot.pointer({onLine, 300}) == dsl::gesture::Pointer::closedHand, "and closes when it is held");
+    const auto away = parameterAt(snappedAt + 60);
+    const auto close = parameterAt(snappedAt + 5);
+    require(away && close && *away != 1.0 && *close != 1.0, "without Ctrl the line follows the mouse");
+    require(plot.setAdhere(true) && plot.marker() == 1.0, "Ctrl during a drag snaps the line at once");
+    require(plot.takePointSelection()->parameter == 1.0, "and takes the trajectory with it");
+    require(plot.setAdhere(false) && plot.marker() == close, "without Ctrl it is under the mouse again");
+    plot.setAdhere(true);
+    require(plot.pointerUp({snappedAt + 5, 300}) && plot.takePointSelection()->parameter == 1.0, "the end of the drag is snapped too");
+    require(plot.pointerDown({snappedAt, 300}, true), "Ctrl held before the drag takes the line");
+    require(*parameterAt(snappedAt + 60) != 1.0 && parameterAt(snappedAt + 5) == 1.0, "and snaps it on the way");
+    plot.pointerUp({snappedAt + 5, 300});
+    (void)plot.takePointSelection();
+    plot.setAdhere(false);
+    require(plot.togglePointSelection(), "Select point can be switched off");
+    require(plot.takePointSelectionClosed(), "switching Select point off closes the trajectory pane");
+    require(!plot.takePointSelection(), "switching Select point off leaves no selection");
+}
+
+// The Λ strip shares the parameter axis: a wheel step in it zooms x only, a drag pans x only, and the missing-exponent
+// note asks for the back-fill.
+void checkSweepLyapunov() {
+    dsl::Figure figure{"sweep_bifurcation"};
+    figure.sweep().sweepModes.resize(1);
+    figure.sweep().sweepModes.front().name = "Sweep";
+    figure.sweep().sweepRefinementSource = "lyapunov-sweep";
+    dsl::Trace trace;
+    trace.x = {0.5, 2.0};
+    trace.y = {0.0, 1.0};
+    figure.traces.push_back(trace);
+    auto data = std::make_shared<dsl::SweepFigure::SweepLyapunov>();
+    for (int i = 0; i < 400; ++i) { data->x.push_back(0.5 + 1.5 * i / 399.0); data->y.push_back(float(std::sin(i * 0.05) - 0.3)); }
+    data->missing = 7; data->total = 407;
+    figure.sweep().sweepLyapunov = data;
+    dsl::SweepPlot plot;
+    plot.load(figure, "lyapunov");
+    Gdiplus::Bitmap image(800, 600, PixelFormat32bppARGB);
+    Gdiplus::Graphics graphics(&image);
+    plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    require(!plot.lyapunovShown(), "the strip is off until asked for");
+    plot.setLyapunovShown(true);
+    plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    const auto before = plot.view();
+    require(plot.wheel({400, 560}, 120, false, false), "a wheel step in the strip is taken");
+    const auto zoomed = plot.view();
+    require(zoomed.x1 - zoomed.x0 < before.x1 - before.x0, "the wheel in the strip zooms the shared parameter axis");
+    require(zoomed.y0 == before.y0 && zoomed.y1 == before.y1, "the strip never changes the value axis");
+    require(plot.pointerDown({400, 560}, false) && plot.pointerMove({300, 580}) && plot.pointerUp({300, 580}), "a drag in the strip pans");
+    require(plot.view().y0 == before.y0 && plot.view().x0 != zoomed.x0, "the drag moved x only");
+    plot.paint(graphics, nullptr, 0, {0, 0, 800, 600}, true);
+    // The note sits above the strip at its left; clicking it requests the back-fill once.
+    require(plot.pointerDown({110, 410}, false), "the note takes the click");
+    plot.pointerUp({110, 410});
+    require(plot.takeLyapunovBackfill() && !plot.takeLyapunovBackfill(), "clicking the note requests the back-fill once");
+}
+
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
@@ -670,6 +806,8 @@ int wmain(int argc, wchar_t** argv) {
         checkSweepCaptureDuringPan(canvas);
         checkSweepBoardDrag(canvas, toolbar);
         checkSweepLegendDrag();
+        checkSweepAdhere();
+        checkSweepLyapunov();
         checkSweepVolume();
         DestroyWindow(parent); parent = nullptr;
         SetCursor(previousCursor);

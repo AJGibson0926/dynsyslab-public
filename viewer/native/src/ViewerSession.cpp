@@ -16,13 +16,22 @@ std::wstring folded(const std::string& value) {
 }
 }
 ViewerSession::ViewerSession(BackendConfig config)
-    : backend_(std::move(config)), catalog_(backend_.loadCatalog()) {}
+    : backend_(std::move(config)) {}
+
+const Catalog& ViewerSession::catalog() const {
+    if (listed_) return catalog_;
+    auto whole = backend_.loadCatalog();
+    if (selection_ >= 0) selection_ = addDocument(whole, backend_.resolveSource(catalog_.items[static_cast<std::size_t>(selection_)]));
+    catalog_ = std::move(whole);
+    listed_ = true;
+    return catalog_;
+}
 
 json::Value ViewerSession::tree(const std::string& search,
                                 const std::optional<std::string>& parent) const {
-    if (parent && !parent->empty() && catalog_.indexOf(*parent) < 0)
+    if (parent && !parent->empty() && catalog().indexOf(*parent) < 0)
         throw std::runtime_error("Parent is not in the visible data tree: " + *parent);
-    Catalog filtered = catalog_;
+    Catalog filtered = catalog();
     const auto query = folded(search);
     filtered.items.erase(std::remove_if(filtered.items.begin(), filtered.items.end(),
         [&](const CatalogItem& item) {
@@ -41,7 +50,7 @@ json::Value ViewerSession::tree(const std::string& search,
     return result;
 }
 const CatalogItem& ViewerSession::select(const std::string& id) {
-    const int index = catalog_.indexOf(id);
+    const int index = catalog().indexOf(id);
     if (index < 0) throw std::runtime_error("Object is not in the visible data tree: " + id);
     if (catalog_.items[static_cast<std::size_t>(index)].kind == "presentation_group")
         throw std::runtime_error("Navigation groups do not contain scientific payloads: " + id);
@@ -52,20 +61,16 @@ int ViewerSession::indexOfSource(const std::filesystem::path& source) const {
     const auto& config = backend_.config();
     const auto path = std::filesystem::weakly_canonical(
         source.is_relative() ? config.projectRoot / source : source);
+    (void)catalog();
     for (std::size_t i = 0; i < catalog_.items.size(); ++i)
         if (folded(backend_.resolveSource(catalog_.items[i]).generic_u8string())
             == folded(path.generic_u8string())) return static_cast<int>(i);
     throw std::runtime_error("Source is not in the visible data tree: " + path.u8string());
 }
 const CatalogItem& ViewerSession::selectSource(const std::filesystem::path& source) {
-    try {
-        selection_ = indexOfSource(source);
-    } catch (const std::runtime_error&) {
-        const auto path = source.is_relative() ? backend_.config().projectRoot / source : source;
-        const int document = addDocument(catalog_, path);
-        if (document < 0) throw;
-        selection_ = document;
-    }
+    const auto path = source.is_relative() ? backend_.config().projectRoot / source : source;
+    const int document = addDocument(catalog_, path);   // one already listed, or a document that needs no list
+    selection_ = document >= 0 ? document : indexOfSource(source);
     return selected();
 }
 const CatalogItem& ViewerSession::selected() const {
@@ -172,7 +177,7 @@ Payload ViewerSession::workspace(const ViewRequest& request) const {
         throw std::runtime_error("Workspace must be main or observables");
     std::vector<CatalogItem> items{selected()};
     for (const auto& id : request.compareIds) {
-        const auto index = catalog_.indexOf(id);
+        const auto index = catalog().indexOf(id);
         if (index < 0) throw std::runtime_error("Comparison is not in the visible data tree: " + id);
         items.push_back(catalog_.items[static_cast<std::size_t>(index)]);
     }

@@ -27,6 +27,9 @@ struct OscillatorBox {
     // A segment of the period: steps firstStep .. firstStep + steps - 1 of length 2 pi / (omega stepsPerPeriod), so the segment
     // starts at t = firstStep h exactly (an interval); steps = 0 means one whole period.
     std::size_t firstStep{0}, steps{0};
+    // Apply S(x, v) = (-x, -v) to the segment's end: the image and every jet coefficient of the map are negated, so a segment of
+    // T/2 with reflect is the half-period map G = S o phi_{T/2} (G o G = P for a drive with u(t + T/2) = -u(t)).
+    bool reflect{false};
 };
 
 // Jet variables: 0 = x, 1 = v (the initial state), 2 = beta, 3 = A (when variables = 4).

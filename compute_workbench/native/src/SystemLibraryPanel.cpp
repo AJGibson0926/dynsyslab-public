@@ -97,6 +97,11 @@ RECT cardOf(const State& state, int index) {
     return {art.left - px(6), art.top - px(6), art.right + px(6), art.bottom + px(49)};
 }
 
+// The list repaints an item's picture and the first lines of its name when its state changes; the card reaches further.
+void repaintCard(const State& state, int index) {
+    if (const RECT card = cardOf(state, index); !IsRectEmpty(&card)) InvalidateRect(state.grid, &card, FALSE);
+}
+
 void reveal(State& state, int index) {
     const RECT card = cardOf(state, index);
     if (IsRectEmpty(&card) || state.page <= 0) return;
@@ -556,8 +561,11 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
                 accept(*state, ListView_GetNextItem(state->grid, -1, LVNI_SELECTED));
                 return 0;
             }
+            if (header->code == NM_SETFOCUS || header->code == NM_KILLFOCUS)
+                repaintCard(*state, ListView_GetNextItem(state->grid, -1, LVNI_FOCUSED));
             if (header->code == LVN_ITEMCHANGED) {
                 const auto& change = *reinterpret_cast<const NMLISTVIEW*>(lparam);
+                if (change.uChanged & LVIF_STATE) repaintCard(*state, change.iItem);
                 if ((change.uChanged & LVIF_STATE) && (change.uNewState & ~change.uOldState & LVIS_FOCUSED) && !state->clicking) reveal(*state, change.iItem);
                 if ((change.uChanged & LVIF_STATE) && ((change.uOldState ^ change.uNewState) & LVIS_SELECTED)) {
                     // A click waits with the description until it cannot become a double click.

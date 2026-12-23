@@ -176,7 +176,7 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
         return true;
     }
     if (message == WM_TIMER && wparam == sweepDetailTimer) {
-        if (sweepPlot_ && sweepPlot_->detailChanged()) InvalidateRect(window_, nullptr, FALSE);
+        if (sweepPlot_ && (sweepPlot_->pollSelection() || sweepPlot_->detailChanged())) InvalidateRect(window_, nullptr, FALSE);
         if (!sweepMode() || !sweepPlot_ || !sweepPlot_->detailPending()) {
             KillTimer(window_, sweepDetailTimer);
             InvalidateRect(window_, nullptr, FALSE);
@@ -187,16 +187,18 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
     if (!currentPlot) return false;
     auto& plot = *currentPlot;
     const bool wasVolume = plot.volumeShown();
+    // Ctrl is auto-adhere: Select point for as long as it is held, its line snapping to the marks (SweepPlotAdhere.cpp).
+    if (message == WM_MOUSEMOVE || message == WM_KEYDOWN || message == WM_KEYUP || message == WM_LBUTTONDOWN)
+        if (plot.setAdhere((GetKeyState(VK_CONTROL) & 0x8000) != 0)) InvalidateRect(window_, nullptr, FALSE);
     const POINT point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     bool redraw = false;
     switch (message) {
     case WM_MOUSEWHEEL: {
         hoverSweepTooltip(0);
         POINT local = point; ScreenToClient(window_, &local);
-        // About the cursor: both axes; Ctrl the parameter only; Alt the value only.
+        // About the cursor: both axes; Ctrl the value only; Shift the parameter only.
         const auto keys = GET_KEYSTATE_WPARAM(wparam);
-        redraw = plot.wheel(local, GET_WHEEL_DELTA_WPARAM(wparam), (keys & MK_CONTROL) != 0,
-                            (gesture::modifiers() & gesture::kAlt) != 0);
+        redraw = plot.wheel(local, GET_WHEEL_DELTA_WPARAM(wparam), (keys & MK_SHIFT) != 0, (keys & MK_CONTROL) != 0);
         // The sweep owns these bounds. The generic panel zoom also hits the toolbar
         // and would apply ranges computed from a different coordinate transform.
         break;
@@ -204,8 +206,9 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
     case WM_LBUTTONDOWN:
         hoverSweepTooltip(0);
         SetFocus(window_);
-        redraw = plot.pointerDown(point, (wparam & MK_CONTROL) != 0);
+        redraw = plot.pointerDown(point, (wparam & MK_CONTROL) != 0, (wparam & MK_SHIFT) != 0);   // Shift zooms to a box
         if (plot.dragging()) SetCapture(window_);
+        gesture::show(plot.pointer(point));   // the hand closes
         break;
     case WM_MOUSEMOVE: {
         TRACKMOUSEEVENT tracking{sizeof(tracking), TME_LEAVE, window_, 0};
@@ -216,6 +219,7 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
         hoverSweepTooltip(plot.dragging() || hit == sweepTools_.end() ? 0 : std::distance(sweepTools_.begin(), hit) + 1);
         redraw = plot.pointerMove(point);
         gesture::show(plot.pointer(point));
+        if (plot.selection().busy()) SetTimer(window_, sweepDetailTimer, USER_TIMER_MINIMUM, nullptr);   // it says when it is ready
         break;
     }
     case WM_RBUTTONDOWN:
@@ -228,6 +232,7 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
         const bool wasSweepDrag = plot.sweepDragActive();
         redraw = plot.pointerUp(point);
         if (GetCapture() == window_) ReleaseCapture();
+        gesture::show(plot.pointer(point));
         if (auto selection = plot.takeSweepSelection()) {
             sweepSelection_ = std::move(selection);
             PostMessageW(GetParent(window_), kSweepRangeSelectedMessage, 0, 0);
@@ -241,8 +246,16 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
         if (plot.dragging()) SetCapture(window_);
         break;
     case WM_XBUTTONDOWN: if (GET_XBUTTON_WPARAM(wparam) != XBUTTON1) return false; redraw = plot.back(); break;
+    case WM_KEYUP:
+        if (wparam != VK_CONTROL && wparam != VK_SHIFT) return false;
+        redraw = true;
+        break;
+    case WM_KILLFOCUS:
+        if (plot.setAdhere(false)) InvalidateRect(window_, nullptr, FALSE);
+        return false;
     case WM_KEYDOWN:
-        if (plot.toolbarKey(wparam)) redraw = true;
+        if (wparam == VK_CONTROL || wparam == VK_SHIFT) redraw = true;
+        else if (plot.toolbarKey(wparam)) redraw = true;
         else if (wparam == VK_BACK) redraw = plot.back();
         else if (wparam == VK_HOME) redraw = plot.reset();
         else if (wparam == 'S') redraw = plot.toggleSweepSelection();
@@ -267,6 +280,12 @@ bool PlotCanvas::sweepInput(UINT message, WPARAM wparam, LPARAM lparam) {
     }
     if (wasVolume != plot.volumeShown())
         PostMessageW(GetParent(window_), kSweepBoardLayoutMessage, 0, 0);
+    if (plot.takePointSelectionClosed()) {
+        sweepPointSelection_.reset();
+        PostMessageW(GetParent(window_), kSweepPointClosedMessage, 0, 0);
+    }
+    if (plot.takeLyapunovBackfill()) PostMessageW(GetParent(window_), kSweepLyapunovMessage, 0, 0);
+    if (plot.takeConsolidateRequest()) PostMessageW(GetParent(window_), kSweepConsolidateMessage, 0, 0);
     if (plot.takeCurveSearchRequest()) PostMessageW(GetParent(window_), kSweepFindCurvesMessage, 0, 0);
     if (redraw) InvalidateRect(window_, nullptr, FALSE); // coalesce input; never synchronously paint each mouse message
     return true;

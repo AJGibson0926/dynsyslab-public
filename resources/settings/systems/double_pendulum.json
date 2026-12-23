@@ -1,0 +1,64 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "double_pendulum",
+  "parameters": {
+    "damping1_n_m_s": 0.01,
+    "damping2_n_m_s": 0.01,
+    "gravity_m_s2": 9.80665,
+    "length1_m": 1,
+    "length2_m": 1,
+    "mass1_kg": 1,
+    "mass2_kg": 1
+  },
+  "initial_state": [0.5, 0, 0.7, 0],
+  "presets": [
+    {
+      "key": "equal_arm_demo",
+      "description": "Equal-arm demonstration",
+      "parameters": {
+        "damping1_n_m_s": 0.01,
+        "damping2_n_m_s": 0.01,
+        "gravity_m_s2": 9.80665,
+        "length1_m": 1,
+        "length2_m": 1,
+        "mass1_kg": 1,
+        "mass2_kg": 1
+      },
+      "initial_state": [0.5, 0, 0.7, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 0.5, "phase_radians": 0},
+      "reference": "Standard educational double-pendulum baseline."
+    },
+    {
+      "key": "classic_chaotic_release",
+      "description": "Classic chaotic release",
+      "parameters": {
+        "damping1_n_m_s": 0.001,
+        "damping2_n_m_s": 0.001,
+        "gravity_m_s2": 9.80665,
+        "length1_m": 1,
+        "length2_m": 1,
+        "mass1_kg": 1,
+        "mass2_kg": 1
+      },
+      "initial_state": [2.1, 0, 1.2, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 0.5, "phase_radians": 0},
+      "reference": "Finite damping is retained for numerical regularity."
+    },
+    {
+      "key": "unequal_lab_rig",
+      "description": "Unequal laboratory rig",
+      "parameters": {
+        "damping1_n_m_s": 0.015,
+        "damping2_n_m_s": 0.02,
+        "gravity_m_s2": 9.80665,
+        "length1_m": 0.75,
+        "length2_m": 1.1,
+        "mass1_kg": 0.8,
+        "mass2_kg": 1.2
+      },
+      "initial_state": [0.9, 0, -0.6, 0.2],
+      "driver": {"amplitude": 0.15, "frequency_hz": 0.8, "phase_radians": 0},
+      "reference": "Driver torque is applied at the first joint."
+    }
+  ]
+}

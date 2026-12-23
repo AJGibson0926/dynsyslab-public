@@ -33,3 +33,66 @@ data-packs/rpe-echo-klqe-klqr-failure-figures-2026-11-23/** export-ignore
 data-packs/rpe-echo-klqe-shadow-startup-2026-11-23/** export-ignore
 # Data packs are hashed byte for byte: never convert their line endings on checkout.
 data-packs/** -text
+
+# Private-only: scripts of research in progress (studies, proofs under way, papers). Nothing of the suite uses them.
+tools/ap_flips/** export-ignore
+tools/c1_flip_table.py export-ignore
+tools/checks/** export-ignore
+tools/doc/** export-ignore
+tools/figures/** export-ignore
+tools/flip_resonances/** export-ignore
+tools/henon_like/** export-ignore
+tools/hr/** export-ignore
+tools/kappa_hp/** export-ignore
+tools/lean/** export-ignore
+tools/ndim/** export-ignore
+tools/param_operator/** export-ignore
+tools/planar_quant/** export-ignore
+tools/two_koopman/** export-ignore
+docs/architecture/HR_PROFILE_TOOLS.md export-ignore
+tools/jobs/ap_flips.json export-ignore
+tools/jobs/build_paper.json export-ignore
+tools/jobs/c1_flip_table.json export-ignore
+tools/jobs/checks.json export-ignore
+tools/jobs/figures.json export-ignore
+tools/jobs/flip_resonances.json export-ignore
+tools/jobs/henon_like.json export-ignore
+tools/jobs/hr_*.json export-ignore
+tools/jobs/inner_flip_spectra.json export-ignore
+tools/jobs/kappa_*.json export-ignore
+tools/jobs/lean_*.json export-ignore
+tools/jobs/multiplier_collapse.json export-ignore
+tools/jobs/ndim_*.json export-ignore
+tools/jobs/param_operator.json export-ignore
+tools/jobs/planar_quant.json export-ignore
+tools/jobs/two_koopman_unimodal.json export-ignore
+tools/jobs/weighted_transfer.json export-ignore
+
+# Private-only: write-ups and jobs of theory not published yet. The code that computes them is public.
+docs/architecture/CERTIFICATE_COVER.md export-ignore
+docs/architecture/CLASS_M_LANDING.md export-ignore
+docs/architecture/COMPLEX_PERIOD_MAP.md export-ignore
+docs/architecture/CRITICALITY_LADDER.md export-ignore
+docs/architecture/FAMILY_CERTIFICATE.md export-ignore
+docs/architecture/FORWARD_CHART_CERTIFICATE.md export-ignore
+docs/architecture/GLOBAL_CONNECTION.md export-ignore
+docs/architecture/HR_CONSTANTS.md export-ignore
+docs/architecture/HYPOTHESIS_CHECKS.md export-ignore
+docs/architecture/MORSE_SMALE_CERTIFICATE.md export-ignore
+docs/architecture/OUTER_COVER.md export-ignore
+docs/architecture/PLANAR_BOX.md export-ignore
+docs/architecture/QUOTIENT_SPECTRUM.md export-ignore
+docs/architecture/RK_ENCLOSURE.md export-ignore
+docs/architecture/SPECTRAL_ENTRY.md export-ignore
+docs/architecture/UNIVERSAL_SPECTRUM.md export-ignore
+tools/jobs/README.md export-ignore
+examples/native/experiments/duffing-entry/** export-ignore
+examples/native/experiments/family-certificate-design/** export-ignore
+examples/native/experiments/family-certificate-level5/certificate.json export-ignore
+examples/native/experiments/family-certificate-level5/recorded-normalization.json export-ignore
+examples/native/experiments/hypothesis-checks/** export-ignore
+examples/native/experiments/pendulum-atlas/crossed-form.json export-ignore
+# These were public before such results went into them: an export keeps the published text (tools/build/export-public.sh).
+docs/architecture/CASCADE_CERTIFICATE.md public-text=published
+docs/architecture/COVERING_RELATIONS.md public-text=published
+docs/architecture/MAP_RENORMALIZATION.md public-text=published

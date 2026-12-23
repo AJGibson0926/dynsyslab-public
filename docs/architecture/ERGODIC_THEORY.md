@@ -4,7 +4,9 @@
 [INTERVAL_MAPS.md](INTERVAL_MAPS.md) and of any scalar orbit series. Three analytic queries expose these tools, and the
 Viewer draws their results. Where a quantity is known exactly (`IntervalMap::facts`), each result carries the exact
 value beside the computed one. The ergodic partition of flows and sweeps is a separate tool, in
-[ERGODIC_PARTITION.md](ERGODIC_PARTITION.md).
+[ERGODIC_PARTITION.md](ERGODIC_PARTITION.md). Spectra of the transfer operator on an explicitly chosen function space
+(analytic, C^k, Sobolev, anisotropic), Ruelle-Pollicott resonances and 2-D Ulam are in
+[TRANSFER_OPERATORS.md](TRANSFER_OPERATORS.md).
 
 ## The tools
 

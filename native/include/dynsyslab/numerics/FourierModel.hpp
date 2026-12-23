@@ -7,27 +7,13 @@
 // high modes a truncation drops go into the error ball. (Analogue of Taylor models, Makino & Berz 2003, Int. J. Pure Appl.
 // Math. 4:379; Fourier-space rigorous numerics as in Hungria, Lessard & Mireles James 2016, Math. Comp. 85:1427, and van den
 // Berg & Lessard 2015, Notices AMS 62:1057.)
+#include <dynsyslab/numerics/ComplexInterval.hpp>   // CInterval
 #include <dynsyslab/numerics/Interval.hpp>
 
 #include <complex>
 #include <vector>
 
 namespace dynsyslab::numerics {
-
-struct CInterval {
-    Interval re{}, im{};
-    CInterval() = default;
-    CInterval(Interval r, Interval i = Interval(0)) : re(r), im(i) {}   // NOLINT: a real interval is a complex one
-    [[nodiscard]] double magUpper() const;    // an upper bound of |z| over the box
-    [[nodiscard]] std::complex<double> mid() const { return {re.mid(), im.mid()}; }
-};
-CInterval operator+(const CInterval& a, const CInterval& b);
-CInterval operator-(const CInterval& a, const CInterval& b);
-CInterval operator-(const CInterval& a);
-CInterval operator*(const CInterval& a, const CInterval& b);
-CInterval operator/(const CInterval& a, const CInterval& b);
-CInterval conj(const CInterval& a);
-CInterval& operator+=(CInterval& a, const CInterval& b);
 
 // Upper bound of x + y, x * y, ... for nonnegative doubles (rounded up).
 double addUp(double x, double y);

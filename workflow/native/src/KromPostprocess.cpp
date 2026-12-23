@@ -1,4 +1,5 @@
 #include "SampledDomain.hpp"
+#include "JobDefaults.hpp"
 #include "TimeSeriesSource.hpp"
 #include "PostprocessInternal.hpp"
 #include <dynsyslab/core/LongPath.hpp>
@@ -37,7 +38,7 @@ std::vector<std::size_t> ruleIndices(const json::Value& rule,
     const auto wanted = static_cast<std::size_t>(countValue);
     const bool continuous = parent.spectrum().hasContinuousRates();
     const auto spectrum = continuous ? parent.spectrum().continuousRates() : parent.spectrum().values();
-    const double tolerance = rule.at("imaginary_tolerance").number(1e-9);
+    const double tolerance = rule.at("imaginary_tolerance").number(jobDefault("krom-postprocess.imaginary_tolerance"));
     auto partner = [&](std::size_t mode) -> std::optional<std::size_t> {
         for (std::size_t other = 0; other < spectrum.size(); ++other)
             if (other != mode && std::abs(spectrum[other] - std::conj(spectrum[mode]))
@@ -89,8 +90,8 @@ std::vector<std::size_t> observableEnergyIndices(const json::Value& rule,
     const auto rms = dynsyslab::core::eigenfunctionRms(values, modes);
     const double maxReal = rule.at("max_real_part").number(0.0);
     const bool excludeConstant = rule.at("exclude_constant").boolean(false);
-    const double constantTolerance = rule.at("constant_tolerance").number(1e-6);
-    const double imagTolerance = rule.at("imaginary_tolerance").number(1e-9);
+    const double constantTolerance = rule.at("constant_tolerance").number(jobDefault("krom-postprocess.constant_tolerance"));
+    const double imagTolerance = rule.at("imaginary_tolerance").number(jobDefault("krom-postprocess.imaginary_tolerance"));
     auto allowed = [&](std::size_t j) {
         return rates[j].real() <= maxReal && !(excludeConstant && std::abs(rates[j]) < constantTolerance);
     };
@@ -116,7 +117,7 @@ std::vector<std::size_t> observableEnergyIndices(const json::Value& rule,
         std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return weight[a] > weight[b]; });
         double total = 0; for (double w : weight) total += w;
         if (!(total > 0)) continue;
-        const double threshold = o < thresholds.size() ? thresholds[o].number() : rule.at("threshold").number(0.99);
+        const double threshold = o < thresholds.size() ? thresholds[o].number() : rule.at("threshold").number(jobDefault("krom-postprocess.threshold"));
         const double capValue = o < caps.size() ? caps[o].number() : rule.at("cap").number(double(modes));
         double cumulative = 0; std::size_t taken = 0;
         for (const auto j : order) {
@@ -173,7 +174,7 @@ json::Value::Array refitReconstructions(dynsyslab::core::KoopmanModel& reduced, 
     if (stateRows != samples)
         throw std::invalid_argument("refit_reconstructions: training states and eigenfunction values are not aligned");
     const bool intercept = refit.at("intercept").boolean(true);
-    const double ridge = refit.at("ridge").number(1e-10);
+    const double ridge = refit.at("ridge").number(jobDefault("krom-postprocess.ridge"));
     // Centered design (intercept) or raw design.
     std::vector<Complex> mean(k, 0.0), Z(samples * k);
     for (std::size_t i = 0; i < samples; ++i)
@@ -300,7 +301,7 @@ std::vector<std::size_t> principalIndices(const json::Value& rule, const dynsysl
     if (parent.contains("mode_consistency") && parent.at("mode_consistency").shape.at(0) == modes) {
         const auto residuals = parent.at("mode_consistency").doubles();
         auto sorted = residuals; std::sort(sorted.begin(), sorted.end());
-        const double floor = sorted[std::min(modes - 1, 2 * n)], limit = std::max(rule.at("max_residual").number(0.3), floor);
+        const double floor = sorted[std::min(modes - 1, 2 * n)], limit = std::max(rule.at("max_residual").number(jobDefault("krom-postprocess.max_residual")), floor);
         for (std::size_t j = 0; j < modes; ++j) allowed[j] = residuals[j] <= limit;
     }
     std::vector<std::vector<double>> basis; std::vector<std::size_t> result;
@@ -492,7 +493,7 @@ std::filesystem::path runKromExtraction(
     auto reduced=members.empty()?parent.extract(indices):dynsyslab::core::extractWithProducts(parent,indices,members);
     const auto refitReport=refitReconstructions(reduced,settings.at("refit_reconstructions"),parent,parentArchive,indices);
     const auto directory=kindFolder(root, dynsyslab::core::object_kind::krom);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path=unusedArchivePath(directory,source.stem().u8string()+"__krom-extract__"+timestamp());
     auto inherited=inheritedSourceModes(parentArchive,reduced,indices);
     for(std::size_t k=indices.size();k<indices.size()+members.size();++k)inherited.push_back(reduced.spectrum().modeId(k));

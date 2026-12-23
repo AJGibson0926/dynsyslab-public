@@ -66,9 +66,18 @@ bool Workbench::checkTray() {
     if (!wait() || (tray.diagram().empty() == tray.canvas().hasPayload())) return fail("the bifurcation tab");
     saveBackgroundSnapshot(L"solver-tray-no-diagram.png");
     for (const auto& [system, source] : dsl::bifurcationDiagrams(arguments_.backend.archiveRoot)) {
-        tray.show(system, {});
-        if (!wait() || tray.diagram() != source || !tray.canvas().hasPayload()) return fail("the system's bifurcation diagram");
+        dynsyslab::core::SystemConfiguration shown;
+        shown.identifier = system;
+        tray.show(shown, {});
+        if (!wait() || tray.diagram().empty() || !tray.canvas().hasPayload()) return fail("the system's bifurcation diagram");
         saveBackgroundSnapshot(L"solver-tray-diagram.png");
+        // Back and forth: each tab keeps its own plot, whatever the other one is still loading.
+        for (int turn = 0; turn < 2; ++turn) {
+            tray.select(SystemTray::Tab::preview);
+            if (!wait() || !tray.canvas().hasPayload()) return fail("the preview after the bifurcation tab");
+            tray.select(SystemTray::Tab::bifurcations);
+            if (!tray.canvas().hasPayload()) return fail("the diagram after the preview tab");
+        }
         break;
     }
     tray.select(SystemTray::Tab::preview);
@@ -110,7 +119,10 @@ bool Workbench::checkSolveInViewer(const std::filesystem::path& source) {
     settle();
     saveBackgroundSnapshot(L"viewer-solve-observables.png");
     for (const auto& diagram : dsl::bifurcationDiagrams(arguments_.backend.archiveRoot)) {   // as "Open in Viewer" does
+        // A new Viewer opens on the diagram at once: the launch request names it, so no default figure is built first.
+        viewer_.reset();
         showInViewer(diagram.second);
+        if (!viewer_ || viewer_->shownSource() != diagram.second) throw std::runtime_error("Open in Viewer did not start on the diagram");
         settle();
         saveBackgroundSnapshot(L"viewer-diagram.png");
         break;

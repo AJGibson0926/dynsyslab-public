@@ -1,4 +1,5 @@
 #include "KromTrajectoryAudit.hpp"
+#include "JobDefaults.hpp"
 #include <cmath>
 #include <algorithm>
 #include <dynsyslab/core/Archive.hpp>
@@ -135,7 +136,7 @@ core::json::Value evaluateKromAuditQuery(const core::json::Value &request) {
         numbers(request.at("training_action")),
         numbers(request.at("validation_features")),
         numbers(request.at("validation_action")), std::size_t(n),
-        std::size_t(m), request.at("tolerance").number(1e-10));
+        std::size_t(m), request.at("tolerance").number(jobDefault("krom-audit.tolerance")));
     out["coefficients"] = array(fit.coefficients);
     out["predictors"] = double(fit.predictors);
     out["outputs"] = double(fit.outputs);
@@ -181,15 +182,15 @@ core::json::Value evaluateKromAuditQuery(const core::json::Value &request) {
     o.measurement = request.at("measurement").string();
     o.controlMap = request.at("input_map").string("constant");
     o.holdingInput = request.at("holding_input").number(0);
-    const double count = request.at("frequency_points").number(1200);
+    const double count = request.at("frequency_points").number(jobDefault("krom-audit.frequency_points"));
     if (!std::isfinite(count) || count < 100 || count > 100000 ||
         std::floor(count) != count)
       throw std::invalid_argument("Invalid frequency point count");
     o.frequencyPoints = std::size_t(count);
-    o.statePenalty = request.at("Q").number(5000);
-    o.inputPenalty = request.at("R").number(.01);
+    o.statePenalty = request.at("Q").number(jobDefault("krom-audit.Q"));
+    o.inputPenalty = request.at("R").number(jobDefault("krom-audit.R"));
     o.processCovariance = request.at("W").number(1);
-    o.measurementCovariance = request.at("V").number(1e-4);
+    o.measurementCovariance = request.at("V").number(jobDefault("krom-audit.V"));
     auto a = analyzeKromLocalControl(model, o);
     out["surrogate"] = structure(a.surrogate);
     out["physical"] = structure(a.physical);

@@ -13,6 +13,10 @@
 // the number of samples behind it and by how much it has been magnified. The weight falls to zero as the column fills,
 // so a settled frame depends on nothing but the samples: each counted once, with no approximation beyond the half-pixel
 // bins along the value axis.
+//
+// A pan along the parameter changes no column, only its place: the columns still in the raster are moved with all their
+// samples, and only those that come in are drawn. A pan along the value axis reads the columns again for the rows that come
+// in; the rows already drawn keep their picture meanwhile.
 #include "SweepLod.hpp"
 #include <atomic>
 #include <chrono>
@@ -74,12 +78,14 @@ private:
     bool advance(std::size_t column, std::uint32_t target, Brush&, Clock::time_point deadline, const std::function<bool()>& cancelled);
     void paint(std::size_t column, Brush&);
     void adopt();
+    void carry(const SweepProjection& before, std::vector<Column>& columns);
     float* accumulator(std::size_t column) { return sums_.data() + column * 4 * (std::size_t(projection_.height) + 2); }
 
     bool remember_, background_;
     std::shared_ptr<const SweepLodData> data_;
     std::shared_ptr<const std::vector<SweepOrbitEntry>> orbits_;
     SweepProjection projection_;
+    int marginX_{}, marginY_{};            // drawn beyond the view: after it, and not counted
     std::size_t mode_{};
     std::vector<std::array<float, 4>> palette_;
     std::vector<Column> columns_;

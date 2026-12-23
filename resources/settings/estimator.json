@@ -1,0 +1,12 @@
+{
+  "schema": "dynsyslab.settings/v1",
+  "about": "What the estimator form starts with. docs/architecture/SETTINGS.md",
+  "klqe": {
+    "about": "The covariances follow the published echo runs (data-packs/rpe-echo-klqe-*). process_covariance_measured is for a K-ROM whose coordinates are computed from measurements.",
+    "process_covariance": 1,
+    "process_covariance_measured": 1e4,
+    "measurement_covariance": 1e-4,
+    "initial_estimate": "zero",
+    "require_detectable": true
+  }
+}

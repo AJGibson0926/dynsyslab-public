@@ -13,6 +13,7 @@
 // observable, the weighted means m_g(t) = <g, L^t rho_0> for t = 0..periods: correlations of the transfer operator L of
 // the period map, whose exponential rates are its Ruelle-Pollicott resonances (Gaspard 1998, ch. 5).
 #include <dynsyslab/core/StroboscopicEnsemble.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
 
 #include <algorithm>
@@ -52,12 +53,12 @@ json::Value evaluateEnsembleRelaxationQuery(const json::Value& request) {
     const std::size_t n = systems.front()->descriptor().stateDimension;
 
     c::EnsembleSettings settings;
-    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(64));
+    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(jobDefault("ensemble-relaxation.steps_per_period")));
     for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
     if (!request.at("noise").isNull()) settings.noise = numbers(request.at("noise"), "noise");
     settings.seed = std::uint64_t(request.at("seed").number(1));
     const auto centre = numbers(request.at("centre"), "centre");
-    const auto periods = std::size_t(request.at("periods").number(100));
+    const auto periods = std::size_t(request.at("periods").number(jobDefault("ensemble-relaxation.periods")));
     if (periods > 1000000) throw std::invalid_argument("ensemble_relaxation: at most 1e6 periods");
 
     std::vector<std::vector<double>> starts;

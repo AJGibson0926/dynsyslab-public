@@ -30,7 +30,7 @@ CLI, the welcome document and the quickstart command.
 
 New installations store data under `Documents\DynSysLab\archives`, and every CLI command uses
 that folder by default, wherever it is run from (`doctor` reports the folder and where the
-setting came from). Existing archive settings are preserved. `-DataRoot C:\MyScience\DynSysLab`
+setting came from). Existing archive settings are preserved. Keep the folder's own path below about 230 characters. `-DataRoot C:\MyScience\DynSysLab`
 chooses a different data workspace; `-InstallRoot` chooses the application location. The
 installer does not delete scientific data. Verified downloads are retained in the temporary
 directory reported at completion.

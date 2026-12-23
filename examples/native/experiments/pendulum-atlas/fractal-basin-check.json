@@ -1,0 +1,218 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "experiment",
+ "label": "pendulum-fractal-basin-check-1.8-2.70",
+ "description": "Check of the fractal-basin and horseshoe claim for theta'' + 1.8 theta' + 2.25 sin theta = 2.25 * 2.70 cos t (docs/architecture/PARAMETER_ATLAS.md). State 2026-12-20: four period-1 orbits (two sinks, two saddles); no periodic orbits of period 2-12 in the census; uncertainty exponent 0.98 +- 0.07 (a smooth boundary); the horseshoe search finds no full shift in the one-dimensional model, so there is no horseshoe to certify here.",
+ "reuse_identical_stages": true,
+ "stages": [
+  {
+   "id": "period_one",
+   "job": {
+    "kind": "analytic",
+    "query": {
+     "schema": "dynsyslab.analytic-query/v1",
+     "operation": "forced_orbit",
+     "system": {
+      "name": "nonlinear_pendulum",
+      "parameters": {
+       "length_m": 1,
+       "mass_kg": 1,
+       "gravity_m_s2": 2.25,
+       "damping_n_m_s": 1.8
+      },
+      "driver": {
+       "amplitude": 6.075,
+       "frequency_hz": 0.15915494309189535,
+       "phase_radians": 0
+      }
+     },
+     "period": 1,
+     "angle_components": [
+      0
+     ],
+     "steps_per_period": 256,
+     "seed_grid": {
+      "x": [
+       -3.1,
+       3.1,
+       25
+      ],
+      "y": [
+       -4,
+       4,
+       25
+      ]
+     }
+    },
+    "outputs": {
+     "orbits": "orbits"
+    }
+   }
+  },
+  {
+   "id": "census",
+   "job": {
+    "kind": "analytic",
+    "query": {
+     "schema": "dynsyslab.analytic-query/v1",
+     "operation": "periodic_orbit_census",
+     "system": {
+      "name": "nonlinear_pendulum",
+      "parameters": {
+       "length_m": 1,
+       "mass_kg": 1,
+       "gravity_m_s2": 2.25,
+       "damping_n_m_s": 1.8
+      },
+      "driver": {
+       "amplitude": 6.075,
+       "frequency_hz": 0.15915494309189535,
+       "phase_radians": 0
+      }
+     },
+     "angle_components": [
+      0
+     ],
+     "taylor_order": 12,
+     "steps_per_period": 24,
+     "max_period": 12,
+     "low": [
+      -3.14159,
+      -6
+     ],
+     "high": [
+      3.14159,
+      6
+     ],
+     "grid": 50,
+     "include_orbits": true,
+     "threads": 2
+    },
+    "outputs": {
+     "rows": "rows"
+    }
+   }
+  },
+  {
+   "id": "uncertainty",
+   "job": {
+    "kind": "analytic",
+    "query": {
+     "schema": "dynsyslab.analytic-query/v1",
+     "operation": "basin_uncertainty",
+     "system": {
+      "name": "nonlinear_pendulum",
+      "parameters": {
+       "length_m": 1,
+       "mass_kg": 1,
+       "gravity_m_s2": 2.25,
+       "damping_n_m_s": 1.8
+      },
+      "driver": {
+       "amplitude": 6.075,
+       "frequency_hz": 0.15915494309189535,
+       "phase_radians": 0
+      }
+     },
+     "angle_components": [
+      0
+     ],
+     "taylor_order": 12,
+     "steps_per_period": 24,
+     "starts": [
+      [
+       1.85,
+       1.41
+      ],
+      [
+       1.27,
+       1.75
+      ],
+      [
+       0,
+       0
+      ],
+      [
+       3,
+       0
+      ],
+      [
+       -1,
+       3
+      ]
+     ],
+     "census": {
+      "settle": 2000,
+      "max_period": 8
+     },
+     "samples": 6000,
+     "shifts": [
+      0.01,
+      0.003,
+      0.001,
+      0.0003,
+      0.0001,
+      3e-05,
+      1e-05,
+      3e-06,
+      1e-06,
+      3e-07,
+      1e-07
+     ],
+     "component": 0,
+     "low": [
+      -3.14159,
+      -4
+     ],
+     "high": [
+      3.14159,
+      4
+     ],
+     "entry": {
+      "radius": 0.02,
+      "max_periods": 3000,
+      "hold": 3
+     },
+     "threads": 2
+    },
+    "outputs": {
+     "rows": "rows"
+    }
+   }
+  },
+  {
+   "id": "horseshoe",
+   "job": {
+    "kind": "analytic",
+    "query": {
+     "schema": "dynsyslab.analytic-query/v1",
+     "operation": "horseshoe",
+     "map": {
+      "kind": "pendulum",
+      "gamma": [
+       2.7,
+       2.7
+      ],
+      "beta": [
+       1.8,
+       1.8
+      ],
+      "period": 1
+     },
+     "saddle": [
+      -1.022382057029687,
+      3.428746892023166
+     ],
+     "search": {
+      "max_iterate": 12,
+      "samples": 4000,
+      "max_arc_length": 80
+     }
+    },
+    "outputs": {
+     "cells": "cells"
+    }
+   }
+  }
+ ]
+}

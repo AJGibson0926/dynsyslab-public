@@ -1,7 +1,7 @@
 #pragma once
 // Editable points of a state space: one square Viewer plot for every pair of axes, side by side. Dragging a point moves it in
 // every plot (with Shift held it catches on a grid line or crossing within a few pixels, PlotGrid.hpp), a click adds one, the
-// wheel zooms (Ctrl: x only, Alt: y only), dragging the background pans and a double click restores a plot's range.
+// wheel zooms (Ctrl: y only, Alt: x only), dragging the background pans and a double click restores a plot's range.
 //
 // Shift gives the wheel to the selected points, as on every plot (PlotGestures.hpp): Shift spreads or concentrates them, with
 // Ctrl in x only, with Alt in y only, with both it turns them. Ctrl and a drag work on all of them at once (PointGroup.hpp):

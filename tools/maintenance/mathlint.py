@@ -12,7 +12,7 @@ written out in docs/WRITING_MATH.md. In short:
    contains one of \\ ^ { } = < > | ! + or a subscript like x_1, with no plain word of four letters outside braces and
    commands; at most 60 characters; no space just inside a delimiter; not ending in an operator, (, { or ,.
    Rejected: $DR(g)$, $Rf$, $K(u,v)$, $2$, $1/2$, $0.4498$. Kept: $R$, $W^u$, $\\mathrm{D}R(g)$, $Rf{}$, $c=2$.
-5. Conservative extras: no letter or digit glued to a delimiter,
+5. Conservative extras: no letter, digit, hyphen or quotation mark glued to a delimiter,
    no * inside inline math (Markdown emphasis; use \\ast), no | inside inline math in a table (use \\vert).
 6. No control characters. A script that writes LaTeX through a non-raw string turns \\a, \\b, \\f, \\v into them
    (\\ast became BEL + "st").
@@ -30,6 +30,7 @@ OP = r'(?: ?[-+*/:] ?|, )'
 TERM = rf'(?:{NUM}|\({NUM}(?:{OP}{NUM})*\))'
 ARITH = re.compile(rf'^{TERM}(?:(?:{OP}|(?=\()){TERM})*$', re.I)
 WORD = re.compile(r'(?<![\\A-Za-z])[A-Za-z]{4}')
+GLUE = set('-"“”‘‐‑')  # rule 17 of docs/WRITING_MATH.md: shown raw when glued outside a $
 
 
 def outside_braces(body):
@@ -157,7 +158,8 @@ def lint_inline(segment):
         raw = m.group(1)
         eaten = sorted({c for c in re.findall(r'\\([!-/:-@\[-`{-~ ])', raw) if c not in '\\'})
         if eaten and not re.search(r'\\\\', raw):
-            problems.append(f'escape eaten by Markdown (\\{" \\".join(eaten)}): ${raw[:50]}$')
+            escapes = ' '.join('\\' + c for c in eaten)
+            problems.append(f'escape eaten by Markdown ({escapes}): ${raw[:50]}$')
         if '*' in raw:
             problems.append(f'* in inline math pairs as emphasis; use \\ast: ${raw[:50]}$')
     text = unescape(segment)
@@ -180,6 +182,8 @@ def lint_inline(segment):
         after = text[close + 1] if close + 1 < len(text) else ' '
         if not why and (after.isalnum() or before.isalnum()):
             why = 'a letter or digit is glued to a delimiter'
+        if not why and (before in GLUE or after in GLUE):
+            why = 'a hyphen or quotation mark is glued to a delimiter (write "period $2^n$", not "period-$2^n$")'
         if why:
             # In the app the closing $ now opens the next candidate, so the rest of the text node may show raw.
             # Report this span and go on as if it were fixed, to list the independent problems.

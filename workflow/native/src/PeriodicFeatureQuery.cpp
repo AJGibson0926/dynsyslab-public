@@ -1,4 +1,5 @@
 #include <dynsyslab/core/PeriodicFeatureIdentification.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/core/Json.hpp>
 #include <cmath>
@@ -16,7 +17,7 @@ J evaluatePeriodicFeatureQuery(const J& q,const math::PeriodicAtlas& atlas){
     for(double c:numbers(f.at("channels"))){if(c<0||c!=std::floor(c)||c>1000000)throw std::invalid_argument("Invalid feature channel");map.channels.push_back(std::size_t(c));}
     map.timeOffsets=numbers(f.at("time_offsets"));map.outputs=integer(f.at("outputs"));
     map.coefficients=numbers(f.at("coefficients"));map.noiseStandardDeviations=numbers(q.at("noise_standard_deviations"));
-    map.whiten=q.at("whiten").boolean(true);map.relativeTolerance=q.at("relative_tolerance").number(1e-10);
+    map.whiten=q.at("whiten").boolean(true);map.relativeTolerance=q.at("relative_tolerance").number(jobDefault("periodic-feature.relative_tolerance"));
     core::PeriodicFeatureIdentificationOptions options;
     if(!q.at("table_samples").isNull())options.tableSamples=integer(q.at("table_samples"));
     if(!q.at("phase_seeds").isNull())options.phaseSeeds=integer(q.at("phase_seeds"));
@@ -24,9 +25,9 @@ J evaluatePeriodicFeatureQuery(const J& q,const math::PeriodicAtlas& atlas){
     if(!q.at("parameter_subdivisions").isNull())options.parameterSubdivisions=integer(q.at("parameter_subdivisions"));
     const auto& opt=q.at("optimization");
     if(!opt.at("maximum_iterations").isNull())options.optimization.maximumIterations=integer(opt.at("maximum_iterations"));
-    options.optimization.finiteDifferenceStep=opt.at("finite_difference_step").number(1e-5);
-    options.optimization.stepTolerance=opt.at("step_tolerance").number(1e-9);
-    options.optimization.gradientTolerance=opt.at("gradient_tolerance").number(1e-8);
+    options.optimization.finiteDifferenceStep=opt.at("finite_difference_step").number(jobDefault("periodic-feature.finite_difference_step"));
+    options.optimization.stepTolerance=opt.at("step_tolerance").number(jobDefault("periodic-feature.step_tolerance"));
+    options.optimization.gradientTolerance=opt.at("gradient_tolerance").number(jobDefault("periodic-feature.gradient_tolerance"));
     const auto time=q.at("forecast_times").isNull()?std::vector<double>{}:numbers(q.at("forecast_times"));
     const auto result=core::identifyPeriodicHistoryFeatures(atlas,map,numbers(q.at("histories")),time,options);A rows;
     for(const auto& e:result.estimates)rows.emplace_back(O{{"parameters",values(e.fit.parameters)},

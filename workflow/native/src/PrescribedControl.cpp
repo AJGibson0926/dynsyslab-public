@@ -1,4 +1,5 @@
 #include "PrescribedControl.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/workflow/Waveform.hpp>
 
@@ -155,7 +156,7 @@ PrescribedControl randomPulse(const json::Value& settings,
     else if (explicitModel) duration = settings.at("model_pulse_duration").number();
     else {
         duration = settings.at("pulse_duration").number(
-            settings.at("interval").number(0.1));
+            settings.at("interval").number(jobDefault("prescribed-control.interval")));
         physicalDuration = scaling.physicalTimeAvailable;
     }
     if (physicalDuration) duration = scaling.modelTime(duration);

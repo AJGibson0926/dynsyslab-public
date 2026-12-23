@@ -3,6 +3,7 @@
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "SweepPlot.hpp"
 #include "PlotStateDomain.hpp"
+#include "Plot3DDrawing.hpp"
 
 #include <windowsx.h>
 
@@ -125,7 +126,16 @@ void PlotCanvas::pointerDown(POINT point, unsigned modifiers, int button) {
                 cameras3D_[cameraSlot(hit.figureIndex)] = camera.state();
                 rasterCache_.reset(); InvalidateRect(window_, nullptr, FALSE); return;
             }
-            if (button == 0 && modifiers == 0 && figure.interaction.empty()) {
+            if (button == 0 && modifiers == 0 && figure.trajectoryTorus && figure.trajectoryTorus->sections) {
+                const Plot3DCamera camera(cameras3D_[cameraSlot(hit.figureIndex)]);
+                if (torusPlaneHit(figure, camera, viewport, point.x, point.y)) {   // a drag of the section plane turns it
+                    dragMode_ = DragMode::torusSection; draggedFigure_ = hit.figureIndex;
+                    dragStartTransform_ = hit.transform; hoverProbe_.reset();
+                    SetCapture(window_); turnTorusSection(point); return;
+                }
+            }
+            const bool torus = figure.trajectoryTorus && figure.trajectoryTorus->sections;
+            if (button == 0 && modifiers == 0 && figure.interaction.empty() && !torus) {
                 const auto pinned = pinnedProbes_.find(hit.figureIndex);
                 if (pinned != pinnedProbes_.end()
                     && std::hypot(pinned->second.pixelX - point.x,
@@ -145,14 +155,16 @@ void PlotCanvas::pointerDown(POINT point, unsigned modifiers, int button) {
                     InvalidateRect(window_, nullptr, FALSE); SetCapture(window_); return;
                 }
             }
-            // A drag pans; with Ctrl it turns the view (PlotGestures.hpp). Alt alone zooms.
-            const bool ctrl = (modifiers & gesture::kControl) != 0;
+            // A drag pans; with Ctrl it turns the view (PlotGestures.hpp). Alt alone zooms. A sweep point's torus is there to be
+            // looked at from all sides: a drag turns it, and Shift pans.
+            const bool shift = (modifiers & gesture::kShift) != 0;
+            const bool ctrl = (modifiers & gesture::kControl) != 0 || (torus && !shift);
             dragMode_ = button == 1 ? DragMode::pan3d
                 : button == 2 || ((modifiers & gesture::kAlt) && !ctrl) ? DragMode::zoom3d
                 : ctrl ? DragMode::orbit3d : DragMode::pan3d;
             draggedFigure_ = hit.figureIndex; dragOrigin_ = point;
             dragStartCamera3D_ = cameras3D_[cameraSlot(hit.figureIndex)];
-            dragConstrain3D_ = (modifiers & gesture::kShift) != 0;
+            dragConstrain3D_ = shift;
             hoverProbe_.reset(); SetCapture(window_); return;
         }
         const auto pinned = pinnedProbes_.find(hit.figureIndex);
@@ -234,7 +246,8 @@ void PlotCanvas::pointerMove(POINT point) {
                 active3DFigure_ = hit.figureIndex;
                 if (changed) { rasterCache_.reset(); InvalidateRect(window_, nullptr, FALSE); }
                 std::optional<CanvasProbe> candidate;
-                if (control == Plot3DControl::none && payload_->figures[hit.figureIndex].interaction.empty()) {
+                if (control == Plot3DControl::none && payload_->figures[hit.figureIndex].interaction.empty()
+                    && !(payload_->figures[hit.figureIndex].trajectoryTorus && payload_->figures[hit.figureIndex].trajectoryTorus->sections)) {
                     const Plot3DCamera camera(cameras3D_[cameraSlot(hit.figureIndex)]);
                     const auto probe = nearestPlot3DProbe(payload_->figures[hit.figureIndex],
                         camera, viewport, point.x, point.y, 9.0);
@@ -249,6 +262,11 @@ void PlotCanvas::pointerMove(POINT point) {
                 if (probeChanged) { hoverProbe_ = candidate; InvalidateRect(window_, nullptr, FALSE); }
                 if (control != Plot3DControl::none) { SetCursor(LoadCursorW(nullptr, IDC_HAND)); return; }
                 if (setPointer(point)) return;
+                if (const auto& hovered3D = payload_->figures[hit.figureIndex]; hovered3D.trajectoryTorus && hovered3D.trajectoryTorus->sections) {
+                    // A drag turns the section plane through the drive phase, or the torus; with Shift it pans.
+                    gesture::show(gesture::modifiers() & gesture::kShift ? gesture::Pointer::move : gesture::Pointer::turn);
+                    return;
+                }
                 if (candidate) SetCursor(LoadCursorW(nullptr, IDC_ARROW));
                 else gesture::show(gesture::Pointer::move);
                 return;

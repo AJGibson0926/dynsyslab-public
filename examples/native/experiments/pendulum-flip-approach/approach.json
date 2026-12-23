@@ -1,0 +1,116 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "experiment",
+ "label": "pendulum-flip-approach",
+ "description": "Replaces the period-1 orbit scan of research/koopman-renormalization/flip-resonances/pendulum/pend.py (function orbit). Driven pendulum theta'' + 0.75 theta' + 2.25 sin theta = 2.25 gamma cos t: the period-1 orbit by Newton on the period map and its Floquet multipliers (analytic operation cycle_fields) at drive levels gamma below the first flip gamma_1 = 1.0663728624556152 (flip_cascade, 256 steps per period). The slow multiplier tends to -1 as gamma -> gamma_1. The ensemble transport and matrix-pencil fits of pend.py are not part of this job. Floquet theory: Floquet 1883; Newton-shooting for periodic orbits: Keller 1968.",
+ "reuse_identical_stages": true,
+ "parameters": {
+  "steps_per_period": 64,
+  "orbit_guess": [
+   10.2316132501444,
+   1.2526032124106992
+  ]
+ },
+ "stages": [
+  {
+   "id": "approach",
+   "sweep": {
+    "variables": {
+     "drive": [
+      {
+       "gamma": 1.0563728625,
+       "amplitude": 2.376838940625
+      },
+      {
+       "gamma": 1.0633728625,
+       "amplitude": 2.392588940625
+      },
+      {
+       "gamma": 1.0635628625,
+       "amplitude": 2.393016440625
+      },
+      {
+       "gamma": 1.0643728625,
+       "amplitude": 2.394838940625
+      },
+      {
+       "gamma": 1.0649728625,
+       "amplitude": 2.3961889406249997
+      },
+      {
+       "gamma": 1.0653728625,
+       "amplitude": 2.397088940625
+      },
+      {
+       "gamma": 1.0660728625,
+       "amplitude": 2.398663940625
+      },
+      {
+       "gamma": 1.0662728625,
+       "amplitude": 2.399113940625
+      }
+     ]
+    },
+    "stages": [
+     {
+      "id": "orbit",
+      "job": {
+       "kind": "analytic",
+       "on_error": "record",
+       "query": {
+        "operation": "cycle_fields",
+        "system": {
+         "name": "nonlinear_pendulum",
+         "parameters": {
+          "length_m": 1,
+          "mass_kg": 1,
+          "gravity_m_s2": 2.25,
+          "damping_n_m_s": 0.75
+         },
+         "driver": {
+          "amplitude": "${sweep.drive.amplitude}",
+          "frequency_hz": 0.15915494309189535,
+          "phase_radians": 0
+         }
+        },
+        "orbit_guess": "${params.orbit_guess}",
+        "period": 1,
+        "angle_components": [
+         0
+        ],
+        "steps_per_period": "${params.steps_per_period}",
+        "grid": {
+         "x": [
+          10.2316132501444,
+          10.2326132501444,
+          2
+         ],
+         "y": [
+          1.2526032124106992,
+          1.2536032124106993,
+          2
+         ]
+        },
+        "max_periods": 1,
+        "capture_radius": 1e-12
+       },
+       "outputs": {
+        "slow_multiplier": "slow_multiplier",
+        "fast_multiplier": "fast_multiplier",
+        "theta": "orbit.0.0",
+        "theta_dot": "orbit.0.1"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "multipliers",
+   "table": {
+    "sweep": "approach",
+    "stage": "orbit"
+   }
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+{"tool":"remote_probe","cmd":["py","-3.12","tools/remote_probe.py"],"args":"(none)","purpose":"Prints the Python version and the numpy, scipy, matplotlib, mpmath and sympy versions of the machine that runs it (readiness check of a remote worker)","runtime":"seconds","remote_ok":true}

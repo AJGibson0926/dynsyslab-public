@@ -14,6 +14,7 @@
 //   dynsyslab.resolvent-plot/v1: finite normal spectrum, plotted at two scales on the complex plane.
 //   dynsyslab.interval-map-orbit/v1, interval-map-diagram/v1, invariant-density/v1: one-dimensional maps and their
 //       ergodic theory (IntervalMapPayload.cpp).
+//   dynsyslab.transfer-operator/v1: transfer-operator spectra on chosen function spaces (TransferOperatorPayload.cpp).
 #include "dynsyslab_viewer/Model.hpp"
 
 #include <dynsyslab/core/Json.hpp>
@@ -31,6 +32,8 @@ namespace dsl {
                                            const std::string& source = {});
 // Resolve a sweep's registered model without inferring it from the job label.
 std::map<std::string, std::string> sweepSystemsBySettings(const std::filesystem::path& root);
+// The system parameters each settings group of the sweep catalogue holds fixed.
+std::map<std::string, std::map<std::string, double>> sweepParametersBySettings(const std::filesystem::path& root);
 std::string sweepSystemIdentifier(const dynsyslab::core::json::Value& status, const std::filesystem::path& source,
     const std::map<std::string, std::string>* systems = nullptr);
 // Adds a document or selects its existing system entry. Returns its index, or -1 if unsupported.

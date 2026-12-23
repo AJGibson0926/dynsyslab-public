@@ -21,13 +21,15 @@ inline double addUp(double a, double b) { return up(a + b); }
 inline double mulUp(double a, double b) { return up(a * b); }
 
 // f(w) = sum_{n<=degree} a_n w^n + E,  ||E||_rho <= err (E arbitrary in the space, low orders included).
-struct Ball {
+template <class M> struct BallT {
+    using Interval = IntervalT<M>;
     std::vector<Interval> a;
     double err{0};
-    Ball() = default;
-    explicit Ball(std::size_t length) : a(length, Interval(0)) {}
-    static Ball constant(Interval x, std::size_t length) { Ball b(length); b.a[0] = x; return b; }
+    BallT() = default;
+    explicit BallT(std::size_t length) : a(length, Interval(0)) {}
+    static BallT constant(Interval x, std::size_t length) { BallT b(length); b.a[0] = x; return b; }
 };
+using Ball = BallT<DD>;
 
 // sup over n >= k of C(n,k) x^(n-k), x = r/rho < 1: bounds the k-th Taylor coefficient E^(k)/k! of a function of norm
 // 1 at any point of modulus <= r, times rho^k.
@@ -55,7 +57,9 @@ inline double binomialSup(int k, double x) {
     return best;
 }
 
-struct Disk {
+template <class M> struct DiskT {
+    using Interval = IntervalT<M>;
+    using Ball = BallT<M>;
     double rho{1.5};
     std::size_t length{25};   // degree + 1
 
@@ -89,14 +93,34 @@ struct Disk {
         return r;
     }
     [[nodiscard]] Ball mul(const Ball& f, const Ball& g) const {
-        Ball r(std::min(length, f.a.size() + g.a.size() - 1));
-        double dropped = 0;
-        for (std::size_t i = 0; i < f.a.size(); ++i)
-            for (std::size_t j = 0; j < g.a.size(); ++j) {
-                const Interval p = f.a[i] * g.a[j];
-                if (i + j < r.a.size()) r.a[i + j] += p;
-                else dropped = addUp(dropped, mulUp(p.mag(), weight(i + j)));
+        // Each coefficient of the product is a dot product s = sum_i f_i g_{k-i} of n terms. With |f_i| <= F_i, radii p_i (and
+        // G, q for g), its distance from the exact one is at most sum (F_i q_j + p_i G_j + p_i q_j) + (n + 2) eps (1 + 2 eps)^n
+        // sum F_i G_j, by eps |ab| per product and eps (|s| + |t|) per sum (Higham 2002, sec. 3.1; Rump 1999, sec. 4). The sums of
+        // nonnegative doubles below lose at most a factor (1 - 2^-53)^(n + 4), which `inflate` covers for n < 2^20.
+        const std::size_t nf = f.a.size(), ng = g.a.size(), all = nf + ng - 1;
+        Ball r(std::min(length, all));
+        std::vector<double> size(2 * (nf + ng));
+        double *F = size.data(), *p = F + nf, *G = p + nf, *q = G + ng;
+        for (std::size_t i = 0; i < nf; ++i) { F[i] = Interval::Tr::absUp(f.a[i].m); p[i] = f.a[i].r; }
+        for (std::size_t j = 0; j < ng; ++j) { G[j] = Interval::Tr::absUp(g.a[j].m); q[j] = g.a[j].r; }
+        double dropped = 0, w = weight(r.a.size());
+        for (std::size_t k = 0; k < all; ++k) {
+            const std::size_t first = k + 1 > ng ? k + 1 - ng : 0, last = std::min(k + 1, nf);
+            const double n = double(last - first), inflate = 1 + (n + 16) * 2.220446049250313e-16;
+            double spread = 0, mass = 0;
+            for (std::size_t i = first; i < last; ++i) {
+                spread += F[i] * q[k - i] + p[i] * (G[k - i] + q[k - i]);
+                mass += F[i] * G[k - i];
             }
+            if (k >= r.a.size()) {   // only its size is wanted
+                dropped = addUp(dropped, mulUp(up((spread + mass) * inflate + dd_bound::kTiny), w));
+                w = mulUp(w, rho);
+                continue;
+            }
+            M sum(0.0);
+            for (std::size_t i = first; i < last; ++i) if (F[i] != 0 && G[k - i] != 0) sum = sum + f.a[i].m * g.a[k - i].m;
+            r.a[k] = Interval(std::move(sum), up((spread + 2 * (n + 2) * Interval::Tr::eps * mass) * inflate + dd_bound::kTiny));
+        }
         // (P+E)(Q+F) = PQ + PF + EQ + EF: bounded by ||f|| err_g + err_f ||g||.
         if (f.err > 0 || g.err > 0) r.err = addUp(mulUp(norm(f), g.err), mulUp(f.err, norm(g)));
         r.err = addUp(r.err, dropped);
@@ -107,14 +131,14 @@ struct Disk {
         if (!(w0.mag() <= rho)) throw std::domain_error("certify: evaluation outside the disk");
         Interval s = f.a.back();
         for (std::size_t i = f.a.size() - 1; i-- > 0;) s = s * w0 + f.a[i];
-        return s + Interval(DD(0), f.err);
+        return s + Interval(M(0), f.err);
     }
     // f'(w0), |w0| < rho: the polynomial part exactly, the ball by binomialSup.
     [[nodiscard]] Interval evalDerivative(const Ball& f, Interval w0) const {
         Interval s = Interval(0);
         for (std::size_t i = f.a.size() - 1; i >= 1; --i) s = s * w0 + f.a[i] * Interval(double(i));
         const double e = f.err * binomialSup(1, w0.mag() / rho) / rho;
-        return s + Interval(DD(0), up(e));
+        return s + Interval(M(0), up(e));
     }
     // f o q for ||q|| < rho: Horner on the polynomial part; ||E o q|| <= sum |e_n| ||q||^n <= err.
     [[nodiscard]] Ball compose(const Ball& f, const Ball& q) const {
@@ -135,6 +159,11 @@ struct Disk {
     }
     // f / (w + c0) for a function with f(-c0) = 0, 0 <= c0 < rho: synthetic division of the polynomial part, and
     // ||(E - E(-c0)) / (w + c0)|| <= ||E|| / (rho - c0).
+    // Why the remainder r = p(-c0) of the division of the polynomial part p needs no term of its own: f = p + E vanishes
+    // at -c0, so r = -E(-c0), and f / (w + c0) = q + (r + E) / (w + c0) = q + (E - E(-c0)) / (w + c0). Termwise,
+    // (w^n - (-c0)^n) / (w + c0) = sum_{k<n} (-c0)^(n-1-k) w^k has norm sum_{k<n} c0^(n-1-k) rho^k <= rho^n / (rho - c0),
+    // so the last term has norm at most ||E|| / (rho - c0). The bound is sharp: E = w^n attains it as n grows (gate
+    // dynsyslab_planar_box_tests, "divideByRoot").
     [[nodiscard]] Ball divideByRoot(const Ball& f, double c0) const {
         if (!(c0 >= 0 && c0 < rho)) throw std::domain_error("certify: root outside the disk");
         Ball q(std::max<std::size_t>(1, f.a.size() - 1));
@@ -148,5 +177,6 @@ struct Disk {
         return q;
     }
 };
+using Disk = DiskT<DD>;
 
 }  // namespace dynsyslab::core::certify

@@ -1,4 +1,5 @@
 #include <dynsyslab/workflow/KromTrainingPlan.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
@@ -77,7 +78,7 @@ json::Value designKromTrainingPlan(const json::Value& request) {
         for (const auto& name : names)
             requirements.emplace_back(json::Value::Object{{"name", name},
                 {"target", json::Value::Object{{"kind", "rpe_canonical"}, {"name", name}}},
-                {"probes", request.at("probes_per_target").number(33)}});
+                {"probes", request.at("probes_per_target").number(jobDefault("krom-training-plan.probes_per_target"))}});
     }
     core::AxisAlignedStateDomain required{{}, {}, coordinates};
     std::vector<double> anchors;
@@ -102,7 +103,7 @@ json::Value designKromTrainingPlan(const json::Value& request) {
         const auto envelope = controlTargetEnvelope(target, n, start, stop);
         include(required, envelope.lower, envelope.upper);
         const auto evaluate = resolveControlTarget(target, n);
-        const auto count = static_cast<std::size_t>(item.at("probes").number(33));
+        const auto count = static_cast<std::size_t>(item.at("probes").number(jobDefault("krom-training-plan.probes")));
         if (count < 5) throw std::invalid_argument("a target requirement needs at least five probes");
         for (std::size_t k = 0; k < count; ++k) {
             const double t = start + (stop - start) * double(k) / double(count);
@@ -117,7 +118,7 @@ json::Value designKromTrainingPlan(const json::Value& request) {
     if (required.minimum.empty()) throw std::invalid_argument("a training plan needs at least one requirement");
     core::StateDomainExpansionOptions options;
     for (const auto& v : request.at("points_per_axis").array()) options.pointsPerAxis.push_back(static_cast<std::size_t>(v.number()));
-    options.marginFraction = request.at("margin_fraction").number(0.1);
+    options.marginFraction = request.at("margin_fraction").number(jobDefault("krom-training-plan.margin_fraction"));
     options.anchors = anchors; options.anchorCount = anchorCount;
     const auto plan = core::planStateDomainExpansion(current, required, options);
     std::vector<double> positive = numbers(request.at("positive_axes"));
@@ -141,8 +142,8 @@ json::Value designKromTrainingPlan(const json::Value& request) {
         {"label", request.at("label").string("krom-training-expansion")},
         {"system", json::Value::Object{{"name", system.identifier}, {"preset", system.preset},
                                        {"parameters", request.at("system").at("parameters")}}},
-        {"time", json::Value::Object{{"start", 0.0}, {"stop", time.at("stop").number(25.0)},
-                                     {"output_step", time.at("output_step").number(0.001)}, {"coordinate_system", "automatic"}}},
+        {"time", json::Value::Object{{"start", 0.0}, {"stop", time.at("stop").number(jobDefault("krom-training-plan.stop"))},
+                                     {"output_step", time.at("output_step").number(jobDefault("krom-training-plan.output_step"))}, {"coordinate_system", "automatic"}}},
         {"initial_conditions", json::Value::Object{{"mode", "explicit"}, {"count", double(plan.initialConditionCount)},
             {"clusters", 1.0}, {"seed", 0.0}, {"values", json::Value(std::move(initial))}, {"ranges", json::Value::Array{}}}},
         {"controller", json::Value::Object{{"kind", "none"}, {"settings", json::Value::Object{}}}},

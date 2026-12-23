@@ -41,6 +41,16 @@ bash tools/streams/remove.sh <name>     # after landing: delete worktree, build 
   holds 10 GB in `%LOCALAPPDATA%\Mozilla\sccache`; `build.sh` logs the hit rate.
   sccache cannot cache a compile that uses a precompiled header, so `new.sh` configures streams with
   `CMAKE_DISABLE_PRECOMPILE_HEADERS=ON`; the Eigen modules' header only helps a build that never repeats.
+  Stream builds also link for development (`/INCREMENTAL /OPT:NOREF /OPT:NOICF`): relinking `DynSysLab.exe` after a one-file
+  UI edit took 65 s of wall time with the default flags and 22 s with these.
+- **Stale objects after a header change (fixed 2026-12-22, details in `docs/BUILD_SPEED.md`).** Two causes, both in the
+  cache and not in the headers. (1) sccache's direct mode served an object compiled against an older version of a changed
+  header (two different edits of `Model.hpp` both hit). (2) On a hit sccache replays the `/showIncludes` notes of the worktree
+  that first compiled the file, so ninja recorded another worktree's headers as this object's dependencies: an edit here
+  rebuilt nothing. Stream builds now run one sccache server per worktree in preprocessor mode (`sccache_env` in `common.sh`) and
+  compile through `tools/build/dsl_cc_launcher.cpp`, which rewrites the replayed paths to the worktree's own. No
+  `SCCACHE_RECACHE`, no deleting objects. `bash tools/build/deps-check.sh NAME` counts the foreign dependencies of a build;
+  `--repair` reconfigures an old build with the launcher and rebuilds it once from the cache.
 - **Small fixes.** `reuse.sh NEW OLD` starts NEW in finished stream OLD's worktree and build directory
   (OLD must be clean and merged into main; its branch is deleted). Only what changed since OLD's build
   recompiles. Never reuse a worktree another session is still using.
@@ -70,6 +80,44 @@ bash tools/streams/remove.sh <name>     # after landing: delete worktree, build 
 - **Research runs:** make them queue jobs where the pipeline allows. Otherwise run them in the
   background and record their PIDs in FINDINGS.md.
 - **Pausing:** suspend runs rather than kill them (`NtSuspendProcess` / `NtResumeProcess`).
+
+## 3a. Token-saving tools (read their one-line output, never the logs)
+- `tools/streams/jobs.sh submit NAME [options] -- CMD...` starts CMD at BelowNormal (never High) and records it in
+  `research/_jobs/NAME.json` of the main checkout, so every worktree shares one slot count. `jobs.sh status` prints one line
+  per job; `jobs.sh wait NAME` blocks and prints only the job's `SUMMARY`/`PASS`/`FAIL`/`RESULT` line (run it with
+  `run_in_background` so the harness notifies; do not poll); `jobs.sh kill NAME` ends the job's whole process tree.
+  Options, all before the `--`:
+  - `--queue`: wait for free slots instead of refusing. The limit is 6 slots (`JOBS_MAX` or `--max N` change it).
+  - `--threads N`: the job counts as N slots (default 1); the runner never starts a job whose slots would exceed the limit.
+  - `--timeout SECONDS`: kill the process tree after that wall time; exit code 124 and a `TIMEOUT` line in `NAME.err`.
+  - `--progress FILE`: a file the job appends one JSON object per line to (for instance `{"stage":"cover","fraction":0.4}`).
+    `status` shows the last line as `[hb stage=cover fraction=0.4]`; a missing, empty or malformed file is tolerated.
+  - `--output FILE` and `--resume`: a repeated submit of NAME is skipped (`resumed ...`) when the last run exited 0 and the
+    output exists (`FILE`, else `NAME.out`); a missing output or a non-zero exit reruns.
+  - `--cache-key FILE...`: result cache. The key is the SHA-256 of the command line, the working directory and the content
+    of every named file; a hit restores `NAME.out` and `--output` without running anything (the record says `cached`).
+    Entries are stored only for exit 0, in `research/_jobs/cache/`; delete a key's files to force a rerun.
+  The `cpu` column is the CPU seconds of the whole process tree (sampled every second for the first minute, every 10 s after
+  that, children that already exited kept), live while the job runs. A child that lives under one second between samples is
+  missed. `bash tools/streams/jobs-selftest.sh` checks all of this in a scratch directory (about 3 minutes).
+- **Relaying a job to the other PC** (docs/architecture/REMOTE_JOBS.md): `jobs.sh submit NAME --remote --input F... --expect R --timeout S
+  -- OPERATION ARGS...` runs an allowlisted `dynsyslab-cli` operation (`analytic`, `mathematics`, ... or `tool:NAME` for an approved
+  tool spec) on the worker PC at BelowNormal and brings `R`, `NAME.out` and `NAME.err` back; `--remote-ok` relays only when all
+  local slots are taken and the worker has free ones; `--host NAME` pins a host. `status`, `wait`, `kill` and the heartbeat work
+  as for local jobs (state `remote:leased@HOST`; remote jobs do not count against the 6 local slots). Needs `DYNSYSLAB_CLI`
+  and a coordinator (`DYNSYSLAB_COORDINATOR`). The job is identified by a hash of its work, so resubmitting is free.
+  `bash tools/streams/jobs-remote-selftest.sh CLI` runs a loopback coordinator and worker and checks it end to end.
+- `tools/streams/digest.sh` shows the same status lines, heartbeats included.
+- Certified fixed points are cached inside every process (`certify/FixedPointCache.hpp`): the first
+  `certifyFixedPoint(setup)` of a run computes, later calls with the same setup return the stored value; threads asking for
+  the same setup at once compute once. To share results between runs and tests, set
+  `DYNSYSLAB_FIXED_POINT_CACHE=research/_cache/fixed-point` (git-ignored; one text file per key, bitwise exact; bump
+  `kFixedPointCacheVersion` when the algorithm changes).
+- `tools/streams/test-merge.sh BRANCH REGEX` merges, fast-forwards the `mergefix` worktree, touches sources that include
+  changed headers (with `SCCACHE_RECACHE=1`), builds, tests, prints `PASS n/n` or failing names, and pushes `origin main`
+  only on PASS. `--no-merge` tests the current main.
+- `tools/streams/digest.sh` is the one-screen state: worktrees ahead of main, jobs, Lean, disk, top CPU.
+- Agent briefs ask for a 10-line report (verdict, numbers, files, next step); detail goes in the stream's note file.
 
 ## 4. Coordinating
 - **Briefs.** Give each stream this document, its worktree name, its targets, its CPU budget and its

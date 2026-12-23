@@ -137,6 +137,7 @@ while ($true) {
             $arguments = @('queue','worker','--coordinator',$server.AbsoluteUri.TrimEnd('/'),
                 '--token-file',$config.token_file,'--scratch',$config.scratch)
             if ($config.workers) { $arguments += @('--workers',[string]$config.workers) }
+            if ($config.repo) { $arguments += @('--repo',[string]$config.repo) }
             $worker = Start-QuietCli $desired $arguments
             $workerCli = $desired
             Write-Status "Started verified worker build $desiredDigest"

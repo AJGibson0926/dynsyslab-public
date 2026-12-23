@@ -9,7 +9,9 @@
 #include <dynsyslab/numerics/Interval.hpp>
 
 #include <cmath>
+#include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace dynsyslab::core::certify {
 
@@ -22,56 +24,70 @@ inline double up(double x) { return numerics::roundUp(x); }
 inline double absUp(const DD& x) { return up(std::abs(x.hi) + std::abs(x.lo)); }
 }  // namespace dd_bound
 
-struct Interval {
-    DD m{};
-    double r{0};
-    Interval() = default;
-    Interval(double x) : m(x) {}                                      // NOLINT: a point is an interval
-    Interval(DD x, double radius = 0) : m(x), r(radius) {}            // NOLINT
-    Interval(double a, double b) {                                    // the hull of [a, b]
-        m = (DD(a) + DD(b)) * DD(0.5);
-        const double half = dd_bound::absUp((DD(b) - DD(a)) * DD(0.5));
-        r = dd_bound::up(half + dd_bound::kEps * (std::abs(a) + std::abs(b)) + dd_bound::kTiny);
-    }
-    [[nodiscard]] double mid() const { return m.hi + m.lo; }
-    [[nodiscard]] double mag() const { return dd_bound::up(dd_bound::absUp(m) + r); }
-    [[nodiscard]] double lower() const { return numerics::roundDown(numerics::roundDown(m.hi + m.lo) - r); }
-    [[nodiscard]] double upper() const { return numerics::roundUp(numerics::roundUp(m.hi + m.lo) + r); }
-    [[nodiscard]] bool isZero() const { return m.hi == 0 && m.lo == 0 && r == 0; }
-    [[nodiscard]] bool contains(double x) const { return std::abs((m - DD(x)).hi) <= r * (1 - 1e-15); }
-    [[nodiscard]] numerics::Interval toDouble() const { return {lower(), upper()}; }
+// The midpoint type M is a parameter: IntervalT<M> needs the MidTraits<M> below (the rounding bound of one + - * / and a
+// conversion to binary64). Interval = IntervalT<DD> is the type of every existing certificate; IntervalT<WideMid> (256-bit
+// midpoints, certify/WideMid.hpp) reaches 1e-70 where double-double stops near 1e-27 along the composition of the
+// fixed-point map (QUOTIENT_SPECTRUM.md).
+template <class M> struct MidTraits;
+template <> struct MidTraits<DD> {
+    static constexpr double eps = dd_bound::kEps;                       // |fl(a op b) - a op b| <= eps |a op b| (sum: eps (|a|+|b|))
+    static double approx(const DD& x) { return x.hi + x.lo; }          // nearest binary64 (to within one ulp)
+    static double absUp(const DD& x) { return dd_bound::absUp(x); }
+    static double down(const DD& x) { return numerics::roundDown(x.hi + x.lo); }
+    static double up(const DD& x) { return numerics::roundUp(x.hi + x.lo); }
+    static bool isZero(const DD& x) { return x.hi == 0 && x.lo == 0; }
 };
 
-inline Interval operator+(const Interval& a, const Interval& b) {
-    using namespace dd_bound;
-    const DD s = a.m + b.m;
-    return {s, up(up(a.r + b.r) + up(kEps * up(absUp(a.m) + absUp(b.m))) + kTiny)};
-}
-inline Interval operator-(const Interval& a) { return {-a.m, a.r}; }
-inline Interval operator-(const Interval& a, const Interval& b) { return a + (-b); }
-inline Interval operator*(const Interval& a, const Interval& b) {
-    using namespace dd_bound;
-    const DD p = a.m * b.m;
-    const double ma = absUp(a.m), mb = absUp(b.m);
-    double r = up(up(ma * b.r) + up(a.r * mb));
-    r = up(r + up(a.r * b.r));
-    r = up(r + up(kEps * up(ma * mb)) + kTiny);
-    return {p, r};
-}
-inline Interval inverse(const Interval& b) {
-    using namespace dd_bound;
-    const double mb = std::abs(b.m.hi + b.m.lo);
-    const double low = numerics::roundDown(numerics::roundDown(mb * (1 - 1e-15)) - b.r);
-    if (!(low > 0)) throw std::domain_error("certify: division by an interval containing zero");
-    const DD q = DD(1) / b.m;
-    // |1/x - 1/m| <= r / (|m| (|m| - r)); the double-double quotient is within 2^-100 |q| after its correction steps.
-    const double r = up(up(b.r / numerics::roundDown(numerics::roundDown(mb * (1 - 1e-15)) * low)) + up(kEps * absUp(q)) + kTiny);
-    return {q, r};
-}
-inline Interval operator/(const Interval& a, const Interval& b) { return a * inverse(b); }
-inline Interval& operator+=(Interval& a, const Interval& b) { return a = a + b; }
-inline Interval& operator-=(Interval& a, const Interval& b) { return a = a - b; }
-inline Interval& operator*=(Interval& a, const Interval& b) { return a = a * b; }
+template <class M> struct IntervalT {
+    using Tr = MidTraits<M>;
+    M m{};
+    double r{0};
+    IntervalT() = default;
+    IntervalT(double x) : m(x) {}                                      // NOLINT: a point is an interval
+    IntervalT(M x, double radius = 0) : m(std::move(x)), r(radius) {}  // NOLINT
+    IntervalT(double a, double b) {                                    // the hull of [a, b]
+        m = (M(a) + M(b)) * M(0.5);
+        const double half = Tr::absUp((M(b) - M(a)) * M(0.5));
+        r = dd_bound::up(half + Tr::eps * (std::abs(a) + std::abs(b)) + dd_bound::kTiny);
+    }
+    [[nodiscard]] double mid() const { return Tr::approx(m); }
+    [[nodiscard]] double mag() const { return dd_bound::up(Tr::absUp(m) + r); }
+    [[nodiscard]] double lower() const { return numerics::roundDown(Tr::down(m) - r); }
+    [[nodiscard]] double upper() const { return numerics::roundUp(Tr::up(m) + r); }
+    [[nodiscard]] bool isZero() const { return Tr::isZero(m) && r == 0; }
+    [[nodiscard]] bool contains(double x) const { return std::abs(Tr::approx(m - M(x))) <= r * (1 - 1e-15); }
+    [[nodiscard]] numerics::Interval toDouble() const { return {lower(), upper()}; }
+
+    friend IntervalT operator+(const IntervalT& a, const IntervalT& b) {
+        M s = a.m + b.m;
+        const double rad = dd_bound::up(dd_bound::up(a.r + b.r) + dd_bound::up(Tr::eps * dd_bound::up(Tr::absUp(a.m) + Tr::absUp(b.m))) + dd_bound::kTiny);
+        return {std::move(s), rad};
+    }
+    friend IntervalT operator-(const IntervalT& a) { return {-a.m, a.r}; }
+    friend IntervalT operator-(const IntervalT& a, const IntervalT& b) { return a + (-b); }
+    friend IntervalT operator*(const IntervalT& a, const IntervalT& b) {
+        M p = a.m * b.m;
+        const double ma = Tr::absUp(a.m), mb = Tr::absUp(b.m);
+        double r = dd_bound::up(dd_bound::up(ma * b.r) + dd_bound::up(a.r * mb));
+        r = dd_bound::up(r + dd_bound::up(a.r * b.r));
+        r = dd_bound::up(r + dd_bound::up(Tr::eps * dd_bound::up(ma * mb)) + dd_bound::kTiny);
+        return {std::move(p), r};
+    }
+    friend IntervalT inverse(const IntervalT& b) {
+        const double mb = std::abs(Tr::approx(b.m));
+        const double low = numerics::roundDown(numerics::roundDown(mb * (1 - 1e-15)) - b.r);
+        if (!(low > 0)) throw std::domain_error("certify: division by an interval containing zero");
+        M q = M(1) / b.m;
+        // |1/x - 1/m| <= r / (|m| (|m| - r)); the quotient is within eps |q| (double-double: after its correction steps).
+        const double r = dd_bound::up(dd_bound::up(b.r / numerics::roundDown(numerics::roundDown(mb * (1 - 1e-15)) * low)) + dd_bound::up(Tr::eps * Tr::absUp(q)) + dd_bound::kTiny);
+        return {std::move(q), r};
+    }
+    friend IntervalT operator/(const IntervalT& a, const IntervalT& b) { return a * inverse(b); }
+    friend IntervalT& operator+=(IntervalT& a, const IntervalT& b) { return a = a + b; }
+    friend IntervalT& operator-=(IntervalT& a, const IntervalT& b) { return a = a - b; }
+    friend IntervalT& operator*=(IntervalT& a, const IntervalT& b) { return a = a * b; }
+};
+using Interval = IntervalT<DD>;
 
 // mid +- rad in decimal, about 30 digits (for reports; the radius printed is rounded up).
 inline std::string decimal(const Interval& x, int digits = 30) {

@@ -22,7 +22,15 @@ bool domainEncoded(const Trace& trace) {
     return trace.encoding == "domain-color" || trace.encoding == "slice-domain-color" || trace.encoding == "phase";
 }
 bool banded(const Figure& figure) {   // a contoured range: its label runs along the bar, whose ends are pointed
-    return std::any_of(figure.traces.begin(), figure.traces.end(), [](const auto& t) { return t.heatmap && t.colorBands > 1; });
+    return std::any_of(figure.traces.begin(), figure.traces.end(),
+                       [](const auto& t) { return t.heatmap && t.colorBands > 1 && !t.categorical; });
+}
+// Room for the class names of a categorical map beside its bar (about 6.5 pixels a character at the caption size).
+float categoryRoom(const Figure& figure) {
+    std::size_t longest = 0;
+    for (const auto& t : figure.traces)
+        if (t.heatmap && t.categorical) for (const auto& l : t.categoryLabels) longest = std::max(longest, l.size());
+    return std::max(0.0f, 6.5f * float(longest) - (kReserve - 20.0f));
 }
 // The colour of an argument in the map of the figure's phase trace.
 Gdiplus::Color phaseColor(const Figure& figure, double phase) {
@@ -62,7 +70,7 @@ std::optional<PlotColorbar> plotColorbar(const Figure& figure) {
 float plotColorbarReserve(const Figure& figure) {
     // A spectrum keeps the room of its pseudospectrum's banded bar when that is off: the square is the same size either way.
     if (figure.kind == "spectrum") return kReserve + kBeside;
-    return figure.kind != "krom_spectrum" && plotColorbar(figure) ? kReserve + (banded(figure) ? kBeside : 0.0f) : 0.0f;
+    return figure.kind != "krom_spectrum" && plotColorbar(figure) ? kReserve + (banded(figure) ? kBeside : 0.0f) + categoryRoom(figure) : 0.0f;
 }
 float plotColorbarReserveBelow(const Figure& figure) {
     return figure.kind == "krom_spectrum" && plotColorbar(figure) ? 62.0f : 0.0f;
@@ -151,7 +159,7 @@ void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const G
     const auto tick = [&](double fraction, const std::wstring& text) {
         const float y = top + height * float(1.0 - fraction);
         graphics.DrawLine(&outline, x + width, y, x + width + 3 * scale, y);
-        drawMathText(graphics, text, {x + width + 5 * scale, y - 10 * scale, kReserve * scale, 20 * scale},
+        drawMathText(graphics, text, {x + width + 5 * scale, y - 10 * scale, (kReserve + categoryRoom(figure)) * scale, 20 * scale},
                      fonts.caption, theme::plotMuted);
     };
     if (bar->kind == PlotColorbar::Kind::phase) {
@@ -161,7 +169,19 @@ void drawPlotColorbar(Gdiplus::Graphics& graphics, const Figure& figure, const G
             const double v = lower + (upper - lower) * fraction;
             return logScale ? valueScale.inverse(v) : v;
         };
-        if (heat && heat->colorBands > 1) {   // a banded map: a tick on every second band edge, with digits enough to tell them apart
+        if (heat && heat->categorical && heat->colorBands > 0 && upper > lower) {   // class indices: one tick per band centre
+            const int n = heat->colorBands;
+            const int step = !heat->categoryLabels.empty() ? 1 : n > 24 ? 4 : n > 12 ? 2 : 1;
+            for (int b = 0; b < n; b += step) {
+                if (std::size_t(b) < heat->categoryLabels.size() && !heat->categoryLabels[std::size_t(b)].empty()) {
+                    tick((b + 0.5) / n, wide(heat->categoryLabels[std::size_t(b)]));   // plain text: class names are not math
+                    continue;
+                }
+                wchar_t text[16]{};
+                swprintf_s(text, L"%d", int(std::lround(lower + (upper - lower) * b / std::max(1, n - 1))));
+                tick((b + 0.5) / n, text);
+            }
+        } else if (heat && heat->colorBands > 1) {   // a banded map: a tick on every second band edge, with digits enough to tell them apart
             const double step = std::abs(upper - lower) * 2 / heat->colorBands;
             const int decimals = step > 0 ? std::clamp(int(std::ceil(-std::log10(step))) + 1, 0, 6) : 3;
             for (int k = 0; k <= heat->colorBands; k += 2) {

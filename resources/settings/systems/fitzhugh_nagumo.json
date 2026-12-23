@@ -1,0 +1,43 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "fitzhugh_nagumo",
+  "parameters": {"a": 0.7, "b": 0.8, "bias_current": 0, "c": 0.1, "variables": 2, "g": 0, "gam": 0.5},
+  "initial_state": [-1, -0.5, -1],
+  "presets": [
+    {
+      "key": "oscillatory_free",
+      "description": "Free relaxation oscillation (FitzHugh 1961)",
+      "parameters": {"a": 0.7, "b": 0.8, "bias_current": 0.5, "c": 0.08, "variables": 2},
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "FitzHugh, Biophys. J. 1:445 (1961): c = 0.08, bias current 0.5, a limit cycle."
+    },
+    {
+      "key": "excitable_rest",
+      "description": "Excitable rest state",
+      "parameters": {"a": 0.7, "b": 0.8, "bias_current": 0, "c": 0.08, "variables": 2},
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "FitzHugh 1961; Nagumo, Arimoto & Yoshizawa 1962: excitable rest state, no bias."
+    },
+    {
+      "key": "forced_period_doubling",
+      "description": "Periodically forced period-doubling regime (A cos t)",
+      "parameters": {"a": 0.7, "b": 0.8, "bias_current": 0, "c": 0.1, "variables": 2},
+      "driver": {"amplitude": 0.7181, "frequency_hz": 0.15915494309189535, "phase_radians": 0},
+      "reference": "x' = x - x^3/3 - y + A cos t, y' = 0.1 (x + 0.7 - 0.8 y); forced form of Rajasekar & Lakshmanan, Physica D 32:146 (1988). A = 0.7181 is inside the period-doubling cascade of the stroboscopic map; scan A for the flips."
+    },
+    {
+      "key": "three_variable_g03_gam05",
+      "description": "Three variables, g = 0.3, gam = 0.5",
+      "parameters": {"a": 0.7, "b": 0.8, "bias_current": 0, "c": 0.1, "g": 0.3, "gam": 0.5, "variables": 3},
+      "driver": {"amplitude": 0.5, "frequency_hz": 0.15915494309189535, "phase_radians": 0},
+      "reference": "Three-variable FitzHugh-Rinzel-class extension (Rinzel 1987), g = 0.3, gam = 0.5, forced with A cos t; no cascade at g = 0.3."
+    },
+    {
+      "key": "three_variable_g005_gam2",
+      "description": "Three variables, g = 0.05, gam = 2 (flip cascade of the 3-D period map)",
+      "parameters": {"a": 0.7, "b": 0.8, "bias_current": 0, "c": 0.1, "g": 0.05, "gam": 2, "variables": 3},
+      "driver": {"amplitude": 0.6, "frequency_hz": 0.15915494309189535, "phase_radians": 0},
+      "reference": "Three-variable extension, g = 0.05, gam = 2, forced with A cos t; the first flip of the 3-D period map is near A = 0.58."
+    }
+  ]
+}

@@ -339,6 +339,28 @@ comparison on every catalogue system with a shell band.
 `workflow/native/tests/band_projection_tests.cpp` runs the whole comparison on the pendulum as one job
 group: solve, project, pooled mpEDMD, Rigged DMD, both bands on one spectrum, held-out packets.
 
+### Band counter and tower check
+
+Two options of the `koopman-spectral` query check a fit of a map $P$ against the theory of its
+Koopman operator ([core/KoopmanBandCount.hpp](../../native/include/dynsyslab/core/KoopmanBandCount.hpp)):
+
+- `"count_unimodular": true` (or `{"modulus_tolerance":0.01,"residual_tolerance":0.05,"root_tolerance":0.02}`)
+  counts the eigenvalues with $\lvert \lvert \mu \rvert - 1 \rvert$ and the eigenpair residual
+  below the tolerances, and reports whether they form the group of roots of unity of order $n$
+  (`unimodular`: `count`, `roots_of_unity`, `root_defect`, `modes`). On an attractor of $n$ bands
+  permuted cyclically the Koopman operator has exactly these eigenvalues (Mezić 2005;
+  Budišić, Mohr and Mezić 2012), and only fits with small ResDMD residuals are trusted (Colbrook and
+  Townsend 2024), so the count is the number of bands.
+- `"tower_power": p` with `"tower_data"` (pairs $x \mapsto P^p(x)$, the same layout as `data`) fits
+  $P^p$ with the same settings and reports, for every eigenvalue $\mu$ of the fit of $P$ with
+  $\lvert \mu \rvert \ge$ `tower_minimum_modulus` (default 0.02), the distance from $\mu^p$ to the
+  nearest eigenvalue of the fit of $P^p$ (`tower`: `distances`, `maximum_distance`,
+  `eigenvalues_of_power`). Since $K_{P^p} = K_P^p$, the spectral mapping theorem gives
+  $\sigma(K_{P^p}) = \sigma(K_P)^p$.
+
+As an `analytic` experiment stage (`"command":"koopman_spectral"`), `unimodular.count` can be swept
+over a drive parameter and collected in a result table ([EXPERIMENTS.md](EXPERIMENTS.md)).
+
 ## Experiments
 
 The [observable and dictionary guide](OSCILLATOR_OBSERVABLES_DICTIONARIES.md)

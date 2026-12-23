@@ -18,17 +18,10 @@ void add(std::vector<Observable>& out,const char* name,const char* label,const E
         {name,label,"dimensionless","dimensionless",{},false},{e}));
 }
 std::unique_ptr<ODESystem> chain(SystemConfiguration c) {
-    double a=.5;
-    std::vector<double> initial{.2,0};
-    if(c.preset.empty()) c.preset="conservative_chain";
-    if(c.preset=="left_libration") initial={-1.05,.02};
-    else if(c.preset=="right_libration") initial={1.05,.02};
-    else if(c.preset=="exterior_orbit") initial={0,.25};
-    else if(c.preset=="equal_depth_wells") a=1/std::sqrt(3.);
-    else if(c.preset!="conservative_chain") throw std::invalid_argument("Unknown triple-well preset");
-    a=resolvedParameter(c,"inner_saddle",a);
-    const double damping=resolvedParameter(c,"damping",0);
-    const double gain=resolvedParameter(c,"input_gain",1);
+    c.preset=settledPreset(c);
+    const double a=resolvedParameter(c,"inner_saddle");
+    const double damping=resolvedParameter(c,"damping");
+    const double gain=resolvedParameter(c,"input_gain");
     finite(a);finite(damping);finite(gain);
     if(a<=0 || a>=1 || damping<0)
         throw std::invalid_argument("Triple well requires 0<inner_saddle<1 and damping>=0");
@@ -46,7 +39,7 @@ std::unique_ptr<ODESystem> chain(SystemConfiguration c) {
     add(obs,"position_squared","Squared position",q.power(2));
     add(obs,"position_squared_dot","Squared-position rate",2*q*v);
     auto descriptor=descriptorFor("triple_well_duffing");
-    return std::make_unique<FunctionalSystem>(descriptor,c,selectedInitial(c,initial),
+    return std::make_unique<FunctionalSystem>(descriptor,c,selectedInitial(c),
         [=](double,const double* x,double u,double* f) {
             f[0]=x[1]; f[1]=-x[0]*(x[0]*x[0]-b)*(x[0]*x[0]-1)-damping*x[1]+gain*u;
         },
@@ -60,15 +53,8 @@ std::unique_ptr<ODESystem> chain(SystemConfiguration c) {
         std::vector<Expr>{v,force},std::vector<Expr>{Expr::constant(0,2),Expr::constant(gain,2)});
 }
 std::unique_ptr<ODESystem> clover(SystemConfiguration c) {
-    if(c.preset.empty()) c.preset="right_leaf";
-    std::vector<double> initial{.70,.02};
-    if(c.preset=="upper_left_leaf" || c.preset=="lower_left_leaf") {
-        const double angle=(c.preset=="upper_left_leaf"?2:4)*std::acos(-1.)/3;
-        initial={.70*std::cos(angle)-.02*std::sin(angle),.70*std::sin(angle)+.02*std::cos(angle)};
-    } else if(c.preset=="exterior_orbit") initial={1.1,0};
-    else if(c.preset=="separatrix") initial={1,0};
-    else if(c.preset!="right_leaf") throw std::invalid_argument("Unknown clover preset");
-    const double gain=resolvedParameter(c,"input_gain",1);finite(gain);
+    c.preset=settledPreset(c);
+    const double gain=resolvedParameter(c,"input_gain");finite(gain);
     const auto q=Expr::state(2,0),p=Expr::state(2,1),r2=q.power(2)+p.power(2);
     const auto f1=4*q.power(2)*p+4*p.power(3)+6*q*p;
     const auto f2=3*q.power(2)-4*q.power(3)-3*p.power(2)-4*q*p.power(2);
@@ -86,7 +72,7 @@ std::unique_ptr<ODESystem> clover(SystemConfiguration c) {
     add(obs,"hamiltonian_gradient_1","dH/dx_1",-f2);
     add(obs,"hamiltonian_gradient_2","dH/dx_2",f1);
     return std::make_unique<FunctionalSystem>(descriptorFor("three_leaf_hamiltonian_clover"),c,
-        selectedInitial(c,initial),
+        selectedInitial(c),
         [=](double,const double* x,double u,double* f) {
             const double q=x[0],p=x[1];
             f[0]=4*q*q*p+4*p*p*p+6*q*p;

@@ -18,11 +18,14 @@
 #include <dynsyslab/core/DimensionalSystem.hpp>
 #include <dynsyslab/core/ErgodicPartition.hpp>
 #include <dynsyslab/core/OrbitLabels.hpp>
+#include <dynsyslab/core/PeriodMapStatistics.hpp>
+#include <dynsyslab/core/Settings.hpp>
 #include <dynsyslab/core/SweepOrbitLabels.hpp>
 #include <dynsyslab/core/SweepPointIndex.hpp>
 #include <dynsyslab/core/SweepResults.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -40,7 +43,52 @@ using Clock = std::chrono::steady_clock;
 struct Problem {
     std::vector<std::size_t> angles;   // the plotted component when the sweep wraps it
     std::size_t angle{};
+    detail::SweepSettings::LabelExponent exponent;   // campaign.sweep.labels
 };
+
+// The long-time exponent of a chaotic orbit (labels "lyapunov":"period_map"): period_map_lyapunov from the last sample on
+// the Taylor period map of the sweep's system (PeriodMapStatistics.hpp; Benettin et al. 1980). The map integrates the
+// system's expressions with the job's driver; one period is checked against RK4 on the configured system, so a system
+// whose driver enters in other units keeps the RK4 colour (the throw is caught by the caller).
+double periodMapExponent(const json::Value& pointJob, const std::vector<double>& last, double lastTime, const Problem& problem) {
+    if (pointJob.at("time").at("coordinate_system").string("automatic") != "automatic")
+        throw std::invalid_argument("period-map exponent: native coordinates only");
+    auto config = detail::jobSystemConfiguration(pointJob);
+    const auto driven = core::createSystem(config);
+    const auto& d = pointJob.at("system").at("driver");
+    const double frequency = d.at("frequency_hz").number(0.0), pi = 3.14159265358979323846;
+    const core::SinusoidalDriver drive{d.at("amplitude").number(0.0), frequency,
+                                       d.at("phase_radians").number(0.0) + 2 * pi * frequency * lastTime};
+    config.driver = {};
+    const auto system = core::createSystem(config);
+    const auto& e = problem.exponent;
+    const core::TaylorPeriodMap map(*system, drive, {e.taylorOrder, e.stepsPerPeriod, problem.angles});
+    // one period by RK4 on the configured, driven system
+    const std::size_t n = last.size(), steps = 512;
+    const double h = 1 / frequency / double(steps);
+    std::vector<double> x = last, k1(n), k2(n), k3(n), k4(n), y(n);
+    for (std::size_t s = 0; s < steps; ++s) {
+        const double t = lastTime + double(s) * h;
+        driven->rhs(t, x.data(), k1.data());
+        for (std::size_t i = 0; i < n; ++i) y[i] = x[i] + h / 2 * k1[i];
+        driven->rhs(t + h / 2, y.data(), k2.data());
+        for (std::size_t i = 0; i < n; ++i) y[i] = x[i] + h / 2 * k2[i];
+        driven->rhs(t + h / 2, y.data(), k3.data());
+        for (std::size_t i = 0; i < n; ++i) y[i] = x[i] + h * k3[i];
+        driven->rhs(t + h, y.data(), k4.data());
+        for (std::size_t i = 0; i < n; ++i) x[i] += h / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+    }
+    const auto image = map.flow(last, 1);
+    for (std::size_t i = 0; i < n; ++i) {
+        double diff = x[i] - image[i];
+        if (std::find(problem.angles.begin(), problem.angles.end(), i) != problem.angles.end())
+            diff = std::remainder(diff, 2 * pi);
+        if (!(std::abs(diff) <= 1e-6 * (1 + std::abs(x[i])))) throw std::runtime_error("period-map exponent: the driver does not match");
+    }
+    core::PeriodMapLyapunovOptions o;
+    o.transient = e.transient; o.blocks = e.blocks; o.blockLength = e.blockLength;
+    return core::periodMapLyapunov(map, last, o).exponent;
+}
 
 // Labels of one orbit from its samples (count x dimension) and the system at its parameter value.
 core::SweepOrbitLabel labelOrbit(const json::Value& pointJob, const double* samples, std::size_t count,
@@ -48,6 +96,8 @@ core::SweepOrbitLabel labelOrbit(const json::Value& pointJob, const double* samp
     core::SweepOrbitLabel label;
     core::OrbitCycleOptions cycles;
     cycles.angles = problem.angles;
+    cycles.maxPeriod = std::size_t(core::settings::number("sweeps", "labels.longest_period"));
+    cycles.maxBands = std::size_t(core::settings::number("sweeps", "labels.most_bands"));
     const auto structure = core::orbitCycles(samples, count, dimension, cycles);
     label.period = structure.period; label.bands = structure.bands;
     label.centroids = structure.centroids; label.diameter = structure.diameter;
@@ -64,6 +114,10 @@ core::SweepOrbitLabel labelOrbit(const json::Value& pointJob, const double* samp
         label.exponent = dynamics.exponent; label.meanAngle = dynamics.meanAngle;
         label.angleSpan = dynamics.angleSpan; label.winding = dynamics.winding;
         label.mirrorDistance = dynamics.mirrorDistance;
+        if (problem.exponent.periodMap && structure.period == 0) {
+            try { label.exponent = periodMapExponent(pointJob, last, lastTime, problem); }
+            catch (const std::exception&) {}   // keeps the RK4 exponent
+        }
     } catch (const std::exception& error) { label.error = error.what(); }
     return label;
 }
@@ -85,6 +139,7 @@ Problem problemOf(const json::Value& job) {
     const auto settings = detail::sweepSettings(job);
     Problem problem;
     problem.angle = settings.valueComponent;
+    problem.exponent = settings.labelExponent;
     if (settings.wrapPeriod > 0) problem.angles = {settings.valueComponent};
     return problem;
 }
@@ -316,7 +371,28 @@ json::Value labelSweeps(const fs::path& archiveRoot, const std::vector<std::stri
         {"items", json::Value(std::move(items))}};
 }
 
-json::Value writeSweepClock(const fs::path& archiveRoot, const fs::path& source, const std::string& key, double scale) {
+namespace {
+// The problem a clock is for: the sweep's, else the only one the root has. Null for a root without sweeps.
+json::Value clockProblem(const fs::path& root, const std::string& sweep) {
+    core::SweepPointIndex index(root / L"job_manager" / L"state.sqlite");
+    std::string wanted;
+    if (!sweep.empty()) {
+        const auto status = json::load(core::sweepStatusPath(root, resolveSweepId(root, sweep)).wstring());
+        wanted = status.at("sweep").at("settings_key").string();
+    }
+    std::map<std::string, json::Value> problems;
+    for (const auto& group : index.settingsDescriptions())
+        if (wanted.empty() || group.settingsKey == wanted) {
+            auto problem = core::sweepClockProblem(json::parse(group.descriptionJson));
+            problems.emplace(json::dump(problem), std::move(problem));
+        }
+    if (!sweep.empty() && problems.empty()) throw std::invalid_argument("sweep clock: sweep " + sweep + " has no recorded settings");
+    if (problems.size() > 1) throw std::invalid_argument("sweep clock: the archive has sweeps of several systems or parameter values; name one with --sweep");
+    return problems.empty() ? json::Value() : std::move(problems.begin()->second);
+}
+}  // namespace
+
+json::Value writeSweepClock(const fs::path& archiveRoot, const fs::path& source, const std::string& key, double scale, const std::string& sweep) {
     if (!(scale > 0)) throw std::invalid_argument("sweep clock: --scale must be positive");
     const auto document = json::load(fs::absolute(source).wstring());
     // A band_merges report carries its flips, merges and accumulation point ready for the clock.
@@ -347,7 +423,10 @@ json::Value writeSweepClock(const fs::path& archiveRoot, const fs::path& source,
             scaled.push_back(json::Value::Object{{"parameter", fork.at("parameter").number() / scale}, {"from", fork.at("from").number()}, {"to", fork.at("to").number()}});
         clock.at("forks") = json::Value(std::move(scaled));
     }
-    const auto path = core::sweepClockPath(fs::absolute(archiveRoot));
+    const auto root = fs::absolute(archiveRoot);
+    const auto problem = clockProblem(root, sweep);
+    if (!problem.isNull()) clock.at("problem") = problem;
+    const auto path = problem.isNull() ? core::unnamedSweepClockPath(root) : core::sweepClockPath(root, problem);
     fs::create_directories(path.parent_path());
     auto temporary = path; temporary += L".tmp";
     { std::ofstream out(temporary, std::ios::binary | std::ios::trunc); out << json::dump(clock); }

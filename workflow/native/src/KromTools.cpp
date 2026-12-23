@@ -7,7 +7,9 @@
 //   krom_refit             eigenfunction refit at fixed multipliers, gauge alignment and term
 //                          pruning, re-validated (core/EigenfunctionRefit.hpp).
 //   reconstruction_transfer  C of one K-ROM moved to another after per-mode scale alignment.
+#include <dynsyslab/core/LongPath.hpp>
 #include "KromTools.hpp"
+#include "JobDefaults.hpp"
 #include "PostprocessInternal.hpp"
 #include "SampledDomain.hpp"
 #include "TimeSeriesSource.hpp"
@@ -46,7 +48,7 @@ std::filesystem::path publishReport(const std::filesystem::path& root, const std
     record.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const char* objectKind = kind ? kind : c::object_kind::report;
     const auto directory = kindFolder(root, objectKind);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, label + "__" + method + "__" + timestamp());
     stampDataObject(record, objectKind, method, {});
     c::writeNpzAtomicNew(path, record);
@@ -59,7 +61,7 @@ std::filesystem::path publishModel(const std::filesystem::path& root, const std:
     meta["schema"] = "dynsyslab.derived/v1"; meta["method"] = method; meta["label"] = label;
     meta["source_krom"] = parent.generic_u8string();
     const auto directory = kindFolder(root, c::object_kind::krom);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, parent.stem().u8string() + "__" + method + "__" + timestamp());
     c::saveKoopmanModel(path, model, withDataObject(json::dump(json::Value(std::move(meta))), c::object_kind::krom, {parent}));
     return path;
@@ -78,8 +80,8 @@ std::filesystem::path controlErrorCompare(const json::Value& settings, const std
     const auto& grid = settings.at("grid");
     const auto a0 = numbers(grid.at("axis0")), a1 = numbers(grid.at("axis1"));
     if (a0.size() != 2 || a1.size() != 2) throw std::invalid_argument("control_error_compare grid needs axis0 and axis1 [low, high]");
-    const auto columns = static_cast<std::size_t>(grid.at("columns").number(41));
-    const auto rows = static_cast<std::size_t>(grid.at("rows").number(41));
+    const auto columns = static_cast<std::size_t>(grid.at("columns").number(jobDefault("krom-tools.columns")));
+    const auto rows = static_cast<std::size_t>(grid.at("rows").number(jobDefault("krom-tools.rows")));
     const auto fixed = numbers(settings.at("fixed_state"));
     const double floor = settings.at("relative_floor").number(0.0);
     const std::vector<std::string> metrics{"relative_mean", "relative_median", "relative_p95", "relative_maximum",
@@ -214,7 +216,7 @@ std::filesystem::path podGalerkin(const std::vector<std::filesystem::path>& sour
     auto system = c::createSystem(configuration);
     if (system->descriptor().stateDimension != n) throw std::invalid_argument("pod_galerkin snapshots are not states of their system");
     const auto model = c::fitPodGalerkin(snapshots, snapshots.size() / n, n,
-        static_cast<std::size_t>(settings.at("rank").number(0)), settings.at("energy").number(0.999),
+        static_cast<std::size_t>(settings.at("rank").number(0)), settings.at("energy").number(jobDefault("krom-tools.energy")),
         settings.at("reference").string("mean"), *system);
     c::NpzRecord record;
     record.arrays["pod_modes"] = c::NpyArray::fromDoubles({n, model.rank}, model.modes);
@@ -439,7 +441,7 @@ std::filesystem::path reconstructionTransfer(const std::vector<std::filesystem::
     const std::size_t samples = tv.front().size();
     // One donor per target mode: pairs in order of eigenvalue distance, each mode used once and only within
     // rate_tolerance of its size.
-    const double relative = settings.at("rate_tolerance").number(0.1);
+    const double relative = settings.at("rate_tolerance").number(jobDefault("krom-tools.rate_tolerance"));
     std::vector<std::pair<double, std::pair<std::size_t, std::size_t>>> distances;
     for (std::size_t j = 0; j < tm; ++j)
         for (std::size_t k = 0; k < sm; ++k) {

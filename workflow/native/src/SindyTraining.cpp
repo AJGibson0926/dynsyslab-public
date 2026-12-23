@@ -3,6 +3,7 @@
 // generator equation needs only the rate at each state, Kaiser, Kutz & Brunton, Mach. Learn.: Sci.
 // Technol. 2:035023, 2021).
 #include "SindyTraining.hpp"
+#include "JobDefaults.hpp"
 #include "TimeSeriesSource.hpp"
 
 #include <dynsyslab/core/ScientificCompatibility.hpp>
@@ -117,7 +118,7 @@ SindyTraining sindyTraining(const SourceData& source, const json::Value& setting
         }
         // Korda & Mezic-style state-space sampling on a regular grid, first coordinate slowest.
         const auto lower = numbers(domain.at("lower")), upper = numbers(domain.at("upper"));
-        const double densityValue = domain.at("density").number(20);
+        const double densityValue = domain.at("density").number(jobDefault("sindy-training.density"));
         if (lower.empty() || lower.size() != upper.size()) throw std::invalid_argument("SINDy domain needs lower and upper of one length");
         if (!(densityValue >= 3) || std::floor(densityValue) != densityValue)
             throw std::invalid_argument("SINDy domain density must be an integer of at least 3");

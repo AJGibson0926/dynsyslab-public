@@ -15,6 +15,7 @@
 //
 // Output: one archive with results_json (every run), best_json (best cutoff per noise x method),
 // and the best derivative traces for plotting.
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
 #include "DerivativeSettings.hpp"
 
@@ -141,7 +142,7 @@ std::filesystem::path runDerivativeBenchmark(const std::vector<std::filesystem::
         {"independent_archive", json::Value(true)}};
     archive.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::report);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, sources.front().stem().u8string() + "__derivative-benchmark__" + timestamp());
     stampDataObject(archive, dynsyslab::core::object_kind::report, "derivative-benchmark", {});
     c::writeNpzAtomicNew(path, archive);

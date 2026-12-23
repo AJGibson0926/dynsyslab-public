@@ -52,6 +52,10 @@ private:
 // Sets queue priority of every job of the campaign (higher runs first). dynsyslab.campaign-control/v1.
 [[nodiscard]] json::Value campaignPriority(const std::filesystem::path& archiveRoot, const std::string& campaignId,
                                            int priority);
+// The computers that may take the campaign's jobs from now on: an array of worker host names, "local", or "all" alone, as
+// queue.worker_targets of a submission. Running and completed jobs keep theirs. dynsyslab.campaign-control/v1.
+[[nodiscard]] json::Value campaignWorkers(const std::filesystem::path& archiveRoot, const std::string& campaignId,
+                                          const json::Value& targets);
 
 struct CampaignDedupeOptions {
     bool apply{false};                             // false: report only

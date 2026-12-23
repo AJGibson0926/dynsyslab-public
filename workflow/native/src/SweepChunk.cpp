@@ -7,6 +7,7 @@
 
 #include "CampaignDesign.hpp"
 #include "SolveSettings.hpp"
+#include "SweepRepeats.hpp"
 #include "WorkflowSupport.hpp"
 
 #include <dynsyslab/core/SweepPack.hpp>
@@ -299,7 +300,14 @@ CampaignResult executeSweepChunk(const json::Value& job, const fs::path& archive
             }
         }
     }
-    if (!computed.empty()) index.record(computed);
+    if (!computed.empty()) {
+        index.record(computed);
+        // An orbit of another start or sweep that ends on the same cycle is stored, but the diagram need not draw it again.
+        try {
+            (void)markRepeats(index, problemSettings(index, context.settingsKey), computed, core::readSweepChunk(chunkPath),
+                              settings.valueComponent, settings.wrapPeriod);
+        } catch (const std::exception&) {}   // they are examined by the next consolidation
+    }
     removeSweepHeartbeat(folder, first, count);
 
     // The campaign manifest and registry record make the chunk visible to campaign status/validate.
@@ -328,7 +336,7 @@ CampaignResult executeSweepChunk(const json::Value& job, const fs::path& archive
             {"computed_orbits", static_cast<double>(computed.size())}, {"reused_orbits", static_cast<double>(reused)}}},
         {"time", job.at("time")}, {"points", json::Value(std::move(points))}};
     if (!atomicTextFile(result.manifest, json::dump(manifest) + "\n"))
-        throw std::runtime_error("unable to publish the sweep chunk manifest");
+        throw std::runtime_error("unable to publish the sweep chunk manifest " + result.manifest.u8string());
     registry.recordChunk({result.id, first, count, {}, result.manifest.generic_u8string(), {}});
     atomicProgress(progressPath, 1.0, count, count, "Sweep chunk published");
     try { (void)refreshSweepStatus(archiveRoot, result.id, true); } catch (const std::exception&) {}

@@ -14,6 +14,7 @@
 //       (default [{"name": "bilinear_map"}]: bilinear on the controlled path);
 // and top-level "resume_from": a campaign-ledger.json whose attempts are kept and not rerun.
 #include "KromControlSearchSupport.hpp"
+#include "JobDefaults.hpp"
 #include "KromControlSearchVariants.hpp"
 #include "ObjectPublishing.hpp"
 
@@ -147,7 +148,7 @@ std::vector<MapVariant> fitMapVariants(const json::Value& job, const std::filesy
             }
             if (sampling.at("tube_count").number(0) > 0) {
                 const auto per = static_cast<std::size_t>(sampling.at("tube_count").number());
-                path = core::tubeStates(path, samples, n, sampling.at("tube_radius").number(0.05), per,
+                path = core::tubeStates(path, samples, n, sampling.at("tube_radius").number(jobDefault("krom-control-search-variants.tube_radius")), per,
                                         static_cast<std::uint64_t>(sampling.at("seed").number(0)));
                 samples = path.size() / n;
             }

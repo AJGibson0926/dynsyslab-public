@@ -10,6 +10,7 @@
 #include <dynsyslab/workflow/Queue.hpp>
 #include <dynsyslab/workflow/QueueControl.hpp>
 #include <dynsyslab/workflow/Sweep.hpp>
+#include <dynsyslab/workflow/SweepStarter.hpp>
 
 #include <chrono>
 #include <fstream>
@@ -37,12 +38,14 @@ using dynsyslab::core::narrow;
 struct Options {
     std::vector<std::string> operands;
     std::map<std::string, std::string> values;
-    bool detach{false}, submit{false};
+    bool detach{false}, submit{false}, noLabels{false}, undo{false};
     Options(const Arguments& args) {
         for (std::size_t index = 2; index < args.positional.size(); ++index) {
             const auto token = narrow(args.positional[index]);
             if (token == "--detach") { detach = true; continue; }
             if (token == "--submit") { submit = true; continue; }
+            if (token == "--undo") { undo = true; continue; }
+            if (token == "--no-labels") { noLabels = true; continue; }
             if (token.rfind("--", 0) != 0) { operands.push_back(token); continue; }
             if (index + 1 >= args.positional.size()) throw std::invalid_argument(token + " needs a value");
             values[token] = narrow(args.positional[++index]);
@@ -105,11 +108,20 @@ int serveSweep(const Arguments& args, const fs::path& root, const std::string& i
     return status.at("state").string() == "completed" ? 0 : 1;
 }
 
+// Label sidecars (Lyapunov exponent, Floquet multiplier, period, bands) follow every submitted sweep as
+// low-priority `sweep_labels` jobs (SWEEP_COLOURING.md, Backfill); `--no-labels` opts out. Thin client over
+// submitSweepLabels, so the Viewer's Lyapunov strip fills in without a second command.
+void chainLabels(const fs::path& root, json::Value& submitted, const Options& options) {
+    if (options.noLabels || (submitted.at("existing").boolean() && std::as_const(submitted).at("job_ids").array().empty())) return;
+    submitted.at("labels") = dynsyslab::workflow::submitSweepLabels(root, {submitted.at("sweep_id").string()}, {},
+        options.count("--label-every", 8), static_cast<int>(options.number("--label-priority", -10.0)));
+}
+
 }  // namespace
 
 int sweepCommand(const Arguments& args) {
     if (args.positional.size() < 2)
-        throw std::invalid_argument("sweep requires submit, refine, plan, serve, run, status, list, points, index, index-archives, labels or clock");
+        throw std::invalid_argument("sweep requires starter, submit, refine, consolidate, plan, serve, run, status, list, points, index, index-archives, labels or clock");
     const auto operation = narrow(args.positional[1]);
     const Options options(args);
     const auto& root = args.archiveRoot;
@@ -122,9 +134,26 @@ int sweepCommand(const Arguments& args) {
         print("plan", dynsyslab::workflow::planSweep(root, loadSpec(args, options.operand("a spec file"))));
         return 0;
     }
+    if (operation == "starter") {   // sweep starter <request.json>: the first diagram of a system (SweepStarter.hpp)
+        auto request = json::load(fs::u8path(options.operand("a starter request file")).wstring());
+        if (options.noLabels) request.at("labels") = false;
+        print("starter", dynsyslab::workflow::submitStarterDiagram(root, request));
+        return 0;
+    }
     if (operation == "refine") {
         const auto path = fs::u8path(options.operand("a refinement request file"));
-        print("refine", dynsyslab::workflow::submitSweepRefinement(root, json::load(path.wstring())));
+        auto request = json::load(path.wstring());
+        request.at("labels") = options.noLabels ? json::Value(false) : json::Value(json::Value::Object{
+            {"every", double(options.count("--label-every", 8))}, {"priority", options.number("--label-priority", -10.0)}});
+        print("refine", dynsyslab::workflow::submitSweepRefinement(root, request));
+        return 0;
+    }
+    if (operation == "consolidate") {
+        // sweep consolidate <sweep> [--label NAME] [--undo]: one sweep to every view, its files in the combined store.
+        json::Value request = json::Value::Object{{"schema", "dynsyslab.sweep-consolidate/v1"},
+            {"source", dynsyslab::workflow::resolveSweepId(root, options.operand("a sweep id"))}, {"undo", options.undo}};
+        if (args.importLabel != "legacy-dynbatch-import") request.at("label") = args.importLabel;  // --label
+        print("consolidate", dynsyslab::workflow::consolidateSweeps(root, request));
         return 0;
     }
     if (operation == "points") {
@@ -173,10 +202,11 @@ int sweepCommand(const Arguments& args) {
         return 0;
     }
     if (operation == "clock") {
-        // sweep clock <flips and merges .json> [--key NAME] [--scale S]: the Psi-clock marks the Viewer stripes.
-        const auto key = options.values.find("--key");
+        // sweep clock <flips and merges .json> [--sweep ID] [--key NAME] [--scale S]: the Psi-clock marks the Viewer stripes.
+        const auto key = options.values.find("--key"), sweep = options.values.find("--sweep");
         print("clock", dynsyslab::workflow::writeSweepClock(root, fs::u8path(options.operand("a flips/merges file")),
-            key == options.values.end() ? std::string() : key->second, options.number("--scale", 1.0)));
+            key == options.values.end() ? std::string() : key->second, options.number("--scale", 1.0),
+            sweep == options.values.end() ? std::string() : sweep->second));
         return 0;
     }
     if (operation == "serve")
@@ -184,6 +214,7 @@ int sweepCommand(const Arguments& args) {
     if (operation == "submit" || operation == "run") {
         auto submitted = dynsyslab::workflow::submitSweep(root, loadSpec(args, options.operand("a spec file")));
         const auto id = submitted.at("sweep_id").string();
+        chainLabels(root, submitted, options);
         if (operation == "run") { print("submit", submitted); return serveSweep(args, root, id, options); }
         // Only enqueued; --detach starts the root's scheduler unless one is alive.
         if (options.detach) submitted.at("server") = detachScheduler(root, options.values);

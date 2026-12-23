@@ -1,0 +1,28 @@
+{
+  "schema": "dynsyslab.settings/v1",
+  "about": "The connected components of a bifurcation diagram and what a click selects. Distances are fractions of the ordinate's range, a gap is one of the parameter's, pixels are at 96 dpi. docs/architecture/DIAGRAM_COMPONENTS.md",
+  "graph": {
+    "samples": 192,
+    "points": 48,
+    "near_periodic": 0.016,
+    "near_chaotic": 0.035,
+    "same_periodic": 0.0016,
+    "gap": 0.01,
+    "longest_period": 64
+  },
+  "cascades": {
+    "about": "The distance from one period doubling to the next shrinks by a factor in this range (in the limit 4.669).",
+    "least_ratio": 2.5,
+    "most_ratio": 8
+  },
+  "pieces": {
+    "least_extent": 10,
+    "strand_gap": 4,
+    "strand_width": 3
+  },
+  "selection": {
+    "reach": 5,
+    "line_width": 3,
+    "darken": 0.45
+  }
+}

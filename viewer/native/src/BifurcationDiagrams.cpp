@@ -5,8 +5,11 @@
 #include "SweepPayload.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <stdexcept>
+#include <tuple>
+#include <vector>
 
 namespace dsl {
 namespace {
@@ -46,33 +49,55 @@ void addSweepArchive(const std::filesystem::path& archiveRoot, std::filesystem::
 
 // A file in the per-system pack can be produced by many sweeps. This picks a starting sheet; the composite loader and the page
 // controls go through the data and jobs of the system from there.
-std::map<std::string, std::filesystem::path> bifurcationDiagrams(const std::filesystem::path& archiveRoot) {
-    struct Candidate { std::filesystem::path source; double points{}; bool oneAxis{}; };
-    std::map<std::string, Candidate> available;
+std::map<std::string, std::filesystem::path> bifurcationDiagrams(const std::filesystem::path& archiveRoot, const std::string& system,
+    const std::map<std::string, double>& parameters) {
+    struct Candidate {
+        std::filesystem::path source;
+        double points{};
+        bool twoAxes{};
+        std::string at;                // the parameters it was made at
+        int zeros{}, different{};      // of those: zero in one and not in the other; not the same
+    };
+    std::map<std::string, std::vector<Candidate>> available;
+    std::map<std::string, double> total;   // points by the parameters
     std::error_code error;
     for (const auto& root : sweepArchives(archiveRoot)) {
         const auto sweeps = root / L"sweeps";
         if (!std::filesystem::is_directory(sweeps, error)) continue;
         const auto systems = sweepSystemsBySettings(root);
+        const auto fixed = sweepParametersBySettings(root);
         for (const auto& entry : std::filesystem::directory_iterator(sweeps, error)) {
             const auto source = entry.path() / L"status.json";
             if (!std::filesystem::is_regular_file(source, error)) continue;
             try {
                 const auto status = json::load(source.wstring());
                 if (!isSweepStatus(status)) continue;
-                const auto system = sweepSystemIdentifier(status, source, &systems);
-                const auto key = system.empty() ? source.generic_u8string() : system;
-                const Candidate candidate{source, status.at("points").at("done").number(), status.at("sweep").at("axes").array().size() == 1};
-                const auto now = available.find(key);
-                if (now == available.end() || candidate.oneAxis > now->second.oneAxis
-                    || (candidate.oneAxis == now->second.oneAxis && (candidate.points > now->second.points
-                        || (candidate.points == now->second.points && candidate.source < now->second.source))))
-                    available[key] = candidate;
+                const auto name = sweepSystemIdentifier(status, source, &systems);
+                const auto key = name.empty() ? source.generic_u8string() : name;
+                const auto settings = status.at("sweep").at("settings_key").string();
+                Candidate c{source, status.at("points").at("done").number(), status.at("sweep").at("axes").array().size() != 1, key + settings};
+                if (const auto own = fixed.find(settings); own != fixed.end()) {
+                    c.at = key;
+                    for (const auto& [parameter, value] : own->second) {
+                        c.at += '\n' + parameter + '=' + json::dump(value);
+                        const auto wanted = parameters.find(parameter);
+                        if (name != system || wanted == parameters.end()) continue;
+                        const double size = std::max(std::abs(value), std::abs(wanted->second));
+                        c.zeros += (value == 0) != (wanted->second == 0);
+                        c.different += std::abs(value - wanted->second) > 1e-9 * size;
+                    }
+                } else if (name == system) c.different = static_cast<int>(parameters.size());   // not known: after those that are
+                total[c.at] += c.points;
+                available[key].push_back(std::move(c));
             } catch (const std::exception&) {}
         }
     }
     std::map<std::string, std::filesystem::path> out;
-    for (const auto& [key, candidate] : available) out[key] = candidate.source;
+    for (const auto& [key, candidates] : available) {
+        const auto rank = [&](const Candidate& c) { return std::make_tuple(c.zeros, c.different, c.twoAxes, -total[c.at], -c.points, c.source); };
+        out[key] = std::min_element(candidates.begin(), candidates.end(),
+            [&](const Candidate& a, const Candidate& b) { return rank(a) < rank(b); })->source;
+    }
     return out;
 }
 

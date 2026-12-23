@@ -1,0 +1,32 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "van_der_pol",
+  "parameters": {"mu": 8},
+  "initial_state": [0.1, 0],
+  "presets": [
+    {
+      "key": "weakly_nonlinear",
+      "description": "Weakly nonlinear",
+      "parameters": {"mu": 0.1},
+      "initial_state": [0.1, 0],
+      "driver": {"amplitude": 0.1, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "van der Pol weak-nonlinearity regime."
+    },
+    {
+      "key": "relaxation_oscillation",
+      "description": "Relaxation oscillation",
+      "parameters": {"mu": 8},
+      "initial_state": [0.1, 0],
+      "driver": {"amplitude": 0.1, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "van der Pol relaxation regime."
+    },
+    {
+      "key": "survey_forced_mu5",
+      "description": "Survey: mu = 5 forced at w = 2.463 (period-4 window)",
+      "parameters": {"mu": 5},
+      "initial_state": [0.1, 0],
+      "driver": {"amplitude": 5.1, "frequency_hz": 0.39199862483533826, "phase_radians": 0},
+      "reference": "Period-doubling survey: x'' - 5 (1 - x^2) x' + x = A cos(2.463 t); period 4 for 5.06 < A < 5.185, chaos above."
+    }
+  ]
+}

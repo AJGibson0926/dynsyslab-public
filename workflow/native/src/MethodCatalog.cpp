@@ -17,7 +17,7 @@ const std::set<std::string>& pooledNames() {
         "history_koopman", "echo_history_koopman", "history_basis", "history_control_regression", "input_map", "bilinear_certificate",
         "control_target", "derivative_benchmark", "mode_selection", "krom_recenter", "krom_readout",
         "reference_signal", "control_score", "figure_dataset", "bifurcation_points", "observable_spectrum_comparison",
-        "io_delay_model", "animation", "ssm", "orbit_geometry", "run_invariant", "field_model", "pulse_response",
+        "io_delay_model", "animation", "ssm", "orbit_geometry", "history_linearity", "run_invariant", "field_model", "pulse_response",
         "control_map_audit", "tracking_prediction", "controller_loops", "controller_floquet", "band_projection", "packet_validation"};
     return names;
 }

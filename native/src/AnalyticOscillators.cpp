@@ -175,6 +175,8 @@ std::vector<AnalyticSolutionFamily> oscillatorAnalyticSolutions(const SystemConf
                           [c](const auto &x, double t0) {
                               if (p(c, "beta") != 0)
                                   return no("beta must be zero");
+                              if (c.parameters.count("damping_cubic") && p(c, "damping_cubic") != 0 && p(c, "delta") != 0)
+                                  return no("nonlinear damping (damping_cubic) must be zero");
                               return AnalyticTrajectory{
                                   linearOscillator(p(c, "delta"), -p(c, "alpha"), x, t0, c.driver,
                                                    p(c, "input_gain")),

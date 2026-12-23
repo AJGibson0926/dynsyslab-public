@@ -1,0 +1,1 @@
+{"tool":"sweep_overlap_audit","cmd":["py","-3.12","tools/sweep_overlap_audit.py"],"args":"ARCHIVE_ROOT [--examples N]","purpose":"Audit sweep reuse in the scheduler and duplicate orbit identities in published chunks (read-only)","runtime":"minutes","selftest":["--help"]}

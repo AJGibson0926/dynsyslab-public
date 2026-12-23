@@ -19,6 +19,9 @@ std::filesystem::path runOrbitGeometry(const std::vector<std::filesystem::path>&
 // run_invariant: a conserved polynomial from run identity (RunInvariantPostprocess.cpp)
 std::filesystem::path runRunInvariant(const std::vector<std::filesystem::path>& sources, const dynsyslab::core::json::Value& settings,
                                       const std::filesystem::path& root, const std::string& label);
+// history_linearity: an eigenfunction fitted as a linear function of history coordinates (HistoryLinearityPostprocess.cpp)
+std::filesystem::path runHistoryLinearity(const std::vector<std::filesystem::path>& sources, const dynsyslab::core::json::Value& settings,
+                                          const std::filesystem::path& root, const std::string& label);
 std::filesystem::path runSsm(const std::vector<std::filesystem::path>& sources, const dynsyslab::core::json::Value& settings,
                              const std::filesystem::path& root, const std::string& label);
 

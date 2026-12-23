@@ -62,7 +62,7 @@ std::string arrayLiteral(std::string value) {
     return dsl::json::dump(parsed);
 }
 
-std::string quoted(const std::string& value) {return "\""+jsonEscape(value)+"\"";}
+std::string jsonQuoted(const std::string& value) {return "\""+jsonEscape(value)+"\"";}
 
 void createChildren(DialogState& state) {
     const auto settings=dsl::json::parse(jsonObject(state.current));
@@ -103,8 +103,8 @@ void createChildren(DialogState& state) {
 void accept(DialogState& state) {
     try {
         state.output=mergeSettingsObject(state.current,{
-            {"krom",quoted(utf8Text(state.krom))},
-            {"dataset_role",quoted(selectedText(state.role))},
+            {"krom",jsonQuoted(utf8Text(state.krom))},
+            {"dataset_role",jsonQuoted(selectedText(state.role))},
             {"horizons",arrayLiteral(utf8Text(state.horizons))}});
         DestroyWindow(state.window);
     } catch(const std::exception& error) {

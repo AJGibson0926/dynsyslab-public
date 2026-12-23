@@ -22,6 +22,7 @@
 //
 // Each pair carries its relative generator residual ||grad psi . f - lambda psi|| / ||psi|| (core/Eigenpair.hpp) at
 // the source's states, f the system's unforced vector field: a function that is not an eigenfunction shows it.
+#include <dynsyslab/core/LongPath.hpp>
 #include "TimeSeriesSource.hpp"
 #include "DictionaryTerms.hpp"
 #include "ExpansionArchive.hpp"
@@ -104,9 +105,9 @@ std::filesystem::path runSystemEigenfunctionExpansion(const J& system, const J& 
                                            {"equations_version", resolved.equationsVersion}}}}));
     // The system's configuration is the input on record: a small archive of it, named by its content, under <root>/systems.
     const auto directory = root / "systems";
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     source.path = directory / std::filesystem::u8path(resolved.identifier + "-" + c::equationsFingerprint(resolved).substr(0, 12) + ".system.npz");
-    if (!std::filesystem::exists(source.path)) {
+    if (!std::filesystem::exists(dynsyslab::core::extendedLengthPath(source.path))) {
         c::NpzRecord record;
         record.arrays["metadata_json"] = c::NpyArray::fromString(source.metadataJson);
         c::writeNpzAtomic(source.path, record);

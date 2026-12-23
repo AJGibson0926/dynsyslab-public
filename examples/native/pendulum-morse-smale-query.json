@@ -1,0 +1,6 @@
+{"schema":"dynsyslab.analytic-query/v1","operation":"certify_morse_smale",
+ "map":{"kind":"pendulum","a":2.25,"kappa":2.25,"omega":1,"phase":0,"gamma":[3.9999,4.0001],"beta":[2.8999,2.9001],
+        "validated_steps_per_period":48,"taylor_order":14},
+ "cells":{"theta":32,"omega":4,"max_depth":4},
+ "blocks":{"sink_radius":0.4,"saddle_radius":0.2,"fold_radius":0.1,"fold_blocks":true},
+ "census":{"windings":2,"hyperbolic_margin":0.1}}

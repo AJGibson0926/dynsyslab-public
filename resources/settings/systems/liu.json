@@ -1,0 +1,38 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "liu",
+  "parameters": {
+    "ambient_pressure_pa": 101325,
+    "bending_poisson_ratio": 0.5,
+    "equilibrium_radius_m": 1e-05,
+    "kappa": 1.4,
+    "mu_pa_s": 0.001,
+    "rho_kg_m3": 1000,
+    "shell_bending_modulus_n_m": 1e-13,
+    "shell_shear_modulus_n_m": 0.5,
+    "shell_viscosity_kg_s": 1e-08,
+    "sigma_n_m": 0,
+    "vapor_pressure_pa": 0
+  },
+  "initial_state": [1.2, 0, 0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.01, 0, 0, 0],
+  "presets": [
+    {
+      "key": "liu_wang_2016_case_a",
+      "description": "Liu & Wang (2016) Table II case (a)",
+      "parameters": {
+        "ambient_pressure_pa": 101325,
+        "bending_poisson_ratio": 0.5,
+        "equilibrium_radius_m": 1e-05,
+        "kappa": 1.4,
+        "mu_pa_s": 0.001,
+        "rho_kg_m3": 1000,
+        "shell_bending_modulus_n_m": 1e-13,
+        "shell_shear_modulus_n_m": 0.5,
+        "shell_viscosity_kg_s": 1e-08,
+        "sigma_n_m": 0,
+        "vapor_pressure_pa": 0
+      },
+      "initial_state": [1.2, 0, 0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.01, 0, 0, 0]
+    }
+  ]
+}

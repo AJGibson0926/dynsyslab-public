@@ -12,7 +12,9 @@
 // The archive holds parameter, maximum, settled (1 where the point is a settled run's final value) and
 // run_index arrays (one entry per point) and the run list.
 // References: Strogatz (2015) sec. 10.2; Parlitz & Lauterborn, Phys. Rev. A 36, 1428 (1987).
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/Extrema.hpp>
@@ -56,7 +58,7 @@ std::filesystem::path runBifurcationPoints(const std::vector<std::filesystem::pa
     if (!(componentIndex >= 0) || componentIndex != std::floor(componentIndex))
         throw std::invalid_argument("bifurcation_points: component must be a column index");
     const auto component = static_cast<std::size_t>(componentIndex);
-    const double tail = settings.at("tail_fraction").number(0.25);
+    const double tail = settings.at("tail_fraction").number(jobDefault("bifurcation-points.tail_fraction"));
     const double parameterScale = settings.at("parameter_scale").number(1.0);
     const double valueScale = settings.at("value_scale").number(1.0);
     std::vector<double> parameters, maxima, runIndex, settled;
@@ -97,7 +99,7 @@ std::filesystem::path runBifurcationPoints(const std::vector<std::filesystem::pa
         {"component", json::Value(static_cast<double>(component))}, {"tail_fraction", json::Value(tail)},
         {"runs", json::Value(std::move(runList))}, {"point_count", json::Value(static_cast<double>(parameters.size()))}})));
     const auto directory = kindFolder(root, c::object_kind::figure);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(out, c::object_kind::figure, "bifurcation-points", {});
     c::writeNpzAtomicNew(path, out);

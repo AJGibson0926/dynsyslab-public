@@ -36,6 +36,7 @@ struct SolveSystemDraft {
     std::size_t trajectories = 1;
     std::size_t clusters = 1;
     std::vector<std::size_t> sizes;   // of the clusters when they are not as equal as they can be; otherwise empty
+    bool bifurcations{};             // its tab shows the bifurcation diagram instead of the preview (of the window, not the job)
 };
 
 struct SolveBatchDraft {

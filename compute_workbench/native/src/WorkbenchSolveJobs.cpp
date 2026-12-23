@@ -1,5 +1,6 @@
 #include "dynsyslab_compute/Workbench.hpp"
 
+#include "SystemTray.hpp"
 #include "dynsyslab_compute/PanelCommon.hpp"
 #include "dynsyslab_viewer/RedrawHold.hpp"
 
@@ -14,6 +15,7 @@ void Workbench::storeActiveSolve() {
     if (!draft) { activeSolveSystem_.reset(); return; }
     const std::string label = solveJobs_.jobName().empty()
         ? "New Job" : solveJobs_.jobName();
+    solveJobs_.rememberTray(*activeSolveSystem_, solver_.tray().tab() == SystemTray::Tab::bifurcations);
     const bool configured = solver_.systemConfigured();
     solveJobs_.updateSystem(*activeSolveSystem_, configured ? solver_.systemLabel() : "Choose a system",
         configured ? solver_.jobJson(label) : std::string{}, solver_.trajectoryCount(), solver_.clusterCount(), solver_.ownClusterSizes());
@@ -34,6 +36,7 @@ void Workbench::selectSolveNode(bool clusterGenerator) {
             std::numeric_limits<std::size_t>::max(), false);
         else { knowKrom(draft->jobJson); solver_.loadJobJson(draft->jobJson, false); }
         solver_.setHierarchyCounts(draft->trajectories, draft->clusters);
+        solver_.tray().restore(draft->bifurcations ? SystemTray::Tab::bifurcations : SystemTray::Tab::preview);
         activeSolveSystem_ = selected;
         // Persist hierarchy counts and normalize any per-cluster IC specs before
         // a newly added Cluster is previewed.

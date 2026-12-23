@@ -2,6 +2,7 @@
 
 #include "dynsyslab_compute/PanelCommon.hpp"
 
+#include "dynsyslab_viewer/FolderTab.hpp"
 #include "dynsyslab_viewer/MathTextDrawing.hpp"
 
 #include <commctrl.h>
@@ -181,9 +182,14 @@ void SystemLibraryDetails::follow(const ENLINK& link) const {
 // The name, and below it the equations and the text.
 void SystemLibraryDetails::layout(int width, int height) {
     const auto px = [&](int value) { return scalePixels(window_, value); };
-    const int inset = px(10), inside = std::max(1, width - 2 * inset), row = px(24), hint = std::min(px(240), inside / 2), top = inset + row + px(4);
-    MoveWindow(title_, inset, inset, std::max(1, inside - hint), row, TRUE);
-    MoveWindow(hint_, inset + inside - hint, inset + px(3), hint, px(18), TRUE);
+    const int inset = px(10), inside = std::max(1, width - 2 * inset), row = px(24), hint = std::min(px(240), inside / 2), cross = px(22), top = inset + row + px(4);
+    MoveWindow(title_, inset, inset, std::max(1, inside - hint - cross), row, TRUE);
+    if (const RECT place{inset + inside - cross + px(4), inset, inset + inside + px(4), inset + cross}; !EqualRect(&place, &cross_)) {
+        InvalidateRect(window_, &cross_, TRUE);
+        cross_ = place;
+        InvalidateRect(window_, &cross_, TRUE);
+    }
+    MoveWindow(hint_, inset + inside - hint - cross, inset + px(3), hint, px(18), TRUE);
     // The text has a thin bar of its own at the right; the system's is cut off.
     const int native = GetSystemMetricsForDpi(SM_CXVSCROLL, GetDpiForWindow(window_));
     const RECT text{inset, top, inset + inside - px(kBarWidth + 6), std::max(top, height - px(4))};
@@ -214,6 +220,7 @@ void SystemLibraryDetails::paint(HDC dc) const {
     RECT area{};
     GetClientRect(window_, &area);
     FillRect(dc, &area, static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH)));
+    dsl::drawCross(dc, cross_, closing_ ? dsl::theme::accent : dsl::theme::muted);
     SCROLLINFO info{};
     const RECT grip = thumb(info);
     if (IsRectEmpty(&grip)) return;
@@ -267,10 +274,23 @@ LRESULT CALLBACK SystemLibraryDetails::subclass(HWND window, UINT message, WPARA
         return 0;
     }
     if (message == WM_ERASEBKGND) { details.paint(reinterpret_cast<HDC>(wparam)); return TRUE; }
+    if (message == WM_PAINT) {   // a static control's own painting would cover the cross and the scroll bar
+        PAINTSTRUCT paint{};
+        const HDC dc = BeginPaint(window, &paint);
+        details.paint(dc);
+        EndPaint(window, &paint);
+        return 0;
+    }
     if (message == WM_PRINTCLIENT) { details.paint(reinterpret_cast<HDC>(wparam)); return 0; }
     if (message == WM_NCHITTEST) return HTCLIENT;   // a static control lets the mouse through
     if (message == WM_LBUTTONDOWN) {
         const POINT at{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        if (PtInRect(&details.cross_, at)) {
+            details.closing_ = true;
+            SetCapture(window);
+            InvalidateRect(window, &details.cross_, TRUE);
+            return 0;
+        }
         RECT reach{details.bar_};
         InflateRect(&reach, scalePixels(window, 5), 0);
         SCROLLINFO info{};
@@ -282,8 +302,17 @@ LRESULT CALLBACK SystemLibraryDetails::subclass(HWND window, UINT message, WPARA
         return 0;
     }
     if (message == WM_MOUSEMOVE && details.grip_ >= 0) { details.scrollTo(GET_Y_LPARAM(lparam) - details.grip_); return 0; }
+    if (message == WM_LBUTTONUP && details.closing_) {
+        ReleaseCapture();
+        const POINT at{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+        if (PtInRect(&details.cross_, at)) PostMessageW(GetParent(window), WM_COMMAND, MAKEWPARAM(IDCANCEL, 1), 0);   // as Esc
+        return 0;
+    }
     if (message == WM_LBUTTONUP && details.grip_ >= 0) { ReleaseCapture(); return 0; }
-    if (message == WM_CAPTURECHANGED) { details.grip_ = -1; InvalidateRect(window, &details.bar_, TRUE); return 0; }
+    if (message == WM_CAPTURECHANGED) {
+        details.closing_ = false;
+        InvalidateRect(window, &details.cross_, TRUE);
+        details.grip_ = -1; InvalidateRect(window, &details.bar_, TRUE); return 0; }
     if (message == WM_NCDESTROY) RemoveWindowSubclass(window, subclass, 1);
     return DefSubclassProc(window, message, wparam, lparam);
 }

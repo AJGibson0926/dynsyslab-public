@@ -1,0 +1,31 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "coupled_duffing_hamiltonian",
+  "default_preset": "regular_bounded",
+  "parameters": {
+    "beta_1": 1,
+    "beta_2": 1,
+    "coupling": 0,
+    "damping": 0,
+    "input_gain": 1,
+    "omega_1": 1,
+    "omega_2": 1.4142135623730951
+  },
+  "initial_state": [0.7, 0.4, 0, 0],
+  "presets": [
+    {
+      "key": "regular_bounded",
+      "description": "Separable pair at zero coupling",
+      "parameters": {
+        "beta_1": 1,
+        "beta_2": 1,
+        "coupling": 0,
+        "damping": 0,
+        "input_gain": 1,
+        "omega_1": 1,
+        "omega_2": 1.4142135623730951
+      },
+      "initial_state": [0.7, 0.4, 0, 0]
+    }
+  ]
+}

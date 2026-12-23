@@ -8,6 +8,7 @@
 // list, or canonical area) divided by its number of pairs, so a family of orbits discretizes the
 // invariant measure (time averages along each orbit, the weights across them).
 #include "HankelAnalysis.hpp"
+#include "JobDefaults.hpp"
 #include "HdmdObjects.hpp"
 #include "OperatorFitSupport.hpp"
 #include "SampledDomain.hpp"
@@ -176,7 +177,7 @@ std::filesystem::path runKoopmanSpectral(const SourceData& source,const json::Va
         c::KoopmanSnapshotPairs sections=shaping;  // its kernel's width is in the scaled coordinates
         for(std::size_t i=0;i<data.y.size();++i)sections.y.push_back(data.y[i]/scales[i%h.rows]);
         c::SpectralDiagnostics result;result.rkhsAdjoints.push_back(c::rkhsAdjointSpectrum(sections,settings.at("bandwidth").number(1),
-            count(settings.at("rank")),settings.at("svd_tolerance").number(1e-10),residualGrid(settings.at("residual_grid"))));
+            count(settings.at("rank")),settings.at("svd_tolerance").number(jobDefault("koopman-spectral-postprocess.svd_tolerance")),residualGrid(settings.at("residual_grid"))));
         layout.arrays["spectral_diagnostics_json"]=c::NpyArray::fromString(json::dump(c::spectralDiagnosticsJson(result)));
         auto meta=json::parse(metadata(source,"specrkhs",label,""));
         meta.object()["hankel_window"]=input.provenance;

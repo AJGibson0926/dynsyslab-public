@@ -1,0 +1,202 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "experiment",
+ "label": "pendulum-bifurcation-curves",
+ "description": "Two-parameter continuation (bifurcation_curve, docs/architecture/PARAMETER_ATLAS.md) of the period-1, 2 and 4 flip curves and the symmetry-breaking pitchfork (flip of the half-period map G) of theta'' + beta theta' + 2.25 sin theta = 2.25 gamma cos t, plus the period-2 flip curve through the end-of-chaos bubble at beta = 1.69. Tips (max beta): period 1 at 1.826047, period 2 at 1.694262 (bubble branch), period 4 at 1.624169 on the beta = 0.75 branch. Floating point; certify_flip_curves proves sections.",
+ "reuse_identical_stages": true,
+ "stages": [
+  {
+   "id": "curves",
+   "job": {
+    "kind": "analytic",
+    "query": {
+     "schema": "dynsyslab.analytic-query/v1",
+     "system": {
+      "name": "nonlinear_pendulum",
+      "parameters": {
+       "length_m": 1,
+       "mass_kg": 1,
+       "gravity_m_s2": 2.25,
+       "damping_n_m_s": 0.75
+      },
+      "driver": {
+       "amplitude": 2.400075,
+       "frequency_hz": 0.15915494309189535,
+       "phase_radians": 0
+      }
+     },
+     "angle_components": [
+      0
+     ],
+     "parameters": {
+      "p0": {
+       "name": "damping_n_m_s",
+       "label": "beta"
+      },
+      "p1": {
+       "name": "amplitude",
+       "scale": 2.25,
+       "label": "gamma"
+      }
+     },
+     "operation": "bifurcation_curve",
+     "taylor_order": 12,
+     "steps_per_period": 24,
+     "include_states": false,
+     "threads": 2,
+     "curves": [
+      {
+       "label": "flip period 1",
+       "test": "flip",
+       "iterate": 1,
+       "scan": {
+        "p0": 0.75,
+        "p1": [
+         1.05,
+         1.075,
+         25
+        ],
+        "state": [
+         -1.5707963267948966,
+         0
+        ],
+        "settle": 300
+       },
+       "p0_range": [
+        0.02,
+        3.3
+       ],
+       "p1_range": [
+        0,
+        4.2
+       ],
+       "max_points": 4000,
+       "initial_step": 0.002,
+       "max_step": 0.02
+      },
+      {
+       "label": "flip period 2",
+       "test": "flip",
+       "iterate": 2,
+       "scan": {
+        "p0": 0.75,
+        "p1": [
+         1.068,
+         1.0805,
+         25
+        ],
+        "state": [
+         -1.5707963267948966,
+         0
+        ],
+        "settle": 400
+       },
+       "p0_range": [
+        0.02,
+        3.3
+       ],
+       "p1_range": [
+        0,
+        4.2
+       ],
+       "max_points": 4000,
+       "initial_step": 0.001,
+       "max_step": 0.01
+      },
+      {
+       "label": "flip period 4",
+       "test": "flip",
+       "iterate": 4,
+       "scan": {
+        "p0": 0.75,
+        "p1": [
+         1.0796,
+         1.0825,
+         30
+        ],
+        "state": [
+         -1.5707963267948966,
+         0
+        ],
+        "settle": 600
+       },
+       "p0_range": [
+        0.02,
+        3.3
+       ],
+       "p1_range": [
+        0,
+        4.2
+       ],
+       "max_points": 4000,
+       "initial_step": 0.0005,
+       "max_step": 0.005
+      },
+      {
+       "label": "pitchfork of the symmetric period-1 orbit",
+       "test": "pitchfork",
+       "map": "G",
+       "iterate": 1,
+       "scan": {
+        "p0": 0.75,
+        "p1": [
+         0.3,
+         1.05,
+         75
+        ],
+        "state": [
+         0,
+         0
+        ],
+        "settle": 200
+       },
+       "p0_range": [
+        0.02,
+        3.3
+       ],
+       "p1_range": [
+        0,
+        4.2
+       ],
+       "max_points": 4000,
+       "initial_step": 0.002,
+       "max_step": 0.02
+      },
+      {
+       "label": "flip period 2 (end-of-chaos bubble)",
+       "test": "flip",
+       "iterate": 2,
+       "scan": {
+        "p0": 1.69,
+        "p1": [
+         2.26,
+         2.45,
+         95
+        ],
+        "state": [
+         0,
+         0
+        ],
+        "settle": 600
+       },
+       "p0_range": [
+        0.02,
+        3.3
+       ],
+       "p1_range": [
+        0,
+        4.2
+       ],
+       "max_points": 4000,
+       "initial_step": 0.0005,
+       "max_step": 0.005
+      }
+     ]
+    },
+    "outputs": {
+     "curves": "curves"
+    }
+   }
+  }
+ ]
+}

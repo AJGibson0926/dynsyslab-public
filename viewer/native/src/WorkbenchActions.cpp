@@ -23,11 +23,20 @@
 namespace dsl {
 namespace {
 
-constexpr int kPoints = 401, kTarget = 402, kOrder = 403, kOrderNote = 404;
-constexpr const wchar_t* kTargets[]{L"Fill parameter gaps", L"Search for coexisting attractors",
+constexpr int kPoints = 401, kTarget = 402, kOrder = 403, kOrderNote = 404, kTargetNote = 405;
+constexpr const wchar_t* kTargets[]{L"Evenly spaced values", L"Even out the density", L"Where the band count changes", L"Search for coexisting attractors",
     L"Increase density with longer sampling", L"Trace a cascade with longer settling",
     L"Follow the branch in the opposite direction"};
-constexpr const char* kStrategyNames[]{"grid", "attractors", "density", "cascade", "reverse"};
+constexpr const char* kStrategyNames[]{"grid", "even", "bands", "attractors", "density", "cascade", "reverse"};
+
+constexpr const wchar_t* kTargetNotes[]{
+    L"New values evenly spaced over the range, whatever has been computed there, with the source sweep's settings.",
+    L"New values where the computed ones are farthest apart, in log-distance when the diagram shows it.",
+    L"New values where the number of bands differs between neighbours: splits, merges and window edges. Needs labels.",
+    L"Finds attracting cycles by Newton's method, however small their basins, and adds many starts at every value.",
+    L"The source sweep's starts, each recorded for longer: chaotic bands fill in.",
+    L"Every value continues from the one before and settles longer: for closely spaced splits.",
+    L"Continues the branch from the other end of the range: shows hysteresis."};
 
 struct SweepDialogSelection {
     std::wstring range;
@@ -50,7 +59,8 @@ HWND sweepControl(HWND dialog, const wchar_t* type, const wchar_t* label, DWORD 
 
 void updateSweepOrder(HWND dialog) {
     const auto target = SendDlgItemMessageW(dialog, kTarget, CB_GETCURSEL, 0, 0);
-    const bool continuation = target >= 3;
+    const bool continuation = target >= 5;
+    SetDlgItemTextW(dialog, kTargetNote, kTargetNotes[std::clamp<LRESULT>(target, 0, 6)]);
     if (continuation) SendDlgItemMessageW(dialog, kOrder, CB_SETCURSEL, 0, 0);
     EnableWindow(GetDlgItem(dialog, kOrder), !continuation);
     const bool progressive = SendDlgItemMessageW(dialog, kOrder, CB_GETCURSEL, 0, 0) == 1;
@@ -76,19 +86,20 @@ INT_PTR CALLBACK sweepDialogProc(HWND dialog, UINT message, WPARAM wparam, LPARA
         const auto target = add(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, kTarget, 110, 34, 180, 105);
         for (const auto* label : kTargets) SendMessageW(target, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
         SendMessageW(target, CB_SETCURSEL, 0, 0);
-        add(L"STATIC", L"&Parameter values", 0, -1, 10, 59, 98, 13);
+        add(L"STATIC", L"", 0, kTargetNote, 110, 50, 180, 26);
+        add(L"STATIC", L"&Parameter values", 0, -1, 10, 83, 98, 13);
         const auto points = add(L"EDIT", L"201", WS_TABSTOP | ES_AUTOHSCROLL | ES_NUMBER, kPoints,
-            110, 56, 65, 15, WS_EX_CLIENTEDGE);
+            110, 80, 65, 15, WS_EX_CLIENTEDGE);
         SendMessageW(points, EM_SETLIMITTEXT, 6, 0);
-        add(L"STATIC", L"2 to 100,000", 0, -1, 182, 59, 106, 13);
-        add(L"STATIC", L"Sampling &order", 0, -1, 10, 81, 98, 13);
-        const auto order = add(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, kOrder, 110, 78, 180, 65);
+        add(L"STATIC", L"2 to 100,000", 0, -1, 182, 83, 106, 13);
+        add(L"STATIC", L"Sampling &order", 0, -1, 10, 105, 98, 13);
+        const auto order = add(L"COMBOBOX", L"", WS_TABSTOP | CBS_DROPDOWNLIST, kOrder, 110, 102, 180, 65);
         SendMessageW(order, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Sequential across the range"));
         SendMessageW(order, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Progressive coarse to fine"));
         SendMessageW(order, CB_SETCURSEL, 0, 0);
-        add(L"STATIC", L"", 0, kOrderNote, 10, 103, 280, 32);
-        add(L"BUTTON", L"&Queue sweep", WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK, 148, 141, 76, 17);
-        add(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 232, 141, 58, 17);
+        add(L"STATIC", L"", 0, kOrderNote, 10, 127, 280, 32);
+        add(L"BUTTON", L"&Queue sweep", WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK, 148, 165, 76, 17);
+        add(L"BUTTON", L"Cancel", WS_TABSTOP, IDCANCEL, 232, 165, 58, 17);
         updateSweepOrder(dialog);
         SetFocus(points);
         SendMessageW(points, EM_SETSEL, 0, -1);
@@ -132,7 +143,7 @@ bool showSweepDialog(HWND owner, SweepDialogSelection& selection) {
     };
     #pragma pack(pop)
     alignas(DWORD) const Template view{
-        {WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER, WS_EX_CONTROLPARENT, 0, 0, 0, 301, 169},
+        {WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER, WS_EX_CONTROLPARENT, 0, 0, 0, 301, 193},
         0, 0, 0};
     return DialogBoxIndirectParamW(GetModuleHandleW(nullptr), &view.dialog, owner, sweepDialogProc,
         reinterpret_cast<LPARAM>(&selection)) == IDOK;
@@ -288,12 +299,19 @@ void Workbench::selectSweepRange() {
     std::wostringstream description;
     description << (range->axis == "gamma" ? L"Normalized driving amplitude (\u03b3)" : wide(range->axis))
                 << L" from " << std::setprecision(12) << range->first << L" to " << range->last;
+    for (const auto& centre : range->logAxis)
+        description << (&centre == range->logAxis.begin() ? L", evenly spaced in log-distance from " : L" and ") << std::setprecision(9) << centre.at;
     SweepDialogSelection dialog{description.str(), fonts_.body};
     if (!showSweepDialog(window_, dialog)) return;
     json::Value request = json::Value::Object{{"schema", "dynsyslab.sweep-refinement/v1"},
         {"source", range->source}, {"first", range->first}, {"last", range->last}, {"points", double(dialog.count)},
         {"strategy", kStrategyNames[dialog.target]}, {"order", dialog.progressive ? "progressive" : "sequential"}};
     if (range->slice) request.at("slice") = *range->slice;
+    json::Value::Array centres;
+    for (const auto& centre : range->logAxis) centres.push_back(json::Value::Object{{"at", centre.at}, {"decades", centre.decades}});
+    if (!centres.empty()) request.at("log_centers") = std::move(centres);
+    // The sweep may live in another root than the application's (management/sweep-archives.json): it is queued there.
+    if (!range->archiveRoot.empty()) request.at("viewer_archive_root") = range->archiveRoot;
     pendingSweepSubmissions_.push_back(std::move(request));
     if (sweepSubmitTask_.valid())
         status_.progress("submit-sweep", L"Submitting sweep · Another sweep is waiting to be sent");
@@ -303,11 +321,14 @@ void Workbench::selectSweepRange() {
 
 void Workbench::startSweepSubmission() {
     if (sweepSubmitTask_.valid() || pendingSweepSubmissions_.empty()) return;
-    const auto archives = arguments_.backend.archiveRoot;
     status_.progress("submit-sweep", L"Submitting range to the scheduler…");
     while (!pendingSweepSubmissions_.empty()) {
         auto request = std::move(pendingSweepSubmissions_.front());
         pendingSweepSubmissions_.pop_front();
+        auto archives = arguments_.backend.archiveRoot;
+        if (const auto& root = request.at("viewer_archive_root"); !root.isNull() && !root.string().empty())
+            archives = std::filesystem::u8path(root.string());
+        request.object().erase("viewer_archive_root");
         try {
             sweepSubmitTask_ = std::async(std::launch::async, [request = std::move(request), archives] {
                 SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
@@ -321,7 +342,35 @@ void Workbench::startSweepSubmission() {
     status_.finish("submit-sweep");
 }
 
+// Back-fill of the Λ strip: the existing sweep-label jobs (Floquet multiplier or Lyapunov exponent per orbit) at the lowest
+// priority; the live reload picks the labels up as they appear, so the strip fills in without further action.
+void Workbench::submitLyapunovBackfill() {
+    const auto* plot = plots_.shownSweepPlot();
+    if (!plot || lyapunovTask_.valid()) return;
+    const auto sweeps = plot->lyapunovSweeps();
+    auto root = plot->lyapunovRoot();
+    if (sweeps.empty() || root.empty()) { status_.finish("lyapunov-backfill", L"No sweep to compute exponents for"); return; }
+    status_.progress("lyapunov-backfill", L"Queueing Lyapunov exponents\u2026");
+    json::Value::Array ids;
+    for (const auto& id : sweeps) ids.emplace_back(id);
+    json::Value request = json::Value::Object{{"sweeps", json::Value(std::move(ids))}, {"every", 8.0}, {"priority", -10.0}};
+    lyapunovTask_ = std::async(std::launch::async, [request = std::move(request), root = std::move(root)] {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        return callSweepLabelsSidecar(request, root);
+    });
+}
+
 void Workbench::pollSweepSubmission() {
+    if (lyapunovTask_.valid() && lyapunovTask_.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+        try {
+            const auto result = lyapunovTask_.get();
+            status_.finish("lyapunov-backfill", L"Lyapunov exponents queued \u00b7 the strip fills in as they finish");
+            retrySweepRefresh_ = true;
+        } catch (const std::exception& error) {
+            status_.finish("lyapunov-backfill", L"Lyapunov back-fill failed");
+            MessageBoxW(window_, wide(error.what()).c_str(), L"Lyapunov back-fill failed", MB_OK | MB_ICONERROR);
+        }
+    }
     if (!sweepSubmitTask_.valid() ||
         sweepSubmitTask_.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) return;
     try {
@@ -335,238 +384,6 @@ void Workbench::pollSweepSubmission() {
         MessageBoxW(window_, wide(error.what()).c_str(), L"Sweep submission failed", MB_OK | MB_ICONERROR);
     }
     startSweepSubmission();
-}
-
-bool Workbench::ensurePointTrajectoryPane() {
-    if (pointTrajectoryPlot_) return true;
-    auto pane = std::make_unique<PlotCanvas>();
-    if (!pane->create(window_, plotFonts_)) return false;
-    pointTrajectoryPlot_ = std::move(pane);
-    layout();
-    return true;
-}
-
-void Workbench::setPointTrajectorySaveVisible(bool visible) {
-    if (pointTrajectorySaveVisible_ == visible) return;
-    pointTrajectorySaveVisible_ = visible;
-    layout();
-}
-
-void Workbench::closePointTrajectoryPane() {
-    ++pointGeneration_;
-    (void)plots_.takePointSelection();
-    pendingPointSelection_.reset();
-    pointMovieRange_.reset();
-    displayedPointSelection_.reset();
-    pointMovieFrames_.clear();
-    pointGif_.clear();
-    status_.finish("point-animation");
-    pointTrajectorySaveVisible_ = false;
-    if (pointTrajectoryPlot_) {
-        const auto focus = GetFocus();
-        const bool restoreFocus = focus == pointTrajectoryPlot_->handle()
-            || focus == pointTrajectoryClose_ || focus == pointTrajectorySave_;
-        DestroyWindow(pointTrajectoryPlot_->handle());
-        pointTrajectoryPlot_.reset();
-        layout();
-        if (restoreFocus) SetFocus(plots_.handle());
-    }
-    if (auto* sweep = plots_.shownSweepPlot()) sweep->clearPointMarker();
-    InvalidateRect(plots_.handle(), nullptr, FALSE);
-}
-
-namespace {
-constexpr std::size_t kPointMovieFrames = 24;
-constexpr std::size_t kMovieSamplesPerTrajectory = 1024;
-
-Payload pointTrajectoryPayload(const SweepPointSelection& selection, const std::filesystem::path& archive, bool compact) {
-    json::Value request = json::Value::Object{{"source", selection.source}, {"parameter", selection.parameter},
-        {"ordinate", selection.ordinate}};
-    if (selection.slice) request.at("slice") = *selection.slice;
-    const auto trajectory = callSweepTrajectorySidecar(request, archive);
-    Payload payload{trajectory.at("archive").string(), "three_d", "Driven trajectory", 1};
-    Figure figure{"three_d"};
-    figure.legendPlacement = "none";
-    figure.cameraAzimuthDegrees = 40;
-    figure.cameraElevationDegrees = 30;
-    auto& torus = figure.trajectoryTorus.emplace();
-    torus.majorRadius = trajectory.at("major_radius").number();
-    torus.minorRadius = trajectory.at("minor_radius").number();
-    torus.sweepParameter = selection.parameter;
-    torus.sweepAxis = selection.axis;
-    if (!trajectory.at("section_phase").isNull()) torus.sectionPhase = trajectory.at("section_phase").number();
-    for (const auto& sample : trajectory.at("section_points").array()) {
-        const auto& crossing = sample.array();
-        if (crossing.size() == 3)
-            torus.intersections.push_back({crossing[0].number(), crossing[1].number(), crossing[2].number()});
-    }
-    Trace trace;
-    trace.label = "Continuous trajectory";
-    trace.color = "#000000";
-    const auto& samples = trajectory.at("torus").array();
-    const auto count = compact ? std::min(kMovieSamplesPerTrajectory, samples.size()) : samples.size();
-    for (std::size_t i = 0; i < count; ++i) {
-        // Take an evenly spaced sample of the entire recorded interval, including both ends.
-        const auto index = count > 1 ? i * (samples.size() - 1) / (count - 1) : 0;
-        const auto& point = samples[index].array();
-        if (point.size() != 3) continue;
-        trace.x.push_back(point[0].number());
-        trace.y.push_back(point[1].number());
-        trace.z.push_back(point[2].number());
-    }
-    if (trace.x.size() < 2) throw std::runtime_error("The solution has too few continuous trajectory samples.");
-    figure.traces.push_back(std::move(trace));
-    payload.figures.push_back(std::move(figure));
-    return payload;
-}
-}
-
-void Workbench::selectSweepPoint() {
-    auto selection = plots_.takePointSelection();
-    if (!selection) return;
-    const bool opening = !pointTrajectoryPlot_;
-    if (!ensurePointTrajectoryPane()) {
-        closePointTrajectoryPane();
-        plots_.setSweepNotice(L"Unable to open the trajectory pane");
-        return;
-    }
-    ++pointGeneration_;
-    pointMovieFrames_.clear();
-    displayedPointSelection_ = *selection;
-    pointMovieRange_.reset();
-    pointGif_.clear();
-    setPointTrajectorySaveVisible(false);
-    pendingPointSelection_.reset();
-    if (selection->rangeStart) {
-        pointMovieRange_ = std::move(selection);
-        status_.progress("point-animation", L"Computing trajectory frames", 0.0);
-        pointMovieFrame_ = 0;
-        nextPointFrame_ = 0;
-    } else {
-        status_.progress("point-animation", L"Loading selected trajectory");
-        pendingPointSelection_ = std::move(selection);
-    }
-    if (opening) pointTrajectoryPlot_->setMessage(L"Trajectory",
-        pointMovieRange_ ? L"Computing the selected range" : L"Looking for a matching archived solution");
-    pollPointTrajectory();
-}
-
-void Workbench::showTrajectoryFrame(const std::shared_ptr<Payload>& payload) {
-    pointTrajectoryPlot_->updateTrajectoryFrame(payload);
-    if (auto* sweep = plots_.shownSweepPlot(); sweep && pointMovieRange_ && !payload->figures.empty())
-        if (const auto& torus = payload->figures.front().trajectoryTorus) {
-            sweep->restorePointSelection(*pointMovieRange_);
-            sweep->setPointPlayback(*torus);
-            InvalidateRect(plots_.handle(), nullptr, FALSE);
-        }
-}
-
-void Workbench::startPointMovieEncoding() {
-    if (pointGifTask_.valid() || pointMovieFrames_.size() != kPointMovieFrames || pointGifGeneration_ == pointGeneration_)
-        return;
-    pointGifGeneration_ = pointGeneration_;
-    status_.progress("point-animation", L"Encoding trajectory GIF");
-    const auto state = pointTrajectoryPlot_->captureState();
-    pointGifTask_ = std::async(std::launch::async, [frames = pointMovieFrames_, cameras = state.cameras3D] {
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-        return renderTrajectoryGif(frames, cameras);
-    });
-}
-
-void Workbench::pollPointTrajectory() {
-    if (displayedPointSelection_)
-        if (auto* sweep = plots_.shownSweepPlot(); sweep && sweep->restorePointSelection(*displayedPointSelection_))
-            InvalidateRect(plots_.handle(), nullptr, FALSE);
-    if (pointGifTask_.valid() &&
-        pointGifTask_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        try {
-            auto gif = pointGifTask_.get();
-            if (pointTrajectoryPlot_ && pointGifGeneration_ == pointGeneration_) {
-                pointGif_ = std::move(gif);
-                setPointTrajectorySaveVisible(true);
-                status_.finish("point-animation", L"Trajectory GIF is ready to save");
-            }
-        } catch (const std::exception& error) {
-            if (pointTrajectoryPlot_ && pointGifGeneration_ == pointGeneration_)
-                status_.finish("point-animation", L"Could not create GIF. " + wide(error.what()));
-        }
-    }
-    if (pointTrajectoryTask_.valid() &&
-        pointTrajectoryTask_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        try {
-            auto frame = std::make_shared<Payload>(pointTrajectoryTask_.get());
-            if (pointTrajectoryPlot_ && pointTaskGeneration_ == pointGeneration_) {
-                if (pointTaskMovie_) {
-                    pointMovieFrames_.push_back(frame);
-                    status_.progress("point-animation", L"Computing trajectory frames",
-                        double(pointMovieFrames_.size()) / double(kPointMovieFrames));
-                } else {
-                    if (!pendingPointSelection_) status_.finish("point-animation", L"Selected trajectory ready");
-                    showTrajectoryFrame(frame);
-                }
-                if (pointMovieFrames_.size() == kPointMovieFrames) {
-                    pointMovieFrame_ = 0;
-                    nextPointFrame_ = GetTickCount64();
-                }
-            }
-        } catch (const std::exception& error) {
-            if (pointTrajectoryPlot_ && pointTaskGeneration_ == pointGeneration_ && !pendingPointSelection_) {
-                pointMovieRange_.reset();
-                pointMovieFrames_.clear();
-                status_.finish("point-animation", L"Trajectory unavailable. " + wide(error.what()));
-                pointTrajectoryPlot_->setMessage(L"Trajectory unavailable", wide(error.what()));
-            }
-        }
-    }
-    if (!pointTrajectoryPlot_ || pointTrajectoryTask_.valid()) return;
-    if (pointMovieFrames_.size() == kPointMovieFrames) {
-        if (const auto* sweep = plots_.shownSweepPlot(); sweep && sweep->pointDragging()) return;
-        startPointMovieEncoding();
-        const auto now = GetTickCount64();
-        if (now >= nextPointFrame_) {
-            showTrajectoryFrame(pointMovieFrames_[pointMovieFrame_]);
-            pointMovieFrame_ = (pointMovieFrame_ + 1) % kPointMovieFrames;
-            nextPointFrame_ = now + kTrajectoryFrameMilliseconds;
-        }
-        return;
-    }
-    auto point = std::exchange(pendingPointSelection_, {});
-    const bool movie = !point && pointMovieRange_.has_value();
-    if (movie) {
-        point = *pointMovieRange_;
-        const auto start = *point->rangeStart;
-        const auto fraction = double(pointMovieFrames_.size()) / double(kPointMovieFrames - 1);
-        if (pointMovieFrames_.size() + 1 < kPointMovieFrames)
-            point->parameter = start + fraction * (point->parameter - start);
-    }
-    if (!point) return;
-    const auto archive = arguments_.backend.archiveRoot;
-    pointTaskGeneration_ = pointGeneration_;
-    pointTaskMovie_ = movie;
-    pointTrajectoryTask_ = std::async(std::launch::async, [selection = std::move(*point), archive, movie] {
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-        return pointTrajectoryPayload(selection, archive, movie);
-    });
-}
-
-void Workbench::savePointTrajectory() {
-    if (pointGif_.empty()) return;
-    wchar_t path[MAX_PATH] = L"dynsyslab-trajectories.gif";
-    OPENFILENAMEW dialog{};
-    dialog.lStructSize = sizeof(dialog);
-    dialog.hwndOwner = window_;
-    dialog.lpstrFilter = L"GIF animation (*.gif)\0*.gif\0\0";
-    dialog.lpstrFile = path;
-    dialog.nMaxFile = MAX_PATH;
-    dialog.lpstrDefExt = L"gif";
-    dialog.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    // The dialog runs its own message loop. Keep the selected movie stable while it is open.
-    const auto gif = pointGif_;
-    if (!GetSaveFileNameW(&dialog)) return;
-    std::ofstream file(std::filesystem::path(path), std::ios::binary | std::ios::trunc);
-    file.write(reinterpret_cast<const char*>(gif.data()), static_cast<std::streamsize>(gif.size()));
-    file.close();
-    if (!file) MessageBoxW(window_, L"Could not write the GIF.", L"Save animation", MB_OK | MB_ICONERROR);
 }
 
 void Workbench::copyPlots() {

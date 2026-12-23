@@ -1,0 +1,33 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "quadratic_triangular",
+  "default_preset": "gradient_closed_reference",
+  "parameters": {"a": -1, "b": -3, "c": 1, "input_gain_1": 1, "input_gain_2": 0},
+  "initial_state": [1, 0],
+  "presets": [
+    {
+      "key": "gradient_closed_reference",
+      "description": "Exact gradient closure: a=-1, b=-3, c=1",
+      "parameters": {"a": -1, "b": -3, "c": 1, "input_gain_1": 1, "input_gain_2": 0},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "brunton_2016",
+      "description": "Brunton quadratic example: a=-0.05, b=-1, c=1",
+      "parameters": {"a": -0.05, "b": -1, "c": 1, "input_gain_1": 1, "input_gain_2": 0},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "kaiser_2021",
+      "description": "Kaiser quadratic example: a=-0.1, b=-1, c=1",
+      "parameters": {"a": -0.1, "b": -1, "c": 1, "input_gain_1": 1, "input_gain_2": 0},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "infinite_closure_saddle",
+      "description": "Nonlinear saddle with an infinite derivative extension",
+      "parameters": {"a": 1, "b": -3, "c": 1, "input_gain_1": 1, "input_gain_2": 0},
+      "initial_state": [1, 0]
+    }
+  ]
+}

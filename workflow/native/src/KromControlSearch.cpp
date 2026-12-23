@@ -1,4 +1,6 @@
+#include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/workflow/KromControlSearch.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
@@ -28,7 +30,7 @@ std::size_t positiveInteger(const json::Value& value,std::size_t fallback,
 
 json::Value::Array paths(const json::Value& source){json::Value::Array result;
     for(const auto& item:source.array()){const auto path=std::filesystem::absolute(
-        std::filesystem::u8path(item.string()));if(!std::filesystem::is_regular_file(path))
+        std::filesystem::u8path(item.string()));if(!std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(path)))
         throw std::invalid_argument("campaign source does not exist: "+path.u8string());
         result.emplace_back(path.generic_u8string());}return result;}
 
@@ -67,7 +69,7 @@ json::Value runCase(const json::Value& job,const dynsyslab::core::KoopmanModel& 
     const std::filesystem::path& archiveRoot,const std::filesystem::path& progressPath,
     const dynsyslab::core::ExecutionContext* execution,std::size_t complete,std::size_t planned){
     json::Value::Object record;record["representation"]=representation;
-    const double timeout=job.at("case_timeout_seconds").number(300.0);
+    const double timeout=job.at("case_timeout_seconds").number(jobDefault("krom-control-search.case_timeout_seconds"));
     const auto deadline=std::chrono::steady_clock::now()+std::chrono::duration_cast<
         std::chrono::steady_clock::duration>(std::chrono::duration<double>(timeout));
     auto child=stageExecution(execution,progressPath,complete,planned,
@@ -194,8 +196,8 @@ json::Value planKromControlSearch(const json::Value& job){const auto parent=
         throw std::invalid_argument("search time requires start <= active start < active stop < stop");
     const auto attempts=positiveInteger(job.at("screening").at("max_attempts"),25,25,"max_attempts");
     const auto modeCount=positiveInteger(job.at("screening").at("maximum_mode_count"),4,10,"maximum_mode_count");
-    const double release=job.at("success").at("release_error_tolerance").number(0.02);
-    const double finalTolerance=job.at("success").at("final_error_tolerance").number(0.1);
+    const double release=job.at("success").at("release_error_tolerance").number(jobDefault("krom-control-search.release_error_tolerance"));
+    const double finalTolerance=job.at("success").at("final_error_tolerance").number(jobDefault("krom-control-search.final_error_tolerance"));
     if(!(release>0.0)||!(finalTolerance>0.0))throw std::invalid_argument("success tolerances must be positive");
     json::Value::Object result;result["schema"]="dynsyslab.workflow-plan/v1";
     result["status"]="planned";result["kind"]="krom_control_search";
@@ -232,12 +234,12 @@ RunResult executeKromControlSearch(const json::Value& job,
         controlledValues,controlledSamples,scheduleEvidence);
     const auto directory=archiveRoot/L"derived"/L"krom-control-search"/
         dynsyslab::core::wide(detail::safeName(job.at("label").string(),"krom-control-search")
-            +"__"+detail::timestamp());std::filesystem::create_directories(directory);
+            +"__"+detail::timestamp());std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto ledgerPath=directory/L"campaign-ledger.json";
     json::Value::Array attempts=search_detail::resumedAttempts(job);  // resume_from: kept, not rerun
     const std::size_t resumed=attempts.size();std::string priorExact;
-    const double releaseTolerance=job.at("success").at("release_error_tolerance").number(0.02);
-    const double finalTolerance=job.at("success").at("final_error_tolerance").number(0.1);
+    const double releaseTolerance=job.at("success").at("release_error_tolerance").number(jobDefault("krom-control-search.release_error_tolerance"));
+    const double finalTolerance=job.at("success").at("final_error_tolerance").number(jobDefault("krom-control-search.final_error_tolerance"));
     const bool stopOnSuccess=job.at("screening").at("stop_on_bilinear_success").boolean(true);
     const std::size_t planned=std::min(maxAttempts,candidates.size())*6,attemptLimit=std::min(maxAttempts,candidates.size());
     if(!planned)throw std::runtime_error("KROM screening produced no control candidates");

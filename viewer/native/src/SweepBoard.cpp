@@ -1,5 +1,6 @@
 // The job board of running sweeps and the sweep plot's text helpers (SweepBoard.hpp).
 #include "SweepBoard.hpp"
+#include "dynsyslab_viewer/SweepFigure.hpp"
 
 #include "dynsyslab_viewer/SweepLabels.hpp"
 
@@ -30,7 +31,7 @@ float clipped(Gdiplus::Graphics& g, const std::wstring& text, const Gdiplus::Rec
     return std::min(box.Width, r.Width);
 }
 
-std::wstring rangeText(const Figure::SweepJob& job) {
+std::wstring rangeText(const SweepFigure::SweepJob& job) {
     const double span = std::max(std::abs(job.x1 - job.x0), 1e-12);
     const int d = std::clamp(static_cast<int>(std::ceil(-std::log10(span / 10))), 0, 9);
     return sweepNumberText(job.x0, d) + L"–" + sweepNumberText(job.x1, d);
@@ -90,7 +91,7 @@ std::string durationText(double seconds) {
 std::string counted(std::size_t n, const std::string& noun) { return std::to_string(n) + " " + noun + (n == 1 ? "" : "s"); }
 
 // One sweep by name, several by count; active chunks and workers; failing chunks.
-std::string runSummary(const std::vector<Figure::SweepRun>& runs, std::size_t jobs) {
+std::string runSummary(const std::vector<SweepFigure::SweepRun>& runs, std::size_t jobs) {
     std::size_t workers = 0;
     std::size_t active = 0;
     for (const auto& run : runs) {
@@ -115,7 +116,7 @@ std::string shortHost(const std::string& host) {
     return name.size() > 10 ? name.substr(0, 10) : name;
 }
 
-std::string hostsSummary(const std::vector<Figure::SweepJob>& jobs) {
+std::string hostsSummary(const std::vector<SweepFigure::SweepJob>& jobs) {
     if (jobs.empty()) return {};
     struct Host { std::set<std::string> workers; std::size_t overdue{}; };
     std::map<std::string, Host> hosts;
@@ -151,7 +152,17 @@ struct CardLine {
     Gdiplus::Color color;
     bool bold = false;
 };
+// The passes of one refinement are scheduled as separate sweeps named "<name> · Pass N" and shown as one card whose pages
+// are the passes. Display only: the sweeps stay independent jobs.
+std::string groupKey(const std::string& label) {
+    const auto at = label.rfind(" \xc2\xb7 Pass ");
+    return at == std::string::npos ? std::string() : label.substr(0, at);
+}
+std::map<std::string, std::size_t>& cardPages() { static std::map<std::string, std::size_t> pages; return pages; }
 struct Card {
+    std::string group;
+    std::size_t members = 1, page = 0;
+    float markLeft = 0;   // where the "<" mark starts, from the card's left
     std::vector<CardLine> lines;
     float width = 0, left = 0;
     std::size_t index{};
@@ -161,14 +172,31 @@ struct Card {
     std::size_t visibleRows(bool compact) const { return compact ? std::min<std::size_t>(4, lines.size()) : lines.size(); }
 };
 
-std::vector<Card> layoutCards(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
-                             const std::vector<Figure::SweepJob>& jobs, float scale, const Palette& p, bool compact) {
+std::vector<Card> layoutCards(Gdiplus::Graphics& g, const std::vector<SweepFigure::SweepRun>& runs,
+                             const std::vector<SweepFigure::SweepJob>& jobs, float scale, const Palette& p, bool compact) {
     std::vector<Card> cards;
     Gdiplus::Font plain(L"Segoe UI", 11 * scale, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     Gdiplus::Font bold(L"Segoe UI", 11 * scale, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
-    for (const auto& run : runs) {
+    // One card per refinement group (or per ungrouped run), in order of first appearance.
+    std::vector<std::vector<std::size_t>> groups;
+    std::map<std::string, std::size_t> where;
+    for (std::size_t i = 0; i < runs.size(); ++i) {
+        const auto key = groupKey(runs[i].label);
+        const auto found = key.empty() ? where.end() : where.find(key);
+        if (found == where.end()) {
+            if (!key.empty()) where[key] = groups.size();
+            groups.push_back({i});
+        } else groups[found->second].push_back(i);
+    }
+    for (const auto& members : groups) {
+        const auto key = groupKey(runs[members.front()].label);
+        const auto page = members.size() > 1 ? cardPages()[key] % members.size() : 0;
+        const auto& run = runs[members[page]];
         Card card;
-        card.index = cards.size();
+        card.group = members.size() > 1 ? key : std::string();
+        card.members = members.size();
+        card.page = page;
+        card.index = members[page];
         card.level = priorityLevel(run.priority);
         card.bad = !run.status.empty() && run.status != "queued" && run.status != "paused" && run.status.rfind("stopped", 0) != 0;
         card.lines.push_back({utf16(run.label), p.ink, true});
@@ -198,6 +226,7 @@ std::vector<Card> layoutCards(Gdiplus::Graphics& g, const std::vector<Figure::Sw
             g.MeasureString(row.text.c_str(), -1, row.bold ? &bold : &plain, Gdiplus::PointF(0, 0), &box);
             card.width = std::max(card.width, std::ceil(box.Width) + 15 * scale);
         }
+        if (card.members > 1) card.width += 46 * scale;   // room for "2/3  <  >" on the title line
         if (card.lines.size() > card.visibleRows(compact)) card.width += 8 * scale;
         cards.push_back(std::move(card));
     }
@@ -241,29 +270,40 @@ const std::array<Gdiplus::Color, 3> priorityColors{
     Gdiplus::Color(255,120,64,174), Gdiplus::Color(255,37,100,174), Gdiplus::Color(255,202,107,30)};
 } // namespace
 
-BoardSize boardSize(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
-                    const std::vector<Figure::SweepJob>& jobs, bool open, float scale, bool compact) {
+BoardSize boardSize(Gdiplus::Graphics& g, const std::vector<SweepFigure::SweepRun>& runs,
+                    const std::vector<SweepFigure::SweepJob>& jobs, bool open, float scale, bool compact) {
     if (!open) return {0, 26 * scale};
     auto cards = layoutCards(g, runs, jobs, scale, lightPalette(), compact);
     return arrange(cards, scale, compact).size;
 }
 
-std::optional<BoardCardHit> boardCardAt(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
-    const std::vector<Figure::SweepJob>& jobs, const Gdiplus::PointF& point, float scale, bool compact, float viewport) {
+std::optional<BoardCardHit> boardCardAt(Gdiplus::Graphics& g, const std::vector<SweepFigure::SweepRun>& runs,
+    const std::vector<SweepFigure::SweepJob>& jobs, const Gdiplus::PointF& point, float scale, bool compact, float viewport) {
     auto cards = layoutCards(g, runs, jobs, scale, lightPalette(), compact);
     arrange(cards, scale, compact, viewport);
     for (std::size_t i = 0; i < cards.size(); ++i) {
         const auto& card = cards[i];
         const Gdiplus::RectF bounds(card.left, (compact ? 19 : 15)*scale,
             card.width, (8 + 13*float(card.visibleRows(compact)))*scale);
-        if (bounds.Contains(point)) return BoardCardHit{card.index, card.lines.size() - card.visibleRows(compact),
-            point.Y < bounds.Y+17*scale};
+        if (bounds.Contains(point)) {
+            BoardCardHit hit{card.index, card.lines.size() - card.visibleRows(compact), point.Y < bounds.Y+17*scale,
+                             card.group, card.members, 0};
+            if (card.members > 1 && point.Y < bounds.Y + 15*scale && point.X > bounds.GetRight() - 24*scale)
+                hit.pageDelta = point.X < bounds.GetRight() - 12*scale ? -1 : 1;
+            return hit;
+        }
     }
     return {};
 }
 
-PriorityLevel boardPriorityAt(Gdiplus::Graphics& g, const std::vector<Figure::SweepRun>& runs,
-    const std::vector<Figure::SweepJob>& jobs, float x, float scale, float viewport) {
+void flipCardPage(const std::string& group, std::size_t members, int delta) {
+    if (group.empty() || members < 2) return;
+    auto& page = cardPages()[group];
+    page = (page % members + members + std::size_t(delta + int(members))) % members;
+}
+
+PriorityLevel boardPriorityAt(Gdiplus::Graphics& g, const std::vector<SweepFigure::SweepRun>& runs,
+    const std::vector<SweepFigure::SweepJob>& jobs, float x, float scale, float viewport) {
     auto cards = layoutCards(g, runs, jobs, scale, lightPalette(), true);
     const auto layout = arrange(cards, scale, true, viewport);
     if (x < layout.edges[1]) return PriorityLevel::high;
@@ -271,10 +311,10 @@ PriorityLevel boardPriorityAt(Gdiplus::Graphics& g, const std::vector<Figure::Sw
     return PriorityLevel::low;
 }
 
-void drawEtaLegend(Gdiplus::Graphics& g, const Gdiplus::RectF& area, Figure::SweepEta page,
-                   Figure::SweepEta system, float s, const Gdiplus::Color& ink) {
+void drawEtaLegend(Gdiplus::Graphics& g, const Gdiplus::RectF& area, SweepFigure::SweepEta page,
+                   SweepFigure::SweepEta system, float s, const Gdiplus::Color& ink) {
     const float text = 11 * s;
-    const auto value = [](Figure::SweepEta eta) -> std::wstring {
+    const auto value = [](SweepFigure::SweepEta eta) -> std::wstring {
         if (!eta.active) return L"—";
         if (eta.estimated != eta.active) return L"Estimating";
         return L"~" + utf16(durationText(eta.seconds));
@@ -293,8 +333,8 @@ void drawEtaLegend(Gdiplus::Graphics& g, const Gdiplus::RectF& area, Figure::Swe
     }
 }
 
-float drawBoard(Gdiplus::Graphics& g, const Gdiplus::RectF& area, const std::vector<Figure::SweepRun>& runs,
-                const std::vector<Figure::SweepJob>& jobs, bool open, float s, const Palette& p, bool toggle, float offset, const CardScroll* scroll, std::optional<PriorityLevel> drop) {
+float drawBoard(Gdiplus::Graphics& g, const Gdiplus::RectF& area, const std::vector<SweepFigure::SweepRun>& runs,
+                const std::vector<SweepFigure::SweepJob>& jobs, bool open, float s, const Palette& p, bool toggle, float offset, const CardScroll* scroll, std::optional<PriorityLevel> drop) {
     const bool compact = scroll != nullptr;
     if (runs.empty() || area.Width < 40 * s) return area.Y;
     const float text = 11 * s, line = 13 * s, pad = 4 * s;
@@ -352,14 +392,22 @@ float drawBoard(Gdiplus::Graphics& g, const Gdiplus::RectF& area, const std::vec
             const auto hidden = card.lines.size() - visible;
             std::size_t shift = 0;
             if (hidden) {
-                const auto found = scroll->find(runs[i].sweepId);
+                const auto found = scroll->find(runs[card.index].sweepId);
                 if (found != scroll->end()) shift = std::min(hidden, found->second);
             }
             for (std::size_t j = 0; j < visible; ++j) {
                 const auto& row = card.lines[j + (j < card.pinned ? 0 : shift)];
-                clipped(g, row.text, {cx + 3*s + pad, y, card.width - 3*s - 2*pad - (hidden ? 8*s : 0), line},
+                const float reserve = j == 0 && card.members > 1 ? 46 * s : 0;
+                clipped(g, row.text, {cx + 3*s + pad, y, card.width - 3*s - 2*pad - (hidden ? 8*s : 0) - reserve, line},
                     text, row.color, row.bold);
                 y += line;
+            }
+            if (card.members > 1) {   // "2/3  <  >": the pages are the passes of this refinement
+                const float right = cell.GetRight() - 4*s;
+                clipped(g, L">", {right - 10*s, y0 + pad, 10*s, line}, text, p.accent, true);
+                clipped(g, L"<", {right - 22*s, y0 + pad, 10*s, line}, text, p.accent, true);
+                clipped(g, std::to_wstring(card.page + 1) + L"/" + std::to_wstring(card.members),
+                        {right - 46*s, y0 + pad, 22*s, line}, text, p.sub);
             }
             if (hidden) {
                 const float trackX = cell.GetRight()-5*s;

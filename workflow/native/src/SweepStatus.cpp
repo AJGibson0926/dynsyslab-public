@@ -4,6 +4,7 @@
 // holds a database transaction. One writer at a time per sweep (an exclusive lock file deleted on
 // close); the document is replaced atomically.
 #include <dynsyslab/workflow/Sweep.hpp>
+#include "JobDefaults.hpp"
 
 #include "SweepDesign.hpp"
 #include "WorkflowSupport.hpp"
@@ -249,7 +250,7 @@ json::Value computeStatus(const fs::path& root, const std::string& id, const jso
         {"chunks", json::Value(std::move(chunkCounts))}, {"workers", json::Value(std::move(workers))},
         {"results", json::Value(std::move(results))}, {"problems", json::Value(std::move(problems))},
         {"sweep", description}, {"archive_root", fs::absolute(root).generic_u8string()},
-        {"status_interval_seconds", planned.at("campaign").at("sweep").at("status_interval_seconds").number(5.0)}});
+        {"status_interval_seconds", planned.at("campaign").at("sweep").at("status_interval_seconds").number(jobDefault("sweep-status.status_interval_seconds"))}});
 }
 
 }  // namespace
@@ -257,7 +258,7 @@ json::Value computeStatus(const fs::path& root, const std::string& id, const jso
 json::Value refreshSweepStatus(const fs::path& archiveRoot, const std::string& sweepId, bool force) {
     const auto path = core::sweepStatusPath(archiveRoot, sweepId);
     auto previous = readJson(path);
-    const double interval = std::as_const(previous).at("status_interval_seconds").number(5.0);
+    const double interval = std::as_const(previous).at("status_interval_seconds").number(jobDefault("sweep-status.status_interval_seconds"));
     const double last = secondsSinceEpoch(std::as_const(previous).at("last_update_utc").string());
     if (!force && last > 0 && nowSeconds() - last < interval) return previous;
     std::error_code ignored;

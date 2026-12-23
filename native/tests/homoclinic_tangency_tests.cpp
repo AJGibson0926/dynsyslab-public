@@ -1,11 +1,14 @@
-// Tests of band merges as homoclinic tangencies and of their prediction from the flips (core/HomoclinicTangency.hpp).
+// Tests of band merges as homoclinic and heteroclinic tangencies and of their prediction from the flips
+// (core/HomoclinicTangency.hpp).
 #include <dynsyslab/core/HalfPeriodMap.hpp>
 #include <dynsyslab/core/HomoclinicTangency.hpp>
 #include <dynsyslab/core/MapCascade.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 using namespace dynsyslab::core;
 
@@ -48,6 +51,42 @@ int main() {
         require(std::abs((small.parameter - limit) / 1e-6 - slope) < 0.02 * std::abs(slope), "linear in b");
         require(std::abs(larger.unstable * larger.stable + 1e-3) < 1e-12, "det = -b");
         require(std::abs(larger.refinement) < 1e-10, "converged in the number of images");
+        {   // First merge as the heteroclinic tangency of W^u(P_1) (period 2) with W^s(Q_0): Takahasi's a** of the level map F^2,
+            // the first contact of the two-band attractor with W^s(Q_0). The folds of W^u(P_1) meet W^s(Q_0) at a sequence of
+            // parameters; the first (a**) and the next one, inside, differ by 0.7957 b_1, b_1 = b^2 the Jacobian of F^2. A long
+            // orbit at b = 1e-3 switches bands at a** + 4e-7 and not at a** (research/theory-compendium/REFEREE-CLOSURE2.md, C).
+            // The folds of W^u(Q_0) converge on those of W^u(P_1) by b_1 per image, so the homoclinic search finds the same values.
+            auto both = [&](double b) {
+                PlanarFamily map = [b](double a, double* z, double* j) {
+                    if (j) { j[0] = -2 * a * z[0]; j[1] = 1; j[2] = b; j[3] = 0; }
+                    const double x = 1 - a * z[0] * z[0] + z[1];
+                    z[1] = b * z[0]; z[0] = x;
+                };
+                HeteroclinicTangencyOptions o;
+                o.target.saddleParameter = 1.5;
+                o.target.saddleGuess = {0.54, 0.0};
+                o.target.start = 1.5437; o.target.second = 1.5447;
+                o.target.contacts = 12;
+                o.sourcePeriod = 2;
+                o.sourceGuess = {0.9107, -0.244 * b};
+                const auto het = heteroclinicTangency(map, o);
+                const auto hom = homoclinicTangency(map, o.target);
+                require(het.step == 2 && het.sourcePeriod == 2 && het.targetPoint == 0, "level map F^2");
+                require(het.sourceUnstable < -1 && std::abs(het.sourceUnstable * het.sourceStable - b * b) < 1e-12, "P_1 a flipped saddle");
+                const auto& c = het.tangency.contacts;
+                require(c.size() >= 4, "several folds followed");
+                require(het.tangency.parameter == *std::min_element(c.begin(), c.end()), "the first contact coming from the bands");
+                const double inner = (*std::max_element(c.begin(), c.end()) - het.tangency.parameter) / (b * b);
+                require(std::abs(hom.parameter - het.tangency.parameter) < 1e-12, "homoclinic folds converge on the heteroclinic ones");
+                std::cout << "b " << b << ": a** " << het.tangency.parameter << ", next tangency + " << inner << " b^2\n";
+                return std::pair{het.tangency.parameter, inner};
+            };
+            std::cout.precision(13);
+            const auto [first3, inner3] = both(1e-3);
+            const auto [first4, inner4] = both(1e-4);
+            require(std::abs((first4 - limit) / 1e-4 - (first3 - limit) / 1e-3) < 0.01 * std::abs((first3 - limit) / 1e-3), "a** linear in b");
+            require(std::abs(inner3 - 0.7957) < 0.01 && std::abs(inner4 - 0.7957) < 0.01, "the next tangency 0.7957 b_1 inside");
+        }
         {   // Third merge (a period-4 saddle) at b = 1e-5: det DF^4 = b^4 = 1e-20 is far below rounding in the monodromy.
             MapFamily f;
             f.kind = MapFamilyKind::Quadratic;

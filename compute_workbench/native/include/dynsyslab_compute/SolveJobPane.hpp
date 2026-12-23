@@ -55,6 +55,8 @@ public:
     bool showBatchMenu(HWND tab, POINT screen);
     void showBatch(std::size_t index);           // its first system is selected
     void removeBatch(std::size_t index);
+    void removeSystem(const SolveSystemAddress& address);
+    void rememberTray(const SolveSystemAddress& address, bool bifurcations);
     bool batchTabActive(int id) const { return id == kBatchTabFirstId + static_cast<int>(batch_); }
     const std::vector<SolveBatchDraft>& batches() const { return model_.batches(); }
     HWND treeHandle() const { return tree_; }

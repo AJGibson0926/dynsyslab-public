@@ -38,14 +38,21 @@ scientific orchestration DLLs
   eigenfunctions | spectral | decomposition | reconstruction
   control maps   | control (incl. estimation)  | linear analysis | PCA
         |
-dynsyslab_numerics.dll
+dynsyslab_cascade.dll (period maps, cascades, renormalization, certificates)
+  -> dynsyslab_gallery, orbit_census, transfer, poincare, certify
+        |
+dynsyslab_linear_systems.dll (simulation, balanced truncation, structure, design, norms, loops)
+        |
+dynsyslab_numerics_core.dll
   SVD | least squares | eigensystems | nullspace | products
-  CARE/LQR | matrix functions/Gramians
+  CARE/LQR | matrix functions/Gramians | state space, Lyapunov
         |
 Eigen (private implementation dependency)
 ```
 
-`dynsyslab_numerics` owns the dense numerical interfaces and their Eigen kernels. Its
+`dynsyslab_numerics` owns the dense numerical interfaces and their Eigen kernels. It is an
+interface target over two DLLs, `dynsyslab_numerics_core` and `dynsyslab_linear_systems`, because
+one Windows DLL exports at most 65535 symbols (LNK1189). Its
 backends are split by operation and, where beneficial, by real/complex or
 finite/infinite algorithm family. High-level modules include only the narrow
 operation headers they use:

@@ -1,0 +1,72 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "reddy_szeri",
+  "parameters": {
+    "acoustic_pressure_amplitude": 0,
+    "ambient_pressure_pa": 100000,
+    "drive_frequency_hz": 850750,
+    "equilibrium_radius_m": 2e-06,
+    "gas_sound_speed_m_s": 0,
+    "kappa": "4/3",
+    "liquid_sound_speed_m_s": 0,
+    "mu_pa_s": 0.001,
+    "rho_kg_m3": 998,
+    "sigma_n_m": 0.0725,
+    "translation_enabled": 1,
+    "vapor_pressure_pa": 2330
+  },
+  "initial_state": [0.524736182055959, 0, 0, 0.1, 0.1, 0, 0.1, 0, 0.1, 0, 0.1, 0],
+  "presets": [
+    {
+      "key": "matlab_cleanup_reference",
+      "description": "Cleanup-suite reference",
+      "parameters": {
+        "acoustic_pressure_amplitude": 0,
+        "ambient_pressure_pa": 100000,
+        "drive_frequency_hz": 850750,
+        "equilibrium_radius_m": 2e-06,
+        "gas_sound_speed_m_s": 0,
+        "kappa": 1.3333333333333333,
+        "liquid_sound_speed_m_s": 0,
+        "mu_pa_s": 0.001,
+        "rho_kg_m3": 998,
+        "sigma_n_m": 0.0725,
+        "translation_enabled": 1,
+        "vapor_pressure_pa": 2330
+      },
+      "initial_state": [0.524736182055959, 0, 0, 0.1, 0.1, 0, 0.1, 0, 0.1, 0, 0.1, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 850750, "phase_radians": 0},
+      "reference": "MATLAB cleanup suite: Bubble.m and generate_training.m.",
+      "processing": {
+        "training": {
+          "coordinate_system": "dimensionless",
+          "delta_tau": 0.001,
+          "initial_condition_source": "explicit",
+          "time_span": [0, 10],
+          "trajectory_count": 1
+        }
+      }
+    },
+    {
+      "key": "matlab_cleanup_control",
+      "description": "Cleanup-suite control case",
+      "parameters": {
+        "acoustic_pressure_amplitude": 0,
+        "ambient_pressure_pa": 100000,
+        "drive_frequency_hz": 850750,
+        "equilibrium_radius_m": 2e-06,
+        "gas_sound_speed_m_s": 0,
+        "kappa": 1.3333333333333333,
+        "liquid_sound_speed_m_s": 0,
+        "mu_pa_s": 0.001,
+        "rho_kg_m3": 998,
+        "sigma_n_m": 0.0725,
+        "translation_enabled": 1,
+        "vapor_pressure_pa": 2330
+      },
+      "initial_state": [1, 0, 0, 0.01, 0.01, 0, 0.01, 0, 0.01, 0, 0.01, 0],
+      "driver": {"amplitude": 50000, "frequency_hz": 850750, "phase_radians": 0},
+      "reference": "MATLAB cleanup suite: control_dynamics.m; the 50 kPa forcing call in generate_training.m is commented out."
+    }
+  ]
+}

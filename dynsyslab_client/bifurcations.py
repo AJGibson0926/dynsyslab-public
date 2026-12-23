@@ -40,9 +40,10 @@ def flip_cascade(request: Mapping[str, Any], *, executable: str | Path | None = 
 
 def band_merges(request: Mapping[str, Any], *, executable: str | Path | None = None,
                 timeout: float = 1800) -> dict[str, Any]:
-    """Band merges and crises as homoclinic tangencies.
+    """Band merges and crises as tangencies: homoclinic (the merge to O(b_k)) or, exactly, heteroclinic.
 
-    Pass a flip_cascade report as `cascade` (with `levels`) to locate the merges its orbits leave behind.
+    Pass a flip_cascade report as `cascade` (with `levels`) to locate the merges its orbits leave behind; ``"tangency":
+    "heteroclinic"`` (or ``"both"``) locates W^u(P_k) against W^s(Q_(k-1)) (MAP_RENORMALIZATION.md).
     """
     return _run("band_merges", request, executable, timeout)
 

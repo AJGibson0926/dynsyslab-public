@@ -1,0 +1,5 @@
+{
+  "schema": "dynsyslab.settings/v1",
+  "about": "Values located numerically along the drive amplitude, drawn over a bifurcation diagram of the same system and parameters by its Constants button. amplitude is the system's own drive amplitude. docs/architecture/SWEEP_COLOURING.md",
+  "located": []
+}

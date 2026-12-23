@@ -24,4 +24,13 @@ namespace dynsyslab::workflow::postprocess_detail {
 [[nodiscard]] core::GridField derivativeField(const core::Observable* observable, const core::PointFunction& f,
     std::size_t outputs, const core::ODESystem& system, const core::DomainGrid& grid, bool normOnly);
 
+// Operation "conformal_distortion" of a planar complex function psi (research isochrons-control-fields 2026-12-01): per
+// output, D = |grad psi|^2 / (2 |det J|), J the Jacobian of (Re psi, Im psi), which is 1 exactly where psi is conformal
+// (Cauchy-Riemann; Ahlfors 1979, Complex Analysis, ch. 1) and grows with its distortion, and the shear share
+// (|psi| d_n arg psi)^2 / |grad psi|^2, the part of |grad psi|^2 from the phase changing across the level sets of |psi|
+// (|grad psi|^2 = |grad |psi||^2 + (det J / |grad |psi||)^2 + shear). `scales` divides each partial derivative
+// (coordinates such as (w0 r, v)). Outputs: [D, shear share] per function, real (shear share 0 where psi = 0).
+[[nodiscard]] core::GridField conformalField(const core::Observable* observable, const core::PointFunction& f,
+    std::size_t outputs, const core::DomainGrid& grid, std::vector<double> scales);
+
 }  // namespace dynsyslab::workflow::postprocess_detail

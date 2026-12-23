@@ -6,12 +6,14 @@
 #include "dynsyslab_viewer/DocumentView.hpp"
 #include "dynsyslab_viewer/FolderTab.hpp"
 
+#include <mutex>
 #include <dynsyslab/core/Execution.hpp>
 #include <dynsyslab/workflow/CurveCluster.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 
 namespace dsl::compute {
@@ -83,7 +85,11 @@ std::string previewJob(const std::string& text, std::size_t most) {
     return dsl::json::dump(job);
 }
 
-SystemTray::~SystemTray() { if (stop_) stop_->store(true); }
+SystemTray::~SystemTray() {
+    for (auto& slot : slots_) if (slot.stop) slot.stop->store(true);
+    // A preview stops at its next step and then removes its folder; a diagram's load cannot be stopped and is not waited for.
+    if (auto& preview = slots_[0].task; preview.valid()) preview.wait_for(std::chrono::seconds(2));
+}
 
 bool SystemTray::create(HWND parent, const dsl::theme::Fonts& fonts) {
     const auto instance = GetModuleHandleW(nullptr);
@@ -95,9 +101,12 @@ bool SystemTray::create(HWND parent, const dsl::theme::Fonts& fonts) {
     type.lpszClassName = kClassName;
     if (!RegisterClassExW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return false;
     if (!dsl::PlotCanvas::registerClass(instance)) return false;
+    dsl::setSweepColoursInBackground(true);   // a window never waits for the colours of a sweep
     window_ = CreateWindowExW(WS_EX_CONTROLPARENT, kClassName, L"Preview and bifurcations", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
         0, 0, 0, 0, parent, nullptr, instance, this);
-    if (!window_ || !canvas_.create(window_, fonts)) return false;
+    if (!window_) return false;
+    for (auto& slot : slots_) if (!slot.canvas.create(window_, fonts)) return false;
+    ShowWindow(slots_[1].canvas.handle(), SW_HIDE);
     tabs_ = {makeButton(window_, kFirstTab, L"Preview", fonts.body), makeButton(window_, kFirstTab + 1, L"Bifurcations", fonts.body)};
     open_ = makeButton(window_, kOpen, L"Open in Viewer", fonts.body);
     return tabs_[0] && tabs_[1] && open_;
@@ -115,44 +124,86 @@ void SystemTray::select(Tab tab) {
     refresh();
 }
 
-void SystemTray::show(const std::string& system, const std::string& job, const std::wstring& why) {
-    if (system == system_ && job == job_ && why == why_) return;
+void SystemTray::restore(Tab tab) {
+    if (tab == tab_) return;
+    tab_ = tab;
+    restored_ = true;
+    for (const HWND button : tabs_) InvalidateRect(button, nullptr, FALSE);
+    layout();
+}
+
+void SystemTray::show(const dynsyslab::core::SystemConfiguration& system, const std::string& job, const std::wstring& why) {
+    std::string key = system.identifier + '\n' + system.preset;
+    for (const auto& [name, value] : system.parameters) key += '\n' + name + '=' + dsl::json::dump(value);
+    if (!std::exchange(restored_, false) && key == systemKey_ && job == job_ && why == why_) return;
     system_ = system;
+    systemKey_ = std::move(key);
     job_ = job;
     why_ = why;
     refresh();
 }
 
-// Asks for what the tab needs. A preview under way stops for a newer one; its picture stays until the next is there.
+// Asks for what the shown tab needs. A load under way stops for a newer one; its picture stays until the next is there.
 void SystemTray::refresh() {
     const bool preview = tab_ == Tab::preview;
-    const auto key = preview ? "p" + job_ : "b" + system_;
-    if (key == wanted_) return;
-    wanted_ = key;
-    if (shown_.empty() || shown_.front() != key.front() || !canvas_.hasPayload())
-        canvas_.setMessage(preview ? L"Preview" : L"Bifurcation diagram", preview ? L"Integrating…" : L"Reading the sweep…");
-    layout();
-    if (preview && job_.empty()) {
-        if (stop_) stop_->store(true);
-        shown_ = key;
-        canvas_.setMessage(L"Preview", why_);
-        return;
+    auto& now = slot();
+    const auto key = preview ? "p" + job_ : "b" + systemKey_;
+    if (key != now.wanted) {
+        now.wanted = key;
+        if (now.stop) now.stop->store(true);
+        if (preview && job_.empty()) {
+            now.task = {};
+            now.shown = key;
+            now.canvas.setMessage(L"Preview", why_);
+        } else {
+            if (!now.canvas.hasPayload() || (!preview && drawn_ != system_.identifier))   // the last system's diagram would pass for this one's
+                now.canvas.setMessage(preview ? L"Preview" : L"Bifurcation diagram", preview ? L"Integrating…" : L"Reading the sweep…");
+            start(tab_, !preview);
+        }
     }
-    if (task_.valid()) { if (stop_) stop_->store(true); return; }   // poll() starts the new one
-    stop_ = std::make_shared<std::atomic_bool>(false);
-    task_ = std::async(std::launch::async, [key, preview, job = job_, system = system_, root = archiveRoot_, stop = stop_] {
+    layout();
+}
+
+// A diagram comes in two steps: at once the stored overview with the curves and constants (the Viewer's first frame), then the
+// colour modes, which read every label sidecar the first time and come from the colour cache afterwards.
+void SystemTray::start(Tab tab, bool startup) {
+    const bool preview = tab == Tab::preview;
+    auto& now = slots_[std::size_t(tab)];
+    const auto key = now.wanted;
+    now.stop = std::make_shared<std::atomic_bool>(false);
+    // A detached thread: std::async's future would make a newer request, or closing the window, wait for this one.
+    std::packaged_task<Result()> work([key, preview, startup, job = job_, system = system_, root = archiveRoot_, stop = now.stop,
+            whole = whole_ && drawn_ == system_.identifier ? diagram_ : std::filesystem::path{}] {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        // Never destroyed: a detached load may outlive the program's statics.
+        static auto& known = *new std::mutex;
+        static auto& lately = *new std::map<std::filesystem::path, std::map<std::string, std::filesystem::path>>;
+        static auto& full = *new std::mutex;   // full loads are heavy: one at a time, and an abandoned one never starts
+        std::unique_lock<std::mutex> turn(full, std::defer_lock);
+        if (!preview && !startup) turn.lock();
         Result out{key, {}, {}, {}};
+        out.partial = startup;
+        if (stop->load()) return out;
         try {
             if (preview) out.payload = integrate(job, stop);
             else {
-                const auto all = dsl::bifurcationDiagrams(root);
-                const auto found = all.find(system);
+                // The sweep catalogue is busy while sweeps run, and a lookup then comes back short: the last full answer stands in.
+                std::map<std::string, double> parameters = system.parameters;
+                try { parameters = dynsyslab::core::createSystem(system)->configuration().parameters; } catch (const std::exception&) {}
+                auto all = dsl::bifurcationDiagrams(root, system.identifier, parameters);
+                {
+                    const std::lock_guard lock(known);
+                    auto& before = lately[root];
+                    for (const auto& [name, source] : before) all.emplace(name, source);
+                    before = all;
+                }
+                const auto found = all.find(system.identifier);
                 if (found == all.end()) out.message = L"No parameter sweep of this system yet. The Assistant can submit one; \"Add sweeps…\" looks in another archive.";
+                else if (found->second == whole) out.same = true;   // other parameters, the same sweep: its picture stays
                 else {
                     out.diagram = found->second;
                     // Every sweep of the system, as the Viewer's "All sweeps of this problem" shows them.
-                    out.payload = std::make_shared<dsl::Payload>(dsl::documentPayload(found->second, "sweep_composite"));
+                    out.payload = std::make_shared<dsl::Payload>(dsl::documentPayload(found->second, startup ? "sweep_composite:startup" : "sweep_composite"));
                     auto& figures = out.payload->figures;
                     figures.erase(std::remove_if(figures.begin(), figures.end(), [](const auto& f) { return f.kind != "sweep_bifurcation"; }), figures.end());
                     if (figures.empty()) throw std::runtime_error("This sweep has no points yet");
@@ -163,25 +214,32 @@ void SystemTray::refresh() {
         } catch (const std::exception& error) { out.payload.reset(); out.message = dsl::wide(error.what()); }
         return out;
     });
+    now.task = work.get_future();
+    std::thread(std::move(work)).detach();
     SetTimer(window_, kPollTimer, 40, nullptr);
 }
 
-void SystemTray::poll() {
-    if (!task_.valid() || task_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
-    KillTimer(window_, kPollTimer);
-    auto result = task_.get();
-    if (result.key != wanted_) {
-        if (wanted_ != shown_) { wanted_.clear(); refresh(); }
-        return;
-    }
-    shown_ = result.key;
-    if (tab_ == Tab::bifurcations) diagram_ = result.diagram;
-    RECT area{};
-    GetClientRect(canvas_.handle(), &area);
-    if (result.payload) result.payload->columns = area.right > area.bottom || result.payload->figures.size() > 2 ? 2 : 1;
-    if (result.payload) canvas_.setPayload(result.payload);
-    else if (!result.message.empty()) canvas_.setMessage(tab_ == Tab::preview ? L"No preview" : L"No bifurcation diagram", result.message);
+void SystemTray::poll(Tab tab) {
+    auto& now = slots_[std::size_t(tab)];
+    if (!now.task.valid() || now.task.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    auto result = now.task.get();
+    const bool preview = tab == Tab::preview;
+    if (result.key != now.wanted) return;   // refresh() started the newer one
+    // A preview that was stopped comes back empty: ask again, or the tray stays blank with nothing in it to say why.
+    if (!result.payload && result.message.empty() && !result.same) { start(tab, !preview); return; }
+    now.shown = result.key;
+    if (result.same) { layout(); return; }
+    if (!preview) { diagram_ = result.diagram; drawn_ = system_.identifier; whole_ = result.payload && !result.partial; }
+    if (result.payload) {
+        RECT area{};
+        GetClientRect(now.canvas.handle(), &area);
+        result.payload->columns = area.right > area.bottom || result.payload->figures.size() > 2 ? 2 : 1;
+        if (!preview && !result.partial && now.canvas.hasPayload()) now.canvas.updateSweepPayload(result.payload);
+        else now.canvas.setPayload(result.payload);
+    } else if (preview || !now.canvas.hasPayload())   // a full load that fails leaves the stored overview in place
+        now.canvas.setMessage(preview ? L"No preview" : L"No bifurcation diagram", result.message);
     layout();
+    if (result.partial && result.payload) start(tab, false);   // the colour modes follow
 }
 
 void SystemTray::layout() {
@@ -192,19 +250,25 @@ void SystemTray::layout() {
     int y = 0;
     for (const auto& [tab, tall] : {std::pair{tabs_[0], px(84)}, {tabs_[1], px(108)}}) { MoveWindow(tab, 0, y, side, tall, TRUE); y += tall + px(3); }
     const int left = side + px(4), width = std::max(1, int(area.right) - left);
-    const bool button = tab_ == Tab::bifurcations && shown_ == wanted_;
+    const bool button = tab_ == Tab::bifurcations && slot().shown == slot().wanted;
     const int row = button ? px(27) : 0, plot = std::max(1, int(area.bottom) - (row ? row + px(4) : 0));
-    MoveWindow(canvas_.handle(), left, 0, width, plot, TRUE);
+    MoveWindow(slot().canvas.handle(), left, 0, width, plot, TRUE);
+    for (auto& other : slots_) ShowWindow(other.canvas.handle(), &other == &slot() ? SW_SHOWNA : SW_HIDE);
     if (button) MoveWindow(open_, left, int(area.bottom) - row, px(120), row, TRUE);
     if (button) SetWindowTextW(open_, diagram_.empty() ? L"Add sweeps…" : L"Open in Viewer");
     ShowWindow(open_, button ? SW_SHOWNA : SW_HIDE);
 }
 
 LRESULT SystemTray::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
-    const bool diagram = tab_ == Tab::bifurcations && shown_ == wanted_ && !diagram_.empty();
+    const bool diagram = tab_ == Tab::bifurcations && slot().shown == slot().wanted && !diagram_.empty();
     switch (messageValue) {
     case WM_SIZE: if (open_) layout(); return 0;
-    case WM_TIMER: if (wparam == kPollTimer) { poll(); return 0; } break;
+    case WM_TIMER: 
+        if (wparam != kPollTimer) break;
+        poll(Tab::preview);
+        poll(Tab::bifurcations);
+        if (!slots_[0].task.valid() && !slots_[1].task.valid()) KillTimer(window_, kPollTimer);
+        return 0;
     case WM_COMMAND:
         if (HIWORD(wparam) != BN_CLICKED) break;
         if (const int tab = LOWORD(wparam) - kFirstTab; tab == 0 || tab == 1) { select(Tab(tab)); return 0; }
@@ -212,8 +276,8 @@ LRESULT SystemTray::message(UINT messageValue, WPARAM wparam, LPARAM lparam) {
         if (LOWORD(wparam) == kOpen) {
             const auto folder = dsl::chooseFolder(GetAncestor(window_, GA_ROOT), L"Add sweeps: an archive with a \"sweeps\" folder");
             if (folder.empty()) return 0;
-            try { dsl::addSweepArchive(archiveRoot_, folder); wanted_.clear(); refresh(); }
-            catch (const std::exception& error) { canvas_.setMessage(L"No sweeps added", dsl::wide(error.what())); }
+            try { dsl::addSweepArchive(archiveRoot_, folder); slot().wanted.clear(); refresh(); }
+            catch (const std::exception& error) { slot().canvas.setMessage(L"No sweeps added", dsl::wide(error.what())); }
             return 0;
         }
         break;

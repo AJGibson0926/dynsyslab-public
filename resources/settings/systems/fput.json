@@ -1,0 +1,22 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "fput",
+  "parameters": {"alpha": 0.25, "beta": 0.25, "sites": 16},
+  "initial_state": [0.1],
+  "presets": [
+    {
+      "key": "alpha_fput_32",
+      "description": "Alpha FPUT",
+      "parameters": {"alpha": 0.25, "beta": 0, "sites": 32},
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Alpha-FPUT benchmark; fixed-end chain."
+    },
+    {
+      "key": "beta_fput_32",
+      "description": "Beta FPUT",
+      "parameters": {"alpha": 0, "beta": 0.25, "sites": 32},
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Beta-FPUT benchmark; fixed-end chain."
+    }
+  ]
+}

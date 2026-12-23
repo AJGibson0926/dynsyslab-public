@@ -3,6 +3,7 @@
 // eigenfunction of a measurement h read back on the state space.
 #include "DomainFieldDerived.hpp"
 
+#include <limits>
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -64,6 +65,36 @@ c::GridField derivativeField(const c::Observable* observable, const c::PointFunc
                 for (std::size_t u = 0; u < m; ++u) out[i * m + u] += J[i * n + a] * B[a * m + u];
         return out;
     }), outputs * m, g);
+}
+
+c::GridField conformalField(const c::Observable* observable, const c::PointFunction& f, std::size_t outputs,
+                            const c::DomainGrid& g, std::vector<double> scales) {
+    if (g.dimension() != 2) throw std::invalid_argument("conformal_distortion needs a two-dimensional grid");
+    if (scales.empty()) scales = {1.0, 1.0};
+    if (scales.size() != 2 || !(scales[0] != 0) || !(scales[1] != 0))
+        throw std::invalid_argument("conformal_distortion scales are two nonzero numbers");
+    // Central differences of psi itself: catalogue eigenfunctions need not carry an exact Jacobian.
+    const c::PointFunction psi = f ? f : c::PointFunction([observable](const double* x) { return observable->evaluate(x); });
+    auto field = c::evaluateOnGrid(c::PointFunction([&, outputs](const double* x) {
+        const auto J = functionJacobian(nullptr, psi, x, outputs, 2);
+        const auto value = psi(x);
+        std::vector<std::complex<double>> out(2 * outputs);
+        for (std::size_t i = 0; i < outputs; ++i) {
+            const auto a = J[i * 2] / scales[0], b = J[i * 2 + 1] / scales[1];
+            const double total = std::norm(a) + std::norm(b), det = (std::conj(a) * b).imag();
+            out[2 * i] = det != 0 ? total / (2 * std::abs(det)) : std::numeric_limits<double>::infinity();
+            const auto at = value.at(i);
+            if (std::abs(at) > 0 && total > 0) {  // grad |psi| = |psi| Re(grad psi / psi), grad arg psi = Im(...)
+                const auto l1 = a / at, l2 = b / at;
+                const double A = std::abs(at), gx = A * l1.real(), gy = A * l2.real(), n = std::hypot(gx, gy);
+                const double across = n > 0 ? (gx * l1.imag() + gy * l2.imag()) / n : 0.0;
+                out[2 * i + 1] = (A * across) * (A * across) / total;
+            }  // where psi vanishes its phase is undefined: the shear share is reported as 0, keeping D defined
+        }
+        return out;
+    }), 2 * outputs, g);
+    field.complexValued = false;
+    return field;
 }
 
 }  // namespace dynsyslab::workflow::postprocess_detail

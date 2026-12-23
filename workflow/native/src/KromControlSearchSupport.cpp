@@ -1,4 +1,5 @@
 #include "KromControlSearchSupport.hpp"
+#include "WorkflowSupport.hpp"
 #include <dynsyslab/core/OutputPath.hpp>
 
 #include <dynsyslab/core/Archive.hpp>
@@ -9,9 +10,6 @@
 #include <limits>
 #include <stdexcept>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace dynsyslab::workflow::search_detail {
 
@@ -113,16 +111,6 @@ json::Value metricsJson(const CaseMetrics& source){json::Value::Object result;
     return json::Value(std::move(result));}
 
 void writeJsonAtomic(const std::filesystem::path& path,const json::Value& value){
-    (void)dynsyslab::core::prepareOutputFile(path, "campaign ledger");const auto temporary=path.wstring()+L".partial";
-    {std::ofstream stream(temporary,std::ios::binary|std::ios::trunc);
-        if(!stream)throw std::runtime_error("unable to create campaign ledger");
-        const auto text=json::dump(value);stream.write(text.data(),static_cast<std::streamsize>(text.size()));}
-#ifdef _WIN32
-    if(!MoveFileExW(temporary.c_str(),path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("unable to publish campaign ledger");
-#else
-    std::filesystem::rename(temporary,path);
-#endif
-}
+    detail::publishTextFile(path,json::dump(value),"campaign ledger");}
 
 }  // namespace dynsyslab::workflow::search_detail

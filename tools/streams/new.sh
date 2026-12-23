@@ -15,7 +15,14 @@ cd "$MAIN"
 launcher=""
 # sccache cannot cache a compile that uses a precompiled header (/Yc, /Yu). Stream builds turn the Eigen
 # modules' header off, so their minutes-long compiles are cached like every other file.
-if [ -n "$SCCACHE" ]; then launcher="-DCMAKE_C_COMPILER_LAUNCHER=$SCCACHE -DCMAKE_CXX_COMPILER_LAUNCHER=$SCCACHE -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON"
+# The launcher (tools/build/dsl_cc_launcher.cpp) rewrites the header paths sccache replays on a hit to this worktree's
+# own, so ninja watches the right files (docs/BUILD_SPEED.md).
+if [ -n "$SCCACHE" ]; then
+  wrap="$(ensure_launcher "$wt");$(cygpath -m "$wt");$SCCACHE"
+  launcher="\"-DCMAKE_C_COMPILER_LAUNCHER=$wrap\" \"-DCMAKE_CXX_COMPILER_LAUNCHER=$wrap\" -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON"
+  # Link for development, not for shipping: incremental, no dead-code or identical-folding passes. A one-file UI edit
+  # relinked DynSysLab.exe in 65 s of wall time with the default /OPT:REF,ICF and 22 s with these (docs/BUILD_SPEED.md).
+  launcher="$launcher \"-DCMAKE_EXE_LINKER_FLAGS_RELEASE=/INCREMENTAL /OPT:NOREF /OPT:NOICF\" \"-DCMAKE_SHARED_LINKER_FLAGS_RELEASE=/INCREMENTAL /OPT:NOREF /OPT:NOICF\""
 else echo "sccache not found (winget install Mozilla.sccache): this stream compiles everything itself"; fi
 BASEDIR="$wt" run_msvc "cmake -S \"$(cygpath -w "$wt")\" -B \"$(cygpath -w "$wt/build/sf")\" -G Ninja ^" \
   " -DCMAKE_BUILD_TYPE=Release -DDYNSYSLAB_BUILD_TESTS=ON -DDYNSYSLAB_BUILD_PYTHON=OFF $launcher ^" \

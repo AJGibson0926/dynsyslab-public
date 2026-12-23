@@ -2,6 +2,12 @@
 
 #include "JobStoreInternal.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <set>
+#include <tuple>
+
 namespace dynsyslab::core {
 
 using namespace jobstore;
@@ -14,7 +20,9 @@ struct SweepPointIndex::Implementation {
             SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr),
             database, "open sweep point index");
         sqlite3_busy_timeout(database, jobstore::kBusyTimeoutMs);  // writers wait their turn (JobStoreInternal.hpp)
-        execute(database, "PRAGMA journal_mode=WAL;");
+        // Orbit keys are hashes, so every insert lands on a random page: with SQLite's 2 MB cache a store of a gigabyte read the
+        // disk for each one, and a diagram of 12,000 orbits held the write lock for minutes. The cache is taken only as it fills.
+        execute(database, "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA cache_size=-131072;");
         execute(database,
             "CREATE TABLE IF NOT EXISTS sweep_points(orbit_key TEXT PRIMARY KEY,settings_key TEXT NOT NULL,"
             "branch_key TEXT NOT NULL DEFAULT '',coordinates_json TEXT NOT NULL,coordinate REAL NOT NULL,"
@@ -22,10 +30,17 @@ struct SweepPointIndex::Implementation {
             "chunk_path TEXT NOT NULL,orbit_row INTEGER NOT NULL,sweep_id TEXT NOT NULL,"
             "sample_count INTEGER NOT NULL,created_utc TEXT NOT NULL);"
             "CREATE INDEX IF NOT EXISTS sweep_points_settings ON sweep_points(settings_key);"
+            // A picked point asks for its nearest orbits: 4 s over 336,000 orbits without this index, milliseconds with it.
+            "CREATE INDEX IF NOT EXISTS sweep_points_nearest ON sweep_points(settings_key,coordinate);"
             "CREATE INDEX IF NOT EXISTS sweep_points_branch ON sweep_points(branch_key);"
             "CREATE TABLE IF NOT EXISTS sweep_members(sweep_id TEXT NOT NULL,point INTEGER NOT NULL,"
             "start_index INTEGER NOT NULL,orbit_key TEXT NOT NULL,PRIMARY KEY(sweep_id,point,start_index));"
             "CREATE INDEX IF NOT EXISTS sweep_members_orbit ON sweep_members(orbit_key);"
+            "CREATE TABLE IF NOT EXISTS sweep_batches(sweep_id TEXT PRIMARY KEY,batch TEXT NOT NULL,label TEXT NOT NULL);"
+            "CREATE TABLE IF NOT EXISTS sweep_cycles(orbit_key TEXT PRIMARY KEY,settings_key TEXT NOT NULL,coordinates_json TEXT NOT NULL,"
+            "coordinate REAL NOT NULL,period INTEGER NOT NULL,states BLOB);"
+            "CREATE INDEX IF NOT EXISTS sweep_cycles_nearest ON sweep_cycles(settings_key,coordinate);"
+            "CREATE TABLE IF NOT EXISTS sweep_repeats(orbit_key TEXT PRIMARY KEY,same_as TEXT NOT NULL);"
             "CREATE TABLE IF NOT EXISTS sweep_settings(settings_key TEXT PRIMARY KEY,system TEXT NOT NULL,"
             "description_json TEXT NOT NULL,created_utc TEXT NOT NULL);");
         // Added later: stores created before it gain the column (NULL for their existing orbits).
@@ -108,14 +123,24 @@ void SweepPointIndex::record(const std::vector<SweepPointRecord>& orbits) {
 }
 
 std::map<std::string, SweepPointRecord> SweepPointIndex::find(const std::vector<std::string>& orbitKeys) const {
+    // One reading transaction (a savepoint: the caller may be in one): between separate statements another program's write empties the cache.
+    auto* database = implementation_->database;
+    struct Reading {
+        sqlite3* database;
+        explicit Reading(sqlite3* d) : database(d) { execute(database, "SAVEPOINT find_orbits"); }
+        ~Reading() { sqlite3_exec(database, "RELEASE find_orbits", nullptr, nullptr, nullptr); }
+    } reading(database);
     std::map<std::string, SweepPointRecord> result;
-    for (const auto& key : orbitKeys) {
-        if (result.count(key)) continue;
-        Statement query(implementation_->database,
-            std::string("SELECT ") + pointColumns + " FROM sweep_points WHERE orbit_key=?", "find sweep orbit");
+    std::vector<std::string> sorted(orbitKeys);   // neighbouring keys share pages
+    std::sort(sorted.begin(), sorted.end());
+    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+    Statement query(database, std::string("SELECT ") + pointColumns + " FROM sweep_points WHERE orbit_key=?", "find sweep orbit");
+    for (const auto& key : sorted) {
+        query.reset();
         query.text(key);
-        if (query.row()) result.emplace(key, pointRecord(query.get()));
+        if (query.row()) result.emplace_hint(result.end(), key, pointRecord(query.get()));
     }
+    query.reset();
     return result;
 }
 
@@ -133,7 +158,8 @@ std::vector<SweepDisplayReference> SweepPointIndex::displayReferences(const std:
     // or integration metadata for every orbit.
     Statement query(implementation_->database,
         "SELECT chunk_path,sweep_id,created_utc,CASE WHEN branch_key='solution_archive' THEN orbit_key ELSE '' END,"
-        " orbit_row,sample_count,coordinate FROM sweep_points WHERE settings_key=?",
+        " orbit_row,sample_count,coordinate FROM sweep_points WHERE settings_key=?"
+        " AND orbit_key NOT IN (SELECT orbit_key FROM sweep_repeats)",
         "find sweep display references");
     query.text(settingsKey);
     std::vector<SweepDisplayReference> result;
@@ -156,6 +182,120 @@ std::vector<SweepPointRecord> SweepPointIndex::nearCoordinate(const std::string&
         while (query.row()) result.push_back(pointRecord(query.get()));
     }
     return result;
+}
+
+std::vector<SweepPointRecord> SweepPointIndex::nearLines(const std::string& settingsKey, double coordinate, double within,
+    const std::function<bool(const SweepPointRecord&)>& accept) const {
+    constexpr std::size_t patience = 4096;
+    std::vector<SweepPointRecord> result;
+    for (const auto* side : {"coordinate>=? AND coordinate<=? ORDER BY coordinate", "coordinate<? AND coordinate>=? ORDER BY coordinate DESC"}) {
+        const bool above = side[10] == '>';
+        Statement query(implementation_->database, std::string("SELECT ") + pointColumns
+            + " FROM sweep_points WHERE settings_key=? AND orbit_key NOT IN (SELECT orbit_key FROM sweep_repeats) AND " + side, "find the diagram's lines near a parameter");
+        query.text(settingsKey).real(coordinate).real(above ? coordinate + within : coordinate - within);
+        std::set<std::tuple<std::string, std::string, std::size_t>> seen;
+        for (std::size_t idle = 0; idle < patience && query.row(); ++idle) {
+            auto record = pointRecord(query.get());
+            if ((accept && !accept(record)) || !seen.emplace(record.sweepId, record.branchKey, record.startIndex).second) continue;
+            idle = 0;
+            result.push_back(std::move(record));
+        }
+    }
+    return result;
+}
+
+std::vector<SweepCycle> SweepPointIndex::cyclesAt(const std::vector<std::string>& settingsKeys, double coordinate) const {
+    std::vector<SweepCycle> result;
+    const double slack = 1e-12 * std::abs(coordinate);   // equal to 12 digits, as the store's keys round
+    Statement query(implementation_->database, "SELECT orbit_key,coordinates_json,period,states FROM sweep_cycles"
+        " WHERE settings_key=? AND coordinate BETWEEN ? AND ? AND period>0", "find the cycles at a parameter");
+    for (const auto& key : settingsKeys) {
+        query.reset();
+        query.text(key).real(coordinate - slack).real(coordinate + slack);
+        while (query.row()) {
+            SweepCycle cycle{column(query.get(), 0), key, column(query.get(), 1), coordinate, static_cast<std::size_t>(sqlite3_column_int64(query.get(), 2)), {}};
+            const auto* bytes = static_cast<const unsigned char*>(sqlite3_column_blob(query.get(), 3));
+            cycle.states.resize(static_cast<std::size_t>(sqlite3_column_bytes(query.get(), 3)) / sizeof(double));
+            if (bytes) std::memcpy(cycle.states.data(), bytes, cycle.states.size() * sizeof(double));
+            result.push_back(std::move(cycle));
+        }
+    }
+    return result;
+}
+
+void SweepPointIndex::recordCycles(const std::vector<SweepCycle>& cycles, const std::vector<std::pair<std::string, std::string>>& repeats) {
+    if (cycles.empty() && repeats.empty()) return;
+    auto* database = implementation_->database;
+    transaction(database, [&] {
+        Statement cycle(database, "INSERT OR REPLACE INTO sweep_cycles(orbit_key,settings_key,coordinates_json,coordinate,period,states)"
+                                  " VALUES(?,?,?,?,?,?)", "record sweep cycle");
+        for (const auto& item : cycles) {
+            cycle.reset();
+            cycle.text(item.orbitKey).text(item.settingsKey).text(item.coordinatesJson).real(item.coordinate).integer(static_cast<long long>(item.period));
+            check(sqlite3_bind_blob(cycle.get(), 6, item.states.data(), static_cast<int>(item.states.size() * sizeof(double)), SQLITE_TRANSIENT),
+                  database, "record sweep cycle");
+            cycle.run();
+        }
+        Statement repeat(database, "INSERT OR REPLACE INTO sweep_repeats(orbit_key,same_as) VALUES(?,?)", "record sweep repeat");
+        for (const auto& [orbit, other] : repeats) {
+            repeat.reset();
+            repeat.text(orbit).text(other);
+            repeat.run();
+        }
+    });
+}
+
+std::vector<SweepPointRecord> SweepPointIndex::unexamined(const std::string& settingsKey) const {
+    Statement query(implementation_->database, std::string("SELECT ") + pointColumns + " FROM sweep_points WHERE settings_key=?"
+        " AND branch_key<>'solution_archive' AND orbit_key NOT IN (SELECT orbit_key FROM sweep_repeats)"
+        " AND orbit_key NOT IN (SELECT orbit_key FROM sweep_cycles) ORDER BY chunk_path,orbit_row", "list orbits to examine");
+    query.text(settingsKey);
+    std::vector<SweepPointRecord> result;
+    while (query.row()) result.push_back(pointRecord(query.get()));
+    return result;
+}
+
+void SweepPointIndex::forgetCycles(const std::string& settingsKey) {
+    transaction(implementation_->database, [&] {
+        Statement(implementation_->database, "DELETE FROM sweep_repeats WHERE orbit_key IN (SELECT orbit_key FROM sweep_points WHERE settings_key=?)",
+                  "forget sweep repeats").text(settingsKey).run();
+        Statement(implementation_->database, "DELETE FROM sweep_cycles WHERE settings_key=?", "forget sweep cycles").text(settingsKey).run();
+    });
+}
+
+std::vector<SweepSettingsGroup> SweepPointIndex::settingsDescriptions() const {
+    Statement query(implementation_->database, "SELECT settings_key,system,description_json FROM sweep_settings", "list sweep settings");
+    std::vector<SweepSettingsGroup> result;
+    while (query.row()) result.push_back({column(query.get(), 0), column(query.get(), 1), column(query.get(), 2), 0});
+    return result;
+}
+
+std::vector<std::string> SweepPointIndex::sweepsOf(const std::string& settingsKey) const {
+    Statement query(implementation_->database, "SELECT DISTINCT sweep_id FROM sweep_points WHERE settings_key=?", "list a group's sweeps");
+    query.text(settingsKey);
+    std::vector<std::string> result;
+    while (query.row()) result.push_back(column(query.get(), 0));
+    return result;
+}
+
+std::vector<std::pair<double, std::string>> SweepPointIndex::coordinatesIn(const std::string& settingsKey, double first, double last) const {
+    Statement query(implementation_->database, "SELECT DISTINCT coordinate,coordinates_json FROM sweep_points"
+        " WHERE settings_key=? AND coordinate BETWEEN ? AND ? ORDER BY coordinate", "list a range's parameter values");
+    query.text(settingsKey).real(first).real(last);
+    std::vector<std::pair<double, std::string>> result;
+    while (query.row()) result.push_back({sqlite3_column_double(query.get(), 0), column(query.get(), 1)});
+    return result;
+}
+
+void SweepPointIndex::setBatch(const std::vector<std::string>& sweepIds, const std::string& batch, const std::string& label) {
+    execute(implementation_->database, "BEGIN IMMEDIATE;");
+    try {
+        for (const auto& id : sweepIds)
+            if (batch.empty()) Statement(implementation_->database, "DELETE FROM sweep_batches WHERE sweep_id=?", "separate sweeps").text(id).run();
+            else Statement(implementation_->database, "INSERT OR REPLACE INTO sweep_batches(sweep_id,batch,label) VALUES(?,?,?)",
+                           "consolidate sweeps").text(id).text(batch).text(label).run();
+        execute(implementation_->database, "COMMIT;");
+    } catch (...) { execute(implementation_->database, "ROLLBACK;"); throw; }
 }
 
 std::vector<SweepPointRecord> SweepPointIndex::byBranch(const std::string& branchKey) const {

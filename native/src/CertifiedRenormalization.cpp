@@ -2,7 +2,8 @@
 // The fixed point is Lanford's theorem (Lanford 1982, Bull. Amer. Math. Soc. 6:427; Eckmann & Wittwer 1987, J. Stat.
 // Phys. 46:455) redone in the weighted l1 space of RenormalizationBall.hpp; the eigenvalues lambda_j are the scaling
 // fields computed by Christiansen, Cvitanovic & Rugh (1990, J. Phys. A 23:L713), here with interval enclosures.
-#include "certify/Certificates.hpp"
+#include "certify/FixedPointCache.hpp"
+#include "certify/FixedPointCertificate.hpp"
 
 #include "RenormalizationSeries.hpp"
 
@@ -14,44 +15,8 @@
 namespace dynsyslab::core::certify {
 namespace {
 
-const Layout& single() { static const Layout l(0, 0, 0); return l; }
-const Layout& dual() { static const Layout l(1, 0, 1); return l; }
+using namespace fixed_point_detail;
 
-Interval at(const Ball& b, std::size_t i) { return i < b.a.size() ? b.a[i] : Interval(0); }
-
-Ball valueOf(const Setup& s, const Ball& phi, PhiNorms* norms = nullptr) {
-    Element x(&single()); x.c[0] = phi;
-    return phiMap(s.A, x, s.k, norms).c[0];
-}
-Ball directional(const Setup& s, const Ball& phi, const Ball& eta) {
-    Element x(&dual()); x.c[0] = phi; x.c[1] = eta;
-    return phiMap(s.A, x, s.k).c[1];
-}
-Ball unit(std::size_t L, std::size_t k) { Ball e(L); e.a[k] = Interval(1); return e; }
-Ball pointBall(const std::vector<DD>& x) { Ball b(x.size()); for (std::size_t i = 0; i < x.size(); ++i) b.a[i] = Interval(x[i]); return b; }
-std::vector<DD> mids(const Ball& b, std::size_t L) { std::vector<DD> r(L); for (std::size_t i = 0; i < L; ++i) r[i] = at(b, i).m; return r; }
-std::vector<double> toDoubles(const std::vector<DD>& x) { std::vector<double> r(x.size()); for (std::size_t i = 0; i < x.size(); ++i) r[i] = x[i].hi + x[i].lo; return r; }
-
-// ||M||: weighted l1 operator norm of a point matrix on the first L coefficients.
-double operatorNorm(const Setup& s, const Matrix& M, std::size_t L) {
-    double best = 0;
-    for (std::size_t j = 0; j < L; ++j) {
-        double col = 0;
-        for (std::size_t i = 0; i < L; ++i) col = addUp(col, mulUp(std::abs(M[i][j]), s.A.D.weight(i)));
-        best = std::max(best, up(col / s.A.D.weightLow(j)));
-    }
-    return best;
-}
-std::vector<Interval> applyMatrix(const Matrix& M, const std::vector<Interval>& v) {
-    std::vector<Interval> r(M.size(), Interval(0));
-    for (std::size_t i = 0; i < M.size(); ++i) for (std::size_t j = 0; j < v.size(); ++j) r[i] += Interval(M[i][j]) * v[j];
-    return r;
-}
-double polyNorm(const Setup& s, const std::vector<Interval>& v, std::size_t L) {
-    double t = 0;
-    for (std::size_t i = 0; i < L; ++i) t = addUp(t, mulUp(v[i].mag(), s.A.D.weight(i)));
-    return t;
-}
 // B eta for a polynomial eta (interval coefficients), as a ball.
 Ball applyOperator(const Operator& B, const std::vector<Interval>& eta) {
     const std::size_t L = B.column.size();
@@ -63,32 +28,9 @@ Ball applyOperator(const Operator& B, const std::vector<Interval>& eta) {
     }
     return r;
 }
-std::vector<double> solve(Matrix a, std::vector<double> b) {
-    const std::size_t n = b.size();
-    for (std::size_t i = 0; i < n; ++i) {
-        std::size_t p = i;
-        for (std::size_t k = i; k < n; ++k) if (std::abs(a[k][i]) > std::abs(a[p][i])) p = k;
-        std::swap(a[i], a[p]); std::swap(b[i], b[p]);
-        for (std::size_t k = i + 1; k < n; ++k) {
-            const double f = a[k][i] / a[i][i];
-            for (std::size_t j = i; j < n; ++j) a[k][j] -= f * a[i][j];
-            b[k] -= f * b[i];
-        }
-    }
-    for (std::size_t i = n; i-- > 0;) { for (std::size_t j = i + 1; j < n; ++j) b[i] -= a[i][j] * b[j]; b[i] /= a[i][i]; }
-    return b;
-}
-
 }  // namespace
 
-Setup defaultSetup(std::size_t terms) {
-    Setup s;
-    s.L = terms;
-    s.A.D.rho = 1.5;
-    s.A.D.length = terms + 1;
-    s.k.c = 0.7;
-    return s;
-}
+Setup defaultSetup(std::size_t terms) { return defaultSetupOf<DD>(terms); }
 double weightedNorm(const Setup& s, const Ball& x) { return s.A.D.norm(x); }
 
 Matrix inverseOf(Matrix a) {
@@ -98,28 +40,13 @@ Matrix inverseOf(Matrix a) {
     return r;
 }
 
-Operator encloseDerivative(const Setup& s, const Ball& phiBall) {
-    Operator B;
-    for (std::size_t k = 0; k < s.L; ++k) {
-        Ball col = directional(s, phiBall, unit(s.L, k));
-        // The certificates read coefficients 0..L-1 only; any higher one goes into the error ball.
-        for (std::size_t i = s.L; i < col.a.size(); ++i) col.err = addUp(col.err, mulUp(col.a[i].mag(), s.A.D.weight(i)));
-        if (col.a.size() > s.L) col.a.resize(s.L);
-        B.column.push_back(std::move(col));
-    }
-    PhiNorms n;
-    (void)valueOf(s, phiBall, &n);
-    // derivativeBound(.., L) bounds ||DPhi w^L|| / rho^L. Its factors (|1 - c| / rho)^k, (inner / rho)^k and (h / rho)^k
-    // decrease in k when those ratios are at most 1, and then the bound at k = L is the sup over all k >= L.
-    if (!(std::abs(1 - s.k.c) <= s.A.D.rho && n.inner <= s.A.D.rho && n.h <= s.A.D.rho))
-        throw std::runtime_error("certified derivative: the high-mode bound at k = L does not cover k > L");
-    B.tail = derivativeBound(n, s.k, s.A.D.rho, int(s.L));
-    B.mid.assign(s.L, std::vector<double>(s.L, 0.0));
-    for (std::size_t i = 0; i < s.L; ++i) for (std::size_t j = 0; j < s.L; ++j) B.mid[i][j] = at(B.column[j], i).mid();
-    return B;
-}
+Operator encloseDerivative(const Setup& s, const Ball& phiBall) { return encloseDerivativeOf(s, phiBall); }
 
 FixedPoint certifyFixedPoint(const Setup& s) {
+    return FixedPointCache::instance().get(s, [&] { return certifyFixedPointUncached(s); });
+}
+
+FixedPoint certifyFixedPointUncached(const Setup& s) {
     using namespace renormalization_series;
     // Start: the double-double fixed point in powers of z, phi(z) = (g(z) - 1)/z, re-expanded about z = c.
     const auto g = feigenbaumFixedPoint(32);
@@ -135,44 +62,10 @@ FixedPoint certifyFixedPoint(const Setup& s) {
         }
         phi[kk] = sum;
     }
-    for (int it = 0; it < 7; ++it) {   // Newton in phi-space (refinement in double-double)
-        const Ball f = valueOf(s, pointBall(phi));
-        const Operator B = encloseDerivative(s, pointBall(phi));
-        Matrix J(s.L, std::vector<double>(s.L));
-        std::vector<double> rhs(s.L);
-        for (std::size_t i = 0; i < s.L; ++i) { for (std::size_t j = 0; j < s.L; ++j) J[i][j] = (i == j) - B.mid[i][j]; rhs[i] = (phi[i] - at(f, i).m).hi; }
-        const auto d = solve(J, rhs);
-        for (std::size_t i = 0; i < s.L; ++i) phi[i] = phi[i] - DD(d[i]);
-    }
-    const Ball center = pointBall(phi);
-    const Operator B0 = encloseDerivative(s, center);
-    Matrix J(s.L, std::vector<double>(s.L));
-    for (std::size_t i = 0; i < s.L; ++i) for (std::size_t j = 0; j < s.L; ++j) J[i][j] = (i == j) - B0.mid[i][j];
-    const Matrix M = inverseOf(J);
-    const double normA = std::max(operatorNorm(s, M, s.L), 1.0);
-    const Ball f = s.A.D.sub(center, valueOf(s, center));
-    if (f.a.size() > s.L) throw std::logic_error("certified fixed point: the residual has coefficients beyond L");
-    std::vector<Interval> fp(s.L); for (std::size_t i = 0; i < s.L; ++i) fp[i] = at(f, i);
-    const double Y = addUp(polyNorm(s, applyMatrix(M, fp), s.L), mulUp(normA, f.err));
-    double r = std::max(1e-300, 4 * Y);
-    for (int attempt = 0; attempt < 6; ++attempt) {
-        Ball ball = center; ball.err = r;
-        const Operator B = encloseDerivative(s, ball);
-        double Z = mulUp(normA, B.tail);
-        for (std::size_t kk = 0; kk < s.L; ++kk) {
-            std::vector<Interval> v(s.L);
-            for (std::size_t i = 0; i < s.L; ++i) v[i] = Interval(double(i == kk)) - at(B.column[kk], i);
-            auto y = applyMatrix(M, v);
-            for (std::size_t i = 0; i < s.L; ++i) y[i] = Interval(double(i == kk)) - y[i];
-            const double col = addUp(polyNorm(s, y, s.L), mulUp(normA, B.column[kk].err));
-            Z = std::max(Z, up(col / s.A.D.weightLow(kk)));
-        }
-        if (Z < 1 && addUp(Y, mulUp(Z, r)) < r) { Ball out = center; out.err = r; return {out, r, Y, Z}; }
-        if (!(Z < 1)) throw std::runtime_error("certified fixed point: no contraction (Z = " + std::to_string(Z) + ")");
-        r = up(2 * Y / (1 - Z));
-    }
-    throw std::runtime_error("certified fixed point: radius not found");
+    return certifyFixedPointFrom(s, phi, 7);
 }
+
+FixedPoint certifyFixedPointFrom(const Setup& s, std::vector<DD> phi, int newtonSteps) { return certifyFixedPointOf<DD>(s, std::move(phi), newtonSteps); }
 
 Eigenpair certifyEigenpair(const Setup& s, const Operator& B, double guess) {
     const std::size_t L = s.L;

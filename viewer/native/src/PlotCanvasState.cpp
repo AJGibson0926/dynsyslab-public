@@ -16,6 +16,12 @@ PlotCanvasState PlotCanvas::captureState() const {
     return {payload_, axisLimits_, pinnedProbes_, cameras3D_, page_, composed_,
             scrollBar_.position()};
 }
+void PlotCanvas::resetCameras() {
+    cameras3D_.clear();   // the next drawing starts from each figure's own
+    rasterCache_.reset();
+    hoverProbe_.reset();
+    InvalidateRect(window_, nullptr, FALSE);
+}
 void PlotCanvas::restoreState(PlotCanvasState state) {
     if (GetCapture() == window_) ReleaseCapture();
     rasterCache_.reset();

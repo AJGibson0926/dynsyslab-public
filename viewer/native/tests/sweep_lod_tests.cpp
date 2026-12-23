@@ -2,9 +2,12 @@
 // samples, chunks read when a view needs them, and the newest view winning.
 #include "../src/SweepLod.hpp"
 #include "../src/SweepRefiner.hpp"
+#include "../src/SweepOverviewCache.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <numeric>
 #include <random>
@@ -27,11 +30,12 @@ void settle(const SweepRasterWorker& worker) {
     for (int i = 0; i < 20000 && worker.pending(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     require(!worker.pending(), "the worker settles");
 }
-double difference(const SweepRaster& a, const SweepRaster& b) {
+double difference(const SweepRaster& a, const SweepRaster& b, std::size_t skippedRows = 0) {   // without that many rows at the top and the bottom
     double sum = 0;
-    for (std::size_t i = 0; i < a.pixels.size(); ++i) for (int s = 0; s < 32; s += 8)
+    const std::size_t skip = skippedRows * std::size_t(b.request.projection.width), end = a.pixels.size() - skip;
+    for (std::size_t i = skip; i < end; ++i) for (int s = 0; s < 32; s += 8)
         sum += std::abs(int((a.pixels[i] >> s) & 255) - int((b.pixels[i] >> s) & 255));
-    return sum / (4.0 * a.pixels.size());
+    return sum / (4.0 * double(end - skip));
 }
 }
 
@@ -158,6 +162,36 @@ int main() {
         while (!refiner.refine(SweepRefiner::Clock::now() + std::chrono::milliseconds(50))) {}
         refiner.compose(frame);
         require(difference(frame, *movedExact) == 0, "nothing of the earlier picture is left once settled");
+        // A pan by whole pixels moves the settled columns: one short step finishes what came in, and the result is exact.
+        const auto finish = [&](SweepRefiner& r) { while (!r.refine(SweepRefiner::Clock::now() + std::chrono::milliseconds(50))) {} r.compose(frame); };
+        moved.projection.view = {0.2, 1.2, 0, 1};
+        refiner.begin(moved);
+        refiner.compose(frame);
+        require(difference(frame, *renderSweepRaster(moved)) < 1e-6 + 0.02 * errors.front(), "a horizontal pan keeps every drawn column");
+        finish(refiner);
+        require(difference(frame, *renderSweepRaster(moved)) == 0, "and ends in the exact raster");
+        // The margin beside the view is drawn but not counted.
+        auto inner = request;
+        inner.projection.view = {0.00003, 1.00003, 0.1, 0.6};
+        auto wide = inner;
+        wide.projection.view = {0.00003 - 10.0 / 120, 1.00003 + 10.0 / 120, 0.1 - 0.05, 0.6 + 0.05};
+        wide.projection.width = 140; wide.projection.height = 108; wide.marginX = 10; wide.marginY = 9;
+        require(renderSweepRaster(wide)->visible == renderSweepRaster(inner)->visible, "the margin is not counted as in view");
+        // After a zoom, a small vertical pan starts from the sharp picture, not from the enlarged home view that covers all of it.
+        SweepRefiner homed(true);
+        homed.begin(request); finish(homed); homed.keepAsHome();
+        auto zoomed = request;
+        zoomed.projection.view = {0.4, 0.5, 0.1, 0.2};
+        homed.begin(zoomed); finish(homed);
+        zoomed.projection.view = {0.4, 0.5, 0.1 + 0.1 * 3 / 90, 0.2 + 0.1 * 3 / 90};
+        const auto zoomedExact = renderSweepRaster(zoomed);
+        homed.begin(zoomed); homed.compose(frame);
+        const double sharp = difference(frame, *zoomedExact, 3);       // the three rows that came in are not drawn yet
+        SweepRefiner coarse(true);
+        coarse.begin(request); finish(coarse); coarse.keepAsHome();
+        coarse.begin(zoomed); coarse.compose(frame);
+        const double enlarged = difference(frame, *zoomedExact, 3);
+        require(sharp < 0.5 * enlarged, ("a vertical pan keeps the sharp picture: " + std::to_string(sharp) + " against " + std::to_string(enlarged)).c_str());
 
         // Per-sample colours: an address mode gives each band of an orbit its own category.
         SweepOrbitStyle address;
@@ -175,11 +209,12 @@ int main() {
             && grown->orbits()->size() == dense->orbits()->size() + 1, "a publication extends the figure and keeps its columns");
         request = {grown, {{0.5, 0.502, 0.5, 0.502}, 256, 256}, {0x257de0}, 0};
         require(renderSweepRaster(request)->visible == expected + 1, "live publication appears without losing earlier points");
-        request.projection.logarithmic = true; request.projection.accumulation = 0.6;
+        request.projection.axis.add(0.6);
         request.projection.view = {-7, 7, -1, 4};
         require(renderSweepRaster(request)->visible == orbits * each + 2, "logarithmic views preserve all points");
         const auto columns = data(SweepSamples::fromPoints({{1.082825, 0.2, 0, 0}, {1.08284, -0.24, 0, 1}, {1.08285, -1.2, 0, 2}}));
-        const SweepRasterRequest centred{columns, {{-1, 2.1, -2, 2}, 256, 96, true, 1.0828402706}, {0x257de0}, 0};
+        SweepRasterRequest centred{columns, {{-1, 2.1, -2, 2}, 256, 96}, {0x257de0}, 0};
+        centred.projection.axis.add(1.0828402706);
         require(renderSweepRaster(centred)->visible == 2 && centred.projection.x(1.08284) < 0 && centred.projection.x(1.08285) > 0,
             "a logarithmic view keeps the nearest columns on either side of its centre");
         const auto exported = sweepDisplayPoints(*grown, {{0, 1, 0, 1}, 320, 240}, 0);
@@ -214,6 +249,27 @@ int main() {
         require(overview && overview->request.projection.width == kSweepOverviewWidth && overview->sourceRevision == grown->revision
             && overview->layers[2].size() == overview->pixels.size() && overview->layers[2] != overview->pixels && overview->layers[1].empty(),
             "idle time completes the overview's other modes");
+        {   // Stored with every mode, an overview reads back for the first frame, whichever mode is chosen there.
+            const auto local = std::filesystem::temp_directory_path() / "dynsyslab_sweep_lod_overviews";
+            std::filesystem::remove_all(local);
+            std::filesystem::create_directories(local);
+#ifdef _WIN32
+            _putenv_s("LOCALAPPDATA", local.string().c_str());
+#endif
+            SweepRaster all;
+            all.request.projection = {{0, 1, 0, 1}, 4, 3};
+            all.visible = 5;
+            all.pixels.assign(12, 0xff000000u);
+            for (std::size_t m = 1; m < kSweepModeCount; ++m) all.layers[m].assign(12, 0xff000000u + unsigned(m));
+            writeSweepOverview("overview-test", {0, 1, 0, 1}, all);
+            for (const bool first : {true, false}) {
+                SweepView box;
+                const auto read = readSweepOverview("overview-test", box, first);
+                require(read && read->pixels == all.pixels, "an overview with every colour mode reads back");
+                for (std::size_t m = 1; m < kSweepModeCount; ++m) require(read->layers[m] == all.layers[m], "every mode of the overview reads back");
+            }
+            std::filesystem::remove_all(local);
+        }
         std::cout << "sweep display tests passed\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

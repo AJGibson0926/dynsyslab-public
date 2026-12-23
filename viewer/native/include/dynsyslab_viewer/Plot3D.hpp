@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dynsyslab_viewer/Model.hpp"
+#include <dynsyslab/core/Settings.hpp>
 
 #include <array>
 #include <cstddef>
@@ -31,8 +32,8 @@ struct Plot3DViewport {
 enum class Plot3DProjection { perspective, orthographic };
 
 struct Plot3DCameraState {
-    double azimuthDegrees = 42.0;
-    double elevationDegrees = 24.0;
+    double azimuthDegrees = dynsyslab::core::settings::number("views", "camera.azimuth_degrees");
+    double elevationDegrees = dynsyslab::core::settings::number("views", "camera.elevation_degrees");
     double zoom = 1.0;
     double panX = 0.0;
     double panY = 0.0;

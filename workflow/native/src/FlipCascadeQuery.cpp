@@ -5,7 +5,8 @@
 //  "system":{"name":..., "parameters":{...}, "driver":{"amplitude":A0, "frequency_hz":f, "phase_radians":phi}},
 //  "initial_state":[...], "angle_components":[0], "steps_per_period":256,
 //  "amplitude_range":[A0, A1], "initial_step":dA, "levels":10, "settle_periods":2000, "parameter_tolerance":1e-13,
-//  "orbit_tolerance":1e-11, "start_period":1, "shooting":"single", "max_newton_iterations":40}
+//  "orbit_tolerance":1e-11, "start_period":1, "shooting":"single", "max_newton_iterations":40, "integrator":"dop853"|"taylor",
+//  "taylor_order":16}
 // The driver amplitude is the bifurcation parameter, followed from amplitude_range[0] toward amplitude_range[1] (downward
 // when the second is smaller). "parameter":"<name>" makes a system parameter the bifurcation parameter instead (the system is
 // rebuilt at each value; e.g. the pendulum's bias_torque_n_m, a Josephson junction's bias current), its interval given as
@@ -19,8 +20,22 @@
 // 4.6692; the largest splitting (beside the fold) scales by |alpha| = 2.5029 and the smallest (beside its image) by alpha^2
 // (Feigenbaum 1978, J. Stat. Phys. 19:25; Collet, Eckmann & Koch
 // 1981, J. Stat. Phys. 25:1). Numerical evidence, not a certificate.
+//
+// "multiplier_slope":true adds to every flip d m / d mu of the multiplier through -1 (the transversality of the crossing; the
+// eigenvalue of the linearized Koopman operator of the cycle) as "multiplier_slope" with "multiplier_slope_tolerance" (Richardson
+// over the steps h and h/2, h = "slope_step_fraction" (0.01) of the gap to the previous flip), each cycle re-solved by multiple
+// shooting (core/FlipSlopes.hpp; docs/architecture/SPECTRAL_ENTRY.md).
+//
+// Flips are bracketed on the sign of chi = det(DP^p + I) ("bracket":"determinant", the default; "multiplier" is the earlier
+// rule on the real multiplier nearest -1), and single-shooting Newton steps are capped at "newton_step_cap" (default 0.02;
+// 0 = undamped). Each flip reports "log_det" = ln |det DP^p| summed along its orbit and "shrink_s" = -log_det, the area shrink
+// per orbit period; "crossover" lists per ratio delta_m (m = log2 of the middle flip's period over start_period) its s_m, the
+// input of the crossover_curve and cascade_corrections operations (CascadeAnalysisQuery.cpp; Zisook 1981, Phys. Rev. A
+// 24:1640; van der Weele et al. 1986, Physica A 135).
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
+#include <dynsyslab/core/FlipSlopes.hpp>
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
 
 #include <cmath>
@@ -81,7 +96,11 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
     const std::shared_ptr<const c::ODESystem> system = c::createSystem(config);
 
     c::StroboscopicSettings settings;
-    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
+    // "integrator":"taylor" uses the Taylor-series period map (TaylorPeriodMap.hpp; Moore 1966; Jorba & Zou 2005), order
+    // "taylor_order" (16) with 40 steps per period by default; "dop853" (the default) keeps 256.
+    settings.integrator = request.at("integrator").string("dop853");
+    settings.taylorOrder = std::size_t(request.at("taylor_order").number(jobDefault("flip-cascade.taylor_order")));
+    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(settings.integrator == "taylor" ? 40 : 256));
     for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
     std::vector<double> start;
     for (const auto& x : request.at("initial_state").array()) start.push_back(x.number());
@@ -116,15 +135,20 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
     options.amplitudeStart = range[0].number();
     options.amplitudeEnd = range[1].number();
     options.initialStep = request.at("initial_step").number(0);
-    options.levels = std::size_t(request.at("levels").number(8));
-    options.settlePeriods = std::size_t(request.at("settle_periods").number(2000));
-    options.parameterTolerance = request.at("parameter_tolerance").number(1e-13);
-    options.orbitTolerance = request.at("orbit_tolerance").number(1e-11);
+    options.levels = std::size_t(request.at("levels").number(jobDefault("flip-cascade.levels")));
+    options.settlePeriods = std::size_t(request.at("settle_periods").number(jobDefault("flip-cascade.settle_periods")));
+    options.parameterTolerance = request.at("parameter_tolerance").number(jobDefault("flip-cascade.parameter_tolerance"));
+    options.orbitTolerance = request.at("orbit_tolerance").number(jobDefault("flip-cascade.orbit_tolerance"));
     options.startPeriod = std::size_t(request.at("start_period").number(1));
-    options.maxNewtonIterations = std::size_t(request.at("max_newton_iterations").number(40));
+    options.maxNewtonIterations = std::size_t(request.at("max_newton_iterations").number(jobDefault("flip-cascade.max_newton_iterations")));
     const auto shooting = request.at("shooting").string("single");
     if (shooting != "single" && shooting != "multiple") throw std::invalid_argument("flip_cascade: shooting is single or multiple");
     options.multipleShooting = shooting == "multiple";
+    const auto bracket = request.at("bracket").string("determinant");
+    if (bracket != "determinant" && bracket != "multiplier") throw std::invalid_argument("flip_cascade: bracket is determinant or multiplier");
+    options.determinantBracket = bracket == "determinant";
+    options.newtonStepCap = request.at("newton_step_cap").number(jobDefault("flip-cascade.newton_step_cap"));
+    if (!(options.newtonStepCap >= 0)) throw std::invalid_argument("flip_cascade: newton_step_cap must be >= 0");
     if (options.startPeriod < 1 || options.startPeriod > 4096) throw std::invalid_argument("flip_cascade: start_period out of range");
     if (options.levels < 1 || options.levels > 16) throw std::invalid_argument("flip_cascade: levels must lie in 1..16");
 
@@ -132,7 +156,10 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
     const auto& flips = report.flips;
     json::Value::Array out, deltas, alphas, alphasMax;
     std::vector<double> split, splitMax;
-    for (const auto& f : flips) {
+    const bool wantSlope = request.at("multiplier_slope").boolean(false);
+    const double slopeFraction = request.at("slope_step_fraction").number(jobDefault("flip-cascade.slope_step_fraction"));
+    for (std::size_t index = 0; index < flips.size(); ++index) {
+        const auto& f = flips[index];
         json::Value::Array multipliers;
         std::complex<double> det = 1;
         for (const auto& m : f.orbit.multipliers) { multipliers.push_back(json::Value::Array{m.real(), m.imag()}); det *= m; }
@@ -146,13 +173,28 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
                                 {"newton_iterations", double(f.orbit.iterations)},
                                 {"state", numbers(f.orbit.points.front())},
                                 {"cycle", cycle(f.orbit)},
-                                {"flip_vector", numbers(f.flipVector)}};
+                                {"flip_vector", numbers(f.flipVector)},
+                                {"log_det", f.logDet},
+                                {"shrink_s", -f.logDet}};
         if (amplitude) row["amplitude"] = f.amplitude;
+        if (wantSlope) {
+            // d m / d mu of the multiplier through -1 (core/FlipSlopes.hpp), the step a fraction of the gap to a neighbour flip.
+            const double gap = index > 0 ? std::abs(f.amplitude - flips[index - 1].amplitude)
+                                         : (flips.size() > 1 ? std::abs(flips[1].amplitude - f.amplitude) : 1e-3 * std::abs(f.amplitude));
+            const auto slope = c::flipMultiplierSlope(family, settings, f, slopeFraction * gap, options.orbitTolerance);
+            if (slope.ok) { row["multiplier_slope"] = slope.slope; row["multiplier_slope_tolerance"] = slope.tolerance; }
+            else row["multiplier_slope_error"] = slope.note;
+        }
         if (std::isfinite(split.back())) { row["splitting_min"] = split.back(); row["splitting_max"] = splitMax.back(); }
         out.push_back(row);
     }
-    for (std::size_t k = 1; k + 1 < flips.size(); ++k)
-        deltas.emplace_back((flips[k].amplitude - flips[k - 1].amplitude) / (flips[k + 1].amplitude - flips[k].amplitude));
+    json::Value::Array crossover;
+    for (std::size_t k = 1; k + 1 < flips.size(); ++k) {
+        const double d = (flips[k].amplitude - flips[k - 1].amplitude) / (flips[k + 1].amplitude - flips[k].amplitude);
+        deltas.emplace_back(d);
+        crossover.push_back(json::Value::Object{{"m", std::log2(double(flips[k].period) / double(options.startPeriod))},
+                                                {"period", double(flips[k].period)}, {"delta", d}, {"s", -flips[k].logDet}});
+    }
     for (std::size_t k = 0; k + 1 < split.size(); ++k)
         if (std::isfinite(split[k]) && std::isfinite(split[k + 1])) {
             alphas.emplace_back(split[k] / split[k + 1]);
@@ -165,9 +207,11 @@ json::Value evaluateFlipCascadeQuery(const json::Value& request) {
     return json::Value::Object{{"schema", "dynsyslab.flip-cascade/v1"},
                                {"system", system->descriptor().identifier},
                                {"parameter", parameter},
-                               {"steps_per_period", double(settings.stepsPerPeriod)},
+                               {"steps_per_period", double(settings.stepsPerPeriod)}, {"integrator", settings.integrator},
                                {"flips", out},
                                {"delta_ratios", deltas},
+                               {"crossover", crossover},
+                               {"bracket", bracket},
                                {"splitting_min_ratios", alphas},
                                {"splitting_max_ratios", alphasMax},
                                {"start_period", double(options.startPeriod)},

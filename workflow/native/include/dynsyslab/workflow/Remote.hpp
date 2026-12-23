@@ -57,6 +57,14 @@ struct RemoteBuild {
 // or an unpacked folder (every manifest file present with its digest). Returns {ok, problems[], build}.
 [[nodiscard]] json::Value verifyRemoteBundle(const std::filesystem::path& zipOrFolder,
                                              const std::string& expectedSha256 = {});
+// ---- Tool checkout carried by the bundle (docs/architecture/REMOTE_JOBS.md) ----
+// Copies into binDir/tool-repo the tools/jobs/*.json specs marked "remote_ok" and the Python files they run
+// (their folder's *.py, plus tools/hr for tools/two_koopman), and writes tool-repo-manifest.json (repo HEAD commit,
+// tool names, files). Replaces any earlier tool-repo. Returns {path, commit, tools[], files}.
+[[nodiscard]] json::Value stageRemoteToolRepo(const std::filesystem::path& repoRoot, const std::filesystem::path& binDir);
+// The tool checkout a worker uses when --repo is not given: $DYNSYSLAB_TOOL_REPO, then <binDir>/tool-repo, else empty.
+[[nodiscard]] std::filesystem::path defaultRemoteToolRepo(const std::filesystem::path& binDir = {});
+
 // The PowerShell bootstrap a user runs once on the worker machine (REMOTE_WORKERS.md).
 [[nodiscard]] std::string remoteBootstrapScript(const std::string& coordinator, const std::string& tokenFile,
                                                 std::size_t workers, const std::string& scratch);
@@ -71,6 +79,7 @@ struct RemoteCoordinatorOptions {
     double heartbeatSeconds{20.0};         // asked of workers
     double stewardSeconds{5.0};            // stale-lease requeue and stop-file check; <= 0: none
     bool statusFile{true};                 // job_manager/remote/coordinator.json
+    std::size_t genericJobSlots{4};        // slots one worker host may hold for generic jobs (REMOTE_JOBS.md)
     // Called on every steward pass: a standalone coordinator holds the root's scheduler lease
     // (QueueControl.hpp SchedulerLease) and heartbeats it here.
     std::function<void()> stewardHook;
@@ -123,6 +132,9 @@ struct RemoteWorkerOptions {
     double maxBackoffSeconds{60.0};        // reconnect backoff cap
     std::size_t maxJobs{};                 // 0: unlimited
     double idleExitSeconds{-1.0};          // < 0: never exit when idle
+    bool genericJobs{true};                // also lease generic jobs (REMOTE_JOBS.md) when no sweep chunk is queued
+    std::filesystem::path cliPath;         // dynsyslab-cli that runs them; default: dynsyslab-cli next to this executable
+    std::filesystem::path toolRepo;        // checkout whose tools/jobs/*.json marked "remote_ok" may be run; empty: none
 };
 
 // Leases, runs and uploads jobs until stopped (`stop`, `worker stop`, maxJobs or idle exit). Throws

@@ -1,7 +1,10 @@
 #include "dynsyslab_viewer/Workbench.hpp"
+#include "SectionPlot.hpp"
+#include "TorusLegend.hpp"
 #include "dynsyslab_viewer/FolderTab.hpp"
 
 #include <dynsyslab/core/Json.hpp>
+#include <dynsyslab/core/Settings.hpp>
 
 #include <algorithm>
 #include <fstream>
@@ -77,7 +80,7 @@ void Workbench::layout() {
     // when the window is wide and the column can hold it.
     const int maximumColumn = std::max(0, std::min(theme::scalePixels(window_, 600),
         width - 2 * margin - constraints.gap - theme::scalePixels(window_, 320)));
-    if (navigationWidth_ <= 0) navigationWidth_ = theme::scalePixels(window_, 240);
+    if (navigationWidth_ <= 0) navigationWidth_ = theme::scalePixels(window_, int(dynsyslab::core::settings::number("views", "panes.viewer_tree")));
     const int leftColumnWidth = treeCollapsed_ ? 0
         : std::clamp(navigationWidth_, std::min(theme::scalePixels(window_, 48), maximumColumn), maximumColumn);
     struct { bool inspectorVisible; } panes{width >= 1180 && leftColumnWidth >= theme::scalePixels(window_, 200)};
@@ -99,15 +102,20 @@ void Workbench::layout() {
     const int choiceY = bifurcation ? viewTop : plotToolbarY + plotToolbarHeight;
     const int trajectoryGap = ui.compactGap;
     const int trajectoryHeader = theme::scalePixels(window_, 34);
-    const int trajectorySize = pointTrajectoryPlot_
-        ? std::max(1, std::min(plotHeight - trajectoryHeader, (centerWidth - trajectoryGap) * 2 / 5)) : 0;
-    const int trajectoryX = centerX + centerWidth - trajectorySize;
-    const int leftPlotWidth = std::max(1, centerWidth - (pointTrajectoryPlot_ ? trajectorySize + trajectoryGap : 0));
+    // The trajectory pane: the torus and the Poincare section in equal rectangles, the legend between them.
+    const int trajectoryAvailable = std::max(1, plotHeight - trajectoryHeader);
+    const int trajectoryWidth = pointTrajectoryPlot_ ? std::max(1, (centerWidth - trajectoryGap) * 2 / 5) : 0;
+    const bool sectionShown = pointTrajectoryPlot_ && pointSectionPlot_;
+    const int legendHeight = pointTrajectoryPlot_ && pointLegend_ ? std::min(pointLegend_->preferredHeight(), trajectoryAvailable / 3) : 0;
+    const int torusHeight = std::max(1, sectionShown ? (trajectoryAvailable - legendHeight - 2 * trajectoryGap) / 2 : trajectoryAvailable);
+    const int trajectoryX = centerX + centerWidth - trajectoryWidth;
+    const int legendY = plotY + trajectoryHeader + torusHeight + trajectoryGap;
+    const int sectionY = legendY + legendHeight + trajectoryGap;
+    const int leftPlotWidth = std::max(1, centerWidth - (pointTrajectoryPlot_ ? trajectoryWidth + trajectoryGap : 0));
     const int trajectoryButtonSize = theme::scalePixels(window_, 28);
-    const int trajectorySaveWidth = std::min(theme::scalePixels(window_, 109),
-        std::max(1, trajectorySize - trajectoryButtonSize - trajectoryGap));
+    const int trayStep = trajectoryButtonSize + trajectoryGap;   // the tray above the torus: reset, play, save, frames
     const UINT trajectoryVisibility = pointTrajectoryPlot_ ? SWP_SHOWWINDOW : SWP_HIDEWINDOW;
-    const UINT trajectorySaveVisibility = pointTrajectoryPlot_ && pointTrajectorySaveVisible_
+    const UINT trajectoryPlayVisibility = pointTrajectoryPlot_ && pointTrajectoryPlayVisible_
         ? SWP_SHOWWINDOW : SWP_HIDEWINDOW;
 
     const int viewWidth = std::max(theme::scalePixels(window_, 100),
@@ -202,12 +210,18 @@ void Workbench::layout() {
         {plotDragToolbar_.handle(), centerX, plotToolbarY,
             centerWidth, plotToolbarHeight},
         {plots_.handle(), centerX, plotY, leftPlotWidth, plotHeight},
-        {pointTrajectoryPlot_ ? pointTrajectoryPlot_->handle() : nullptr, trajectoryX, plotY + trajectoryHeader,
-            trajectorySize, trajectorySize, trajectoryVisibility},
+        {pointTrajectoryPlot_ ? pointTrajectoryPlot_->handle() : nullptr, trajectoryX,
+            plotY + trajectoryHeader, trajectoryWidth, torusHeight, trajectoryVisibility},
+        {pointLegend_ ? pointLegend_->handle() : nullptr, trajectoryX, legendY, trajectoryWidth, legendHeight, trajectoryVisibility},
+        {sectionShown ? pointSectionPlot_->handle() : nullptr, trajectoryX, sectionY, trajectoryWidth, torusHeight,
+            trajectoryVisibility},
         {pointTrajectoryClose_, centerX + centerWidth - trajectoryButtonSize, plotY,
             trajectoryButtonSize, trajectoryButtonSize, trajectoryVisibility},
-        {pointTrajectorySave_, centerX + centerWidth - trajectoryButtonSize - trajectoryGap - trajectorySaveWidth,
-            plotY, trajectorySaveWidth, trajectoryButtonSize, trajectorySaveVisibility},
+        {pointViewReset_, trajectoryX, plotY, trajectoryButtonSize, trajectoryButtonSize, trajectoryVisibility},
+        {pointTrajectoryPlay_, trajectoryX + trayStep, plotY, trajectoryButtonSize, trajectoryButtonSize, trajectoryPlayVisibility},
+        {pointTrajectorySave_, trajectoryX + 2 * trayStep, plotY, trajectoryButtonSize, trajectoryButtonSize, trajectoryPlayVisibility},
+        {pointMovieFramesButton_, trajectoryX + 3 * trayStep, plotY, theme::scalePixels(window_, 92), trajectoryButtonSize,
+            static_cast<UINT>(pointTrajectoryPlot_ && pointMovieFramesVisible_ ? SWP_SHOWWINDOW : SWP_HIDEWINDOW)},
         {inspector_.handle(), margin, inspectorY, leftColumnWidth,
             inspectorHeight, inspectorVisibility}
     };
@@ -282,7 +296,7 @@ void Workbench::loadLayoutPreferences() {
         std::error_code error;
         if (arguments_.preferences.empty() || !std::filesystem::exists(path, error)) return;
         const auto document = dynsyslab::core::json::load(path.wstring());
-        navigationWidth_ = std::clamp(static_cast<int>(document.at("tree_width").number(240.0)), 48, 1200);
+        navigationWidth_ = std::clamp(static_cast<int>(document.at("tree_width").number(dynsyslab::core::settings::number("views", "panes.viewer_tree"))), 48, 1200);
         treeCollapsed_ = document.at("tree_collapsed").boolean(false);
     } catch (const std::exception&) {}
 }

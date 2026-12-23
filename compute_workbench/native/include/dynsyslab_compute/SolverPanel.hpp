@@ -65,7 +65,7 @@ constexpr int kSolverCapRampId = 5255;
 constexpr int kSolverInputMapTabId = 5256;      // 5270: InputMapPane's button
 constexpr int kSolverTraySplitterId = 5257;
 constexpr int kSolverEstimatorPageId = 5258;     // 5271 to 5276: EstimatorPage
-constexpr int kSolverClusterToolsId = 5260;      // to 5268: ClusterToolStrip
+constexpr int kSolverClusterToolsId = 5260;      // to 5268: ClusterToolStrip; 5277 to 5279: its structure toggles
 constexpr int kSolverSystemChanged = 0x500;
 constexpr int kSolverLibraryChanged = 0x501;
 constexpr int kSolverLibraryCancelled = 0x502;
@@ -256,6 +256,7 @@ private:
     std::function<std::shared_ptr<SolverInspection>()> nextInspection_;
     void updateParameterSummaries();
     void updatePhaseSlices();
+    void updateStructures();   // what the initial-condition board draws of the system's vector field
     dsl::PointBoardContent startingPoints() const;
     void savePhaseInitialStates(const std::vector<std::vector<double>>& points);
     void setParameterOverride(const std::string& key, double value);

@@ -212,6 +212,20 @@ void addSystem(Payload& payload, const std::vector<const Trajectory*>& group, co
         time.automaticInset = false;
         if (width == 2) (void)splitOrdinates(time);
         payload.figures.push_back(std::move(time));
+    } else if (width == 2) {
+        // One plot for any number of initial conditions: the first state on the left ordinate in solid lines, the second on the
+        // right in dashed ones, each initial condition in its own colour.
+        Figure time{"time", alone ? "" : name, symbols.time, symbols.states[0], false};
+        for (std::size_t s = 0; s < 2; ++s)
+            for (std::size_t k = 0; k < group.size(); ++k) {
+                auto trace = curve(paint(k), group[k]->whole.column(0), group[k]->whole.column(s + 1));
+                if (group.size() > 8) { trace.lineWidthPoints = 1.0; trace.opacity = 0.7; }
+                if (s == 1) trace.lineStyle = "dash";
+                time.traces.push_back(std::move(trace));
+            }
+        time.automaticInset = false;
+        if (putOnRightOrdinate(time, group.size(), symbols.states[1])) time.legendPlacement = "none";
+        payload.figures.push_back(std::move(time));
     } else for (std::size_t s = 0; s < std::min(width, kStates); ++s) {
         Figure time{"time", alone ? "" : name, symbols.time, symbols.states[s], false};
         for (std::size_t k = 0; k < group.size(); ++k) {

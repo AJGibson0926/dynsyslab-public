@@ -18,6 +18,7 @@
 //   measurement_observable  history KROMs: observable sampled along the target (default:
 //                 the frozen transform's measurement).
 // Output arrays: time, values (coordinate target), state_target_values.
+#include <dynsyslab/core/LongPath.hpp>
 #include "MeasurementMap.hpp"
 #include "PostprocessInternal.hpp"
 #include "HistoryControl.hpp"
@@ -118,7 +119,7 @@ std::filesystem::path runControlTarget(const std::vector<std::filesystem::path>&
     record.arrays["state_target_values"] = c::NpyArray::fromDoubles({count, stateDimension}, states);
     record.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::timeSeries);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__control-target__" + timestamp());
     stampDataObject(record, dynsyslab::core::object_kind::timeSeries, "control-target", {});
     c::writeNpzAtomicNew(path, record);

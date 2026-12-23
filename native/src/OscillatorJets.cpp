@@ -168,7 +168,12 @@ PeriodJet enclosePeriodJet(const OscillatorBox& o, const LohnerSet& start, int v
     PeriodJet out;
     out.image = set;
     out.map = {Interval(q[0]) * k[0] + Interval(q[1]) * k[1], Interval(q[2]) * k[0] + Interval(q[3]) * k[1]};
-    const IVec2 hull = set.hull();
+    if (o.reflect) {   // S = -I: G = -phi, so the image set, its hull and every jet coefficient change sign
+        out.image.center = {-out.image.center[0], -out.image.center[1]};
+        for (auto& b : out.image.basis) b = -b;
+        out.map = {Interval(-1) * out.map[0], Interval(-1) * out.map[1]};
+    }
+    const IVec2 hull = out.image.hull();
     out.map[0][0] = hull[0];
     out.map[1][0] = hull[1];
     return out;

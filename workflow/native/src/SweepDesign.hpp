@@ -47,6 +47,13 @@ struct SweepSettings {
     core::TransientConvergence transient;
     std::size_t cyclesPerBlock{256};
     double statusIntervalSeconds{5.0};
+    // campaign.sweep.labels (SweepLabels.cpp, docs/architecture/SWEEP_COLOURING.md): "lyapunov":"period_map" gives each chaotic
+    // orbit the long-time exponent of period_map_lyapunov on the Taylor period map (PeriodMapStatistics.hpp; Benettin et al.
+    // 1980) instead of the 256-period RK4 colour. Only the sidecars change; nothing is re-swept.
+    struct LabelExponent {
+        bool periodMap{false};
+        std::size_t transient{3000}, blocks{8}, blockLength{2000}, taylorOrder{16}, stepsPerPeriod{40};
+    } labelExponent;
 };
 
 [[nodiscard]] bool isSweepJob(const json::Value& job);

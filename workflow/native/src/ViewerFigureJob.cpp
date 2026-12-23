@@ -79,7 +79,7 @@ std::filesystem::path viewerCli() {
     if (!length || length >= value.size()) throw std::runtime_error("viewer_figure: cannot locate this executable");
     value.resize(length);
     const auto path = std::filesystem::path(value).parent_path() / L"DynSysLabViewerCli.exe";
-    if (!std::filesystem::is_regular_file(path))
+    if (!std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(path)))
         throw std::runtime_error("viewer_figure: DynSysLabViewerCli.exe is not next to this executable");
     return path;
 }
@@ -222,7 +222,7 @@ RunResult executeViewerFigure(const json::Value& job, const std::filesystem::pat
     const auto name = checkedOutputName(job);
     const auto recorded = job.at("output_directory").string();
     const auto directory = recorded.empty() ? archiveRoot / L"figures" : std::filesystem::u8path(recorded);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto output = directory / std::filesystem::u8path(name);
     std::error_code ignored;
     std::filesystem::remove(output, ignored);  // a figure job always renders afresh
@@ -246,7 +246,7 @@ RunResult executeViewerFigure(const json::Value& job, const std::filesystem::pat
     const auto tree = directory / std::filesystem::u8path(name + ".viewer");
     if (resolved.at("figure").at("view").string("time-series") != "time-series") {
         std::filesystem::remove_all(core::extendedLengthPath(tree), ignored);
-        std::filesystem::create_directories(tree);
+        std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(tree));
         const auto from = std::filesystem::u8path(resolved.at("source").string());
         const auto linked = tree / from.filename();
         std::error_code failed;

@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "unimodal_map",
+  "parameters": {"a": 2, "z": 4},
+  "initial_state": [0.3]
+}

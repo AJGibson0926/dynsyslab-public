@@ -545,7 +545,10 @@ LRESULT PlotDragToolbar::message(UINT messageValue, WPARAM wparam, LPARAM lparam
                     }
                     ReleaseDC(window_, dc);
                 }
-                if (card && card->onTitle && !sweep->queueDatabase().empty() && !boardAction_.valid()) {
+                if (card && card->pageDelta) {
+                    sweepboard::flipCardPage(card->group, card->members, card->pageDelta);
+                    InvalidateRect(window_, &board_, FALSE);
+                } else if (card && card->onTitle && !sweep->queueDatabase().empty() && !boardAction_.valid()) {
                     draggedSweep_ = sweep->runs()[card->index].sweepId;
                     priorityDragStart_ = point;
                     SetCapture(window_);

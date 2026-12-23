@@ -1,0 +1,14 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "quadratic_saddle_node",
+  "parameters": {"eta": 0, "mu": 0},
+  "initial_state": [1],
+  "presets": [
+    {
+      "key": "exact_fold",
+      "description": "Exact quadratic fold",
+      "parameters": {"eta": 0, "mu": 0},
+      "initial_state": [1]
+    }
+  ]
+}

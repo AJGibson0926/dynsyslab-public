@@ -2,6 +2,9 @@
  "schema": "dynsyslab.system-catalog/v1",
  "system": "duffing",
  "description": "Known Koopman eigenfunctions of this system, as data: exact expressions in its state, parameter and dimensionless-group names, with the conditions under which they hold.",
+ "parameter_defaults": {
+  "damping_cubic": 0
+ },
  "references": {
   "dlmf22": "https://dlmf.nist.gov/22.19",
   "mezic": "Mezic (2020), J. Nonlinear Sci. 30:2091-2145, section 11 (arXiv:1702.07597)",
@@ -159,7 +162,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "damping_cubic"
     ],
     "positive": [
      "alpha",
@@ -197,7 +201,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "damping_cubic"
     ],
     "positive": [
      "alpha",
@@ -235,7 +240,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "damping_cubic"
     ],
     "positive": [
      "alpha",
@@ -273,7 +279,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "damping_cubic"
     ],
     "positive": [
      "alpha",
@@ -508,7 +515,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "damping_cubic"
     ],
     "positive": [
      "alpha",
@@ -538,7 +546,8 @@
    ],
    "requires": {
     "zero": [
-     "driver_amplitude"
+     "driver_amplitude",
+     "damping_cubic"
     ],
     "positive": [
      "alpha",

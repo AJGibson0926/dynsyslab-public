@@ -1,0 +1,87 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "marmottant",
+  "parameters": {
+    "ambient_pressure_pa": 101000,
+    "buckling_radius_m": "equilibrium_radius_m",
+    "critical_surface_tension_n_m": 1,
+    "equilibrium_radius_m": 9.75e-07,
+    "gas_sound_speed_m_s": 0,
+    "kappa": 1.095,
+    "liquid_sound_speed_m_s": 1480,
+    "mu_pa_s": 0.001,
+    "rho_kg_m3": 1000,
+    "shell_elasticity_n_m": 1,
+    "shell_law": 0,
+    "shell_viscosity_kg_s": 1.5e-08,
+    "sigma_n_m": 0.0725,
+    "vapor_pressure_pa": 0
+  },
+  "initial_state": [1, 0],
+  "presets": [
+    {
+      "key": "matlab_cleanup_linear",
+      "description": "Cleanup-suite linear shell",
+      "parameters": {
+        "ambient_pressure_pa": 101000,
+        "critical_surface_tension_n_m": 1,
+        "equilibrium_radius_m": 9.75e-07,
+        "gas_sound_speed_m_s": 0,
+        "kappa": 1.095,
+        "liquid_sound_speed_m_s": 1480,
+        "mu_pa_s": 0.001,
+        "rho_kg_m3": 1000,
+        "shell_elasticity_n_m": 1,
+        "shell_law": 0,
+        "shell_viscosity_kg_s": 1.5e-08,
+        "sigma_n_m": 0.0725,
+        "vapor_pressure_pa": 0
+      },
+      "initial_state": [1, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "MATLAB cleanup suite: Bubble.m and generate_training.m.",
+      "processing": {
+        "training": {
+          "alternate_radius_range": [0, 1.5],
+          "coordinate_system": "dimensionless",
+          "delta_tau": 0.001,
+          "initial_condition_ranges": {"radial_velocity": [-10, 10], "radius": [0, 1]},
+          "seed": 2141442,
+          "time_span": [0, 2],
+          "trajectory_count": 100
+        }
+      }
+    },
+    {
+      "key": "matlab_cleanup_long",
+      "description": "Cleanup-suite long response",
+      "parameters": {
+        "ambient_pressure_pa": 101000,
+        "critical_surface_tension_n_m": 0.13,
+        "equilibrium_radius_m": 8.2e-07,
+        "gas_sound_speed_m_s": 0,
+        "kappa": 1.095,
+        "liquid_sound_speed_m_s": 1480,
+        "mu_pa_s": 0.001,
+        "rho_kg_m3": 1000,
+        "shell_elasticity_n_m": 1,
+        "shell_law": 0,
+        "shell_viscosity_kg_s": 7.2e-09,
+        "sigma_n_m": 0.0725,
+        "vapor_pressure_pa": 0
+      },
+      "initial_state": [1, 0],
+      "driver": {"amplitude": 200000, "frequency_hz": 2000000, "phase_radians": 0},
+      "reference": "MATLAB cleanup suite: generate_training.m (forcing call is commented out).",
+      "processing": {
+        "training": {
+          "coordinate_system": "dimensionless",
+          "delta_tau": 0.001,
+          "forcing_status": "configured only in commented code",
+          "time_span": [0, 600],
+          "trajectory_count": 1
+        }
+      }
+    }
+  ]
+}

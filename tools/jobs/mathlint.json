@@ -1,0 +1,1 @@
+{"tool":"mathlint","cmd":["py","-3.12","tools/maintenance/mathlint.py"],"args":"FILE... [--fix]","purpose":"Check Markdown math against docs/WRITING_MATH.md","runtime":"seconds","remote_ok":true,"selftest":["tools/jobs/README.md"]}

@@ -79,6 +79,20 @@ json::Value campaignPriority(const fs::path& root, const std::string& id, int pr
         {"changed", static_cast<double>(changed)}};
 }
 
+json::Value campaignWorkers(const fs::path& root, const std::string& id, const json::Value& targets) {
+    if (targets.array().empty()) throw std::invalid_argument("name the workers: 'local', 'all' or host names");
+    const auto names = detail::workerTargets(targets);
+    const auto database = databaseOf(root);
+    core::CampaignRegistry registry(database);
+    (void)requirePlan(registry, id);
+    core::JobStore store(database);
+    const auto ids = detail::campaignJobIds(database, id);
+    const auto changed = store.setWorkerTargets(ids, names);
+    return json::Value::Object{{"schema", "dynsyslab.campaign-control/v1"}, {"campaign_id", id},
+        {"action", "workers"}, {"workers", names.empty() ? "all" : names}, {"jobs", static_cast<double>(ids.size())},
+        {"changed", static_cast<double>(changed)}};
+}
+
 namespace {
 
 struct Candidate {

@@ -49,10 +49,10 @@ std::shared_ptr<const SweepRaster> decodeOverview(std::istream& file, const std:
     bool previewOnly) {
     Header header{};
     if (!file.read(reinterpret_cast<char*>(&header), sizeof(header)) || (header.version != 1 && header.version != version)
-        || header.keyBytes > 8192 || !header.visible || !(header.layers & 1) || header.layers >= 32
+        || header.keyBytes > 8192 || !header.visible || !(header.layers & 1) || (header.layers >> kSweepModeCount)
         || !header.width || !header.height || std::uint64_t(header.width) * header.height > maxPixels
         || !valid(header.bounds) || !valid(header.view) || header.view.x0 == header.view.x1
-        || header.view.y0 == header.view.y1 || header.log > 1 || !std::isfinite(header.accumulation)) return {};
+        || header.view.y0 == header.view.y1 || header.log) return {};
     std::string candidate(static_cast<std::size_t>(header.keyBytes), '\0');
     if (!file.read(candidate.data(), candidate.size())) return {};
     if (candidate != key) {
@@ -61,11 +61,10 @@ std::shared_ptr<const SweepRaster> decodeOverview(std::istream& file, const std:
             return {};
     }
     auto raster = std::make_shared<SweepRaster>();
-    raster->request.projection = {header.view, int(header.width), int(header.height), header.log != 0, header.accumulation};
+    raster->request.projection = {header.view, int(header.width), int(header.height)};
     raster->visible = header.visible;
     const auto size = std::size_t(header.width) * header.height;
-    const auto modes = previewOnly ? std::size_t{1} : raster->layers.size();
-    for (std::size_t m = 0; m < modes; ++m) if (header.layers & (1ull << m)) {
+    for (std::size_t m = 0; m < raster->layers.size(); ++m) if (header.layers & (1ull << m)) {   // all: the colour modes switch from the first frame on
         auto& pixels = m == 0 ? raster->pixels : raster->layers[m];
         pixels.resize(size);
         if (!file.read(reinterpret_cast<char*>(pixels.data()), size * sizeof(std::uint32_t))) return {};
@@ -127,7 +126,7 @@ void writeSweepOverview(const std::string& key, const SweepView& bounds, const S
         temporary += "." + std::to_string(std::chrono::high_resolution_clock::now().time_since_epoch().count()) + ".tmp";
         std::ofstream file(temporary, std::ios::binary);
         Header header{version, key.size(), raster.visible, 0, bounds, p.view,
-            static_cast<std::uint32_t>(p.width), static_cast<std::uint32_t>(p.height), p.logarithmic, p.accumulation};
+            static_cast<std::uint32_t>(p.width), static_cast<std::uint32_t>(p.height)};   // an overview is linear
         for (std::size_t m = 0; m < raster.layers.size(); ++m)
             if (raster.pixelsFor(m).size() == size) header.layers |= 1ull << m;
         file.write(reinterpret_cast<const char*>(&header), sizeof(header));

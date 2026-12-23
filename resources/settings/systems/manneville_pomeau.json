@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "manneville_pomeau",
+  "parameters": {"alpha": 0.5},
+  "initial_state": [0.3]
+}

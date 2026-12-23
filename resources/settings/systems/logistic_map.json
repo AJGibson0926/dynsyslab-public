@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "logistic_map",
+  "parameters": {"r": 4},
+  "initial_state": [0.2]
+}

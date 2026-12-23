@@ -221,8 +221,9 @@ json::Value expandDepth(const json::Value& job, std::size_t depth) {
     for (auto& stage : stages) {
         if (!ids.insert(stageId(stage)).second)
             throw std::invalid_argument("duplicate experiment stage id: " + stage.at("id").string());
-        if (!stage.at("sequence").isNull() || !stage.at("sweep").isNull() || !stage.at("select").isNull())
-            continue;  // expanded into method, point and selection stages below
+        if (!stage.at("sequence").isNull() || !stage.at("sweep").isNull() || !stage.at("select").isNull()
+            || !stage.at("table").isNull())
+            continue;  // expanded into method, point, selection and table stages below
         // A whole job may be a parameter ("job":"${params.training}"); it is checked after substitution.
         if (std::holds_alternative<std::string>(stage.at("job").storage())) continue;
         if (!isObject(stage.at("job"))) throw std::invalid_argument("experiment stage needs a job object");
@@ -233,8 +234,8 @@ json::Value expandDepth(const json::Value& job, std::size_t depth) {
             if (!stage.at("sequence").isNull()) {
                 for (const auto* field : {"sequence", "sources", "archive"})
                     stage.at(field) = substituteParameters(stage.at(field), result.at("parameters"), 0);
-            } else if (!stage.at("sweep").isNull() || !stage.at("select").isNull()) {
-                const auto* field = stage.at("sweep").isNull() ? "select" : "sweep";
+            } else if (!stage.at("sweep").isNull() || !stage.at("select").isNull() || !stage.at("table").isNull()) {
+                const auto* field = !stage.at("sweep").isNull() ? "sweep" : !stage.at("select").isNull() ? "select" : "table";
                 stage.at(field) = substituteParameters(stage.at(field), result.at("parameters"), 0);
             } else {
                 auto& stageJob = stage.at("job");

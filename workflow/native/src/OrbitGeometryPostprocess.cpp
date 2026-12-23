@@ -23,6 +23,7 @@
 // (records x samples x width), crossings (rows: record a, record b, x, y, state separation,
 // lifted separation per dimension) and self_crossings (the same rows, a = b).
 #include "GeometryPostprocess.hpp"
+#include "JobDefaults.hpp"
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/OrbitGeometry.hpp>
@@ -91,7 +92,7 @@ std::filesystem::path runOrbitGeometry(const std::vector<std::filesystem::path>&
     const std::size_t ax = axesSetting.isNull() ? 0 : index(axesSetting.array()[0].number(-1), 0, "axes");
     const std::size_t ay = axesSetting.isNull() ? 1 : index(axesSetting.array()[1].number(-1), 0, "axes");
     const auto& peakSpec = settings.at("peaks");
-    const auto samples = index(settings.at("cycle_samples").number(400), 2, "cycle_samples");
+    const auto samples = index(settings.at("cycle_samples").number(jobDefault("orbit-geometry-postprocess.cycle_samples")), 2, "cycle_samples");
     const auto which = index(settings.at("cycle").number(0), 0, "cycle");
     if (!settings.at("groups").isNull() && settings.at("groups").array().size() != sources.size())
         throw std::invalid_argument("orbit_geometry groups need one label per source (" + std::to_string(settings.at("groups").array().size())
@@ -124,8 +125,8 @@ std::filesystem::path runOrbitGeometry(const std::vector<std::filesystem::path>&
         }
         const auto [lo, hi] = std::minmax_element(signal.begin(), signal.end());
         const double dt = uniformDeltaTime(source);
-        const auto spacing = std::size_t(std::max(1.0, std::round(peakSpec.at("min_spacing_time").number(0.5) / dt)));
-        const auto peaks = c::findPeaks(signal, spacing, peakSpec.at("prominence").number(0.15) * (*hi - *lo));
+        const auto spacing = std::size_t(std::max(1.0, std::round(peakSpec.at("min_spacing_time").number(jobDefault("orbit-geometry-postprocess.min_spacing_time")) / dt)));
+        const auto peaks = c::findPeaks(signal, spacing, peakSpec.at("prominence").number(jobDefault("orbit-geometry-postprocess.prominence")) * (*hi - *lo));
         orbit.peaks = peaks.size();
         orbit.closure = c::peakClosure(orbit.coordinates, orbit.width, peaks);
         orbit.cycle = c::representativeCycle(orbit.coordinates, orbit.width, peaks, samples, which);

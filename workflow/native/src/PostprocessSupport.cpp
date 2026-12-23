@@ -8,6 +8,7 @@
 #include "ObjectPublishing.hpp"
 #include "TimeSeriesSource.hpp"
 
+#include "WorkflowSupport.hpp"
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/core/FileDigest.hpp>
 #include <dynsyslab/core/LongPath.hpp>
@@ -21,9 +22,6 @@
 #include <sstream>
 #include <stdexcept>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace dynsyslab::workflow::postprocess_detail {
 
@@ -54,13 +52,7 @@ std::string safeName(std::string value) {
     // H-DMD -> SINDy -> K-ROM ...) grow past Windows' 260-character path limit.
     // Keep the original run (start) and this step (end), and a stable FNV-1a
     // hash of the whole name between them; full provenance is in the metadata.
-    constexpr std::size_t limit = 112, head = 56, tail = 40;
-    if (value.size() <= limit) return value;
-    std::uint64_t hash = 1469598103934665603ull;
-    for (unsigned char c : value) { hash ^= c; hash *= 1099511628211ull; }
-    char digest[17];
-    std::snprintf(digest, sizeof digest, "%016llx", static_cast<unsigned long long>(hash));
-    return value.substr(0, head) + "~" + std::string(digest, 12) + "~" + value.substr(value.size() - tail);
+    return detail::shortenedName(std::move(value), 112);
 }
 
 std::filesystem::path unusedArchivePath(const std::filesystem::path& directory, const std::string& stem) {
@@ -81,21 +73,13 @@ std::string safeArrayKey(std::string value) {
 void atomicProgress(const std::filesystem::path& path, double fraction,
                     std::size_t complete, std::size_t planned, const std::string& message) {
     if (path.empty()) return;
-    (void)dynsyslab::core::prepareOutputFile(path, "progress file");
-    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
-    std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+    std::ostringstream out;
     out << "{\"schema\":\"dynsyslab.compute-progress/v1\",\"determinate\":true,\"percent\":"
         << fraction * 100.0 << ",\"estimated_remaining_seconds\":-1,\"completed_trajectories\":"
         << complete << ",\"planned_trajectories\":" << planned
         << ",\"state\":\"" << (fraction >= 1.0 ? "complete" : "running")
         << "\",\"message\":\"" << escaped(message) << "\"}";
-    out.close();
-#ifdef _WIN32
-    if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("unable to publish post-processing progress");
-#else
-    std::filesystem::rename(temporary, path);
-#endif
+    detail::publishTextFile(path, out.str(), "post-processing progress");
 }
 
 dynsyslab::core::TimeSeries inputSeries(const std::vector<double>& time, std::vector<double> inputs,

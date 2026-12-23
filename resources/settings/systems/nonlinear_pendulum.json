@@ -1,0 +1,56 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "nonlinear_pendulum",
+  "parameters": {"damping_n_m_s": 0.75, "gravity_m_s2": 2.25, "length_m": 1, "mass_kg": 1},
+  "initial_state": [0.2, 0],
+  "presets": [
+    {
+      "key": "earth_small_angle",
+      "description": "Earth small angle",
+      "parameters": {"damping_n_m_s": 0.02, "gravity_m_s2": 9.80665, "length_m": 1, "mass_kg": 1},
+      "initial_state": [0.2, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 0.5, "phase_radians": 0},
+      "reference": "Standard terrestrial pendulum baseline."
+    },
+    {
+      "key": "large_angle_low_damping",
+      "description": "Large angle, low damping",
+      "parameters": {"damping_n_m_s": 0.003, "gravity_m_s2": 9.80665, "length_m": 1, "mass_kg": 1},
+      "initial_state": [2.4, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 0.5, "phase_radians": 0},
+      "reference": "Useful free nonlinear-oscillation benchmark."
+    },
+    {
+      "key": "driven_damped",
+      "description": "Driven damped",
+      "parameters": {"damping_n_m_s": 0.08, "gravity_m_s2": 9.80665, "length_m": 1, "mass_kg": 1},
+      "initial_state": [0.4, 0],
+      "driver": {"amplitude": 0.7, "frequency_hz": 0.5, "phase_radians": 0},
+      "reference": "Torque amplitude is in N m."
+    },
+    {
+      "key": "holmes_chaotic",
+      "description": "Holmes chaotic",
+      "parameters": {"damping_n_m_s": 0.5, "gravity_m_s2": 9.80665, "length_m": 1, "mass_kg": 1},
+      "initial_state": [-3.141592653589793, 0],
+      "driver": {"amplitude": 1.2, "frequency_hz": 0.33226853021918074, "phase_radians": 0},
+      "reference": "In natural-time units this is theta'' + 0.5 theta' + sin(theta) = 1.2 cos((2/3) tau); driver values are torque N m. Holmes-style periodically forced pendulum benchmark."
+    },
+    {
+      "key": "survey_rotating_w08_d02",
+      "description": "Survey: rotating orbit, w = 0.8, damping 0.2 (natural units)",
+      "parameters": {"damping_n_m_s": 0.2, "gravity_m_s2": 1, "length_m": 1, "mass_kg": 1},
+      "initial_state": [0, 0],
+      "driver": {"amplitude": 1.4, "frequency_hz": 0.12732395447351627, "phase_radians": 0},
+      "reference": "Period-doubling survey: theta'' + 0.2 theta' + sin theta = A cos(0.8 t), rotating orbit; A scanned 0.1-1.8, g_inf = 1.408."
+    },
+    {
+      "key": "survey_strong_damping_w05",
+      "description": "Survey: w = 0.5, damping 0.5 (natural units)",
+      "parameters": {"damping_n_m_s": 0.5, "gravity_m_s2": 1, "length_m": 1, "mass_kg": 1},
+      "initial_state": [0, 0],
+      "driver": {"amplitude": 1.72, "frequency_hz": 0.07957747154594767, "phase_radians": 0},
+      "reference": "Period-doubling survey: theta'' + 0.5 theta' + sin theta = A cos(0.5 t); A scanned 0.3-2.0, g_inf = 1.7237."
+    }
+  ]
+}

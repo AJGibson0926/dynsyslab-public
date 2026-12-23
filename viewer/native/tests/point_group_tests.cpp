@@ -33,6 +33,11 @@ int main() {
 
         // The motions the keys choose: each changes what its name says and keeps the centre.
         using dsl::gesture::Action;
+        using dsl::gesture::Axis;
+        using namespace dsl::gesture;
+        require(wheelAxis(kControl, false) == Axis::y && wheelAxis(kAlt, false) == Axis::x && wheelAxis(0, false) == Axis::all,
+            "Ctrl + wheel is the vertical axis and Alt + wheel the horizontal one");
+        require(objectWheel(kControl | kShift) == Action::height && objectWheel(kAlt | kShift) == Action::width, "and so for an object, with Shift");
         const std::vector<double> middle{1, 2, 3}, corner{2, 4, 5};
         const dsl::GroupPlane flat{0, 1, 100, 50};
         const auto drag = [&](Action action, std::pair<double, double> to, bool both = false) { return dsl::dragMotion(action, both, flat, middle, {2, 4}, to)->apply(corner); };

@@ -78,6 +78,21 @@ int main() {
         pane.removeBatch(0);
         require(pane.batches().size() == 1 && pane.batches().front().label == "KROM training-domain expansion", "a batch is removed by its tab");
 
+        // Closing a system's tab: the one shown stays, and the next takes the place of one closed while shown.
+        pane.reset("A", child);
+        for (const char* name : {"B", "C"}) {
+            require(pane.command(dsl::compute::kAddSystemId), "another system");
+            pane.updateSystem(*pane.selectedSystem(), name, child, 1, 1);
+        }
+        pane.rememberTray({0, 2}, true);
+        pane.removeSystem({0, 0});
+        require(pane.batches()[0].systems.size() == 2 && pane.selectedSystem()->system == 1 && pane.system({0, 1})->label == "C"
+            && pane.system({0, 1})->bifurcations && !pane.system({0, 0})->bifurcations, "another system closed, and each keeps its own tab");
+        pane.removeSystem({0, 1});
+        require(pane.batches()[0].systems.size() == 1 && pane.selectedSystem()->system == 0 && pane.system({0, 0})->label == "B", "the shown system closed");
+        pane.removeSystem({0, 0});
+        require(pane.batches()[0].systems.size() == 1 && pane.system({0, 0})->jobJson.empty(), "the last one closed leaves one to choose");
+
         pane.reset("Duffing oscillator", child);
         pane.updateSystem(*pane.firstSystem(), "Duffing oscillator", child, 12000, 7500);
         const HWND tree = pane.treeHandle();

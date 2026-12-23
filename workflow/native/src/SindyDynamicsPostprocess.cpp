@@ -1,4 +1,5 @@
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 #include "ObservationSource.hpp"
 #include "KromDatasetSupport.hpp"
 #include "CoordinateInverse.hpp"
@@ -189,7 +190,7 @@ json::Value evaluate(const c::SindyDynamicsModel& model,const Dataset& d,
             const std::size_t width=d.source.dimension();
             const auto full=c::cropSamples(d.q,k,count);
             const auto segment=std::max<std::size_t>(2,std::size_t(std::llround(
-                settings.at("rollout_segment").number(0.5)/d.q.deltaTime())));
+                settings.at("rollout_segment").number(jobDefault("sindy-dynamics-postprocess.rollout_segment"))/d.q.deltaTime())));
             std::vector<double> state(full.valuesData(),full.valuesData()+width),values=state;
             std::size_t valid=1,step=segment;std::string reason;
             while(valid<count) {
@@ -197,7 +198,7 @@ json::Value evaluate(const c::SindyDynamicsModel& model,const Dataset& d,
                 try {
                     c::IntegrationOptions options;options.initialTime=full.time(a);options.finalTime=full.time(b);
                     options.outputStep=d.q.deltaTime();
-                    options.maximumInternalSteps=std::size_t(settings.at("rollout_max_steps").number(100000));
+                    options.maximumInternalSteps=std::size_t(settings.at("rollout_max_steps").number(jobDefault("sindy-dynamics-postprocess.rollout_max_steps")));
                     options.relativeTolerance=1e-8;options.absoluteTolerance=1e-10;
                     const auto solution=c::integrateSindyDynamics(model,state,options);
                     if(solution.sampleCount<b-a+1)throw std::runtime_error("Rollout output grid differs from requested horizon");
@@ -257,7 +258,7 @@ json::Value evaluate(const c::SindyDynamicsModel& model,const Dataset& d,
             }
             // Stored for display with error-bounded vertices (rollout_vertices),
             // not every Nth sample; errors above use every sample.
-            archiveRows(a,name,stored,rolloutVertices(stored,std::size_t(settings.at("rollout_vertices").number(60000))));
+            archiveRows(a,name,stored,rolloutVertices(stored,std::size_t(settings.at("rollout_vertices").number(jobDefault("sindy-dynamics-postprocess.rollout_vertices")))));
         } catch(const std::exception& e){record["status"]="failed";record["reason"]=e.what();}
         rollouts.emplace_back(record);++index;
     }
@@ -345,9 +346,9 @@ std::filesystem::path runSindyDynamics(const SourceData& source,const json::Valu
         o.inverseDegree=positive(settings,"inverse_degree",5);
         auto built=c::buildDynamicsLibrary(data.q,o);exclusions=built.excluded;return built.observable;
     }();
-    c::SindyDynamicsOptions options;options.threshold=settings.at("threshold").number(.001);
+    c::SindyDynamicsOptions options;options.threshold=settings.at("threshold").number(jobDefault("sindy-dynamics-postprocess.threshold"));
     options.maximumIterations=positive(settings,"max_iterations",20);
-    options.singularValueTolerance=settings.at("svd_tolerance").number(1e-10);
+    options.singularValueTolerance=settings.at("svd_tolerance").number(jobDefault("sindy-dynamics-postprocess.svd_tolerance"));
     // Ridge, sample weights ("trapezoid": each sample's share of time; or one weight per fit sample),
     // speed down-weighting w / (1 + |qdot| / speed_scale), and weak-form windows (core/SindyDynamics.hpp).
     options.ridge=settings.at("ridge").number(0.0);

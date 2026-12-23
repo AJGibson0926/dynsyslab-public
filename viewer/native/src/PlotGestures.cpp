@@ -58,6 +58,35 @@ HCURSOR depthPointer() {
     return cursor ? cursor : LoadCursorW(nullptr, IDC_SIZENS);
 }
 
+// A hand to take hold of something: open over it, closed while it is held. The palm is white under dark outlines.
+HCURSOR handPointer(bool closed) {
+    static const auto make = [](bool shut) {
+        return drawn([shut](Gdiplus::Graphics& g, Gdiplus::Pen& pen) {
+            Gdiplus::GraphicsPath hand;
+            const float top[]{shut ? 11.5f : 6.5f, shut ? 10.5f : 4.5f, shut ? 11.f : 5.5f, shut ? 12.5f : 8.5f};
+            hand.StartFigure();
+            hand.AddLine(9.5f, 17.f, 9.5f, top[0] + 1.9f);
+            for (int i = 0; i < 4; ++i) hand.AddArc(9.5f + 3.8f * float(i), top[i], 3.8f, 3.8f, 180, 180);   // the finger tips
+            hand.AddLine(24.7f, top[3] + 1.9f, 24.7f, 19.f);
+            hand.AddBezier(24.7f, 19.f, 24.7f, 24.f, 22.5f, 27.f, 17.5f, 27.f);
+            hand.AddBezier(17.5f, 27.f, 13.f, 27.f, 11.f, 25.f, 9.f, 22.f);
+            if (shut) hand.AddBezier(9.f, 22.f, 6.5f, 18.5f, 6.5f, 16.f, 9.5f, 17.f);
+            else hand.AddBezier(9.f, 22.f, 3.f, 15.f, 5.f, 13.5f, 9.5f, 18.f);
+            hand.CloseFigure();
+            Gdiplus::SolidBrush palm(Gdiplus::Color(255, 255, 255, 255));
+            g.FillPath(&palm, &hand);
+            const float width = pen.GetWidth();
+            pen.SetWidth(width * 0.8f);
+            g.DrawPath(&pen, &hand);
+            for (int i = 1; i < 4; ++i) g.DrawLine(&pen, 9.5f + 3.8f * float(i), std::max(top[i - 1], top[i]) + 2.f, 9.5f + 3.8f * float(i), shut ? 16.f : 15.f);
+            pen.SetWidth(width);
+        });
+    };
+    static const HCURSOR open = make(false), shut = make(true);
+    const HCURSOR cursor = closed ? shut : open;
+    return cursor ? cursor : LoadCursorW(nullptr, IDC_HAND);
+}
+
 bool inside(HWND window) {
     POINT at{};
     GetCursorPos(&at);
@@ -74,7 +103,11 @@ unsigned modifiers(WPARAM keys) {
 Axis wheelAxis(unsigned keys, bool threeD) {
     const bool control = keys & kControl, alt = keys & kAlt;
     if (control && alt) return threeD ? Axis::z : Axis::all;
-    return control ? Axis::x : alt ? Axis::y : Axis::all;
+    return control ? Axis::y : alt ? Axis::x : Axis::all;
+}
+
+Axis diagramWheelAxis(unsigned keys, bool threeD) {
+    return wheelAxis((keys & kControl) | (keys & kShift ? kAlt : 0u), threeD);
 }
 
 AxisFactors axisFactors(Axis axis, double f) {
@@ -89,7 +122,7 @@ AxisFactors axisFactors(Axis axis, double f) {
 Action objectWheel(unsigned keys) {
     if (!(keys & kShift)) return Action::none;
     const bool control = keys & kControl, alt = keys & kAlt;
-    return control && alt ? Action::turn : control ? Action::width : alt ? Action::height : Action::size;
+    return control && alt ? Action::turn : control ? Action::height : alt ? Action::width : Action::size;
 }
 
 Action objectDrag(unsigned keys) {
@@ -125,6 +158,8 @@ void show(Pointer pointer) {
     case Pointer::height: system(IDC_SIZENS); break;
     case Pointer::depth: SetCursor(depthPointer()); break;
     case Pointer::turn: SetCursor(turnPointer()); break;
+    case Pointer::openHand: SetCursor(handPointer(false)); break;
+    case Pointer::closedHand: SetCursor(handPointer(true)); break;
     }
 }
 

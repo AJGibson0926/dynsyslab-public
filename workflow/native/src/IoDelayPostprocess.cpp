@@ -6,7 +6,9 @@
 //            "relative_ridge":1e-10,"fit_offset":true,"validation_sources":[PATH,...]}
 // Sources are the training records. Each record is decimated separately, so no regression row
 // crosses a record boundary. See docs/architecture/IO_DELAY_CONTROL.md.
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/IoDelayModel.hpp>
 #include <dynsyslab/core/ScientificCompatibility.hpp>
@@ -64,7 +66,7 @@ std::filesystem::path runIoDelayModel(const std::vector<std::filesystem::path>& 
     c::IoDelayFitOptions options;
     options.ny = count(settings.at("ny"), 10, "ny");
     options.nu = count(settings.at("nu"), static_cast<double>(options.ny), "nu");
-    options.relativeRidge = settings.at("relative_ridge").number(1e-10);
+    options.relativeRidge = settings.at("relative_ridge").number(jobDefault("io-delay-postprocess.relative_ridge"));
     options.fitOffset = settings.at("fit_offset").boolean(true);
 
     std::vector<c::IoDelayRecord> records;
@@ -132,7 +134,7 @@ std::filesystem::path runIoDelayModel(const std::vector<std::filesystem::path>& 
     archive.arrays["source_metadata_json"] = c::NpyArray::fromString(referenceMetadata);
     archive.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::dynamicalModel);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, sources.front().stem().u8string()
         + "__io-delay-model__d" + std::to_string(decimation) + "_ny" + std::to_string(model.ny)
         + "_nu" + std::to_string(model.nu) + "__" + timestamp());

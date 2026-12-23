@@ -1,4 +1,5 @@
 #include <dynsyslab/core/Lattice.hpp>
+#include <dynsyslab/core/SystemSettings.hpp>
 #include "LatticeResearch.hpp"
 
 #include <algorithm>
@@ -65,12 +66,6 @@ const bool registered = [] {
     registerSystemCatalogProvider(&latticeCatalog);
     return true;
 }();
-
-double requestedParameter(const SystemConfiguration& configuration,
-                          const char* name, double fallback) {
-    const auto found = configuration.parameters.find(name);
-    return found == configuration.parameters.end() ? fallback : found->second;
-}
 
 std::array<double, 2> ising2DObservation(const std::vector<std::int64_t>& spins,
                                          std::size_t size, double coupling,
@@ -343,7 +338,8 @@ const SystemDescriptor& ising2DDescriptor() {
     static const SystemDescriptor value = [] {
       SystemDescriptor result{"ising", "2-D Ising model", 2, "discrete",
         {"magnetization", "energy_density"}, {"magnetization", "energy density"},
-        {{"critical", "Square lattice near the critical temperature"}}, "lattice"};
+        {}, "lattice"};
+      result.presets = systemSettings("ising").presets;
       result.research = detail::latticeResearch("ising");
       return result;
     }();
@@ -354,7 +350,8 @@ const SystemDescriptor& ising3DDescriptor() {
     static const SystemDescriptor value = [] {
       SystemDescriptor result{"ising_3d", "3-D Ising model", 2, "discrete",
         {"magnetization", "energy_density"}, {"magnetization", "energy density"},
-        {{"critical", "Cubic lattice near the critical temperature"}}, "lattice"};
+        {}, "lattice"};
+      result.presets = systemSettings("ising_3d").presets;
       result.research = detail::latticeResearch("ising_3d");
       return result;
     }();
@@ -365,7 +362,8 @@ const SystemDescriptor& potts2DDescriptor() {
     static const SystemDescriptor value = [] {
       SystemDescriptor result{"potts", "2-D Potts model", 2, "discrete",
         {"order_parameter", "energy_density"}, {"order parameter", "energy density"},
-        {{"q3_reference", "Three-state square-lattice reference"}}, "lattice"};
+        {}, "lattice"};
+      result.presets = systemSettings("potts").presets;
       result.research = detail::latticeResearch("potts");
       return result;
     }();
@@ -387,30 +385,17 @@ SystemConfiguration resolveLatticeSystem(const SystemConfiguration& requested) {
         throw std::invalid_argument("unknown native lattice system: " + id);
     if (id == "ising" || id == "ising_2d" || id == "ising-2d") {
         result.identifier = "ising";
-        if (result.preset.empty()) result.preset = "critical";
-        result.parameters["size"] = requestedParameter(result, "size", 32.0);
-        result.parameters["coupling"] = requestedParameter(result, "coupling", 1.0);
-        result.parameters["field"] = requestedParameter(result, "field", 0.0);
-        result.parameters["temperature"] = requestedParameter(result, "temperature", 2.269);
         result.equationsVersion = "dynsyslab.ising_2d/1";
     } else if (id == "ising_3d" || id == "ising-3d") {
         result.identifier = "ising_3d";
-        if (result.preset.empty()) result.preset = "critical";
-        result.parameters["size"] = requestedParameter(result, "size", 16.0);
-        result.parameters["coupling"] = requestedParameter(result, "coupling", 1.0);
-        result.parameters["field"] = requestedParameter(result, "field", 0.0);
-        result.parameters["temperature"] = requestedParameter(result, "temperature", 4.5115);
         result.equationsVersion = "dynsyslab.ising_3d/1";
     } else {
         result.identifier = "potts";
-        if (result.preset.empty()) result.preset = "q3_reference";
-        result.parameters["size"] = requestedParameter(result, "size", 32.0);
-        result.parameters["states"] = requestedParameter(result, "states", 3.0);
-        result.parameters["coupling"] = requestedParameter(result, "coupling", 1.0);
-        result.parameters["field"] = requestedParameter(result, "field", 0.0);
-        result.parameters["temperature"] = requestedParameter(result, "temperature", 1.0);
         result.equationsVersion = "dynsyslab.potts_2d/1";
     }
+    if (result.preset.empty()) result.preset = systemSettings(result.identifier).defaultPreset;
+    for (const auto& item : systemSettings(result.identifier).defaults.parameters)
+        if (!result.parameters.count(item.first)) result.parameters[item.first] = defaultParameter(result, item.first);
     result.parameterUnits = {{"size", "sites/edge"}, {"coupling", "energy"},
         {"field", "energy"}, {"temperature", "energy"}};
     if (result.identifier == "potts") result.parameterUnits["states"] = "count";

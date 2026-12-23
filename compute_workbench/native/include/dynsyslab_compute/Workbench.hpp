@@ -29,6 +29,7 @@ constexpr int kSolverTabId = 5004, kPostTabId = 5005, kViewerId = 5006, kAssista
 constexpr int kViewerPaneId = 5023, kAssistantPaneId = 5024;
 constexpr int kSystemTabFirstId = 5400;
 constexpr std::size_t kSystemTabLimit = 64;
+constexpr int kCloseSystemTab = 0x7101;   // a system tab's notification: its cross was clicked
 
 enum class AppPage { solver, postprocessor, viewer, assistant };
 
@@ -112,7 +113,7 @@ private:
     void cancelActiveTask();
     void beginProgress(bool external); void pollProgress(); void endProgress(bool success);
     void pollTask();
-    void hideWorkspaces(); void showPane(AppPage page); HWND ensureViewer();
+    void hideWorkspaces(); void showPane(AppPage page); HWND ensureViewer(const std::filesystem::path& source = {});
     void addKrom(const std::filesystem::path& krom, dsl::SpectrumUse use);
     void useInputMap(const std::filesystem::path& krom, const std::string& map);
     std::size_t registerKrom(const std::filesystem::path& krom);
@@ -121,7 +122,7 @@ private:
     void showInViewer(const std::filesystem::path& source); void postprocess(const std::filesystem::path& source);
     bool appTabActive(int id) const; bool systemTabActive(int id) const;
     void updateSystemTabs(); void layoutSystemTabs(int x, int y, int width, int height);
-    void openSystem(const SolveSystemAddress& system); void addSystemTab(); void cancelNewSystem();
+    void openSystem(const SolveSystemAddress& system); void closeSystem(const SolveSystemAddress& system); void addSystemTab(); void cancelNewSystem();
     void layoutHeader(int width); void loadLayoutPreferences(); void saveLayoutPreferences() const;
     void collectTaskCatalog(TaskResult& result) const;
     void installCatalog(dsl::Catalog catalog);

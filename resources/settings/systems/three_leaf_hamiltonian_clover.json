@@ -1,0 +1,29 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "three_leaf_hamiltonian_clover",
+  "default_preset": "right_leaf",
+  "parameters": {"input_gain": 1},
+  "initial_state": [0.7, 0.02],
+  "presets": [
+    {"key": "right_leaf", "description": "Right leaf", "parameters": {"input_gain": 1}, "initial_state": [0.7, 0.02]},
+    {
+      "key": "upper_left_leaf",
+      "description": "Upper-left leaf",
+      "parameters": {"input_gain": 1},
+      "initial_state": [-0.3673205080756886, 0.5962177826491071]
+    },
+    {
+      "key": "lower_left_leaf",
+      "description": "Lower-left leaf",
+      "parameters": {"input_gain": 1},
+      "initial_state": [-0.33267949192431157, -0.6162177826491069]
+    },
+    {
+      "key": "exterior_orbit",
+      "description": "Exterior orbit",
+      "parameters": {"input_gain": 1},
+      "initial_state": [1.1, 0]
+    },
+    {"key": "separatrix", "description": "Homoclinic petal", "parameters": {"input_gain": 1}, "initial_state": [1, 0]}
+  ]
+}

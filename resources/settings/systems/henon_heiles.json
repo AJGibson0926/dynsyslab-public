@@ -1,0 +1,24 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "henon_heiles",
+  "parameters": {"lam": 1},
+  "initial_state": [0, 0.1, 0, 0.1],
+  "presets": [
+    {
+      "key": "low_energy",
+      "description": "Low energy",
+      "parameters": {"lam": 1},
+      "initial_state": [0, 0.1, 0, 0.1],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Standard Hénon--Heiles Hamiltonian with unit coupling."
+    },
+    {
+      "key": "near_escape_energy",
+      "description": "Near escape energy",
+      "parameters": {"lam": 1},
+      "initial_state": [0, 0, 0, 0.55],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Useful for mixed regular/chaotic Hénon--Heiles phase-space studies."
+    }
+  ]
+}

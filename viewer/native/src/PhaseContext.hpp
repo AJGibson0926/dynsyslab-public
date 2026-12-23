@@ -14,6 +14,10 @@ json::Value callCampaignControl(const std::string& campaign, const std::string& 
 using SweepCurveProgressSink = std::function<void(const std::string&, std::size_t, std::size_t)>;
 json::Value callSweepCurvesSidecar(const json::Value& request, const std::filesystem::path& archives,
                                    const SweepCurveProgressSink& progress = {});
+// Makes the sweeps of a diagram one and combines their files (workflow/Sweep.hpp, consolidateSweeps).
+json::Value callSweepConsolidateSidecar(const json::Value& request, const std::filesystem::path& archives,
+                                        const SweepCurveProgressSink& progress, const std::atomic_bool& cancelled);
+json::Value callSweepLabelsSidecar(const json::Value& request, const std::filesystem::path& archives);
 json::Value callSweepTrajectorySidecar(const json::Value& request, const std::filesystem::path& archives);
 void appendPhaseSurfaces(Figure &, const json::Value &, std::size_t, double, double);
 void appendPhaseContext(Figure &figure, const json::Value &metadata, const json::Value &result);

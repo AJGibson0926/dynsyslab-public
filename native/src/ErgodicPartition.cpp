@@ -19,19 +19,27 @@ std::size_t rootOf(std::vector<std::size_t>& parent, std::size_t i) {
 // Each axis is signed so that its largest entry is positive (a deterministic hue across runs).
 std::vector<std::vector<double>> principalAxes(const std::vector<double>& rows, std::size_t n, std::size_t m,
                                                std::size_t count) {
+    // rows' rows, once: the iteration then costs m x m whatever the number of rows (a large diagram has 300,000).
+    std::vector<double> gram(m * m, 0.0);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double* row = &rows[i * m];
+        for (std::size_t j = 0; j < m; ++j) {
+            const double x = row[j];
+            double* out = &gram[j * m];
+            for (std::size_t l = j; l < m; ++l) out[l] += x * row[l];
+        }
+    }
+    for (std::size_t j = 0; j < m; ++j) for (std::size_t l = 0; l < j; ++l) gram[j * m + l] = gram[l * m + j];
     std::vector<std::vector<double>> axes;
     for (std::size_t a = 0; a < count && a < m; ++a) {
-        std::vector<double> v(m), w(m), scores(n);
+        std::vector<double> v(m), w(m);
         for (std::size_t j = 0; j < m; ++j) v[j] = 1.0 / std::sqrt(double(m)) * (1.0 + 0.01 * double(j % 7));
         for (int iteration = 0; iteration < 300; ++iteration) {
             for (const auto& previous : axes) {   // deflate: stay orthogonal to earlier axes
                 const double dot = std::inner_product(v.begin(), v.end(), previous.begin(), 0.0);
                 for (std::size_t j = 0; j < m; ++j) v[j] -= dot * previous[j];
             }
-            for (std::size_t i = 0; i < n; ++i) scores[i] = std::inner_product(v.begin(), v.end(), rows.begin() + long(i * m), 0.0);
-            std::fill(w.begin(), w.end(), 0.0);
-            for (std::size_t i = 0; i < n; ++i)
-                for (std::size_t j = 0; j < m; ++j) w[j] += scores[i] * rows[i * m + j];
+            for (std::size_t j = 0; j < m; ++j) w[j] = std::inner_product(v.begin(), v.end(), gram.begin() + std::ptrdiff_t(j * m), 0.0);
             for (const auto& previous : axes) {
                 const double dot = std::inner_product(w.begin(), w.end(), previous.begin(), 0.0);
                 for (std::size_t j = 0; j < m; ++j) w[j] -= dot * previous[j];
@@ -170,14 +178,43 @@ ErgodicComponents ergodicComponents(const std::vector<const ErgodicAverages*>& o
     std::vector<std::size_t> parent(n);
     std::iota(parent.begin(), parent.end(), std::size_t{});
     std::vector<bool> usable(n);
-    for (std::size_t i = 0; i < n; ++i) usable[i] = orbits[i] && orbits[i]->converged(settings);
+    // The weighted coordinates (ergodicCoordinates) of the usable orbits, one after another, by the first of them: two orbits whose
+    // first coordinates alone are farther apart than any radius cannot join, and a sum of squares stops once it exceeds the radius.
+    const std::size_t m = 2 * dictionary.waves.size();
+    std::vector<std::size_t> order;
+    double worst = 0;
     for (std::size_t i = 0; i < n; ++i) {
+        usable[i] = orbits[i] && orbits[i]->converged(settings);
         if (!usable[i]) continue;
-        for (std::size_t j = i + 1; j < n; ++j) {
-            if (!usable[j]) continue;
-            const double radius = std::max(settings.joinFloor, settings.joinFactor * (orbits[i]->error + orbits[j]->error));
-            if (rootOf(parent, i) != rootOf(parent, j) && ergodicDistance(*orbits[i], *orbits[j], dictionary) <= radius)
-                parent[rootOf(parent, j)] = rootOf(parent, i);
+        if (orbits[i]->coefficients.size() * 2 != m) throw std::invalid_argument("ergodic components: averages of another dictionary");
+        order.push_back(i);
+        worst = std::max(worst, orbits[i]->error);
+    }
+    if (order.size() > 1) {
+        std::vector<double> scale(dictionary.waves.size());
+        for (std::size_t w = 0; w < scale.size(); ++w) scale[w] = std::sqrt(dictionary.weights[w] / dictionary.weightSum);
+        std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+            const double x = orbits[a]->coefficients[0].real(), y = orbits[b]->coefficients[0].real();
+            return x != y ? x < y : a < b; });
+        std::vector<double> at(order.size() * m);
+        for (std::size_t k = 0; k < order.size(); ++k)
+            for (std::size_t w = 0; w < scale.size(); ++w) {
+                at[k * m + 2 * w] = scale[w] * orbits[order[k]]->coefficients[w].real();
+                at[k * m + 2 * w + 1] = scale[w] * orbits[order[k]]->coefficients[w].imag();
+            }
+        for (std::size_t a = 0; a + 1 < order.size(); ++a) {
+            const double error = orbits[order[a]]->error, reach = std::max(settings.joinFloor, settings.joinFactor * (error + worst));
+            const double* x = &at[a * m];
+            for (std::size_t b = a + 1; b < order.size(); ++b) {
+                const double* y = &at[b * m];
+                if (y[0] - x[0] > reach) break;
+                const auto left = rootOf(parent, order[a]), right = rootOf(parent, order[b]);
+                if (left == right) continue;
+                const double radius = std::max(settings.joinFloor, settings.joinFactor * (error + orbits[order[b]]->error)), limit = radius * radius;
+                double sum = 0;
+                for (std::size_t j = 0; j < m && sum <= limit; j += 2) sum += (x[j] - y[j]) * (x[j] - y[j]) + (x[j + 1] - y[j + 1]) * (x[j + 1] - y[j + 1]);
+                if (sum <= limit) parent[std::max(left, right)] = std::min(left, right);
+            }
         }
     }
     ErgodicComponents result;
@@ -208,7 +245,7 @@ ErgodicSweepColours ergodicSweepColours(const std::vector<ErgodicSweepOrbit>& or
     std::vector<std::size_t> globalOf(n, 0);
     for (std::size_t begin = 0; begin < n;) {
         std::size_t end = begin + 1;
-        while (end < n && orbits[order[end]].coordinate - orbits[order[end - 1]].coordinate <= columnTolerance) ++end;
+        while (end < n && orbits[order[end]].coordinate - orbits[order[begin]].coordinate <= columnTolerance) ++end;
         std::vector<const ErgodicAverages*> column;
         for (std::size_t i = begin; i < end; ++i) column.push_back(orbits[order[i]].averages);
         const auto split = ergodicComponents(column, dictionary, settings);

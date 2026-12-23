@@ -1,0 +1,14 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "kepler_planar",
+  "default_preset": "regular_bounded",
+  "parameters": {"damping": 0, "input_gain": 1, "mu": 1},
+  "initial_state": [1, 0, 0, "0.8*sqrt(mu)"],
+  "presets": [
+    {
+      "key": "regular_bounded",
+      "description": "Bound noncollision ellipse",
+      "parameters": {"damping": 0, "input_gain": 1, "mu": 1}
+    }
+  ]
+}

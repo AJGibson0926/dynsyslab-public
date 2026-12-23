@@ -83,7 +83,7 @@ For example, the standard observable query accepts:
 
 ```json
 {"schema":"dynsyslab.observable-query/v1",
- "system":{"name":"nonlinear_pendulum","parameters":{"mass_kg":2,"length_m":0.5}},
+ "system":{"name":"nonlinear_pendulum","parameters":{"mass_kg":2,"length_m":0.5,"gravity_m_s2":9.80665,"damping_n_m_s":0.02}},
  "state":[0.4,0.2],"observable":"torque","flow_order":0}
 ```
 

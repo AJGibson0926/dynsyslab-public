@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "lorenz_map",
+  "parameters": {"a": 2, "nu": 0.8},
+  "initial_state": [0.3]
+}

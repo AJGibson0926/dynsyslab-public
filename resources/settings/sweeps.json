@@ -1,0 +1,41 @@
+{
+  "schema": "dynsyslab.settings/v1",
+  "about": "Parameter sweeps. docs/architecture/SETTINGS.md",
+  "repeats": {
+    "about": "Two orbits at the same parameters are one when they are the same periodic cycle to within this distance in every state component.",
+    "distance": 1e-6
+  },
+  "labels": {
+    "about": "The longest cycle told from chaos and the largest number of bands counted. An orbit of n samples shows at most n / 2 and n / 3. Labels already stored keep their values.",
+    "longest_period": 256,
+    "most_bands": 256
+  },
+  "refinement": {
+    "about": "A finer sweep of a range also starts on each attractor the diagram shows there: at most this many, two within this distance (in the state's units) being one.",
+    "known_attractors": 6,
+    "same_attractor": 0.3
+  },
+  "bands": {
+    "about": "Where band counts change: a gap between two computed values counts in full when no attractor of one has a counterpart with the same number of bands at the other, by unlabelled_weight when a label is missing, else by unchanged_weight.",
+    "unchanged_weight": 0.02,
+    "unlabelled_weight": 0.1
+  },
+  "starter": {
+    "about": "The first diagram over a drive amplitude (sweep starter). The scout tries scout_values amplitudes per unit, the unit being theory's scale, for scout_transient + scout_periods periods each, and stops once quiet_units units and the share quiet_share of the last chaotic amplitude have passed without an exponent above chaos_exponent, or after most_units. The diagram goes the share beyond past the last chaos, with points values, in passes of nested grids that take every stride-th value.",
+    "scout_values": 24, "scout_transient": 300, "scout_periods": 200, "chaos_exponent": 0.02,
+    "quiet_units": 3, "quiet_share": 0.35, "most_units": 60, "beyond": 0.15,
+    "points": 6000, "strides": [20, 5, 1], "priority": 100, "values_per_job": 20,
+    "transient_cycles": 500, "retained_cycles": 1024,
+    "solver": {"method": "dop853", "rtol": 1e-10, "atol": 1e-12, "max_internal_steps": 1000000000},
+    "pendulum_starts": [[-1.5707963267948966, 0], [1.5707963267948966, 0]]
+  },
+  "coexisting": {
+    "about": "The search for coexisting attractors collects the cycles up to longest_period by Newton's method at this many values of the range, from seeds x seeds states, and follows them to every window where one attracts. A window that the diagram shows to within shown_distance is left alone; at most most_windows others, widest first, get a sweep of their own with at least least_points values.",
+    "longest_period": 6,
+    "values": 5,
+    "seeds": 24,
+    "shown_distance": 0.02,
+    "most_windows": 24,
+    "least_points": 24
+  }
+}

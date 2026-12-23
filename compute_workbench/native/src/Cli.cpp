@@ -267,7 +267,13 @@ int wmain(int argc, wchar_t** argv) {
             dynsyslab::core::setArchiveCompression(dynsyslab::core::parseArchiveCompression(args.compression));
         if (dynsyslab::cli::isRemoteCommand(args)) return dynsyslab::cli::remoteCommand(args);  // REMOTE_WORKERS.md
         if (dynsyslab::cli::schedulerHelp(args)) return 0;  // `queue|campaign|sweep <op> --help`: JSON help
-        if (args.positional.empty() || args.help || args.positional.front() == L"help") { usage(); return 0; }
+        if (args.positional.empty()) { usage(); return 0; }
+        if (args.help || args.positional.front() == L"help") {   // "help sweep labels", "sweep labels --help"
+            const std::size_t first = args.positional.front() == L"help" ? 1 : 0;
+            const auto word = [&](std::size_t i) { return first + i < args.positional.size() ? dynsyslab::core::narrow(args.positional[first + i]) : std::string{}; };
+            if (!usage(word(0), word(1))) throw std::invalid_argument("no command \"" + word(0) + "\"; dynsyslab-cli --help lists them");
+            return 0;
+        }
         const std::wstring command = args.positional.front();
         if (command == L"capabilities") capabilities();
         else if (command == L"doctor") doctor(args);
@@ -322,7 +328,14 @@ int wmain(int argc, wchar_t** argv) {
         }
         else if (command == L"analytic" || command == L"special-function") {
             if(args.positional.size()!=2)throw std::invalid_argument("query requires a JSON file");
-            const auto query=json::parse(readText(args.positional[1]));
+            if (command == L"analytic" && (args.positional[1] == L"list" || args.positional[1] == L"--list")) {
+                std::cout << json::dump(dynsyslab::workflow::analyticOperationsJson()) << '\n';
+                return 0;
+            }
+            auto query=json::parse(readText(args.positional[1]));
+            // The cascade certificate writes each isolation tile as it is decided, next to the query, and resumes from that file.
+            if (command == L"analytic" && query.at("operation").string() == "cascade_certificate" && query.at("progress").isNull())
+                query.object()["progress"] = std::filesystem::path(args.positional[1] + L".progress.jsonl").u8string();
             std::cout << json::dump(command==L"analytic"
                 ?dynsyslab::workflow::evaluateAnalyticQuery(query)
                 :dynsyslab::workflow::evaluateSpecialFunctionQuery(query)) << '\n';
@@ -425,7 +438,11 @@ int wmain(int argc, wchar_t** argv) {
                 std::cout << json::dump(execute(job, root, progress,
                     dynsyslab::cli::executionLimits(args))) << '\n';
             }
-        } else { usage(); return 2; }
+        } else {
+            std::cerr << json::dump(json::Value::Object{{"schema", "dynsyslab.cli-error/v1"},
+                {"error", "no command \"" + dynsyslab::core::narrow(command) + "\"; dynsyslab-cli --help lists them"}}) << '\n';
+            return 2;
+        }
         return 0;
     } catch (const dynsyslab::core::OutputPathError& error) {
         std::cerr << json::dump(json::Value::Object{{"schema", "dynsyslab.cli-error/v1"}, {"error", error.what()},

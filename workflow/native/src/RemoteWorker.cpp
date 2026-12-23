@@ -2,11 +2,13 @@
 // each in its own scratch archive root with the queue's own execution path, heartbeats, uploads the
 // result and removes the scratch root. Reconnects with exponential backoff when the link drops.
 #include <dynsyslab/workflow/Remote.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/workflow/ComputeGuard.hpp>
 
 #include "CampaignDesign.hpp"
 #include "QueueContinuation.hpp"
 #include "RemoteHttp.hpp"
+#include "RemoteJobWorker.hpp"
 #include "RemoteLease.hpp"
 #include "RemoteSupport.hpp"
 
@@ -134,7 +136,7 @@ struct Worker {
                     {"protocol", static_cast<double>(kRemoteProtocolVersion)}, {"host", host}, {"build", build.toJson()},
                     {"machine", machine}, {"workers", static_cast<double>(options.workers)}});
                 if (reply.status == 200) {
-                    heartbeatSeconds = reply.body.at("heartbeat_seconds").number(20.0);
+                    heartbeatSeconds = reply.body.at("heartbeat_seconds").number(jobDefault("remote-worker.heartbeat_seconds"));
                     return true;
                 }
                 if (refused(reply)) { refuse(reply); return false; }
@@ -294,6 +296,22 @@ struct Worker {
         setSlot(slot, {"idle", {}, {}, ok ? "published " + id : error, 0.0});
     }
 
+    // What the generic-job leases of REMOTE_JOBS.md need from this worker.
+    GenericWorkerContext genericContext(std::size_t slot) {
+        GenericWorkerContext context;
+        context.endpoint = endpoint; context.token = token; context.host = host; context.buildDigest = build.digest;
+        context.machine = machine; context.scratch = options.scratch; context.toolRepo = options.toolRepo.empty() ? defaultRemoteToolRepo(options.binDir) : options.toolRepo;
+        context.cli = options.cliPath.empty()
+            ? defaultRemoteJobCli() : options.cliPath;
+        context.heartbeatSeconds = heartbeatSeconds;
+        context.stopping = [this] { return stopNow.load() || stopping.load(); };
+        context.slot = [this, slot](const std::string& state, const std::string& id, const std::string& message) {
+            setSlot(slot, {state, id, "generic job", message, 0.0});
+        };
+        context.lost = [this](const std::string& error) { lost(error); };
+        return context;
+    }
+
     void slotLoop(std::size_t slot) {
         double backoff = 2.0;
         while (!stopping && !draining) {
@@ -311,6 +329,7 @@ struct Worker {
             backoff = 2.0;
             if (refused(reply)) { refuse(reply); break; }
             if (reply.status != 200 || reply.body.at("job").isNull()) {
+                if (options.genericJobs && reply.status == 200 && runGenericJob(genericContext(slot), slot)) { ++started; continue; }
                 if (!pause(options.pollSeconds)) break;
                 continue;
             }

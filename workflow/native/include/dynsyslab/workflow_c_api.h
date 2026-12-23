@@ -53,8 +53,16 @@ DSL_WORKFLOW_API dsl_status dsl_workflow_sweep_find_curves_ex_json(
 
 DSL_WORKFLOW_API dsl_status dsl_workflow_sweep_trajectory_json(
     const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** out);
+/* Make the sweeps of one diagram a single one and combine their files: dynsyslab.sweep-consolidate/v1 (Sweep.hpp). */
+DSL_WORKFLOW_API dsl_status dsl_workflow_sweep_consolidate_json(
+    const char* request_json, const char* archive_root_utf8,
+    const dsl_execution_callbacks* callbacks, dsl_workflow_result_handle** output);
 /* Explicitly queue a range with dynsyslab.sweep-refinement/v1. */
 DSL_WORKFLOW_API dsl_status dsl_workflow_submit_sweep_refinement_json(
+    const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** output);
+/* Queue the labelling (Lyapunov exponents, bands, resonances) of the unlabelled chunks of a sweep as low-priority
+   `sweep_labels` jobs: {"sweeps": ["<id>"], "every": 8, "priority": -10} (SweepLabelsSubmit.cpp). */
+DSL_WORKFLOW_API dsl_status dsl_workflow_submit_sweep_labels_json(
     const char* request_json, const char* archive_root_utf8, dsl_workflow_result_handle** output);
 /* Cancel, pause or resume a campaign or sweep: {"campaign_id": "...", "action": "cancel"|"pause"|"resume"}.
    Resuming also registers chunks an interrupted submission left out (QueueControl.hpp). */

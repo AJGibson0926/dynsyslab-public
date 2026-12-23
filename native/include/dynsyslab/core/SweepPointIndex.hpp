@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -57,6 +58,14 @@ struct SweepDisplayReference {
     double coordinate{};
 };
 
+// The periodic cycle an examined orbit ends on (period 0: none short enough), the first of its kind at its parameters.
+struct SweepCycle {
+    std::string orbitKey, settingsKey, coordinatesJson;
+    double coordinate{};
+    std::size_t period{};
+    std::vector<double> states;   // period x dimension
+};
+
 class SweepPointIndex {
 public:
     explicit SweepPointIndex(const std::filesystem::path& database);
@@ -71,12 +80,31 @@ public:
     [[nodiscard]] std::vector<SweepDisplayReference> displayReferences(const std::string& settingsKey) const;
     [[nodiscard]] std::vector<SweepPointRecord> nearCoordinate(const std::string& settingsKey,
                                                                double coordinate, std::size_t perSide = 12) const;
+    // The nearest orbit of every line of the diagram on each side of `coordinate`, at most `within` away. A line is one start of
+    // one sweep (its branch). Read outward from the coordinate; a side ends when 4096 orbits in a row brought no new line.
+    [[nodiscard]] std::vector<SweepPointRecord> nearLines(const std::string& settingsKey, double coordinate, double within,
+        const std::function<bool(const SweepPointRecord&)>& accept = {}) const;
     [[nodiscard]] std::vector<SweepPointRecord> byBranch(const std::string& branchKey) const;
+    // The distinct parameter values with an orbit in [first, last], rising, each with its coordinates.
+    [[nodiscard]] std::vector<std::pair<double, std::string>> coordinatesIn(const std::string& settingsKey, double first, double last) const;
     void recordSettings(const std::string& settingsKey, const std::string& system, const std::string& descriptionJson);
     // Settings groups, optionally of one system, with how many orbits each holds.
     [[nodiscard]] std::vector<SweepSettingsGroup> settingsGroups(const std::string& system = {}) const;
     // Replaces the planned orbits of a sweep (submission).
     void setMembers(const std::string& sweepId, const std::vector<SweepMember>& members);
+    // The sweeps that computed the orbits of a settings group.
+    [[nodiscard]] std::vector<std::string> sweepsOf(const std::string& settingsKey) const;
+    // Diagrams show the sweeps of one batch as a single sweep with this label. An empty batch takes them out of theirs. Only
+    // this table changes: orbits, chunks, plans and the scheduler keep the sweep that computed them.
+    void setBatch(const std::vector<std::string>& sweepIds, const std::string& batch, const std::string& label);
+    // Orbits that repeat another one at the same parameters (workflow, SweepRepeats.hpp). displayReferences and nearLines leave
+    // the repeats out; every other query and the samples keep them.
+    [[nodiscard]] std::vector<SweepCycle> cyclesAt(const std::vector<std::string>& settingsKeys, double coordinate) const;
+    void recordCycles(const std::vector<SweepCycle>& cycles, const std::vector<std::pair<std::string, std::string>>& repeats);
+    [[nodiscard]] std::vector<SweepPointRecord> unexamined(const std::string& settingsKey) const;
+    void forgetCycles(const std::string& settingsKey);   // its orbits all show again, until they are examined
+    // settingsGroups without the orbit counts, which take a scan of the whole store.
+    [[nodiscard]] std::vector<SweepSettingsGroup> settingsDescriptions() const;
     // Member rows per sweep id (cleanup of members left by submissions that never registered a plan).
     [[nodiscard]] std::vector<std::pair<std::string, std::size_t>> memberCounts() const;
     std::size_t removeMembers(const std::string& sweepId);  // planned-orbit rows only; computed orbits stay

@@ -1,0 +1,43 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "henon_map",
+  "parameters": {"a": 1.4, "b": 0.3, "epsilon": 0},
+  "initial_state": [0, 0],
+  "presets": [
+    {
+      "key": "classical",
+      "description": "Henon's attractor, a = 1.4, b = 0.3",
+      "parameters": {"a": 1.4, "b": 0.3, "epsilon": 0},
+      "initial_state": [0, 0],
+      "reference": "Henon 1976, Commun. Math. Phys. 50:69"
+    },
+    {
+      "key": "area_preserving",
+      "description": "Area-preserving (b = -1) quadratic map; bounded elliptic region near the origin",
+      "parameters": {"a": 0.6, "b": -1, "epsilon": 0},
+      "initial_state": [0.1, 0.1],
+      "reference": "Henon 1969, Q. Appl. Math. 27:291; Greene, MacKay, Vivaldi & Feigenbaum 1981, Physica D 3:468"
+    },
+    {
+      "key": "orientation_preserving",
+      "description": "Orientation-preserving dissipative case b = -0.3 (det Df = 0.3 > 0)",
+      "parameters": {"a": 1, "b": -0.3, "epsilon": 0},
+      "initial_state": [0, 0],
+      "reference": "Derrida, Gervois & Pomeau 1979, J. Phys. A 12:269; Collet, Eckmann & Koch 1981, J. Stat. Phys. 25:1"
+    },
+    {
+      "key": "variable_jacobian",
+      "description": "Henon-like map whose Jacobian varies along orbits (epsilon = 0.2)",
+      "parameters": {"a": 1.2, "b": 0.3, "epsilon": 0.2},
+      "initial_state": [0, 0],
+      "reference": "variable-Jacobian family of the cascade crossover studies (core/CascadeAnalysis.hpp); Zisook 1981, Phys. Rev. A 24:1640"
+    },
+    {
+      "key": "quadratic_limit",
+      "description": "b = 0: collapses onto the quadratic map x -> 1 - a x^2",
+      "parameters": {"a": 1.2, "b": 0, "epsilon": 0},
+      "initial_state": [0, 0],
+      "reference": "Collet & Eckmann 1980, Iterated Maps on the Interval"
+    }
+  ]
+}

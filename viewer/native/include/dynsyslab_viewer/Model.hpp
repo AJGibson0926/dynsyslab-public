@@ -2,6 +2,8 @@
 #include <array>
 
 #include "dynsyslab_viewer/Json.hpp"
+#include <dynsyslab/core/LogDistanceAxis.hpp>
+
 
 #include <complex>
 #include <cstdint>
@@ -111,6 +113,11 @@ struct Trace {
     // between them, interpolated to the screen (PlotHeatmapBands.hpp).
     std::string colorMap;
     int colorBands = 0;
+    // z holds class indices (an attractor atlas): each pixel takes its nearest cell's value, with no contour lines between
+    // bands and integer ticks on the colour bar; interpolating labels would invent classes along every border.
+    bool categorical = false;
+    // Per class (band) of a categorical map: its name on the colour bar and its colour ("#RRGGBB"); either may be empty.
+    std::vector<std::string> categoryLabels, categoryColors;
     // Fill the closed polygon (x, y) in `color` at `opacity` instead of drawing a curve (a region of the plane).
     bool fillArea = false;
     bool hatched = false;   // diagonal lines over the fill
@@ -131,6 +138,7 @@ struct Trace {
 
 // The panel that keeps its place beside the eigenfunctions of a split workspace.
 struct Figure;
+struct TorusSectionData;   // TorusSectionData.hpp
 bool spectrumPanel(const Figure& figure);
 
 // What a selectable eigenvalue stands for: pair `mode` (position) of the spectrum in `source`, or the lattice member
@@ -160,6 +168,23 @@ struct DetailInset {
     bool symmetricLog = false;
     double linearThreshold = 1.0;
     double decadeWeight = 1.0;
+};
+
+struct SweepFigure;
+// Owns the sweep-only state of a figure (SweepFigure.hpp) behind a pointer, so this header need not define it. Copies are deep.
+class SweepFigureBox {
+public:
+    SweepFigureBox() noexcept;
+    ~SweepFigureBox();
+    SweepFigureBox(const SweepFigureBox&);
+    SweepFigureBox& operator=(const SweepFigureBox&);
+    SweepFigureBox(SweepFigureBox&&) noexcept;
+    SweepFigureBox& operator=(SweepFigureBox&&) noexcept;
+    [[nodiscard]] const SweepFigure& get() const;   // a shared empty value when none was set
+    [[nodiscard]] SweepFigure& edit();              // creates the state on first use
+    [[nodiscard]] bool present() const noexcept { return static_cast<bool>(state_); }
+private:
+    std::unique_ptr<SweepFigure> state_;
 };
 
 struct Figure {
@@ -236,6 +261,9 @@ struct Figure {
     std::optional<std::array<double, 6>> fixedBounds3D;
     struct TrajectoryTorus {
         double majorRadius{}, minorRadius{};
+        // The sections, attractors and periodic orbits of the point (TorusSectionData.hpp); when set, the curves, the red
+        // intersections and the orbit markers are drawn from it at the section angle, and the plane can be turned by hand.
+        std::shared_ptr<const TorusSectionData> sections;
         std::optional<double> sectionPhase;
         std::vector<std::array<double, 3>> intersections;
         std::optional<double> sweepParameter;
@@ -283,85 +311,18 @@ struct Figure {
     std::vector<std::pair<std::string, std::string>> table;
     // Paragraphs of explanation with $...$ formulas; such a figure has no axes or traces.
     std::vector<std::string> prose;
-    // Sweep bifurcation figures (SweepPayload.hpp): the colour modes offered as radio buttons, each with
-    // its category colours and legend (legend[i] = index of a category shown in the legend), the mode
-    // shown first, and the Psi-clock marks (flips and merges) with their accumulation point for the
-    // stripes and the log axis (both toggles start off unless set).
-    struct SweepMode {
-        std::string name;
-        std::vector<std::string> labels, colors;
-        std::vector<std::size_t> legend;
-        // The compact key drawn in place of a legend: swatches (a hue family or a lightness ramp) and
-        // a short text each, one or two lines in all.
-        struct KeyItem { std::vector<std::string> colors; std::string text; };
-        std::vector<KeyItem> key;
-    };
-    // Running chunk jobs of the shown sweeps (from their status files' workers[]): the parameter range
-    // each computes (a green strip, red when `failed`), its worker and host (empty: this machine), and
-    // a status such as "Publishing", "Attempt 2 of 3", or "remote stalled 3 min".
-    // Per running sweep its progress and its whole planned range (a grey strip until it finishes).
-    struct SweepJob {
-        std::string sweepId, worker, host, status;
-        double x0{}, x1{}, fraction{}, eta{-1};
-        bool alive{}, failed{};
-    };
-    struct SweepEta {
-        double seconds{};
-        std::size_t active{}, estimated{};
-    };
-    SweepEta sweepPageEta, sweepSystemEta;
-    struct SweepRun {
-        std::string label, status;
-        double fraction{}, eta{-1}, x0{}, x1{};
-        std::size_t chunks{}, workers{};
-        std::string sweepId;
-        std::vector<std::pair<double, double>> published;
-        int priority{};
-    };
-    std::vector<SweepJob> sweepJobs;
-    std::vector<SweepRun> sweepRuns;
-    std::string sweepQueueDatabase;
-    bool sweepRunsOpen = false;   // the job board starts expanded
-    std::vector<SweepMode> sweepModes;
-    std::size_t sweepMode = 0;
-    std::vector<double> sweepClock;
-    std::optional<double> sweepAccumulation;
-    bool sweepStripes = false, sweepLogAxis = false;
-    // The located cascade behind the clock: flips ascend to the accumulation point and merges descend to it (both from level 1),
-    // level 0 is the symmetric start (symmetry breaking and the crisis of the twins), and a fork is the opening between the two
-    // branches nearest the fold where the orbit is superstable. Drawn when `sweepConstants` is on.
-    struct SweepCascade {
-        struct Fork { double parameter{}, from{}, to{}; };
-        std::vector<double> flips, merges;
-        std::optional<double> accumulation, zeroFlip, zeroMerge;
-        std::vector<Fork> forks;
-    };
-    std::optional<SweepCascade> sweepCascade;
-    bool sweepConstants = false;
-    std::string sweepRefinementSource;
-    std::optional<double> sweepRefinementSlice;
-    double sweepWrapPeriod{};
-    struct SweepCurves {
-        std::string label;
-        struct Series {
-            std::vector<double> x, y, spectralRadius;
-            std::size_t period{};
-            bool reflectedCritical = false;  // K-curves from the second critical point of the odd sine map
-        };
-        std::vector<Series> series;
-    };
-    std::shared_ptr<const SweepCurves> sweepCurves;
-    bool showSweepCurves = false;
-    // Immutable, disk-backed display hierarchy. Shared across live payloads; sample arrays in traces
-    // remain available for small plots and explicit exports, never duplicated for large live sweeps.
-    std::shared_ptr<const SweepLodData> sweepData;
-    std::shared_ptr<const SweepVolumeSource> sweepVolumeSource;
+    // Sweep bifurcation figures only (SweepFigure.hpp): empty, and a shared empty value on a const read, for every other figure.
+    SweepFigureBox sweepBox;
+    const SweepFigure& sweep() const { return sweepBox.get(); }
+    SweepFigure& sweep() { return sweepBox.edit(); }
 };
 
 struct SweepRangeSelection {
     std::string source, axis;
     double first{}, last{};
     std::optional<double> slice;
+    std::string archiveRoot;   // the archive that holds the sweep: its scheduler registry takes the new sweep
+    dynsyslab::core::LogDistanceAxis logAxis;   // the diagram shows log-distance: the new values are spaced evenly in it
 };
 
 // What lists of panels call a figure: its identity, else its title, else its ordinate.

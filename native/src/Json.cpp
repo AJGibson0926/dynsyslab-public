@@ -1,3 +1,4 @@
+#include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/core/Json.hpp>
 
 #include <cctype>
@@ -189,7 +190,7 @@ const Value& Value::at(const std::string& key) const {
 Value parse(const std::string& text) { return Parser(text).run(); }
 
 Value load(const std::wstring& path) {
-    std::ifstream stream(path, std::ios::binary);
+    std::ifstream stream(path.empty() ? std::filesystem::path() : core::extendedLengthPath(path), std::ios::binary);
     if (!stream) throw std::runtime_error("Unable to open JSON file");
     std::ostringstream buffer; buffer << stream.rdbuf();
     return parse(buffer.str());

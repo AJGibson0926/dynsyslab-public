@@ -246,6 +246,7 @@ their rows stay in the store.
   status.json                       dynsyslab.sweep-status/v1 (atomic replace)
   chunks/points-AAAAAA-BBBBBB.npz   dynsyslab.sweep-chunk/v2, one per chunk that computed orbits, immutable
   running/AAAAAA-BBBBBB.json        heartbeat of a running chunk (deleted when it publishes)
+  trajectories/<key>.npz            solved trajectories of picked points (TORUS_SECTIONS.md), immutable
   serve.log                         output of a detached `sweep serve`
   status.lock                       present only while a writer refreshes the status
 <archive root>/campaigns/*.campaign.json   campaign manifests (points[].solution_archives)
@@ -389,3 +390,19 @@ composite and union views the timer instead sums the counters of every status fi
   period-doubling cascade). University Science Books.
 - Yoo, A. B., Jette, M. A. & Grondona, M. (2003). SLURM: Simple Linux Utility for Resource
   Management. *JSSPP 2003*, LNCS 2862 (job arrays and dependency semantics of the queue).
+
+## Log-spaced sweeps
+
+A refinement request may name `log_center`, the accumulation point $\gamma_\infty$. Its values are then evenly spaced in $u=\operatorname{sgn}(d)\max(0,\log_{10}|d|+7)$ with $d=\gamma-\gamma_\infty$, the coordinate of the diagram's log axis, on both sides and down to $|d|=10^{-7}$. Period doublings accumulate geometrically (M. J. Feigenbaum, J. Stat. Phys. 19, 25-52, 1978), so every doubling gets about as many values as the one before. The Viewer sends it whenever a range is issued while the log axis is on; coarse-to-fine passes interleave the same values. `log_centers` names up to three points, `[{"at": 1.0828403, "decades": 7}, ...]`, as the diagram's axis has them ([DIAGRAM_COMPONENTS.md](DIAGRAM_COMPONENTS.md)).
+
+## Attractors a refinement starts on
+
+A sweep runs the same few starts at every value, so an attractor whose basin holds none of them is missed however fine the values are. A refinement whose values start independently therefore also starts on each attractor that the diagram already shows at five values across its range (`SweepStarts.hpp`, `sweepSeeds`): at most six, two closer than 0.3 in the state counting as one (`resources/settings/sweeps.json`). Attractors move little with the parameter, so such a start mostly stays in its basin; near a fold, or where basin boundaries are fractal (C. Grebogi, E. Ott & J. A. Yorke, *Science* 238, 632-638, 1987), it can still leave it. `"known_attractors": false` in the request turns this off. Attractors that no run has found yet need the strategy `attractors`.
+
+## Consolidating sweeps
+
+`sweep consolidate <sweep>`, or the button beside "Issue sweep", makes all sweeps of one diagram a single sweep to every view (`consolidateSweeps`, `SweepPointIndex::setBatch`). One diagram is one problem: the same system, parameters, swept axes and section (`SweepProblem.hpp`), so another damping stays apart. Only a table of names changes: the orbits, chunk files, plans and the scheduler keep the sweep that computed them, and `--undo` separates them again. Sweeps issued later are separate until the next consolidation.
+
+### One file or many
+
+Opening a file costs more than reading a small one. The same 64 MB took 1.10 s to read again as 512 files of 128 KB, 0.33 s as 128 files of 512 KB, 0.18 s at 2 MB and 0.12 s at 8 MB; one 64 MB file was no faster (0.21 s). Chunks are about 0.4 MB, because a sweep publishes often. Consolidation therefore also adds them to the system's combined store, `bifurcations/<system>.sqlite` (`appendSweepPack`), which keeps each chunk whole with its digest and its hot arrays unpacked: 300 chunks took 0.73 s on a first read from it and 1.92 s as files. Appending runs in the background, resumes where it stopped, and stops when less than 8 GB of disk would remain. The chunk files stay; `tools/pack_sweep_chunks.py` verifies a store.

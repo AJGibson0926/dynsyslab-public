@@ -1,6 +1,7 @@
 #pragma once
 // The universal numbers of a period-doubling cascade read off its located flips and band merges, and where to draw them in a
 // bifurcation diagram: which interval is compared with which, and the ratio. Pure geometry in the parameter; no drawing.
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/Model.hpp"
 
 #include <string>
@@ -30,10 +31,10 @@ struct CascadeMark {
 struct CascadeConstants {
     std::vector<CascadeMark> marks;          // ascending
     std::vector<CascadeBracket> brackets;    // row by row, coarse to fine
-    std::vector<std::pair<Figure::SweepCascade::Fork, std::wstring>> forks;   // with the ratio to the fork before
+    std::vector<std::pair<SweepFigure::SweepCascade::Fork, std::wstring>> forks;   // with the ratio to the fork before
     std::vector<std::wstring> summary;       // one line per constant: the measured sequence and its limit
 };
 
-[[nodiscard]] CascadeConstants cascadeConstants(const Figure::SweepCascade& cascade, const std::wstring& symbol);
+[[nodiscard]] CascadeConstants cascadeConstants(const SweepFigure::SweepCascade& cascade, const std::wstring& symbol);
 
 }  // namespace dsl

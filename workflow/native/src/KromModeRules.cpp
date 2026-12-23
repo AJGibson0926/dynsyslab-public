@@ -14,6 +14,7 @@
 //    validation, Mezic 2005, Nonlinear Dyn. 41:309-325); optional "band"; "count" groups.
 // Conjugate partners are always completed.
 #include "KromModeRules.hpp"
+#include "JobDefaults.hpp"
 #include "PostprocessInternal.hpp"
 #include "SampledDomain.hpp"
 
@@ -149,9 +150,9 @@ std::vector<std::size_t> stateObservability(const json::Value& rule, const c::Ko
         const double scale = *std::max_element(authority.begin(), authority.end());
         if (scale > 0) for (double& a : authority) a /= scale;
     }
-    const double threshold = rule.at("r2_threshold").number(0.99);
-    const std::size_t maxModes = static_cast<std::size_t>(rule.at("max_modes").number(8));
-    const double minimumImprovement = rule.at("minimum_relative_improvement").number(1e-4);
+    const double threshold = rule.at("r2_threshold").number(jobDefault("krom-mode-rules.r2_threshold"));
+    const std::size_t maxModes = static_cast<std::size_t>(rule.at("max_modes").number(jobDefault("krom-mode-rules.max_modes")));
+    const double minimumImprovement = rule.at("minimum_relative_improvement").number(jobDefault("krom-mode-rules.minimum_relative_improvement"));
     std::vector<std::size_t> chosen;
     double previous = 0.0;
     json::Value::Array steps;

@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(dynsyslab_native VERSION 0.14.0 LANGUAGES CXX)
+project(dynsyslab_native VERSION 0.15.0 LANGUAGES CXX)
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/TestPrograms.cmake)
+dynsyslab_plain_links()
 
 include(CTest)
 option(DYNSYSLAB_BUILD_PYTHON "Build optional Python bindings" OFF)
@@ -74,12 +76,12 @@ set_property(SOURCE src/BuildInfo.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "DYNSYSLAB_COMPILER_ID=\"${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}\"" "DYNSYSLAB_BUILD_TYPE=\"$<CONFIG>\"")
 
 add_library(dynsyslab_foundation ${DYNSYSLAB_LIBRARY_KIND}
-  src/Models.cpp src/Execution.cpp src/SignalMetrics.cpp src/Npy.cpp src/Json.cpp src/Text.cpp src/FileDigest.cpp src/BuildInfo.cpp src/PortableNormal.cpp src/CurveDistribution.cpp src/OutputPath.cpp
+  src/Models.cpp src/Execution.cpp src/Progress.cpp src/SignalMetrics.cpp src/Npy.cpp src/Json.cpp src/Text.cpp src/FileDigest.cpp src/BuildInfo.cpp src/PortableNormal.cpp src/CurveDistribution.cpp src/OutputPath.cpp
   src/LegacyCsv.cpp src/LegacyCsvImport.cpp
   src/TimeSeriesRecord.cpp src/DataObject.cpp src/Spectrum.cpp src/SpectrumParts.cpp src/Pseudospectrum.cpp src/SpectralRegions.cpp
-  src/TimeSeries.cpp src/DelaySampling.cpp src/TimeSeriesOperations.cpp src/Fourier.cpp src/DiscreteFourier.cpp src/Extrema.cpp src/SectionSampling.cpp src/SweepResults.cpp src/SweepPack.cpp src/OrbitLabels.cpp src/SweepOrbitLabels.cpp src/SweepOrbitAlignment.cpp src/ErgodicPartition.cpp src/SweepErgodic.cpp src/SpectrumComparison.cpp src/NumericalDifferentiation.cpp src/NumericalDifferentiationSmoothers.cpp src/FiniteDifferenceStencils.cpp src/TimeSeriesArchive.cpp
-  src/Extension.cpp src/ExtensionModels.cpp src/ODE.cpp src/Integrator.cpp src/IntegratorThreads.cpp src/ControllerCallLog.cpp src/IntegratorExplicit.cpp src/IntegratorRadau.cpp src/DimensionalSystem.cpp src/PresetMetadata.cpp src/DelayRollout.cpp src/KnownInput.cpp src/InputAffineSensor.cpp src/Hierarchy.cpp
-  src/AnalyticExpression.cpp src/AnalyticExpressionText.cpp src/ExpressionFunctions.cpp src/VanDerPolCycle.cpp src/EllipticIntegrals.cpp src/PolynomialRoots.cpp src/FunctionExpansion.cpp src/ProductExpansionKernel.cpp src/ExpressionTerms.cpp src/ExpansionDictionary.cpp src/ObservableExpressions.cpp src/OscillatorObservables.cpp src/BasisFunctions.cpp
+  src/TimeSeries.cpp src/DelaySampling.cpp src/TimeSeriesOperations.cpp src/Fourier.cpp src/DiscreteFourier.cpp src/Extrema.cpp src/SectionSampling.cpp src/SweepResults.cpp src/SweepPack.cpp src/OrbitLabels.cpp src/SweepOrbitLabels.cpp src/SweepColourData.cpp src/SidecarPack.cpp src/SweepOrbitAlignment.cpp src/ErgodicPartition.cpp src/SweepErgodic.cpp src/SpectrumComparison.cpp src/NumericalDifferentiation.cpp src/NumericalDifferentiationSmoothers.cpp src/FiniteDifferenceStencils.cpp src/TimeSeriesArchive.cpp
+  src/Extension.cpp src/ExtensionModels.cpp src/ODE.cpp src/Integrator.cpp src/IntegratorThreads.cpp src/ControllerCallLog.cpp src/IntegratorExplicit.cpp src/IntegratorRadau.cpp src/DimensionalSystem.cpp src/DelayRollout.cpp src/KnownInput.cpp src/InputAffineSensor.cpp src/Hierarchy.cpp
+  src/AnalyticExpression.cpp src/AnalyticExpressionText.cpp src/TaylorTape.cpp src/TaylorPeriodMap.cpp src/PeriodMapStatistics.cpp src/ExpressionFunctions.cpp src/VanDerPolCycle.cpp src/EllipticIntegrals.cpp src/PolynomialRoots.cpp src/FunctionExpansion.cpp src/ProductExpansionKernel.cpp src/ExpressionTerms.cpp src/ExpansionDictionary.cpp src/ObservableExpressions.cpp src/OscillatorObservables.cpp src/BasisFunctions.cpp
   src/SpecialFunctions.cpp src/Lauricella.cpp src/QuarticOrbit.cpp src/AnalyticSolution.cpp src/AnalyticHistories.cpp src/PeriodicAnalysis.cpp src/TorusAnalysis.cpp src/CoefficientShift.cpp
   src/AnalyticQuadrature.cpp src/AnalyticDoublePendulum.cpp src/AnalyticModelLimits.cpp src/AnalyticKuramoto.cpp
   src/NeuralKnowledge.cpp src/CoupledKnowledge.cpp src/BubbleKnowledge.cpp
@@ -100,6 +102,17 @@ add_custom_command(OUTPUT "${DYNSYSLAB_CATALOG_SOURCE}"
   DEPENDS ${DYNSYSLAB_CATALOG_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedCatalog.cmake"
   COMMENT "Embedding the system catalogue")
 target_sources(dynsyslab_foundation PRIVATE "${DYNSYSLAB_CATALOG_SOURCE}")
+# The default settings (resources/settings) are read from their files when a program runs; this copy serves a program that
+# has no files beside it (core/Settings.hpp).
+set(DYNSYSLAB_SETTINGS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../resources/settings")
+file(GLOB_RECURSE DYNSYSLAB_SETTINGS_FILES CONFIGURE_DEPENDS "${DYNSYSLAB_SETTINGS_DIR}/*.json")
+set(DYNSYSLAB_SETTINGS_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/SettingsData.cpp")
+add_custom_command(OUTPUT "${DYNSYSLAB_SETTINGS_SOURCE}"
+  COMMAND "${CMAKE_COMMAND}" "-DOUT=${DYNSYSLAB_SETTINGS_SOURCE}" "-DSOURCE_DIR=${DYNSYSLAB_SETTINGS_DIR}"
+          -DFUNCTION=embeddedSettingsTexts -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedCatalog.cmake"
+  DEPENDS ${DYNSYSLAB_SETTINGS_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedCatalog.cmake"
+  COMMENT "Embedding the default settings")
+target_sources(dynsyslab_foundation PRIVATE "${DYNSYSLAB_SETTINGS_SOURCE}" src/Settings.cpp src/SystemSettings.cpp src/BifurcationMarks.cpp)
 find_package(boost_math CONFIG REQUIRED)
 find_package(boost_multiprecision CONFIG REQUIRED)
 target_link_libraries(dynsyslab_foundation PRIVATE Boost::math)
@@ -124,6 +137,7 @@ add_library(dynsyslab_lie ${DYNSYSLAB_LIBRARY_KIND}
 dynsyslab_module(dynsyslab_lie)
 target_link_libraries(dynsyslab_lie PUBLIC dynsyslab_foundation PRIVATE Boost::multiprecision)
 if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+  dynsyslab_tests_begin()
   add_executable(dynsyslab_orbit_labels_tests tests/orbit_labels_tests.cpp)
   target_link_libraries(dynsyslab_orbit_labels_tests PRIVATE dynsyslab_foundation)
   add_test(NAME dynsyslab_orbit_labels_tests COMMAND dynsyslab_orbit_labels_tests)
@@ -189,6 +203,7 @@ if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
   add_test(NAME dynsyslab_sinusoidal_closure_tests COMMAND dynsyslab_sinusoidal_closure_tests)
 endif()
 
+dynsyslab_tests_end()
 add_library(dynsyslab_delay ${DYNSYSLAB_LIBRARY_KIND} src/Delay.cpp
   src/AnalyticDelay.cpp src/DelayExponential.cpp src/DelayResearch.cpp)
 dynsyslab_module(dynsyslab_delay)
@@ -199,7 +214,7 @@ dynsyslab_module(dynsyslab_lattice)
 target_link_libraries(dynsyslab_lattice PUBLIC dynsyslab_foundation)
 
 # One-dimensional maps and their library systems (core/IntervalMaps.hpp, IntervalMapSystems.hpp): docs/architecture/INTERVAL_MAPS.md
-add_library(dynsyslab_maps ${DYNSYSLAB_LIBRARY_KIND} src/IntervalMaps.cpp src/IntervalMapCatalogue.cpp src/IntervalMapSystems.cpp)
+add_library(dynsyslab_maps ${DYNSYSLAB_LIBRARY_KIND} src/IntervalMaps.cpp src/IntervalMapCatalogue.cpp src/IntervalMapSystems.cpp src/DiscreteMaps.cpp src/DiscreteMapSystems.cpp)
 dynsyslab_module(dynsyslab_maps)
 target_link_libraries(dynsyslab_maps PUBLIC dynsyslab_foundation)
 
@@ -267,7 +282,10 @@ if(DYNSYSLAB_ENABLE_LINALG)
   set_property(GLOBAL APPEND PROPERTY JOB_POOLS
     dynsyslab_eigen_compile=${DYNSYSLAB_EIGEN_COMPILE_JOBS})
 
-  add_library(dynsyslab_numerics ${DYNSYSLAB_LIBRARY_KIND}
+  # The numerics are three modules, each under the Windows limit of 65535 exported symbols per DLL (LNK1189):
+  # dynsyslab_numerics_core (dense linear algebra), dynsyslab_linear_systems (the classical linear-systems kernels) and
+  # dynsyslab_cascade (below). dynsyslab_numerics names the first two together, so dependents link one target.
+  add_library(dynsyslab_numerics_core ${DYNSYSLAB_LIBRARY_KIND}
     src/EigenNumericsSvd.cpp src/EigenNumericsLeastSquaresReal.cpp src/EigenNumericsStreamingQr.cpp
     src/EigenNumericsLeastSquaresComplex.cpp src/NonlinearLeastSquares.cpp
     src/EigenNumericsNormalEquations.cpp
@@ -276,84 +294,268 @@ if(DYNSYSLAB_ENABLE_LINALG)
     src/EigenNumericsControlFinite.cpp
     src/EigenNumericsMatrixFunctions.cpp src/EigenNumericsDiscreteGramian.cpp src/EigenNumericsHermitian.cpp
     src/EigenNumericsProductReal.cpp src/EigenNumericsProductComplex.cpp
+    # The state-space model and the one Lyapunov/Stein solver, which the Gramians above also use.
+    src/EigenNumericsStateSpace.cpp)
+  dynsyslab_eigen_module(dynsyslab_numerics_core)
+  target_link_libraries(dynsyslab_numerics_core PUBLIC dynsyslab_maps)
+  add_library(dynsyslab_linear_systems ${DYNSYSLAB_LIBRARY_KIND}
     # Classical linear-systems kernels (core/StateSpace.hpp, BalancedTruncation.hpp,
     # SystemStructure.hpp, ControlDesign.hpp, SystemNorms.hpp): docs/architecture/LINEAR_SYSTEMS_TOOLKIT.md
-    src/EigenNumericsStateSpace.cpp src/EigenNumericsStateSpaceSimulation.cpp
+    src/EigenNumericsStateSpaceSimulation.cpp
     src/EigenNumericsBalancedTruncation.cpp src/EigenNumericsSystemStructure.cpp
-    src/EigenNumericsControlDesign.cpp src/EigenNumericsSystemNorms.cpp src/LoopMargins.cpp src/LoopAnalysis.cpp
-    src/TransferFunction.cpp
-    src/MapCascade.cpp src/RenormalizationModes.cpp src/HalfPeriodMap.cpp src/HomoclinicTangency.cpp
-    src/ForcedPeriodicOrbits.cpp src/ForcedCycleFields.cpp src/ForcedOrbitShooting.cpp src/FlipCascade.cpp
-    src/CoveringRelations.cpp src/HorseshoeSearch.cpp
-    src/ValidatedOscillator.cpp src/CascadeCertificate.cpp src/UniversalAmplitudes.cpp src/UniversalJets.cpp src/CertifiedRenormalization.cpp src/CertifiedCone.cpp src/CertifiedJets.cpp src/CertifiedManifold.cpp src/RenormalizationSpectrum.cpp src/RenormalizationClasses.cpp src/RenormalizationCollocation.cpp src/CertifiedFlips.cpp src/CertifiedBranch.cpp src/CertifiedSaddle.cpp
+    src/EigenNumericsControlDesign.cpp src/EigenNumericsSystemNorms.cpp src/LoopMargins.cpp src/FrequencyResponseFit.cpp src/LoopAnalysis.cpp
+    src/TransferFunction.cpp)
+  dynsyslab_eigen_module(dynsyslab_linear_systems)
+  target_link_libraries(dynsyslab_linear_systems PUBLIC dynsyslab_numerics_core)
+  add_library(dynsyslab_numerics INTERFACE)
+  target_link_libraries(dynsyslab_numerics INTERFACE dynsyslab_numerics_core dynsyslab_linear_systems)
+  target_link_libraries(dynsyslab_eigenfunctions PRIVATE dynsyslab_numerics)  # equilibrium series
+  # Period maps, cascades, renormalization and the validated certificates (core/MapCascade.hpp, ForcedPeriodicOrbits.hpp,
+  # FamilyCertificate.hpp, CertifiedJets.hpp, ...).
+  add_library(dynsyslab_cascade ${DYNSYSLAB_LIBRARY_KIND}
+    src/MapCascade.cpp src/MapFamilyStep.cpp src/RenormalizationModes.cpp src/HalfPeriodMap.cpp src/HomoclinicTangency.cpp
+    src/ForcedPeriodicOrbits.cpp src/ForcedCycleFields.cpp src/ForcedOrbitShooting.cpp src/TorusSections.cpp src/OrbitBranches.cpp src/AttractorGraph.cpp src/DiagramCascades.cpp src/FlipCascade.cpp src/FlipCascadeSupport.cpp src/FlipLattice.cpp src/FlipSlopes.cpp src/CascadeAnalysis.cpp
+    src/CoveringRelations.cpp src/CrossedForm.cpp src/HorseshoeSearch.cpp
+    src/ComplexTaylorModel.cpp src/ComplexPeriodMap.cpp src/ComplexRenormalization.cpp src/ForwardChart.cpp src/ForwardChartSlab.cpp src/ForwardChartCritical.cpp src/FamilyCertificate.cpp src/FamilyCritical.cpp src/FamilyDefect.cpp src/FamilySlab.cpp
+    src/ValidatedOscillator.cpp src/CascadeCertificate.cpp src/CascadeGraph.cpp src/CascadeIsolation.cpp src/UniversalAmplitudes.cpp src/UniversalJets.cpp src/CertifiedRenormalization.cpp src/certify/FixedPointCache.cpp src/CertifiedCone.cpp src/CertifiedConeSecond.cpp src/CertifiedJets.cpp src/CertifiedManifold.cpp src/CertifiedClassM.cpp src/ClassMLanding.cpp src/ClassMBoundPeriod.cpp src/RenormalizationSpectrum.cpp src/RenormalizationClasses.cpp src/RenormalizationCollocation.cpp src/CertifiedFlips.cpp src/CertifiedBranch.cpp src/CertifiedSaddle.cpp src/CertifiedSaddleBox.cpp
+    src/BubbleTwist.cpp src/MorseSmaleBlocks.cpp src/MorseSmaleGraph.cpp src/MorseSmaleSlices.cpp src/MorseSmaleCenter.cpp src/MorseSmaleMovingSink.cpp src/OuterCoverGraph.cpp src/OuterCoverBounds.cpp src/OuterCoverIterate.cpp src/HalfPeriodCover.cpp src/SlicedCover.cpp src/SlicedCoverFrames.cpp
     src/FeigenbaumFixedPoint.cpp src/ForcedRenormalization.cpp
     src/StroboscopicEnsemble.cpp src/ErgodicQuotientEmbedding.cpp src/IntervalTransfer.cpp src/IntervalEntropy.cpp src/OrbitStatistics.cpp
     src/IntervalJet.cpp src/OscillatorJets.cpp src/FlipCurveSystem.cpp src/FlipCurveAffine.cpp src/CertifiedFlipCurves.cpp src/FlipCurveCover.cpp
-    src/FourierModel.cpp src/HillFlipNumerics.cpp src/HillFlipProof.cpp
-    # Teaching figures (core/TeachingGallery.hpp): docs/architecture/TEACHING_GALLERY.md
+    src/FourierModel.cpp src/HillFlipNumerics.cpp src/HillFlipProof.cpp)
+  dynsyslab_eigen_module(dynsyslab_cascade)
+  target_link_libraries(dynsyslab_cascade PUBLIC dynsyslab_maps dynsyslab_numerics)
+  # Teaching figures and the predicted bifurcation diagram (core/TeachingGallery.hpp, BifurcationPrediction.hpp):
+  # docs/architecture/TEACHING_GALLERY.md. Its own module for the same export limit.
+  add_library(dynsyslab_gallery ${DYNSYSLAB_LIBRARY_KIND}
     src/gallery/TeachingGallery.cpp src/gallery/GalleryGeneral.cpp src/gallery/GalleryMaps.cpp
     src/gallery/GalleryRenormalization.cpp src/gallery/GalleryPlanar.cpp src/gallery/GalleryKoopman.cpp
     src/gallery/GalleryAlgebraic.cpp
     src/gallery/GalleryPrediction.cpp src/BifurcationPrediction.cpp)
-  dynsyslab_eigen_module(dynsyslab_numerics)
-  target_link_libraries(dynsyslab_numerics PUBLIC dynsyslab_maps)
-  target_link_libraries(dynsyslab_eigenfunctions PRIVATE dynsyslab_numerics)  # equilibrium series
+  dynsyslab_eigen_module(dynsyslab_gallery)
+  target_link_libraries(dynsyslab_gallery PUBLIC dynsyslab_cascade)
+  # Attractor and periodic-orbit census of period maps, band merges with Lyapunov exponents (docs/architecture/ORBIT_CENSUS.md).
+  # Its own module, for the Windows limit of 65535 exported symbols per DLL.
+  add_library(dynsyslab_orbit_census ${DYNSYSLAB_LIBRARY_KIND}
+    src/AttractorCensus.cpp src/PeriodicOrbitCensus.cpp src/StableWindows.cpp src/BandMergeLyapunov.cpp
+    src/BifurcationCurves.cpp src/ParameterAtlas.cpp)
+  dynsyslab_module(dynsyslab_orbit_census)
+  target_link_libraries(dynsyslab_orbit_census PUBLIC dynsyslab_cascade)
+  # Transfer operators on chosen function spaces (core/TransferOperator.hpp): docs/architecture/TRANSFER_OPERATORS.md.
+  # Its own module, for the same export limit.
+  add_library(dynsyslab_transfer ${DYNSYSLAB_LIBRARY_KIND}
+    src/TransferMaps.cpp src/TransferSpectrum.cpp src/TransferGalerkin.cpp src/TransferUlam.cpp src/CycleExpansion.cpp)
+  dynsyslab_eigen_module(dynsyslab_transfer)
+  target_link_libraries(dynsyslab_transfer PUBLIC dynsyslab_maps dynsyslab_cascade)
+  # Poincare return maps and cascades of autonomous flows (core/PoincareCascade.hpp): docs/architecture/POINCARE_CASCADES.md.
+  # Its own module for the same export limit.
+  add_library(dynsyslab_poincare ${DYNSYSLAB_LIBRARY_KIND} src/PoincareReturnMap.cpp src/PoincareCascade.cpp)
+  dynsyslab_module(dynsyslab_poincare)
+  target_link_libraries(dynsyslab_poincare PUBLIC dynsyslab_maps dynsyslab_cascade)
+  # Certificate covers, design and the Huberman-Rudnick constants (core/CertificateCover.hpp, CertificateDesign.hpp,
+  # FamilyItems.hpp, HrConstants.hpp): docs/architecture/CERTIFICATE_COVER.md. Its own module for the same DLL limit.
+  add_library(dynsyslab_certify ${DYNSYSLAB_LIBRARY_KIND}
+    src/CertificateCover.cpp src/ForwardChartOracle.cpp src/FamilyDesign.cpp src/FamilyItems.cpp src/HrConstants.cpp
+    src/LevelFrames.cpp src/LevelFrameAnalysis.cpp src/PlanarBox.cpp src/Q2Constants.cpp src/UniversalSpectrum.cpp
+    src/quotient/KoenigsMap.cpp src/quotient/KoenigsDisc.cpp src/quotient/GalerkinMatrix.cpp src/quotient/ApproximatePair.cpp
+    src/quotient/RadiiPolynomial.cpp src/quotient/QuotientSpectrum.cpp src/certify/WideFixedPoint.cpp)
+  dynsyslab_module(dynsyslab_certify)
+  target_link_libraries(dynsyslab_certify PUBLIC dynsyslab_maps dynsyslab_cascade dynsyslab_connection PRIVATE Boost::multiprecision)
   if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
-    add_executable(dynsyslab_forced_periodic_orbits_tests tests/forced_periodic_orbits_tests.cpp)
-    target_link_libraries(dynsyslab_forced_periodic_orbits_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
-    add_test(NAME dynsyslab_forced_periodic_orbits_tests COMMAND dynsyslab_forced_periodic_orbits_tests)
-    add_executable(dynsyslab_josephson_bias_tests tests/josephson_bias_tests.cpp)
-    target_link_libraries(dynsyslab_josephson_bias_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
-    add_test(NAME dynsyslab_josephson_bias_tests COMMAND dynsyslab_josephson_bias_tests)
-    add_executable(dynsyslab_ergodic_partition_tests tests/ergodic_partition_tests.cpp)
-    target_link_libraries(dynsyslab_ergodic_partition_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
-    add_test(NAME dynsyslab_ergodic_partition_tests COMMAND dynsyslab_ergodic_partition_tests)
-    add_executable(dynsyslab_interval_ergodic_theory_tests tests/interval_ergodic_theory_tests.cpp)
-    target_link_libraries(dynsyslab_interval_ergodic_theory_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
-    add_test(NAME dynsyslab_interval_ergodic_theory_tests COMMAND dynsyslab_interval_ergodic_theory_tests)
+    dynsyslab_tests_begin()
+    foreach(item forced_periodic_orbits torus_sections orbit_branches stable_windows bifurcation_marks attractor_graph josephson_bias ergodic_partition interval_ergodic_theory)
+      add_executable(dynsyslab_${item}_tests tests/${item}_tests.cpp)
+      target_link_libraries(dynsyslab_${item}_tests PRIVATE dynsyslab_foundation dynsyslab_cascade dynsyslab_orbit_census)
+      add_test(NAME dynsyslab_${item}_tests COMMAND dynsyslab_${item}_tests)
+    endforeach()
+    add_executable(dynsyslab_sweep_colour_data_tests tests/sweep_colour_data_tests.cpp)
+    target_link_libraries(dynsyslab_sweep_colour_data_tests PRIVATE dynsyslab_foundation)
+    add_test(NAME dynsyslab_sweep_colour_data_tests COMMAND dynsyslab_sweep_colour_data_tests)
+    add_executable(dynsyslab_certificate_cover_tests tests/certificate_cover_tests.cpp)
+    target_link_libraries(dynsyslab_certificate_cover_tests PRIVATE dynsyslab_foundation dynsyslab_certify)
+    add_test(NAME dynsyslab_certificate_cover_tests COMMAND dynsyslab_certificate_cover_tests)
+    add_executable(dynsyslab_level_frames_tests tests/level_frames_tests.cpp)
+    target_link_libraries(dynsyslab_level_frames_tests PRIVATE dynsyslab_foundation dynsyslab_certify)
+    add_test(NAME dynsyslab_level_frames_tests COMMAND dynsyslab_level_frames_tests)
+    add_executable(dynsyslab_hr_constants_tests tests/hr_constants_tests.cpp)
+    target_link_libraries(dynsyslab_hr_constants_tests PRIVATE dynsyslab_foundation dynsyslab_certify)
+    add_test(NAME dynsyslab_hr_constants_tests COMMAND dynsyslab_hr_constants_tests)
+    add_executable(dynsyslab_planar_box_tests tests/planar_box_tests.cpp)
+    target_link_libraries(dynsyslab_planar_box_tests PRIVATE dynsyslab_foundation dynsyslab_certify)
+    add_test(NAME dynsyslab_planar_box_tests COMMAND dynsyslab_planar_box_tests)
+    add_executable(dynsyslab_quotient_spectrum_tests tests/quotient_spectrum_tests.cpp)
+    target_link_libraries(dynsyslab_quotient_spectrum_tests PRIVATE dynsyslab_foundation dynsyslab_certify Boost::multiprecision)
+    add_executable(dynsyslab_wide_fixed_point_tests tests/wide_fixed_point_tests.cpp)
+    target_link_libraries(dynsyslab_wide_fixed_point_tests PRIVATE dynsyslab_foundation dynsyslab_certify Boost::multiprecision)
+    add_test(NAME dynsyslab_wide_fixed_point_tests COMMAND dynsyslab_wide_fixed_point_tests)
+    set_tests_properties(dynsyslab_wide_fixed_point_tests PROPERTIES TIMEOUT 3600)
+    add_test(NAME dynsyslab_quotient_spectrum_tests COMMAND dynsyslab_quotient_spectrum_tests)
+    set_tests_properties(dynsyslab_quotient_spectrum_tests PROPERTIES TIMEOUT 3600)
+    add_executable(dynsyslab_q2_constants_tests tests/q2_constants_tests.cpp)
+    target_link_libraries(dynsyslab_q2_constants_tests PRIVATE dynsyslab_foundation dynsyslab_certify)
+    add_test(NAME dynsyslab_q2_constants_tests COMMAND dynsyslab_q2_constants_tests)
+    add_executable(dynsyslab_transfer_operator_tests tests/transfer_operator_tests.cpp)
+    target_link_libraries(dynsyslab_transfer_operator_tests PRIVATE dynsyslab_foundation dynsyslab_transfer)
+    add_test(NAME dynsyslab_transfer_operator_tests COMMAND dynsyslab_transfer_operator_tests)
+    add_executable(dynsyslab_poincare_cascade_tests tests/poincare_cascade_tests.cpp)
+    target_link_libraries(dynsyslab_poincare_cascade_tests PRIVATE dynsyslab_foundation dynsyslab_poincare)
+    add_test(NAME dynsyslab_poincare_cascade_tests COMMAND dynsyslab_poincare_cascade_tests)
     add_executable(dynsyslab_covering_relations_tests tests/covering_relations_tests.cpp)
-    target_link_libraries(dynsyslab_covering_relations_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_covering_relations_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_covering_relations_tests COMMAND dynsyslab_covering_relations_tests)
+    add_executable(dynsyslab_crossed_form_failfast_tests tests/crossed_form_failfast_tests.cpp)
+    target_link_libraries(dynsyslab_crossed_form_failfast_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_crossed_form_failfast_tests COMMAND dynsyslab_crossed_form_failfast_tests)
+    add_executable(dynsyslab_progress_tests tests/progress_tests.cpp)
+    target_link_libraries(dynsyslab_progress_tests PRIVATE dynsyslab_foundation)
+    add_test(NAME dynsyslab_progress_tests COMMAND dynsyslab_progress_tests)
     add_executable(dynsyslab_map_renormalization_tests tests/map_renormalization_tests.cpp)
-    target_link_libraries(dynsyslab_map_renormalization_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_map_renormalization_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_map_renormalization_tests COMMAND dynsyslab_map_renormalization_tests)
+    add_executable(dynsyslab_period_map_statistics_tests tests/period_map_statistics_tests.cpp)
+    target_link_libraries(dynsyslab_period_map_statistics_tests PRIVATE dynsyslab_foundation dynsyslab_orbit_census)
+    add_test(NAME dynsyslab_period_map_statistics_tests COMMAND dynsyslab_period_map_statistics_tests)
+    set_tests_properties(dynsyslab_period_map_statistics_tests PROPERTIES TIMEOUT 300)
+    add_executable(dynsyslab_cascade_crossover_tests tests/cascade_crossover_tests.cpp)
+    target_link_libraries(dynsyslab_cascade_crossover_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_cascade_crossover_tests COMMAND dynsyslab_cascade_crossover_tests)
     add_executable(dynsyslab_homoclinic_tangency_tests tests/homoclinic_tangency_tests.cpp)
-    target_link_libraries(dynsyslab_homoclinic_tangency_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_homoclinic_tangency_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_homoclinic_tangency_tests COMMAND dynsyslab_homoclinic_tangency_tests)
     add_executable(dynsyslab_teaching_gallery_tests tests/teaching_gallery_tests.cpp)
-    target_link_libraries(dynsyslab_teaching_gallery_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_teaching_gallery_tests PRIVATE dynsyslab_foundation dynsyslab_gallery)
     add_test(NAME dynsyslab_teaching_gallery_tests COMMAND dynsyslab_teaching_gallery_tests)
     add_executable(dynsyslab_validated_oscillator_tests tests/validated_oscillator_tests.cpp)
-    target_link_libraries(dynsyslab_validated_oscillator_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_validated_oscillator_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_validated_oscillator_tests COMMAND dynsyslab_validated_oscillator_tests)
+    add_executable(dynsyslab_complex_period_map_tests tests/complex_period_map_tests.cpp)
+    target_link_libraries(dynsyslab_complex_period_map_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_complex_period_map_tests COMMAND dynsyslab_complex_period_map_tests)
+    add_executable(dynsyslab_forward_chart_tests tests/forward_chart_tests.cpp)
+    target_link_libraries(dynsyslab_forward_chart_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_forward_chart_tests COMMAND dynsyslab_forward_chart_tests)
+    add_executable(dynsyslab_family_certificate_tests tests/family_certificate_tests.cpp)
+    target_link_libraries(dynsyslab_family_certificate_tests PRIVATE dynsyslab_foundation dynsyslab_cascade dynsyslab_certify)
+    add_test(NAME dynsyslab_family_certificate_tests COMMAND dynsyslab_family_certificate_tests)
     add_executable(dynsyslab_cascade_certificate_tests tests/cascade_certificate_tests.cpp)
-    target_link_libraries(dynsyslab_cascade_certificate_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_cascade_certificate_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_cascade_certificate_tests COMMAND dynsyslab_cascade_certificate_tests)
+    set_tests_properties(dynsyslab_cascade_certificate_tests PROPERTIES TIMEOUT 3600)
     add_executable(dynsyslab_certified_jets_tests tests/certified_jets_tests.cpp)
-    target_link_libraries(dynsyslab_certified_jets_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_certified_jets_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_certified_jets_tests COMMAND dynsyslab_certified_jets_tests)
+    add_executable(dynsyslab_class_m_tests tests/class_m_tests.cpp)
+    target_link_libraries(dynsyslab_class_m_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_class_m_tests COMMAND dynsyslab_class_m_tests)
+    set_tests_properties(dynsyslab_class_m_tests PROPERTIES TIMEOUT 1800)
     add_executable(dynsyslab_certified_cone_tests tests/certified_cone_tests.cpp)
-    target_link_libraries(dynsyslab_certified_cone_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_certified_cone_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    # Provenance of the cone-rate output (research/pendulum-atlas/hr_constants/cone_rates.out): the SHA-256 of a manifest of
+    # the SHA-256 of every source file the cone certificate depends on, fixed at configure (a change to one of them
+    # reconfigures). The test prints it with the build commit; tools/hr/emit_hr_constants.py recomputes it.
+    set(DYNSYSLAB_CONE_SOURCES src/CertifiedCone.cpp src/CertifiedConeSecond.cpp src/certify/ConeInternals.hpp
+        src/certify/Certificates.hpp src/certify/PairSeries.hpp src/certify/BallSeries.hpp src/certify/BallAlgebra.hpp
+        src/certify/DDInterval.hpp src/certify/RenormalizationBall.hpp src/certify/FixedPointCertificate.hpp
+        include/dynsyslab/numerics/Interval.hpp include/dynsyslab/numerics/DoubleDouble.hpp)
+    set(_cone_manifest "")
+    foreach(_f IN LISTS DYNSYSLAB_CONE_SOURCES)
+      file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/${_f}" _h)
+      string(APPEND _cone_manifest "${_f} ${_h}\n")
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${_f}")
+    endforeach()
+    string(SHA256 DYNSYSLAB_CONE_SOURCE_SHA256 "${_cone_manifest}")
+    string(REPLACE ";" "," _cone_files "${DYNSYSLAB_CONE_SOURCES}")
+    target_compile_definitions(dynsyslab_certified_cone_tests PRIVATE
+      "DYNSYSLAB_CONE_SOURCE_SHA256=\"${DYNSYSLAB_CONE_SOURCE_SHA256}\"" "DYNSYSLAB_CONE_SOURCE_FILES=\"${_cone_files}\"")
     add_test(NAME dynsyslab_certified_cone_tests COMMAND dynsyslab_certified_cone_tests)
+    add_executable(dynsyslab_fixed_point_cache_tests tests/fixed_point_cache_tests.cpp)
+    target_link_libraries(dynsyslab_fixed_point_cache_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_fixed_point_cache_tests COMMAND dynsyslab_fixed_point_cache_tests)
     add_executable(dynsyslab_stroboscopic_ensemble_tests tests/stroboscopic_ensemble_tests.cpp)
-    target_link_libraries(dynsyslab_stroboscopic_ensemble_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_stroboscopic_ensemble_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_stroboscopic_ensemble_tests COMMAND dynsyslab_stroboscopic_ensemble_tests)
     add_executable(dynsyslab_flip_curve_tests tests/flip_curve_tests.cpp)
-    target_link_libraries(dynsyslab_flip_curve_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_flip_curve_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_flip_curve_tests COMMAND dynsyslab_flip_curve_tests)
     add_executable(dynsyslab_certified_saddle_tests tests/certified_saddle_tests.cpp)
-    target_link_libraries(dynsyslab_certified_saddle_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_certified_saddle_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_certified_saddle_tests COMMAND dynsyslab_certified_saddle_tests)
+    add_executable(dynsyslab_bubble_twist_tests tests/bubble_twist_tests.cpp)
+    target_link_libraries(dynsyslab_bubble_twist_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_bubble_twist_tests COMMAND dynsyslab_bubble_twist_tests)
+    add_executable(dynsyslab_morse_smale_tests tests/morse_smale_tests.cpp)
+    target_link_libraries(dynsyslab_morse_smale_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_morse_smale_tests COMMAND dynsyslab_morse_smale_tests)
+    add_executable(dynsyslab_outer_cover_tests tests/outer_cover_tests.cpp)
+    target_link_libraries(dynsyslab_outer_cover_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_outer_cover_tests COMMAND dynsyslab_outer_cover_tests)
+    add_executable(dynsyslab_half_period_cover_tests tests/half_period_cover_tests.cpp)
+    target_link_libraries(dynsyslab_half_period_cover_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_half_period_cover_tests COMMAND dynsyslab_half_period_cover_tests)
+    add_executable(dynsyslab_sliced_cover_tests tests/sliced_cover_tests.cpp)
+    target_link_libraries(dynsyslab_sliced_cover_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
+    add_test(NAME dynsyslab_sliced_cover_tests COMMAND dynsyslab_sliced_cover_tests)
     add_executable(dynsyslab_renormalization_tests tests/renormalization_tests.cpp)
-    target_link_libraries(dynsyslab_renormalization_tests PRIVATE dynsyslab_foundation dynsyslab_numerics)
+    target_link_libraries(dynsyslab_renormalization_tests PRIVATE dynsyslab_foundation dynsyslab_cascade)
     add_test(NAME dynsyslab_renormalization_tests COMMAND dynsyslab_renormalization_tests)
+  endif()
+  # The global connection between the area-preserving and the dissipative period-doubling fixed points (conjecture C1):
+  # bivariate ball arithmetic and planar renormalization of any Jacobian. docs/architecture/GLOBAL_CONNECTION.md
+  dynsyslab_tests_end()
+  add_library(dynsyslab_connection ${DYNSYSLAB_LIBRARY_KIND}
+    src/connection/BiBall.cpp src/connection/BiBallCompose.cpp src/connection/PlanarRenormalization.cpp
+    src/connection/PlanarFixedPoint.cpp src/connection/PlanarCertificate.cpp
+    src/connection/PlanarSpectrum.cpp src/connection/GlobalConnection.cpp src/connection/PlanarConnection.cpp
+    src/connection/ConnectionShooting.cpp src/connection/SpectralCount.cpp
+    src/connection/ConservativeCertificate.cpp src/connection/RenormalizationSecond.cpp
+    src/connection/ProjectionCoefficient.cpp)
+  dynsyslab_eigen_module(dynsyslab_connection)
+  target_link_libraries(dynsyslab_connection PUBLIC dynsyslab_foundation)
+  if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+    dynsyslab_tests_begin()
+    add_executable(dynsyslab_universal_spectrum_tests tests/universal_spectrum_tests.cpp)
+    target_link_libraries(dynsyslab_universal_spectrum_tests PRIVATE dynsyslab_certify)
+    add_test(NAME dynsyslab_universal_spectrum_tests COMMAND dynsyslab_universal_spectrum_tests)
+    add_executable(dynsyslab_connection_tests tests/connection_tests.cpp tests/connection_explore.cpp)
+    target_link_libraries(dynsyslab_connection_tests PRIVATE dynsyslab_connection)
+    add_test(NAME dynsyslab_connection_tests COMMAND dynsyslab_connection_tests)
+  endif()
+  # Rigorous enclosure of the renormalized iterates R^k F of 3-D Henon-like maps (NDIM section 6, item 3; n-variable ball
+  # arithmetic and the split-free step of NDIM 3.1). docs/architecture/RK_ENCLOSURE.md
+  dynsyslab_tests_end()
+  add_library(dynsyslab_ndim ${DYNSYSLAB_LIBRARY_KIND}
+    src/ndim/PolyBall.cpp src/ndim/PolyBallCompose.cpp src/ndim/RkFloat.cpp src/ndim/RkStep.cpp src/ndim/RkDiagnostics.cpp)
+  dynsyslab_eigen_module(dynsyslab_ndim)
+  target_link_libraries(dynsyslab_ndim PUBLIC dynsyslab_foundation)
+  if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+    dynsyslab_tests_begin()
+    add_executable(dynsyslab_ndim_enclosure_tests tests/ndim_enclosure_tests.cpp)
+    target_link_libraries(dynsyslab_ndim_enclosure_tests PRIVATE dynsyslab_ndim)
+    add_test(NAME dynsyslab_ndim_enclosure_tests COMMAND dynsyslab_ndim_enclosure_tests)
+    add_executable(dynsyslab_ndim_route_a_dd tests/ndim_route_a_dd.cpp)   # experiment, not a test
+  endif()
+  # The criticality ladder: g_z for z = 2, 4, 6, their unstable spectra, the crossover connections and the tricritical
+  # crossover scaling (core/criticality/CriticalityLadder.hpp). docs/architecture/CRITICALITY_LADDER.md
+  dynsyslab_tests_end()
+  add_library(dynsyslab_criticality ${DYNSYSLAB_LIBRARY_KIND}
+    src/criticality/LadderSupport.cpp src/criticality/LadderChebyshev.cpp src/criticality/CriticalFixedPoint.cpp src/criticality/CriticalConnection.cpp
+    src/criticality/CrossoverFamilies.cpp src/criticality/KneadingCertificate.cpp)
+  dynsyslab_eigen_module(dynsyslab_criticality)
+  target_link_libraries(dynsyslab_criticality PUBLIC dynsyslab_cascade dynsyslab_connection)
+  if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+    dynsyslab_tests_begin()
+    add_executable(dynsyslab_criticality_ladder_tests tests/criticality_ladder_tests.cpp)
+    target_link_libraries(dynsyslab_criticality_ladder_tests PRIVATE dynsyslab_foundation dynsyslab_criticality)
+    add_test(NAME dynsyslab_criticality_ladder_tests COMMAND dynsyslab_criticality_ladder_tests)
   endif()
   target_compile_definitions(dynsyslab_eigenfunctions PRIVATE DYNSYSLAB_EIGENFUNCTIONS_NUMERICS=1)
   target_link_libraries(dynsyslab_math PRIVATE dynsyslab_numerics)
   target_compile_definitions(dynsyslab_math PRIVATE DYNSYSLAB_MATH_NUMERICS=1)
   if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+    dynsyslab_tests_begin()
     target_compile_definitions(dynsyslab_resolvent_tools_tests PRIVATE DYNSYSLAB_MATH_NUMERICS=1)
   endif()
+  dynsyslab_tests_end()
   add_library(dynsyslab_control_certificates ${DYNSYSLAB_LIBRARY_KIND}
     src/DenseSdp.cpp src/BilinearKrom.cpp src/ResidualSector.cpp src/SupportedResidualSector.cpp src/CertifiedDesign.cpp
     src/math/ControlCertificateQuery.cpp)
@@ -362,18 +564,21 @@ if(DYNSYSLAB_ENABLE_LINALG)
   target_link_libraries(dynsyslab_math PRIVATE dynsyslab_control_certificates)
   target_compile_definitions(dynsyslab_math PRIVATE DYNSYSLAB_MATH_CONTROL_CERTIFICATES=1)
   if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+    dynsyslab_tests_begin()
     add_executable(dynsyslab_control_certificate_tests tests/control_certificate_tests.cpp)
     target_link_libraries(dynsyslab_control_certificate_tests PRIVATE dynsyslab_control_certificates)
     add_test(NAME dynsyslab_control_certificate_tests COMMAND dynsyslab_control_certificate_tests)
   endif()
 
+  dynsyslab_tests_end()
   add_library(dynsyslab_phase_space ${DYNSYSLAB_LIBRARY_KIND}
     src/PhaseSpace.cpp src/PhaseKnowledge.cpp src/PhaseFlow.cpp src/PhaseFixedPoints.cpp
     src/PhaseManifolds.cpp src/PhasePeriodicOrbits.cpp src/PhasePoincare.cpp
     src/PhaseBifurcation.cpp src/PhaseBifurcationEvents.cpp src/PhaseForcingClock.cpp
     src/PhaseForcedOrbits.cpp src/PhaseForcedManifolds.cpp
     src/PhaseSurfaces.cpp src/PhaseSurfaceGeometry.cpp src/PhaseSurfaceShooting.cpp
-    src/PhaseSurfaceGrowth.cpp src/PhaseSurfaceValidation.cpp)
+    src/PhaseSurfaceGrowth.cpp src/PhaseSurfaceValidation.cpp
+    src/PlaneStructures.cpp)
   dynsyslab_module(dynsyslab_phase_space)
   target_link_libraries(dynsyslab_phase_space PUBLIC dynsyslab_foundation PRIVATE dynsyslab_numerics)
 
@@ -381,7 +586,7 @@ if(DYNSYSLAB_ENABLE_LINALG)
     src/SINDy.cpp src/SindyLibrary.cpp src/SindyEigenvalues.cpp src/SindyEigenfunctionFit.cpp src/SindyDynamics.cpp src/SindyDynamicsIntegration.cpp src/ForecastScore.cpp src/DynamicsLibrary.cpp src/ModelLibraries.cpp src/RunInvariant.cpp
     src/BoundaryEigenfunctions.cpp src/PrincipalEigenfunctions.cpp src/EigenvalueOptimization.cpp
     src/FieldModelCore.cpp src/CompactRadialField.cpp src/LocalTangentField.cpp src/PairedPhaseField.cpp
-    src/StructuredFields.cpp src/WaveformFit.cpp src/FieldCalibration.cpp)
+    src/StructuredFields.cpp src/WaveformFit.cpp src/FieldCalibration.cpp src/ReferenceLearning.cpp)
   dynsyslab_module(dynsyslab_identification)
   target_link_libraries(dynsyslab_identification PUBLIC dynsyslab_eigenfunctions
     PRIVATE dynsyslab_numerics)
@@ -418,7 +623,7 @@ endif()
 if(DYNSYSLAB_ENABLE_LINALG)
   add_library(dynsyslab_spectral ${DYNSYSLAB_LIBRARY_KIND}
     src/Spectral.cpp src/EnsembleFloquet.cpp src/DmdControl.cpp src/DmdControlEigenfunctions.cpp src/EdmdControl.cpp
-    src/KoopmanSpectralFit.cpp src/KoopmanResiduals.cpp src/KoopmanMeasures.cpp src/KoopmanStochastic.cpp src/KoopmanRkhs.cpp
+    src/KoopmanSpectralFit.cpp src/KoopmanBandCount.cpp src/KoopmanResiduals.cpp src/KoopmanMeasures.cpp src/KoopmanStochastic.cpp src/KoopmanRkhs.cpp
       src/KoopmanDictionaryFit.cpp src/PeriodicSpectralComparison.cpp src/PeriodicDelayForecast.cpp src/PeriodicPacketFeatures.cpp)
   dynsyslab_module(dynsyslab_spectral)
   target_link_libraries(dynsyslab_spectral PUBLIC
@@ -502,6 +707,7 @@ if(DYNSYSLAB_ENABLE_LINALG)
   target_link_libraries(dynsyslab_control PUBLIC
     dynsyslab_koopman dynsyslab_linear_analysis dynsyslab_math dynsyslab_control_certificates PRIVATE dynsyslab_identification dynsyslab_numerics)
   if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
+    dynsyslab_tests_begin()
     add_executable(dynsyslab_control_estimation_core_tests tests/control_estimation_core_tests.cpp)
     target_link_libraries(dynsyslab_control_estimation_core_tests PRIVATE dynsyslab_control
       dynsyslab_control_maps dynsyslab_reconstruction)
@@ -543,8 +749,9 @@ if(DYNSYSLAB_ENABLE_SQLITE)
   find_package(unofficial-sqlite3 CONFIG REQUIRED)
   set_source_files_properties(src/SweepPack.cpp PROPERTIES COMPILE_DEFINITIONS DYNSYSLAB_SWEEP_PACK)
   target_link_libraries(dynsyslab_foundation PRIVATE unofficial::sqlite3::sqlite3)
+  dynsyslab_tests_end()
   add_library(dynsyslab_operations ${DYNSYSLAB_LIBRARY_KIND}
-    src/JobStore.cpp src/JobScheduling.cpp src/JobStoreRemote.cpp src/CampaignRegistry.cpp src/SweepPointIndex.cpp src/SweepQueueAudit.cpp src/ArchiveAudit.cpp src/ArchiveDeduplication.cpp
+    src/JobStore.cpp src/JobScheduling.cpp src/JobStoreRemote.cpp src/CampaignRegistry.cpp src/SweepPointIndex.cpp src/SweepProblem.cpp src/SweepPackWriter.cpp src/SweepQueueAudit.cpp src/ArchiveAudit.cpp src/ArchiveDeduplication.cpp
     src/JobReadiness.cpp src/JobArrayControl.cpp
     src/ArchiveAuditReport.cpp src/ArchiveMaintenance.cpp src/StorageLocations.cpp src/ArchiveLinks.cpp src/CampaignCatalog.cpp
     src/ArchiveIndex.cpp src/ArchiveCatalogSnapshot.cpp)
@@ -559,6 +766,9 @@ target_link_libraries(dynsyslab_core INTERFACE dynsyslab_foundation dynsyslab_de
   dynsyslab_lattice dynsyslab_maps dynsyslab_pde dynsyslab_koopman dynsyslab_identification)
 if(TARGET dynsyslab_control_maps)
   target_link_libraries(dynsyslab_core INTERFACE dynsyslab_control_maps dynsyslab_control_screening)
+endif()
+if(TARGET dynsyslab_cascade)   # period maps and cascades, part of the numerics before the DLL export limit split them off
+  target_link_libraries(dynsyslab_core INTERFACE dynsyslab_cascade)
 endif()
 if(TARGET dynsyslab_phase_space)
   target_link_libraries(dynsyslab_core INTERFACE dynsyslab_phase_space)
@@ -609,128 +819,8 @@ if(DYNSYSLAB_BUILD_CLI)
 endif()
 
 if(BUILD_TESTING AND DYNSYSLAB_BUILD_TESTS)
-  if(DYNSYSLAB_ENABLE_LINALG AND DYNSYSLAB_ENABLE_ARCHIVE_IO)
-    add_executable(dynsyslab_streaming_spectral_tests tests/streaming_spectral_tests.cpp)
-    target_link_libraries(dynsyslab_streaming_spectral_tests PRIVATE dynsyslab_spectral dynsyslab_math dynsyslab_numerics)
-    add_test(NAME dynsyslab_streaming_spectral_tests COMMAND dynsyslab_streaming_spectral_tests)
-    add_executable(dynsyslab_control_defaults_tests tests/control_defaults_tests.cpp)
-    target_link_libraries(dynsyslab_control_defaults_tests PRIVATE dynsyslab_koopman)
-    add_test(NAME dynsyslab_control_defaults_tests COMMAND dynsyslab_control_defaults_tests)
-    add_executable(dynsyslab_koopman_spectral_tests tests/koopman_spectral_tests.cpp)
-    target_link_libraries(dynsyslab_koopman_spectral_tests PRIVATE dynsyslab_spectral dynsyslab_math dynsyslab_numerics)
-    add_test(NAME dynsyslab_koopman_spectral_tests COMMAND dynsyslab_koopman_spectral_tests)
-    add_executable(dynsyslab_observable_dictionary_tests tests/observable_dictionary_tests.cpp)
-    target_link_libraries(dynsyslab_observable_dictionary_tests PRIVATE dynsyslab_spectral)
-    add_test(NAME dynsyslab_observable_dictionary_tests COMMAND dynsyslab_observable_dictionary_tests)
-  endif()
-  foreach(test core system integrator analytic_solution triangular_system)
-    add_executable(dynsyslab_${test}_tests tests/${test}_tests.cpp)
-    target_link_libraries(dynsyslab_${test}_tests PRIVATE dynsyslab_core)
-    add_test(NAME dynsyslab_${test}_tests COMMAND dynsyslab_${test}_tests)
-  endforeach()
-  add_executable(dynsyslab_numerical_differentiation_tests tests/numerical_differentiation_tests.cpp)
-  target_link_libraries(dynsyslab_numerical_differentiation_tests PRIVATE dynsyslab_foundation)
-  add_test(NAME dynsyslab_numerical_differentiation_tests COMMAND dynsyslab_numerical_differentiation_tests)
-  set_tests_properties(dynsyslab_numerical_differentiation_tests PROPERTIES LABELS "native;differentiation;noise")
-  add_executable(dynsyslab_time_series_tests tests/time_series_tests.cpp)
-  target_link_libraries(dynsyslab_time_series_tests PRIVATE dynsyslab_foundation)
-  add_test(NAME dynsyslab_time_series_tests COMMAND dynsyslab_time_series_tests)
-  set_tests_properties(dynsyslab_time_series_tests PROPERTIES
-    LABELS "native;time-series;fourier;archive")
-  add_executable(dynsyslab_force_observable_tests tests/force_observable_tests.cpp)
-  target_link_libraries(dynsyslab_force_observable_tests PRIVATE dynsyslab_foundation)
-  add_test(NAME dynsyslab_force_observable_tests COMMAND dynsyslab_force_observable_tests)
-  add_executable(dynsyslab_catalogue_limits_tests tests/catalogue_limits_tests.cpp)
-  target_link_libraries(dynsyslab_catalogue_limits_tests PRIVATE dynsyslab_foundation)
-  add_test(NAME dynsyslab_catalogue_limits_tests COMMAND dynsyslab_catalogue_limits_tests)
-  add_executable(dynsyslab_double_pendulum_analytic_tests tests/double_pendulum_analytic_tests.cpp)
-  target_link_libraries(dynsyslab_double_pendulum_analytic_tests PRIVATE dynsyslab_foundation)
-  add_test(NAME dynsyslab_double_pendulum_analytic_tests COMMAND dynsyslab_double_pendulum_analytic_tests)
-  add_executable(dynsyslab_nonode_analytic_tests tests/nonode_analytic_tests.cpp)
-  target_link_libraries(dynsyslab_nonode_analytic_tests PRIVATE dynsyslab_delay dynsyslab_pde)
-  add_test(NAME dynsyslab_nonode_analytic_tests COMMAND dynsyslab_nonode_analytic_tests)
-  add_executable(dynsyslab_delay_tests tests/delay_tests.cpp)
-  target_link_libraries(dynsyslab_delay_tests PRIVATE dynsyslab_delay)
-  add_test(NAME dynsyslab_delay_tests COMMAND dynsyslab_delay_tests)
-  add_executable(dynsyslab_lattice_tests tests/lattice_tests.cpp)
-  target_link_libraries(dynsyslab_lattice_tests PRIVATE dynsyslab_lattice)
-  add_test(NAME dynsyslab_lattice_tests COMMAND dynsyslab_lattice_tests)
-  add_executable(dynsyslab_integrator_methods_tests tests/integrator_methods_tests.cpp)
-  target_link_libraries(dynsyslab_integrator_methods_tests PRIVATE dynsyslab_pde dynsyslab_delay dynsyslab_lattice)
-  add_test(NAME dynsyslab_integrator_methods_tests COMMAND dynsyslab_integrator_methods_tests)
-  add_executable(dynsyslab_pde_tests tests/pde_tests.cpp)
-  target_link_libraries(dynsyslab_pde_tests PRIVATE dynsyslab_pde)
-  add_test(NAME dynsyslab_pde_tests COMMAND dynsyslab_pde_tests)
-  add_executable(dynsyslab_pde_parallel_tests tests/pde_parallel_tests.cpp)
-  target_link_libraries(dynsyslab_pde_parallel_tests PRIVATE dynsyslab_pde)
-  add_test(NAME dynsyslab_pde_parallel_tests COMMAND dynsyslab_pde_parallel_tests)
-  if(DYNSYSLAB_ENABLE_ARCHIVE_IO)
-    add_executable(dynsyslab_output_path_tests tests/output_path_tests.cpp)
-    target_link_libraries(dynsyslab_output_path_tests PRIVATE dynsyslab_operations)
-    add_test(NAME dynsyslab_output_path_tests COMMAND dynsyslab_output_path_tests)
-    add_executable(dynsyslab_archive_tests tests/archive_tests.cpp)
-    target_link_libraries(dynsyslab_archive_tests PRIVATE dynsyslab_operations)
-    add_test(NAME dynsyslab_archive_tests COMMAND dynsyslab_archive_tests)
-    add_executable(dynsyslab_legacy_csv_tests tests/legacy_csv_tests.cpp)
-    target_link_libraries(dynsyslab_legacy_csv_tests PRIVATE dynsyslab_foundation)
-    add_test(NAME dynsyslab_legacy_csv_tests COMMAND dynsyslab_legacy_csv_tests)
-  endif()
-  if(DYNSYSLAB_ENABLE_LINALG)
-    if(DYNSYSLAB_ENABLE_ARCHIVE_IO)
-      # Deployment client deliberately excludes the umbrella core and all fitters.
-      add_executable(dynsyslab_observation_runtime_tests tests/observation_runtime_tests.cpp)
-      target_link_libraries(dynsyslab_observation_runtime_tests PRIVATE dynsyslab_observation dynsyslab_control)
-      add_test(NAME dynsyslab_observation_runtime_tests COMMAND dynsyslab_observation_runtime_tests)
-    endif()
-    foreach(test phase_space phase_surface phase_forcing phase_bifurcation observable_expression echo_jet coordinate_closure global_jet spectral sindy reconstruction koopman_control scattered_eigenfunction eigenfunction_objects eigenfunction_expansion eigenfunction_observable system_eigenfunction_library coordinate_maps time_series_operations
-                 boundary_eigenfunction eigenvalue_optimization classical_control
-                 estimation estimation_runtime linear_analysis krom_audit krom_split linear_systems loop_robustness empirical_observability reduced_order decomposition history_koopman history_input_regression dmd_control edmd_control polynomial_construction eigenfunction_contract scientific_compatibility coordinate_runtime identification_core
-                 lagrangian_coherence spectral_submanifold extrema orbit_geometry trajectory_kernels model_libraries field_models principal_eigenfunction complex_continuation van_der_pol liu
-                 catalog_spectra_planar catalog_spectra_mechanical catalog_spectra_bubble catalog_spectra_chaotic catalog_heat)
-      add_executable(dynsyslab_${test}_tests tests/${test}_tests.cpp)
-      target_link_libraries(dynsyslab_${test}_tests PRIVATE dynsyslab_core)
-      add_test(NAME dynsyslab_${test}_tests COMMAND dynsyslab_${test}_tests)
-      if(test STREQUAL "catalog_heat")
-        target_compile_definitions(dynsyslab_${test}_tests PRIVATE DYNSYSLAB_CATALOG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/catalog/systems")
-      endif()
-    endforeach()
-    add_executable(dynsyslab_linalg_c_api_tests tests/linalg_c_api_tests.cpp)
-    target_link_libraries(dynsyslab_linalg_c_api_tests PRIVATE dynsyslab_linalg)
-    add_test(NAME dynsyslab_linalg_c_api_tests COMMAND dynsyslab_linalg_c_api_tests)
-  endif()
-  if(DYNSYSLAB_ENABLE_SQLITE)
-    add_executable(dynsyslab_job_store_tests tests/job_store_tests.cpp)
-    target_link_libraries(dynsyslab_job_store_tests PRIVATE dynsyslab_operations unofficial::sqlite3::sqlite3)
-    add_test(NAME dynsyslab_job_store_tests COMMAND dynsyslab_job_store_tests)
-    if(DYNSYSLAB_ENABLE_ARCHIVE_IO)
-      add_executable(dynsyslab_archive_index_tests tests/archive_index_tests.cpp)
-      target_link_libraries(dynsyslab_archive_index_tests PRIVATE dynsyslab_operations)
-      add_test(NAME dynsyslab_archive_index_tests COMMAND dynsyslab_archive_index_tests)
-      add_executable(dynsyslab_archive_maintenance_tests tests/archive_maintenance_tests.cpp)
-      target_link_libraries(dynsyslab_archive_maintenance_tests PRIVATE dynsyslab_operations)
-      add_test(NAME dynsyslab_archive_maintenance_tests COMMAND dynsyslab_archive_maintenance_tests)
-    endif()
-  endif()
-  add_executable(dynsyslab_c_api_tests tests/c_api_tests.cpp)
-  target_link_libraries(dynsyslab_c_api_tests PRIVATE dynsyslab_c_api)
-  add_test(NAME dynsyslab_c_api_tests COMMAND dynsyslab_c_api_tests)
-  add_executable(dynsyslab_training_domain_tests tests/training_domain_tests.cpp)
-  target_link_libraries(dynsyslab_training_domain_tests PRIVATE dynsyslab_foundation)
-  add_test(NAME dynsyslab_training_domain_tests COMMAND dynsyslab_training_domain_tests)
-  if(COMMAND dynsyslab_add_extension)
-    dynsyslab_add_extension(dynsyslab_test_extension NO_INSTALL
-      SOURCES tests/test_extension.cpp)
-  else()
-    add_library(dynsyslab_test_extension SHARED tests/test_extension.cpp)
-    target_include_directories(dynsyslab_test_extension PRIVATE include)
-    target_compile_features(dynsyslab_test_extension PRIVATE cxx_std_17)
-  endif()
-  add_executable(dynsyslab_extension_tests tests/extension_tests.cpp)
-  target_link_libraries(dynsyslab_extension_tests PRIVATE dynsyslab_foundation)
-  # The DLL is loaded at runtime, so linking does not establish this dependency.
-  add_dependencies(dynsyslab_extension_tests dynsyslab_test_extension)
-  add_test(NAME dynsyslab_extension_tests COMMAND dynsyslab_extension_tests
-    $<TARGET_FILE:dynsyslab_test_extension>)
+  dynsyslab_tests_begin()
+  include(cmake/Tests.cmake)
 endif()
 
 if(DYNSYSLAB_BUILD_PYTHON)
@@ -751,7 +841,10 @@ if(TARGET dynsyslab_phase_space)
   list(APPEND _dsl_modules dynsyslab_phase_space)
 endif()
 if(TARGET dynsyslab_numerics)
-  list(APPEND _dsl_modules dynsyslab_numerics)
+  list(APPEND _dsl_modules dynsyslab_numerics_core dynsyslab_linear_systems dynsyslab_cascade dynsyslab_gallery)
+endif()
+if(TARGET dynsyslab_orbit_census)
+  list(APPEND _dsl_modules dynsyslab_orbit_census)
 endif()
 if(TARGET dynsyslab_spectral)
   list(APPEND _dsl_modules dynsyslab_spectral)
@@ -786,7 +879,7 @@ endif()
 if(TARGET dynsyslab_linear_analysis)
   list(APPEND _dsl_modules dynsyslab_linear_analysis)
 endif()
-foreach(_dsl_module dynsyslab_invariant_geometry dynsyslab_control_certificates)
+foreach(_dsl_module dynsyslab_invariant_geometry dynsyslab_control_certificates dynsyslab_transfer dynsyslab_poincare dynsyslab_certify dynsyslab_connection dynsyslab_criticality)
   if(TARGET ${_dsl_module})
     list(APPEND _dsl_modules ${_dsl_module})
   endif()

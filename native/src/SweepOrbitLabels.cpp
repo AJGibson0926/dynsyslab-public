@@ -2,6 +2,8 @@
 #include <dynsyslab/core/SweepOrbitLabels.hpp>
 
 #include <dynsyslab/core/FileDigest.hpp>
+#include <dynsyslab/core/Settings.hpp>
+#include <dynsyslab/core/SystemSettings.hpp>
 
 #include <cmath>
 #include <fstream>
@@ -45,7 +47,24 @@ fs::path sweepLabelsPath(const fs::path& archiveRoot, const std::string& key) {
     return archiveRoot / L"sweep_labels" / fs::u8path(sha256Text(key).substr(0, 24) + ".json");
 }
 
-fs::path sweepClockPath(const fs::path& archiveRoot) { return archiveRoot / L"sweep_labels" / L"clock.json"; }
+fs::path unnamedSweepClockPath(const fs::path& archiveRoot) { return archiveRoot / L"sweep_labels" / L"clock.json"; }
+
+json::Value sweepClockProblem(const json::Value& description) {
+    const auto& system = description.at("system");
+    const auto name = system.at("name").string();
+    json::Value::Object parameters;
+    if (settings::has("systems/" + name))
+        for (const auto& [key, value] : systemSettings(name).defaults.parameters)
+            if (const auto* fixed = std::get_if<double>(&value)) parameters[key] = json::Value(*fixed);
+    if (std::holds_alternative<json::Value::Object>(system.at("parameters").storage()))
+        for (const auto& [key, value] : system.at("parameters").object()) parameters[key] = value;
+    return json::Value::Object{{"system", name}, {"parameters", std::move(parameters)},
+        {"frequency_hz", system.at("driver").at("frequency_hz").number(0.0)}};
+}
+
+fs::path sweepClockPath(const fs::path& archiveRoot, const json::Value& problem) {
+    return archiveRoot / L"sweep_clocks" / fs::u8path(problem.at("system").string() + "-" + sha256Text(json::dump(problem)).substr(0, 16) + ".json");
+}
 
 void writeSweepLabels(const fs::path& path, const SweepOrbitLabels& labels) {
     if (fs::exists(path)) throw std::runtime_error(path.u8string() + " exists: labels are written once");

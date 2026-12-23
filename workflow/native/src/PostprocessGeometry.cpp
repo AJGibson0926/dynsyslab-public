@@ -1,3 +1,4 @@
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessGeometry.hpp"
 #include "MethodCatalog.hpp"
 
@@ -38,10 +39,10 @@ SourceShape inspect(const json::Value& source) {
     shape.path = source.string(source.at("archive").string());
     const std::filesystem::path path = dynsyslab::core::wide(shape.path);
     if (shape.path.empty() || shape.path.find("${") != std::string::npos
-        || !std::filesystem::is_regular_file(path) || path.extension() != L".npz")
+        || !std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(path)) || path.extension() != L".npz")
         return shape;
     // Planning stays cheap: archives above 256 MiB are not opened (listed as unresolved).
-    if (std::filesystem::file_size(path) > (std::uintmax_t(256) << 20)) return shape;
+    if (std::filesystem::file_size(dynsyslab::core::extendedLengthPath(path)) > (std::uintmax_t(256) << 20)) return shape;
     const auto archive = dynsyslab::core::readNpz(path);
     const char* timeNames[] = {"time", "controlled_time", "control_time", "free_time"};
     const char* valueNames[] = {"values", "states", "controlled_states", "free_training_values"};

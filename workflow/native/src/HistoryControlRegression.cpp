@@ -7,6 +7,7 @@
 // the held-input relation psi_{k+1,j} = mu_j psi_{k,j} + D_j u_k is fitted per
 // mode by (ridge) least squares. The continuous map stored for KLQR is the exact
 // zero-order-hold inverse B_j = D_j lambda_j / (mu_j - 1) (D_j / dt as lambda->0).
+#include <dynsyslab/core/LongPath.hpp>
 #include "MeasurementMap.hpp"
 #include "PostprocessInternal.hpp"
 #include "KromEvidence.hpp"
@@ -116,7 +117,7 @@ std::filesystem::path runHistoryControlRegression(
         {"control_map_time_domain", json::Value("continuous-time")}, {"delta_t", json::Value(dt)},
         {"independent_archive", json::Value(true)}};
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, kromPath.stem().u8string()
         + "__history-control-regression__" + timestamp());
     // A child of the krom: its modes and the input map B fitted here (the parent keeps its training samples).

@@ -1,0 +1,1 @@
+{"tool":"pendulum_return_curves","cmd":["py","-3.12","tools/pendulum_return_curves.py"],"args":"ARCHIVE SWEEP LOW HIGH OUTPUT [--mix M] [--stride N] [--order K]","purpose":"Fit and validate local scalar pendulum returns from archived strobe states; writes a Viewer overlay (needs NumPy, SciPy)","runtime":"minutes","selftest":["--help"]}

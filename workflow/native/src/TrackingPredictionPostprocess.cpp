@@ -3,6 +3,7 @@
 //      "initial_state": [1, 0], "time": {"start": 0, "stop": 30, "step": 0.005}, "settle": 10, "output": 0, "tolerance": 5}}
 // The stage's sources only name what the report is about; the plant is the K-ROM's own system.
 #include "HistoryTrackingPrediction.hpp"
+#include "JobDefaults.hpp"
 #include "KlqrAugmentation.hpp"
 #include "PostprocessInternal.hpp"
 #include "PulseControlPostprocess.hpp"
@@ -126,7 +127,7 @@ std::filesystem::path runTrackingPrediction(const std::vector<std::filesystem::p
     c::TrackingOptions options;
     const auto& time = settings.at("time");
     options.start = time.at("start").number(0);
-    options.stop = time.at("stop").number(30);
+    options.stop = time.at("stop").number(jobDefault("tracking-prediction-postprocess.stop"));
     options.step = time.at("step").number(options.step);
     options.settle = settings.at("settle").number((options.stop - options.start) / 3);
     options.initialState = list(settings.at("initial_state"));
@@ -137,7 +138,7 @@ std::filesystem::path runTrackingPrediction(const std::vector<std::filesystem::p
     options.initialRadius = settings.at("initial_radius").number(options.initialRadius);
     options.disturbance = settings.at("disturbance").number(0);
     options.directions = std::size_t(settings.at("directions").number(double(options.directions)));
-    const double tolerance = settings.at("tolerance").number(5);
+    const double tolerance = settings.at("tolerance").number(jobDefault("tracking-prediction-postprocess.tolerance"));
     const auto output = std::size_t(settings.at("output").number(0));
     J::Array rows;
     c::NpzRecord archive;
@@ -177,7 +178,7 @@ std::filesystem::path runTrackingPrediction(const std::vector<std::filesystem::p
                     c::IntegrationOptions run;
                     run.initialTime = here.start; run.finalTime = here.stop; run.outputStep = here.step;
                     run.method = c::IntegrationMethod::bdf; run.truncateOnFailure = true;
-                    run.relativeTolerance = solver.at("rtol").number(1e-9); run.absoluteTolerance = solver.at("atol").number(1e-9);
+                    run.relativeTolerance = solver.at("rtol").number(jobDefault("tracking-prediction-postprocess.rtol")); run.absoluteTolerance = solver.at("atol").number(jobDefault("tracking-prediction-postprocess.atol"));
                     run.maximumStep = setup.policy.sampleTime > 0 ? setup.policy.sampleTime : here.step;
                     try {
                         const auto solved = c::integrateControlled(*plant, here.initialState, 1, run, setup.policy);

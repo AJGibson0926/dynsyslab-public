@@ -83,7 +83,7 @@ struct ErgodicComponents {
 [[nodiscard]] ErgodicComponents ergodicComponents(const std::vector<const ErgodicAverages*>& orbits,
                                                   const ErgodicDictionary& dictionary, const ErgodicSettings& settings);
 
-// Sweep colouring: the orbits of each parameter column (coordinates closer than columnTolerance) are split into
+// Sweep colouring: the orbits of each parameter column (coordinates within columnTolerance of its first) are split into
 // components; each component's mean quotient point is projected on the two leading principal axes of all component
 // means of the sweep. Since D is Euclidean in ergodicCoordinates, these axes are the classical multidimensional
 // scaling of the ergodic quotient (Torgerson 1952, Psychometrika 17:401), so the hue means the same in every column.

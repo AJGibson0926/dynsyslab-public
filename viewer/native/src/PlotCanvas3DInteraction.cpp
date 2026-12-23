@@ -1,4 +1,5 @@
 #include "dynsyslab_viewer/PlotCanvas.hpp"
+#include "Plot3DDrawing.hpp"
 
 namespace dsl {
 bool PlotCanvas::key3D(WPARAM key, unsigned modifiers) {
@@ -38,6 +39,21 @@ bool PlotCanvas::key3D(WPARAM key, unsigned modifiers) {
     if (!handled) return false;
     cameras3D_[cameraSlot(*index)] = camera.state(); active3DFigure_ = index;
     rasterCache_.reset(); InvalidateRect(window_, nullptr, FALSE); return true;
+}
+
+// A drag of the torus' section plane: the plane turns about the vertical axis to the drive angle under the pointer, and the
+// section plot (the observer) follows at every step.
+void PlotCanvas::turnTorusSection(POINT point) {
+    if (!payload_ || draggedFigure_ >= payload_->figures.size() || !payload_->figures[draggedFigure_].trajectoryTorus) return;
+    auto& figure = payload_->figures[draggedFigure_];
+    const Plot3DViewport viewport{dragStartTransform_.left, dragStartTransform_.top, dragStartTransform_.width, dragStartTransform_.height};
+    const Plot3DCamera camera(cameras3D_[cameraSlot(draggedFigure_)]);
+    const double angle = torusAngleAt(figure, camera, viewport, point.x, point.y);
+    figure.trajectoryTorus->sectionPhase = angle;
+    rasterCache_.reset();
+    InvalidateRect(window_, nullptr, FALSE);
+    if (torusSectionObserver_) torusSectionObserver_(angle);
+    gesture::show(gesture::Pointer::turn);
 }
 
 }  // namespace dsl

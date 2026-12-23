@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "tent_map",
+  "parameters": {"s": 2},
+  "initial_state": [0.2]
+}

@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "gauss_map",
+  "parameters": {},
+  "initial_state": [0.3819660112501051]
+}

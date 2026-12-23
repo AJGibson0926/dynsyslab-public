@@ -1,4 +1,6 @@
+#include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/workflow/Solve.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/workflow/CurveCluster.hpp>
 
 #include <dynsyslab/core/Archive.hpp>
@@ -59,12 +61,12 @@ void clip(const json::Value& source, OdeInitialConditionSet& set) {
 // every state has that Euclidean norm. The first `count` states from `first` are used.
 std::vector<double> fileTable(const json::Value& spec, std::size_t dimension, std::size_t count) {
     const auto path = std::filesystem::u8path(spec.at("path").string());
-    if (path.empty() || !std::filesystem::is_regular_file(path))
+    if (path.empty() || !std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(path)))
         throw std::invalid_argument("IC file not found: " + path.u8string());
     const auto expected = spec.at("sha256").string();
     if (!expected.empty() && dynsyslab::core::sha256File(path) != expected)
         throw std::invalid_argument("IC file " + path.u8string() + " failed its SHA-256 check");
-    std::ifstream in(path);
+    std::ifstream in(dynsyslab::core::extendedLengthPath(path));
     std::vector<std::vector<double>> table;
     for (std::string line; std::getline(in, line);) {
         std::vector<double> row;
@@ -96,7 +98,7 @@ std::vector<double> fileTable(const json::Value& spec, std::size_t dimension, st
     const auto first = std::size_t(spec.at("first").number(0));
     if (first + count > states) throw std::invalid_argument("IC file holds fewer states than requested");
     std::vector<double> result;
-    const double norm = spec.at("norm").number(0.0), tolerance = spec.at("norm_tolerance").number(1e-12);
+    const double norm = spec.at("norm").number(0.0), tolerance = spec.at("norm_tolerance").number(jobDefault("initial-conditions.norm_tolerance"));
     for (std::size_t k = first; k < first + count; ++k) {
         double squared = 0;
         for (std::size_t i = 0; i < dimension; ++i) {

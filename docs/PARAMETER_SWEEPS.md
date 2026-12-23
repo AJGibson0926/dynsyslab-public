@@ -4,6 +4,23 @@ This guide runs a bifurcation diagram for hours without supervision and watches 
 The design is described in [architecture/PARAMETER_SWEEPS.md](architecture/PARAMETER_SWEEPS.md).
 For a quick first computation, follow the [logistic-map tutorial](LOGISTIC_MAP_BIFURCATION.md).
 
+## 0. The first diagram of a system
+
+A new diagram over a drive amplitude starts with one command, which chooses the range itself:
+
+```
+dynsyslab-cli sweep starter examples/native/pendulum-starter.json --archive-root ROOT
+```
+
+1. **Theory** (`core/BifurcationMarks.hpp`) gives the scale: the Melnikov threshold and the strong-drive bands.
+2. **A scout** computes the largest Lyapunov exponent of the period map at 24 amplitudes per scale, upwards from zero, until the
+   drive is well past the last chaos. It takes about a minute. Its end of chaos is numerical and can miss narrow windows.
+3. **Three sweeps** of nested grids fill the range, 1/20, 1/5 and then all of 6000 values, coarse first. Refine from there.
+
+The request (`dynsyslab.sweep-starter/v1`) names the system, its parameters and the drive frequency. Optional: `starts`, `last` (the end
+of the range; no scout), `points`, `scale`, `label`, and `submit: false` to see the jobs only. Systems other than the pendulum need
+`starts`, and `unit` when theory has no scale for them. Defaults: `starter` in `resources/settings/sweeps.json`.
+
 ## 1. Write the spec
 
 Start from `examples/native/pendulum-cascade-sweep.json`. It sweeps the driven pendulum
@@ -37,6 +54,13 @@ dynsyslab-cli sweep plan examples/native/pendulum-cascade-sweep.json
 ```
 dynsyslab-cli sweep submit examples/native/pendulum-cascade-sweep.json --detach --workers 4
 ```
+
+`sweep submit` (and `sweep run`, `sweep refine`) also queues the labelling of the new sweep: `sweep_labels` jobs at
+priority -10, one now and one after every 8th chunk, so the Lyapunov exponent, Floquet multiplier, period and
+band labels (SWEEP_COLOURING.md) fill in behind the sweep and the Viewer's Lyapunov strip needs no back-fill. The
+result carries them under `labels`. Options: `--no-labels`, `--label-every N`, `--label-priority P`. The jobs
+are local queue jobs, so the root's scheduler needs at least one local worker (`--workers`); a coordinator-only
+scheduler computes the chunks remotely but leaves the labels queued.
 
 The command prints the `sweep_id`, the `status_file` and the process id of the detached server.
 The server keeps running after the terminal closes and logs to `sweeps/<id>/serve.log`. To serve
@@ -110,8 +134,8 @@ The plot looks and behaves like the published HTML explorer:
   room to see faint branches. Zooming uses the original indexed samples to
   reveal features at the new scale;
 - **wheel** zooms both axes about the cursor. Outward zoom stops when a wrapped
-  value axis spans its full period. **Ctrl+wheel** zooms the parameter only and
-  **Alt+wheel** zooms the value only;
+  value axis spans its full period. **Alt+wheel** zooms the parameter only and
+  **Ctrl+wheel** zooms the value only;
 - **drag** pans; **Ctrl+drag** (or the **Box zoom** toggle) zooms to the rectangle;
 - **Select sweep** (or **S** with the plot focused) lets you drag horizontally
   across a parameter range. Choose a sweep target and sampling order, then enter
@@ -199,14 +223,34 @@ The domain switch stays visible and disabled for incompatible depth axes.
 
 | Strategy | What the scheduler does |
 | --- | --- |
-| Fill parameter gaps | Uses a finer parameter grid with the source sweep's settings. |
-| Search for coexisting attractors | Restarts independently at every parameter value. The pendulum uses 24 angle–velocity starts; other systems use the source sweep's existing ensemble. Settling uses at least 750 cycles. A finite ensemble can miss small basins. |
+| Evenly spaced values | Uses a new evenly spaced parameter grid over the range with the source sweep's settings, whatever has been computed there. |
+| Where the band count changes | Puts most new values between neighbours whose attractors have no band count in common, or where one is a cycle and the other chaotic: around flips, band merges and the edges of periodic windows. Repeating it closes in on them, halving each such gap or better. It reads the stored labels, so orbits still without one weigh less; coexisting attractors found at one value only can look like a change (`bands` in `sweeps.json`). |
+| Even out the density | Puts the new values where the computed ones are farthest apart, so that the largest gap becomes as small as that number of values can make it. Gaps are measured on the axis the diagram shows, linear or log-distance. Every sweep of the diagram counts; values still waiting in the queue do not. |
+| Search for coexisting attractors | Restarts independently at every parameter value. The pendulum uses 24 angle–velocity starts; other systems use the source sweep's existing ensemble. Settling uses at least 750 cycles. A finite ensemble can miss small basins, so the search first looks for attracting cycles without settling on them (below). |
 | Increase density | Keeps the source starts and sampling section, and retains at least 2,048 driver cycles or twice the previous count, whichever is greater. |
 | Trace a cascade | Uses one sequential continuation chain for each start, at least 1,500 settling cycles and 256 retained cycles. Use a narrow range and many parameter values to resolve nearby splits. |
 | Follow in the opposite direction | Reverses the source parameter direction and continues each branch. Comparing both directions can expose hysteresis and branches reached from different ends. |
 
+**Attractors with tiny basins.** A run finds an attractor only if it starts in its basin. An attracting cycle of period p is also a
+fixed point of the p-th iterate of the period map, and Newton's method converges to it from nearby whatever the size of its basin.
+The search for coexisting attractors therefore
+
+1. collects the cycles up to period 6, stable and unstable, at five values of the range;
+2. follows each along the parameter and round its folds (pseudo-arclength continuation, Keller 1977), because the curve of an
+   unstable cycle leads to the window where its partner attracts;
+3. keeps every stretch on which the cycle attracts, leaves out those the diagram already shows, and starts a small sweep *on* the
+   cycle in each of the others, up to 24, the widest first. A window born in a fold is followed to 9/4 of the distance between its
+   fold and its first period doubling, where its attractor is expected to end in a crisis (Yorke, Grebogi, Ott & Tedeschini-Lalli
+   1985, Phys. Rev. Lett. 54:1095).
+
+The numbers are in `resources/settings/sweeps.json` (`coexisting`). The reply's `stable_windows` says how many windows were found,
+shown already, followed and left out; `"stable_windows": false` in the request switches this part off. It works for periodically
+driven systems with a full-turn angle on the plot. It is no proof of completeness: cycles of higher period are not collected, and near a
+homoclinic tangency there can be infinitely many attracting ones (Newhouse 1974, Topology 13:9). Code: `core/StableWindows.hpp`,
+`workflow/native/src/SweepWindows.cpp`.
+
 The JSON request for `dynsyslab-cli sweep refine` accepts an optional
-`strategy` of `grid`, `attractors`, `density`, `cascade`, or `reverse`.
+`strategy` of `grid`, `even`, `attractors`, `density`, `cascade`, or `reverse`.
 When omitted, the scheduler uses `grid`.
 
 After selecting a range, enter 2 to 100,000 parameter values. **Sequential** follows the source
@@ -256,7 +300,7 @@ have their own entries. Label published data directly or queue labelling at low 
 ```
 dynsyslab-cli sweep labels <sweep id>... [--runs "long runs"] [--threads N] --archive-root <archive root>
 dynsyslab-cli sweep labels <sweep id>... --submit --archive-root <archive root>
-dynsyslab-cli sweep clock merges.json --key pendulum --archive-root <archive root>
+dynsyslab-cli sweep clock merges.json --sweep <sweep id> --key pendulum --archive-root <archive root>
 ```
 
 See `docs/architecture/SWEEP_COLOURING.md` for what each label means and how it is computed.
@@ -369,3 +413,7 @@ Each finished chunk is one immutable archive, `sweeps/<id>/chunks/points-AAAAAA-
 holds the orbits that chunk computed: the sampled states, the plotted `value`, the `coordinates` and
 start index of each sample, and each orbit's initial and final state. Orbits reused from earlier
 sweeps stay in those sweeps' archives. A sweep of 1601 points with 128 retained cycles each takes a few megabytes.
+
+**Log-distance.** With the log axis on, *Issue sweep* spaces the new values evenly in log-distance from the accumulation point, so the later doublings get as many values as the first ones. The dialog says so.
+
+**Consolidate sweeps** (beside *Issue sweep*, or `sweep consolidate <sweep>`) treats every sweep of the diagram as one and combines their files for faster loading. Other parameter sets are not touched.

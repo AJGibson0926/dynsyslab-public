@@ -85,6 +85,10 @@ int main() {
             const auto across = dsl::plotGridValues(-1, 3, 400, 1, false), up = dsl::plotGridValues(-1, 3, 400, 1, true);
             require(across.size() == 5 && near(across.front(), -1) && near(across[1], 0), "grid across");
             require(up.size() == 9 && near(up[1], -0.5), "grid up");
+            const double pi = 3.14159265358979323846;
+            const auto angle = dsl::plotGridValues(-pi, pi, 400, 1, false);
+            require(angle.front() == -pi && angle.back() == pi && dsl::piEnd(angle.front()) == -1 && dsl::piEnd(angle.back()) == 1
+                    && near(angle[1], -2) && dsl::piEnd(3.14) == 0, "an angle's axis has ticks at its ends, -pi and pi");
             const auto crossing = dsl::snapToGrid(board, 1.02, 0.47, 1, 9);   // 2 and 3 pixels away: the crossing (1, 0.5)
             require(crossing.onX && crossing.onY && near(crossing.x, 1) && near(crossing.y, 0.5), "snaps to a crossing");
             const auto line = dsl::snapToGrid(board, 1.02, 0.25, 1, 9);        // 25 pixels from a line up: only x catches

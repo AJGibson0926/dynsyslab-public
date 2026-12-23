@@ -6,9 +6,7 @@
 
 namespace dsl {
 double SweepProjection::x(double parameter) const {
-    if (!logarithmic) return parameter;
-    const double d = parameter - accumulation;
-    return d == 0 ? 0 : std::copysign(std::max(0.0, std::log10(std::abs(d)) + 7.0), d);
+    return axis.shown(parameter);
 }
 
 double sweepWrappedValue(double value, double first, double period) {

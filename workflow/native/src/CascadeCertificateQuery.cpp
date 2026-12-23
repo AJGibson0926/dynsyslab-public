@@ -14,6 +14,12 @@
 // domain to small boxes around an orbit. "beta" may be a range [lo, hi]; "linear", "cubic" and "bias" add terms to the
 // force; "angular":true compares x modulo 2 pi, for rotating orbits, and is refused with a "linear" or "cubic" term (the force
 // must be 2 pi-periodic in x).
+// Isolation settings: "method" family (default: each box enclosed once per "tiles_per_enclosure" tiles, default 8, with the
+// amplitude as a coordinate), direct (per tile) or reference (the original tile-by-tile method); "seed_halves" (default true)
+// starts the halves of a failing tile from its boxes on cycles. "progress": a JSON-lines file to which each tile is written as it
+// is decided, and from which a restart with the same settings resumes (the CLI uses <query>.progress.jsonl when none is given).
+// "derivative":"second_order" in start or end bounds DP on the kept boxes by DP(c) + D^2P(X)(X - c) instead of derivative_split
+// (pendulum force only; others keep the split).
 // "parts" limits the work, so that the parts can run on different machines. Returns dynsyslab.cascade-certificate/v1, whose
 // "proved" is true only when all three parts were asked for and hold.
 //
@@ -21,6 +27,7 @@
 // Universal amplitude ratios from the renormalization operator alone (core/UniversalAmplitudes.hpp). Returns
 // dynsyslab.universal-amplitudes/v1.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/CascadeCertificate.hpp>
 #include <dynsyslab/core/CertifiedJets.hpp>
@@ -29,8 +36,11 @@
 #include <dynsyslab/core/UniversalAmplitudes.hpp>
 #include <dynsyslab/core/UniversalJets.hpp>
 
+#include "CascadeIsolationLog.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <stdexcept>
 #include <variant>
 
@@ -79,6 +89,7 @@ Settings settings(const json::Value& request, const json::Value& part, double gr
         throw std::invalid_argument("cascade_certificate: \"angular\": true needs a force that is 2 pi-periodic in x; "
                                     "\"linear\" and \"cubic\" must be 0");
     s.graph.derivativeSplit = std::clamp<std::size_t>(count(part, "derivative_split", 1), 1, 8);
+    s.graph.secondOrderDerivative = part.at("derivative").string("split") == "second_order";
     s.graph.threads = unsigned(std::clamp<std::size_t>(count(request, "threads", 2), 1, 64));
     return s;
 }
@@ -134,17 +145,49 @@ json::Value evaluateCascadeCertificateQuery(const json::Value& request) {
         const auto& part = section(request, "isolation");
         const auto s = settings(request, part, 64, 3, 10);
         const auto tiles = std::max<std::size_t>(1, count(part, "tiles", 80)), depth = std::min<std::size_t>(count(part, "max_depth", 7), 16);
+        // "method": "family" (default; the amplitude as a coordinate, tiles_per_enclosure tiles per enclosure), "direct" (every box
+        // per tile, halves still seeded) or "reference" (certifyIsolation: every tile and half from the coarse grid).
+        const auto method = part.at("method").string("family");
+        if (method != "family" && method != "direct" && method != "reference")
+            throw std::invalid_argument("cascade_certificate: isolation method is family, direct or reference");
+        c::IsolationOptions iso;
+        iso.maxDepth = depth;
+        iso.tilesPerEnclosure = method == "family" ? std::max<std::size_t>(1, count(part, "tiles_per_enclosure", 8)) : 0;
+        iso.seedHalves = part.at("seed_halves").boolean(true);
+        iso.familyTolerance = part.at("family_tolerance").number(1.0);
+        auto key = part;   // the progress file belongs to these settings; where it is written does not matter
+        if (!key.isNull()) key.object().erase("progress");
+        cascade_log::TileLog log;
+        const auto progress = part.at("progress").string(request.at("progress").string());
+        if (!progress.empty())
+            log = cascade_log::TileLog(progress, json::Value::Object{{"map", request.at("map")}, {"gamma", pair(gamma)},
+                {"domain", request.at("domain")}, {"patches", request.at("patches")}, {"angular", request.at("angular")}, {"isolation", key}});
+        const auto rowsOf = [](const std::vector<c::IsolationTile>& pieces) {
+            json::Value::Array rows;
+            for (const auto& t : pieces)
+                rows.push_back(json::Value::Object{{"gamma", json::Value::Array{t.lo, t.hi}}, {"grid", double(t.grid)},
+                    {"kept_boxes", double(t.keptBoxes)}, {"boxes_from_the_edge", double(t.margin)}, {"proved", t.proved},
+                    {"integrations", double(t.enclosures)}, {"seconds", t.seconds}});
+            return json::Value(rows);
+        };
+        iso.skip = [&](std::size_t k) { return log.done(k); };
+        iso.finished = [&](std::size_t k, const std::vector<c::IsolationTile>& pieces) {
+            log.write(k, rowsOf(pieces));
+            bool proved = true; double seconds = 0;
+            for (const auto& t : pieces) { proved = proved && t.proved; seconds += t.seconds; }
+            std::cerr << "isolation tile " << k + 1 << "/" << tiles << (proved ? " proved" : " NOT proved") << " in " << seconds << " s\n";
+        };
+        if (method == "reference") {
+            const auto edge = [&](std::size_t k) { return k == tiles ? gamma.hi : gamma.lo + (gamma.hi - gamma.lo) * double(k) / double(tiles); };
+            for (std::size_t k = 0; k < tiles; ++k)
+                if (!iso.skip(k)) iso.finished(k, c::certifyIsolation(s.osc, domain, edge(k), edge(k + 1), s.graph, depth));
+        } else (void)c::certifyIsolationTiles(s.osc, domain, gamma.lo, gamma.hi, tiles, s.graph, iso);
         json::Value::Array rows;
         bool ok = true;
-        const auto edge = [&](std::size_t k) { return k == tiles ? gamma.hi : gamma.lo + (gamma.hi - gamma.lo) * double(k) / double(tiles); };
         for (std::size_t k = 0; k < tiles; ++k)
-            for (const auto& t : c::certifyIsolation(s.osc, domain, edge(k), edge(k + 1), s.graph, depth)) {
-                ok = ok && t.proved;
-                rows.push_back(json::Value::Object{{"gamma", json::Value::Array{t.lo, t.hi}}, {"grid", double(t.grid)},
-                    {"kept_boxes", double(t.keptBoxes)}, {"boxes_from_the_edge", double(t.margin)}, {"proved", t.proved}});
-            }
+            for (const auto& row : log.pieces(k).array()) { ok = ok && row.at("proved").boolean(); rows.push_back(row); }
         all = all && ok;
-        out["isolation"] = json::Value::Object{{"tiles", rows}, {"proved", ok}};
+        out["isolation"] = json::Value::Object{{"tiles", rows}, {"proved", ok}, {"method", method}};
     } else all = false;
     out["proved"] = all;
     out["statement"] = all ? "For every m >= 0 there is a gamma in the open range at which an orbit of least period q 2^m (q the orbit_period) in the domain has a multiplier equal to -1."
@@ -154,7 +197,7 @@ json::Value evaluateCascadeCertificateQuery(const json::Value& request) {
 
 json::Value evaluateUniversalAmplitudesQuery(const json::Value& request) {
     const auto r = c::universalAmplitudes(std::size_t(request.at("terms").number(double(c::kDefaultUniversalAmplitudeTerms))),
-                                          std::size_t(request.at("modes").number(4)));
+                                          std::size_t(request.at("modes").number(jobDefault("cascade-certificate.modes"))));
     json::Value::Array modes;
     for (std::size_t j = 0; j < r.eigenvalues.size(); ++j) {
         json::Value::Object ratios;
@@ -173,7 +216,7 @@ json::Value evaluateUniversalAmplitudesQuery(const json::Value& request) {
 // {"operation":"universal_jets","terms":24,"modes":2,"order":2}: Taylor coefficients H_E,n of the event surfaces in Koopman
 // coordinates of renormalization, and the complete set of universal constants gauge fixed on the flips.
 json::Value evaluateUniversalJetsQuery(const json::Value& request) {
-    const auto r = c::universalJets(count(request, "terms", 24), count(request, "modes", 2), int(request.at("order").number(2)));
+    const auto r = c::universalJets(count(request, "terms", 24), count(request, "modes", 2), int(request.at("order").number(jobDefault("cascade-certificate.order"))));
     json::Value::Array indices, eigenvalues, events;
     for (const auto& n : r.indices) { json::Value::Array a; for (int x : n) a.push_back(double(x)); indices.push_back(a); }
     for (const double l : r.eigenvalues) eigenvalues.push_back(l);
@@ -196,8 +239,8 @@ json::Value evaluateUniversalJetsQuery(const json::Value& request) {
 // core/CertifiedJets.hpp. Every number is an interval proved to contain the true value; "text" gives midpoint +- radius.
 // About 3 minutes at the defaults; stage 1 (fixed point and eigenvalues only) takes seconds.
 json::Value evaluateCertifiedJetsQuery(const json::Value& request) {
-    const auto r = c::certifiedJets(int(request.at("modes").number(1)), int(request.at("order").number(1)), int(request.at("terms_w").number(34)),
-                                    int(request.at("terms_u").number(14)), int(request.at("stage").number(3)));
+    const auto r = c::certifiedJets(int(request.at("modes").number(1)), int(request.at("order").number(1)), int(request.at("terms_w").number(jobDefault("cascade-certificate.terms_w"))),
+                                    int(request.at("terms_u").number(jobDefault("cascade-certificate.terms_u"))), int(request.at("stage").number(jobDefault("cascade-certificate.stage"))));
     const auto enc = [](const c::Enclosure& e) {
         return json::Value::Object{{"lo", e.lo}, {"hi", e.hi}, {"text", e.text}};
     };
@@ -213,10 +256,23 @@ json::Value evaluateCertifiedJetsQuery(const json::Value& request) {
         events.push_back(json::Value::Object{{"name", e.name}, {"position", enc(e.position)}, {"slope", enc(e.slope)}, {"jet", h},
                                              {"invariant", inv}, {"second_order", second}});
     }
+    // Hypothesis M (Misiurewicz 1981; Wang & Young 2001) at the merge and at full chaos, and the window's fold (H1D)
+    json::Value::Array mis, fold;
+    for (const auto& m : r.misiurewicz)
+        mis.push_back(json::Value::Object{{"event", m.name}, {"s", enc(m.scaleF)}, {"F_of_s", enc(m.innerMin)}, {"c2", enc(m.secondIterate)},
+                                          {"landing", enc(m.landing)}, {"multiplier", enc(m.multiplier)},
+                                          {"schwarzian_numerator_sup", m.schwarzianNumerator}, {"psi_prime_sup", m.psiPrimeMax},
+                                          {"holds", std::abs(m.scaleF.hi) < 1 && std::abs(m.scaleF.lo) < 1 && m.innerMin.lo > 0 &&
+                                                        (m.multiplier.lo > 1 || m.multiplier.hi < -1) && m.schwarzianNumerator < 0 &&
+                                                        m.psiPrimeMax < 0}});
+    const char* foldNames[] = {"u", "x", "f3_second", "g_low_end", "g_high_end", "e_far_end"};
+    json::Value::Object foldBoxes;
+    for (std::size_t i = 0; i < r.windowFold.size() && i < 6; ++i) foldBoxes[foldNames[i]] = enc(r.windowFold[i]);
     return json::Value::Object{{"schema", "dynsyslab.certified-jets/v1"}, {"alpha", enc(r.alpha)}, {"delta", enc(r.delta)},
                                {"eigenvalues", eigenvalues}, {"fixed_point_radius", r.fixedPointRadius},
                                {"largest_solve_z", r.largestSolveZ}, {"manifold_tail", r.manifoldTail}, {"indices", indices},
-                               {"events", events}, {"log", log},
+                               {"events", events}, {"log", log}, {"misiurewicz", mis},
+                               {"window_fold", json::Value::Object{{"holds", r.windowFoldHolds}, {"boxes", foldBoxes}}},
                                {"note", "computer-assisted proof in outward-rounded double-double interval arithmetic: each "
                                         "interval contains the true value; slope excludes 0 (transversality); an invariant "
                                         "marked 'not certified' had a denominator enclosure containing 0"}};
@@ -228,8 +284,8 @@ json::Value evaluateCertifiedJetsQuery(const json::Value& request) {
 json::Value evaluateClassManifoldQuery(const json::Value& request) {
     std::vector<double> at;
     if (!request.at("at").isNull()) for (const auto& u : request.at("at").array()) at.push_back(u.number());
-    const auto r = c::classManifold(int(request.at("degree").number(2)), int(request.at("tupling").number(2)), count(request, "terms", 30),
-                                    int(request.at("order").number(12)), request.at("range").number(1.2), at);
+    const auto r = c::classManifold(int(request.at("degree").number(jobDefault("cascade-certificate.degree"))), int(request.at("tupling").number(jobDefault("cascade-certificate.tupling"))), count(request, "terms", 30),
+                                    int(request.at("order").number(jobDefault("cascade-certificate.order_2"))), request.at("range").number(jobDefault("cascade-certificate.range")), at);
     json::Value::Array events, norms;
     for (const auto& e : r.events)
     {
@@ -250,7 +306,7 @@ json::Value evaluateClassManifoldQuery(const json::Value& request) {
 
 // {"operation":"renormalization_spectrum","degree":2,"tupling":2,"terms":36}
 json::Value evaluateRenormalizationSpectrumQuery(const json::Value& request) {
-    const auto r = c::renormalizationSpectrum(int(request.at("degree").number(2)), int(request.at("tupling").number(2)), count(request, "terms", 36));
+    const auto r = c::renormalizationSpectrum(int(request.at("degree").number(jobDefault("cascade-certificate.degree"))), int(request.at("tupling").number(jobDefault("cascade-certificate.tupling"))), count(request, "terms", 36));
     json::Value::Array values, g;
     for (const auto& v : r.values)
         values.push_back(json::Value::Object{{"value", v.value}, {"exponent", std::log(std::abs(v.value)) / std::log(r.delta)},

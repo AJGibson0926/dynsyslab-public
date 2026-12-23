@@ -1,0 +1,7 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "rayleigh-plesset-dimensional-baseline",
+  "default_preset": "air_water_20c",
+  "parameters": {"ambient_pressure_pa": 101325, "pressure_input_sign": 1},
+  "presets": [{"key": "air_water_20c", "description": "Air in water at 20 C"}]
+}

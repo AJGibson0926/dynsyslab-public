@@ -1,9 +1,12 @@
 #pragma once
 
 #include <dynsyslab/core/System.hpp>
+#include <dynsyslab/core/SystemSettings.hpp>
 
 #include <functional>
 #include <map>
+#include <memory>
+#include <mutex>
 
 namespace dynsyslab::core::detail {
 
@@ -35,8 +38,8 @@ public:
     std::vector<double> jacobian(double time, const double* state) const override;
     std::vector<double> inputMatrix(const double* state) const override;
     bool invalid(double time, const double* state) const override;
-    DynamicalKnowledge dynamicalKnowledge() const override { return dynamicalKnowledge_; }
-    std::vector<AnalyticSolutionFamily> analyticSolutions() const override { return analyticSolutions_; }
+    DynamicalKnowledge dynamicalKnowledge() const override { return knowledge().dynamical; }
+    std::vector<AnalyticSolutionFamily> analyticSolutions() const override { return knowledge().analytic; }
     std::vector<AnalyticExpression> driftExpressions() const override { return drift_; }
     std::vector<AnalyticExpression> inputExpressions() const override { return inputFields_; }
     std::vector<Observable> modelObservables() const override { return observables_; }
@@ -47,8 +50,15 @@ public:
         observableCoordinatePresets() const override { return coordinatePresets_; }
 
 private:
-    DynamicalKnowledge dynamicalKnowledge_;
-    std::vector<AnalyticSolutionFamily> analyticSolutions_;
+    // The built-in knowledge (catalogue facts, eigenfunctions, closed-form solutions) is built on first use, once per system
+    // and thread-safely: most systems (parameter searches, sweeps) never ask, and building it costs about 0.1 s.
+    struct Knowledge {
+        std::once_flag once;
+        DynamicalKnowledge dynamical;
+        std::vector<AnalyticSolutionFamily> analytic;
+    };
+    const Knowledge& knowledge() const;
+    std::shared_ptr<Knowledge> knowledge_ = std::make_shared<Knowledge>();
     SystemDescriptor descriptor_;
     SystemConfiguration configuration_;
     std::vector<double> initialState_;
@@ -65,14 +75,12 @@ private:
 
 double parameter(const SystemConfiguration& configuration, const char* name,
                  double fallback);
-double resolvedParameter(SystemConfiguration& configuration, const char* name,
-                         double fallback, const char* unit = nullptr);
-std::size_t integerParameter(const SystemConfiguration& configuration,
-                             const char* name, std::size_t fallback);
-std::size_t resolvedIntegerParameter(SystemConfiguration& configuration,
-                                     const char* name, std::size_t fallback);
-std::vector<double> selectedInitial(const SystemConfiguration& configuration,
-                                    std::vector<double> fallback);
+// The configuration's value of a parameter, or its default from the system's settings file (core/SystemSettings.hpp), which
+// the configuration then records with its unit.
+double resolvedParameter(SystemConfiguration& configuration, const char* name, const char* unit = nullptr);
+std::size_t resolvedIntegerParameter(SystemConfiguration& configuration, const char* name);
+// The configuration's initial state, or the default one of its preset or system.
+std::vector<double> selectedInitial(const SystemConfiguration& configuration);
 std::vector<double> finiteDifferenceJacobian(const ODESystem& system, double time,
                                              const double* state);
 bool genericInvalid(const double* state, std::size_t dimension, double bound = 1.0e8);
@@ -89,7 +97,5 @@ std::unique_ptr<ODESystem> makeMechanicalSystem(const SystemConfiguration& confi
 std::unique_ptr<ODESystem> makeBiologicalSystem(const SystemConfiguration& configuration);
 std::unique_ptr<ODESystem> makeBubbleSystem(const SystemConfiguration& configuration);
 
-// Fills each preset's driver, reference and processing metadata (PresetMetadata.cpp).
-void attachPresetMetadata(SystemDescriptor& descriptor);
 
 }  // namespace dynsyslab::core::detail

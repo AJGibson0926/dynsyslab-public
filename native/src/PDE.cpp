@@ -1,4 +1,5 @@
 #include <dynsyslab/core/PDE.hpp>
+#include <dynsyslab/core/SystemSettings.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -20,14 +21,13 @@ std::size_t checkedProduct(const std::vector<std::size_t>& shape) {
     return result;
 }
 
-double parameter(const SystemConfiguration& configuration,
-                 const char* name, double fallback) {
-    const auto found = configuration.parameters.find(name);
-    return found == configuration.parameters.end() ? fallback : found->second;
+// A parameter of a resolved configuration, which holds them all.
+double parameter(const SystemConfiguration& configuration, const char* name) {
+    return configuration.parameters.at(name);
 }
 
 std::size_t pointCount(const SystemConfiguration& configuration) {
-    const double value = parameter(configuration, "points", 64.0);
+    const double value = parameter(configuration, "points");
     if (!std::isfinite(value) || value < 3.0 || std::floor(value) != value
         || value > static_cast<double>((std::numeric_limits<std::size_t>::max)()))
         throw std::invalid_argument("heat-equation points must be an integer of at least 3");
@@ -35,7 +35,7 @@ std::size_t pointCount(const SystemConfiguration& configuration) {
 }
 
 int boundaryCode(const SystemConfiguration& configuration) {
-    const double value = parameter(configuration, "boundary_code", 0.0);
+    const double value = parameter(configuration, "boundary_code");
     if (!std::isfinite(value) || std::floor(value) != value || value < 0.0 || value > 2.0)
         throw std::invalid_argument(
             "heat-equation boundary_code must be 0 (periodic), 1 (zero flux), or 2 (zero value)");
@@ -176,8 +176,7 @@ PDEIntegrationResult integratePDE(
 
 SystemDescriptor heatEquationDescriptor(std::size_t points) {
     SystemDescriptor result{"heat_equation_1d", "1-D heat equation", points,
-        "dimensional", {}, {}, {{"periodic_diffusion", "Periodic diffusion"},
-        {"periodic_decay", "Periodic diffusion with linear decay"}}, "pde"};
+        "dimensional", {}, {}, systemSettings("heat_equation_1d").presets, "pde"};
     result.research = heatEquationKnowledge();
     result.analyticSolutions = heatEquationAnalyticSolutions;
     result.stateNames.reserve(points);
@@ -194,26 +193,20 @@ SystemConfiguration resolveHeatEquation(const SystemConfiguration& requested) {
         throw std::invalid_argument("unsupported native PDE system: " + requested.identifier);
     SystemConfiguration result = requested;
     result.identifier = "heat_equation_1d";
-    if (result.preset.empty()) result.preset = "periodic_diffusion";
-    std::map<std::string, double> defaults{{"points", 64.0}, {"length", 1.0},
-        {"diffusivity", 0.01}, {"decay_rate", 0.0}, {"amplitude", 1.0},
-        {"offset", 0.0}, {"wave_number", 1.0}, {"boundary_code", 0.0}};
-    if (result.preset == "periodic_decay") defaults["decay_rate"] = 0.1;
-    else if (result.preset != "periodic_diffusion")
-        throw std::invalid_argument("unknown heat-equation preset: " + result.preset);
-    for (const auto& item : result.parameters) defaults[item.first] = item.second;
-    result.parameters = std::move(defaults);
+    result.preset = settledPreset(result);
+    for (const auto& item : systemSettings(result.identifier).defaults.parameters)
+        if (!result.parameters.count(item.first)) result.parameters[item.first] = defaultParameter(result, item.first);
     result.parameterUnits = {{"points", "grid points"}, {"length", "m"},
         {"diffusivity", "m^2/s"}, {"decay_rate", "1/s"},
         {"amplitude", "field units"}, {"offset", "field units"},
         {"wave_number", "dimensionless"}, {"boundary_code", "enum"}};
     result.equationsVersion = "dynsyslab.heat_equation_1d/1";
-    const double length = parameter(result, "length", 1.0);
-    const double diffusivity = parameter(result, "diffusivity", 0.01);
-    const double decay = parameter(result, "decay_rate", 0.0);
-    const double wave = parameter(result, "wave_number", 1.0);
-    const double amplitude = parameter(result, "amplitude", 1.0);
-    const double offset = parameter(result, "offset", 0.0);
+    const double length = parameter(result, "length");
+    const double diffusivity = parameter(result, "diffusivity");
+    const double decay = parameter(result, "decay_rate");
+    const double wave = parameter(result, "wave_number");
+    const double amplitude = parameter(result, "amplitude");
+    const double offset = parameter(result, "offset");
     if (!std::isfinite(length) || length <= 0.0 || !std::isfinite(diffusivity)
         || diffusivity < 0.0 || !std::isfinite(decay) || decay < 0.0
         || !std::isfinite(wave) || std::floor(wave) != wave || wave < 0.0
@@ -227,7 +220,7 @@ SystemConfiguration resolveHeatEquation(const SystemConfiguration& requested) {
 StructuredMesh heatEquationMesh(const SystemConfiguration& configuration) {
     const auto resolved = resolveHeatEquation(configuration);
     const std::size_t points = pointCount(resolved);
-    const double length = parameter(resolved, "length", 1.0);
+    const double length = parameter(resolved, "length");
     const int boundary = boundaryCode(resolved);
     const PDEBoundary mode = boundary == 0 ? PDEBoundary::periodic
         : (boundary == 1 ? PDEBoundary::edge : PDEBoundary::zeroValue);
@@ -247,10 +240,10 @@ std::vector<double> heatEquationCoordinates(const SystemConfiguration& configura
 std::vector<double> heatEquationInitialField(const SystemConfiguration& configuration) {
     const auto resolved = resolveHeatEquation(configuration);
     const auto coordinates = heatEquationCoordinates(resolved);
-    const double length = parameter(resolved, "length", 1.0);
-    const double amplitude = parameter(resolved, "amplitude", 1.0);
-    const double offset = parameter(resolved, "offset", 0.0);
-    const double wave = parameter(resolved, "wave_number", 1.0);
+    const double length = parameter(resolved, "length");
+    const double amplitude = parameter(resolved, "amplitude");
+    const double offset = parameter(resolved, "offset");
+    const double wave = parameter(resolved, "wave_number");
     std::vector<double> result(coordinates.size());
     for (std::size_t index = 0; index < result.size(); ++index)
         result[index] = offset + amplitude * std::sin(2.0 * kPi * wave * coordinates[index] / length);
@@ -260,8 +253,8 @@ std::vector<double> heatEquationInitialField(const SystemConfiguration& configur
 
 PDERightHandSide heatEquationRightHandSide(const SystemConfiguration& configuration) {
     const auto resolved = resolveHeatEquation(configuration);
-    const double diffusivity = parameter(resolved, "diffusivity", 0.01);
-    const double decay = parameter(resolved, "decay_rate", 0.0);
+    const double diffusivity = parameter(resolved, "diffusivity");
+    const double decay = parameter(resolved, "decay_rate");
     const int boundary = boundaryCode(resolved);
     return [diffusivity, decay, boundary](double, const StructuredMesh& mesh,
         const double* field, std::size_t count, double* derivative) {
@@ -285,8 +278,8 @@ PDERightHandSide heatEquationRightHandSide(const SystemConfiguration& configurat
 
 double heatEquationStableStep(const SystemConfiguration& configuration) {
     const auto resolved = resolveHeatEquation(configuration);
-    const double diffusivity = parameter(resolved, "diffusivity", 0.01);
-    const double decay = parameter(resolved, "decay_rate", 0.0);
+    const double diffusivity = parameter(resolved, "diffusivity");
+    const double decay = parameter(resolved, "decay_rate");
     const double spacing = heatEquationMesh(resolved).spacing[0];
     const double fastestRate = 4.0 * diffusivity / (spacing * spacing) + decay;
     return fastestRate == 0.0

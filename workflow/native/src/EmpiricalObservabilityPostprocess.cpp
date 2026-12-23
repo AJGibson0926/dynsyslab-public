@@ -4,6 +4,7 @@
 // The empirical Gramian: Lall, Marsden & Glavaski, Int. J. Robust Nonlinear Control 12 (2002) 519-535;
 // its local (perturbation) form: Krener & Ide, Proc. 48th IEEE CDC (2009) 6401-6406.
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/EmpiricalObservability.hpp>
 
@@ -71,11 +72,11 @@ std::filesystem::path runEmpiricalObservability(const std::filesystem::path& sou
     EmpiricalObservabilityOptions o;
     o.horizon = s.at("horizon").number(1.0);
     const double start = s.at("start").number(t.front()), stop = s.at("stop").number(t.back() - o.horizon);
-    const std::size_t points = static_cast<std::size_t>(s.at("points").number(41));
-    o.samples = static_cast<std::size_t>(s.at("samples").number(201));
-    o.substeps = static_cast<std::size_t>(s.at("substeps").number(20));
+    const std::size_t points = static_cast<std::size_t>(s.at("points").number(jobDefault("empirical-observability-postprocess.points")));
+    o.samples = static_cast<std::size_t>(s.at("samples").number(jobDefault("empirical-observability-postprocess.samples")));
+    o.substeps = static_cast<std::size_t>(s.at("substeps").number(jobDefault("empirical-observability-postprocess.substeps")));
     o.input = recordedInput(archive, source);
-    const double V = s.at("noise_intensity").number(1e-4);
+    const double V = s.at("noise_intensity").number(jobDefault("empirical-observability-postprocess.noise_intensity"));
     if (points < 1 || !(stop > start) || !(o.horizon > 0) || !(V > 0))
         throw std::invalid_argument("empirical_observability needs points >= 1, stop > start, horizon > 0, noise_intensity > 0");
     if (stop + o.horizon > t.back() + 1e-12) throw std::invalid_argument("stop + horizon must lie inside the recorded run");
@@ -93,7 +94,7 @@ std::filesystem::path runEmpiricalObservability(const std::filesystem::path& sou
         for (auto& v : scale) v = std::max(std::sqrt(v / double(std::max<std::size_t>(count, 1))), 1e-6);
     }
     if (scale.size() != n) throw std::invalid_argument("state_scale needs one value per state");
-    const double relative = s.at("relative_perturbation").number(1e-5);
+    const double relative = s.at("relative_perturbation").number(jobDefault("empirical-observability-postprocess.relative_perturbation"));
     o.perturbation.clear();
     for (double v : scale) o.perturbation.push_back(relative * v);
 

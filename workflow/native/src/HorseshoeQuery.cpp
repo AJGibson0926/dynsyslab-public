@@ -11,7 +11,14 @@
 //  "search":{"max_iterate":6,"samples":3000,"margin":0.08,"target_grid":40,"width_factor":2,"min_half_width":1e-5,
 //            "manifold_spacing":0.002,"max_arc_length":40,"settle":500},
 //  "covering":{"initial_pieces":4,"max_pieces":20000,"min_piece_fraction":1e-6},
-//  "tiling":{"gamma":[lo,hi,n],"beta":[lo,hi,n],"max_depth":2,"threads":1}, "diagnostics":false}
+//  "tiling":{"gamma":[lo,hi,n],"beta":[lo,hi,n],"max_depth":2,"threads":1}, "diagnostics":false,
+//  "crossed_form":{"grid_u":16,"grid_s":2,"max_depth":9,"max_pieces":40000,"split_s":false,
+//                 "fail_fast":true,"worst_first":true,"stop_on_failure":false} (default on; false skips it),
+//  "progress":{"file":"run.progress.jsonl","min_interval_s":5,"budget_s":0,"budget_pieces":0} (optional heartbeat and budget; see
+//                 core/Progress.hpp: a spent budget ends the run with an unproved partial result and "budget_exhausted": true)}
+// Every proved horseshoe also gets its crossed-form (Conley-Moser cone) constants (core/CrossedForm.hpp): per relation the
+// Lipschitz bounds of u = P(u', s) and s' = Q(u', s) in h-set coordinates, and lambda, the hypotheses of the Lean theorem
+// DynLib.CrossedForm.full_shift ("crossed_form" in each cell's certificate).
 // The pendulum is theta'' + beta theta' + a sin theta = kappa gamma cos(omega t + phase), with base map f = P^period (P: the
 // period map over 2 pi / omega). The search runs on the double-precision DOP853 period map at the box's centre; the proof runs
 // on the validated period map (core/ValidatedOscillator.hpp) for every (gamma, beta) in the box, and its entropy bound is per
@@ -19,8 +26,10 @@
 // proved is split into four, down to max_depth, each sub-cell first with its parent's h-sets and then with a fresh search.
 // Returns dynsyslab.horseshoe/v1.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
+#include <dynsyslab/core/CrossedForm.hpp>
 #include <dynsyslab/core/HorseshoeSearch.hpp>
 
 #include <algorithm>
@@ -60,6 +69,8 @@ struct Setup {
     double angle{};                        // 2 pi for the pendulum
     c::HorseshoeSearchOptions search;
     c::CoveringOptions covering;
+    bool crossed{true};                    // crossed-form constants of every proved horseshoe (core/CrossedForm.hpp)
+    c::CrossedFormOptions crossedOptions;
 };
 
 struct Box { Interval p, q; };   // (gamma, beta) or (a, b)
@@ -90,6 +101,41 @@ c::ValidatedSetMap setMap(const Setup& s, const Box& b, std::size_t iterate) {
     return c::oscillatorSetMap(o, iterate * s.period);
 }
 
+c::ValidatedJacobianMap jacobianMap(const Setup& s, const Box& b, std::size_t iterate) {
+    if (!s.pendulum) return c::henonJacobianMap(b.p, b.q, iterate);
+    c::DrivenSineOscillator o = s.osc;
+    o.amplitude = b.p;
+    o.beta = b.q;
+    return c::oscillatorJacobianMap(o, iterate * s.period);
+}
+
+// The crossed-form constants as the hypotheses of DynLib.CrossedForm.Crossed and full_shift
+// (research/koopman-renormalization/lean/DynLib/CrossedForm.lean).
+json::Value crossedJson(const c::CrossedFormCertificate& x) {
+    json::Value::Array edges;
+    for (const auto& e : x.edges)
+        edges.push_back(json::Value::Object{{"from", double(e.from)}, {"to", double(e.to)}, {"winding", double(e.winding)},
+                                            {"lip_P", e.lipP}, {"lip_Q", e.lipQ}, {"sign_A", double(e.signA)},
+                                            {"min_abs_A", std::isfinite(e.minAbsA) ? json::Value(e.minAbsA) : json::Value()},
+                                            {"pieces", double(e.pieces)}, {"proved", e.proved}, {"failure", e.failure}});
+    json::Value::Array alphabet, transition;
+    for (const auto a : x.fullShift) alphabet.emplace_back(double(a));
+    for (const int t : x.transition) transition.emplace_back(double(t));
+    return json::Value::Object{
+        {"proved", x.proved}, {"all_edges", x.allEdges}, {"lambda", x.lambda}, {"D", 2.0}, {"edges", edges},
+        {"full_shift_symbols", alphabet}, {"transition", transition},
+        {"spectral_radius", json::Value::Array{x.spectral.lower, x.spectral.upper}}, {"enclosures", double(x.enclosures)},
+        {"probes", double(x.probes)}, {"not_attempted", double(x.notAttempted)}, {"budget_exhausted", x.budgetExhausted},
+        {"coordinates", "h-set coordinates (u, s) in [-1,1]^2, max metric; u = P(u', s), s' = Q(u', s)"},
+        {"lean", json::Value::Object{
+            {"structure", "DynLib.CrossedForm.Crossed with sigma = full_shift_symbols, X = Y = [-1,1]"},
+            {"lam", x.lambda}, {"hlam0", "0 <= lam"}, {"hlam1", x.proved ? "lam < 1 (certified)" : "not certified"},
+            {"hP", "dist (P a b x y) (P a b x' y') <= lam * max (dist x x') (dist y y'): lip_P <= lam per edge"},
+            {"hQ", "dist (Q a b x y) (Q a b x' y') <= lam * max (dist x x') (dist y y'): lip_Q <= lam per edge"},
+            {"D", "2 (diameter of [-1,1])"},
+            {"hF", "full_shift: from the covering relations (degree +-1, caps missed) and sign_A constant per edge"}}}};
+}
+
 json::Value setsJson(const std::vector<c::HSet>& sets) {
     json::Value::Array out;
     for (const auto& h : sets)
@@ -105,6 +151,8 @@ struct Attempt {
     std::vector<int> windings;
     std::size_t iterate{};
     c::HorseshoeCertificate cert;
+    bool crossedRun{};
+    c::CrossedFormCertificate crossed;
     double seconds{};
 };
 
@@ -121,6 +169,10 @@ Attempt prove(const Setup& s, const Box& b, const std::vector<c::HSet>& sets, co
         for (std::size_t j = 0; j < m; ++j) r.candidates.push_back({i, j, windings.empty() ? 0 : windings[i * m + j]});
     a.cert = c::certifyHorseshoe(setMap(s, b, k), r);
     a.proved = a.cert.disjoint && a.cert.entropyLowerBound > 0;
+    if (a.proved && s.crossed) {
+        a.crossedRun = true;
+        a.crossed = c::certifyCrossedForm(jacobianMap(s, b, k), sets, a.cert.edges, s.angle, s.crossedOptions);
+    }
     return a;
 }
 
@@ -166,6 +218,7 @@ json::Value attemptJson(const Attempt& a, const Box& b, bool pendulum, bool diag
                                            {"spectral_radius", pair(a.cert.spectral.lower, a.cert.spectral.upper)},
                                            {"entropy_lower_bound", a.cert.entropyLowerBound},
                                            {"enclosures", double(a.cert.enclosures)}, {"failures", failures}};
+    if (a.crossedRun) o["crossed_form"] = crossedJson(a.crossed);
     return o;
 }
 
@@ -184,14 +237,14 @@ json::Value evaluateHorseshoeQuery(const json::Value& request) {
     s.pendulum = kind == "pendulum";
     Box box;
     if (s.pendulum) {
-        s.osc.a = map.at("a").number(2.25);
-        s.osc.kappa = map.at("kappa").number(2.25);
+        s.osc.a = map.at("a").number(jobDefault("horseshoe.a"));
+        s.osc.kappa = map.at("kappa").number(jobDefault("horseshoe.kappa"));
         s.osc.omega = map.at("omega").number(1.0);
         s.osc.phase = map.at("phase").number(0.0);
-        s.osc.stepsPerPeriod = std::size_t(map.at("validated_steps_per_period").number(64));
-        s.osc.order = std::size_t(map.at("taylor_order").number(18));
+        s.osc.stepsPerPeriod = std::size_t(map.at("validated_steps_per_period").number(jobDefault("horseshoe.validated_steps_per_period")));
+        s.osc.order = std::size_t(map.at("taylor_order").number(jobDefault("horseshoe.taylor_order")));
         s.period = std::size_t(map.at("period").number(1));
-        s.steps = std::size_t(map.at("steps_per_period").number(256));
+        s.steps = std::size_t(map.at("steps_per_period").number(jobDefault("horseshoe.steps_per_period")));
         s.angle = kTwoPi;
         box = {intervalOf(map.at("gamma")), intervalOf(map.at("beta"))};
         if (s.period < 1 || s.period > 64) throw std::invalid_argument("horseshoe: map.period must lie in 1..64");
@@ -216,6 +269,18 @@ json::Value evaluateHorseshoeQuery(const json::Value& request) {
     s.covering.maxPieces = std::size_t(co.at("max_pieces").number(double(s.covering.maxPieces)));
     s.covering.minPieceFraction = co.at("min_piece_fraction").number(s.covering.minPieceFraction);
     const bool diagnostics = request.at("diagnostics").boolean(false);
+    if (std::holds_alternative<bool>(request.at("crossed_form").storage())) s.crossed = request.at("crossed_form").boolean(true);
+    if (std::holds_alternative<json::Value::Object>(request.at("crossed_form").storage())) {
+        const auto& x = request.at("crossed_form");
+        s.crossedOptions.gridU = std::size_t(x.at("grid_u").number(double(s.crossedOptions.gridU)));
+        s.crossedOptions.gridS = std::size_t(x.at("grid_s").number(double(s.crossedOptions.gridS)));
+        s.crossedOptions.splitS = x.at("split_s").boolean(false);
+        s.crossedOptions.maxDepth = std::size_t(x.at("max_depth").number(double(s.crossedOptions.maxDepth)));
+        s.crossedOptions.maxPieces = std::size_t(x.at("max_pieces").number(double(s.crossedOptions.maxPieces)));
+        s.crossedOptions.failFast = x.at("fail_fast").boolean(true);
+        s.crossedOptions.worstFirst = x.at("worst_first").boolean(true);
+        s.crossedOptions.stopOnFailure = x.at("stop_on_failure").boolean(false);
+    }
 
     json::Value::Object out{{"schema", "dynsyslab.horseshoe/v1"},
                             {"map", map},

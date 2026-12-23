@@ -1,8 +1,11 @@
 #include "WorkflowSupport.hpp"
+#include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/core/OutputPath.hpp>
 
 #include <chrono>
 #include <cctype>
+#include <cstdint>
+#include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <iomanip>
@@ -50,7 +53,17 @@ std::string safeName(std::string value, const std::string& fallback) {
     for (char& item : value)
         if (!std::isalnum(static_cast<unsigned char>(item))
             && item != '-' && item != '_') item = '-';
-    return value.empty() ? fallback : value;
+    return value.empty() ? fallback : shortenedName(std::move(value), 64);
+}
+
+std::string shortenedName(std::string value, std::size_t limit) {
+    if (value.size() <= limit) return value;
+    std::uint64_t hash = 1469598103934665603ull;   // FNV-1a of the whole name
+    for (unsigned char c : value) { hash ^= c; hash *= 1099511628211ull; }
+    char digest[17];
+    std::snprintf(digest, sizeof digest, "%016llx", static_cast<unsigned long long>(hash));
+    const std::size_t head = limit / 2, tail = limit - head - 16;
+    return value.substr(0, head) + "~" + std::string(digest, 12) + "~" + value.substr(value.size() - tail);
 }
 
 namespace {
@@ -78,7 +91,6 @@ void atomicProgress(const std::filesystem::path& path, double fraction,
                     std::size_t complete, std::size_t planned,
                     const std::string& message) {
     if (path.empty()) return;
-    (void)dynsyslab::core::prepareOutputFile(path, "progress file");
     // Elapsed time since this file's first report (a report at zero restarts the clock);
     // the remaining time extrapolates the mean rate so far, -1 until there is progress.
     double elapsed = 0.0;
@@ -94,8 +106,7 @@ void atomicProgress(const std::filesystem::path& path, double fraction,
     }
     const double remaining = fraction > 0.0 && fraction < 1.0
         ? elapsed * (1.0 - fraction) / fraction : fraction >= 1.0 ? 0.0 : -1.0;
-    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
-    std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+    std::ostringstream out;
     out << "{\"schema\":\"dynsyslab.compute-progress/v1\",\"determinate\":true,"
         << "\"percent\":" << fraction * 100.0
         << ",\"heartbeat_utc\":\"" << utcNow() << "\",\"elapsed_seconds\":" << elapsed
@@ -105,14 +116,7 @@ void atomicProgress(const std::filesystem::path& path, double fraction,
         << complete << ",\"planned_trajectories\":" << planned
         << ",\"state\":\"" << (fraction >= 1.0 ? "complete" : "running")
         << "\",\"message\":\"" << jsonEscape(message) << "\"}";
-    out.close();
-#ifdef _WIN32
-    if (!MoveFileExW(temporary.c_str(), path.c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("unable to publish workflow progress");
-#else
-    std::filesystem::rename(temporary, path);
-#endif
+    publishTextFile(path, out.str(), "progress file");
 }
 
 std::string isoUtcNow() { return utcNow(); }
@@ -131,7 +135,7 @@ std::string uniqueToken() {
 bool atomicTextFile(const std::filesystem::path& path, const std::string& text, int attempts) {
     std::error_code ignored;
     std::filesystem::create_directories(path.parent_path(), ignored);
-    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
+    const auto target = core::extendedLengthPath(path), temporary = core::extendedLengthPath(path.parent_path() / (path.filename().wstring() + L".partial"));
     { std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
       if (!out) return false;
       out << text; }
@@ -139,17 +143,22 @@ bool atomicTextFile(const std::filesystem::path& path, const std::string& text, 
     // the moment of its read; retry briefly rather than fail.
     for (int attempt = 0; attempt < std::max(1, attempts); ++attempt) {
 #ifdef _WIN32
-        if (MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        if (MoveFileExW(temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             return true;
 #else
         std::error_code error;
-        std::filesystem::rename(temporary, path, error);
+        std::filesystem::rename(temporary, target, error);
         if (!error) return true;
 #endif
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
     std::filesystem::remove(temporary, ignored);
     return false;
+}
+
+void publishTextFile(const std::filesystem::path& path, const std::string& text, const char* what) {
+    (void)core::prepareOutputFile(path, what);
+    if (!atomicTextFile(path, text)) throw std::runtime_error(std::string("unable to write the ") + what + ": " + path.u8string());
 }
 
 }  // namespace dynsyslab::workflow::detail

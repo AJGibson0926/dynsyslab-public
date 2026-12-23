@@ -1,0 +1,78 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "solve",
+ "label": "pendulum-massive-beta000",
+ "description": "Driven pendulum theta'' + 0 theta' (undamped) + 2.25 sin(theta) = 2.25 gamma cos(t) (Taylor, Classical Mechanics, 2005, sec. 12.5-12.7; zero damping: the Hamiltonian-forced limit, no attractors), gamma 0.5 to 1.7 in 24001 steps (5e-5), two starts (theta=-pi/2 and +pi/2, theta'=0), each point independent (500 transient periods, 1024 retained). Lyapunov/Floquet labels are queued automatically by sweep submit.",
+ "system": {
+  "name": "nonlinear_pendulum",
+  "parameters": {
+   "length_m": 1.0,
+   "mass_kg": 1.0,
+   "gravity_m_s2": 2.25,
+   "damping_n_m_s": 0.0
+  },
+  "driver": {
+   "amplitude": 2.385,
+   "frequency_hz": 0.15915494309189535,
+   "phase_rad": 0.0
+  }
+ },
+ "time": {
+  "start": 0.0,
+  "transient_cycles": 500,
+  "retained_cycles": 1024,
+  "samples_per_cycle": 64,
+  "coordinate_system": "dimensional"
+ },
+ "initial_conditions": {
+  "mode": "explicit",
+  "count": 2,
+  "values": [
+   [
+    -1.5708,
+    0
+   ],
+   [
+    1.5708,
+    0
+   ]
+  ]
+ },
+ "controller": {
+  "kind": "none"
+ },
+ "solver": {
+  "method": "dop853",
+  "rtol": 1e-10,
+  "atol": 1e-12,
+  "max_internal_steps": 1000000000
+ },
+ "campaign": {
+  "enabled": true,
+  "kind": "bifurcation_sweep",
+  "systems_per_job": 20,
+  "axes": [
+   {
+    "path": "system.driver.amplitude",
+    "label": "gamma",
+    "scale": 2.25,
+    "start": 0.5,
+    "stop": 1.7,
+    "points": 24001
+   }
+  ],
+  "sweep": {
+   "sampling": "stroboscopic",
+   "value_component": 0,
+   "wrap_period": 6.283185307179586,
+   "value_label": "theta (wrapped)",
+   "continuation": false,
+   "cycles_per_block": 256,
+   "status_interval_seconds": 5
+  }
+ },
+ "queue": {
+  "retry_limit": 2,
+  "priority": 0
+ }
+}

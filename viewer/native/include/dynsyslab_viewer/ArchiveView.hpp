@@ -21,6 +21,8 @@ void setLocalArchivesOnly(bool value);
 void useArchiveViewFile(const std::filesystem::path& file);
 // Changes with the setting and with the list of places: a window that sees another number reads its catalogue again.
 unsigned archiveViewGeneration();
+// Programs with a window: never wait for the colours of a large sweep (src/SweepColourRefresh.hpp).
+void setSweepColoursInBackground(bool on);
 
 constexpr int kLocalOnlyId = 5930, kAddStorageId = 5931;
 

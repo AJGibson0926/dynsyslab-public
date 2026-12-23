@@ -87,10 +87,15 @@ OrbitCycles orbitCycles(const double* x, std::size_t count, std::size_t dimensio
                 distance[a * count + b] = distance[b * count + a] = std::sqrt(s);
             }
         bands = 1;
+        // The nearest two samples at each lag: samples of different classes mod k are those whose lag k does not divide.
+        std::vector<double> nearest(count, std::numeric_limits<double>::infinity());
+        for (std::size_t a = 0; a < count; ++a)
+            for (std::size_t b = a + 1; b < count; ++b) nearest[b - a] = std::min(nearest[b - a], distance[a * count + b]);
         const std::size_t largest = std::min(options.maxBands, count / std::max<std::size_t>(1, options.minPerBand));
         for (std::size_t k = 2; k <= largest; ++k) {
             double within = 0, between = std::numeric_limits<double>::infinity();
-            for (std::size_t j = 0; j < k; ++j) {
+            for (std::size_t lag = 1; lag < count; ++lag) if (lag % k) between = std::min(between, nearest[lag]);
+            for (std::size_t j = 0; j < k && within < between; ++j) {
                 // Prim's algorithm on the class's samples j, j + k, ...
                 std::vector<std::size_t> members;
                 for (std::size_t n = j; n < count; n += k) members.push_back(n);
@@ -107,9 +112,6 @@ OrbitCycles orbitCycles(const double* x, std::size_t count, std::size_t dimensio
                         if (!done[i]) best[i] = std::min(best[i], distance[members[next] * count + members[i]]);
                 }
             }
-            for (std::size_t a = 0; a < count; ++a)
-                for (std::size_t b = a + 1; b < count; ++b)
-                    if ((b - a) % k) between = std::min(between, distance[a * count + b]);
             if (between > within) bands = k;
         }
     }

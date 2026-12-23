@@ -26,6 +26,26 @@
 #include <utility>
 
 namespace dynsyslab::workflow {
+
+std::string detail::workerTargets(const json::Value& names) {
+    std::string result;
+    const auto& targets = names.array();
+    for (const auto& value : targets) {
+        auto host = value.string();
+        if (host.empty() || host.size() > 255
+            || host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos)
+            throw std::invalid_argument("queue.worker_targets must contain 'local', 'all' or worker host names");
+        for (auto& ch : host) if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
+        if (host == "all") {
+            if (targets.size() != 1) throw std::invalid_argument("'all' must be the only worker target");
+            break;
+        }
+        if (!result.empty()) result += ',';
+        result += host;
+    }
+    return result;
+}
+
 namespace {
 
 using dynsyslab::core::JobStatus;
@@ -99,20 +119,7 @@ dynsyslab::core::JobSubmission baseSubmission(const json::Value& job,
     result.priority = static_cast<int>(priority);
     result.retryBackoffSeconds = queue.at("retry_backoff_seconds").number(0.0);
     if (result.retryBackoffSeconds < 0.0) throw std::invalid_argument("queue.retry_backoff_seconds must be nonnegative");
-    const auto& targets = queue.at("worker_targets").array();
-    for (const auto& value : targets) {
-        auto host = value.string();
-        if (host.empty() || host.size() > 255
-            || host.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos)
-            throw std::invalid_argument("queue.worker_targets must contain 'local', 'all' or worker host names");
-        for (auto& ch : host) if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
-        if (host == "all") {
-            if (targets.size() != 1) throw std::invalid_argument("'all' must be the only worker target");
-            break;
-        }
-        if (!result.workerTargets.empty()) result.workerTargets += ',';
-        result.workerTargets += host;
-    }
+    result.workerTargets = detail::workerTargets(queue.at("worker_targets"));
     if (queue.at("spec_claim").boolean(true)) {  // the same job, program and input files
         result.specKey = jobSpecKey(job) + "|" + dynsyslab::core::sha256Text(
             detail::pipelineFingerprint() + detail::inputFilesState(job)).substr(0, 16);

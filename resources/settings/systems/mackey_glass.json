@@ -1,0 +1,13 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "mackey_glass",
+  "default_preset": "classic_chaos",
+  "parameters": {"beta": 0.2, "delay": 17, "exponent": 10, "gamma": 0.1, "history_value": 1.2},
+  "presets": [
+    {
+      "key": "classic_chaos",
+      "description": "Classic chaotic delay dynamics",
+      "parameters": {"beta": 0.2, "delay": 17, "exponent": 10, "gamma": 0.1, "history_value": 1.2}
+    }
+  ]
+}

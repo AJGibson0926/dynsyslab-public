@@ -181,6 +181,7 @@ wrapper or adaptation. Do not infer permission to copy legacy behavior.
 
 ## Where to go next
 
+- [Index of all documents](INDEX.md)
 - [Solver and Post-processor guide](SOLVER_POSTPROCESSOR.md)
 - [Job queue and campaigns, with a runbook](architecture/JOB_QUEUE.md)
 - [Scheduler runbook: submit, serve, watch, pause, resume and recover sweeps](architecture/SCHEDULER.md)

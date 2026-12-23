@@ -13,8 +13,17 @@ std::vector<double> roundTicks(double low, double high, double target) {
     std::vector<double> ticks;
     for (double tick = std::ceil(low / step - 1e-9) * step; tick <= high + 1e-9 * span; tick += step)
         ticks.push_back(std::abs(tick) < 1e-9 * span ? 0.0 : tick);
+    // An axis that ends at -pi or pi is an angle's (StateDomain.hpp): a tick there, and no round value whose label would touch it.
+    const auto end = [&](double at) {
+        ticks.erase(std::remove_if(ticks.begin(), ticks.end(), [&](double tick) { return std::abs(tick - at) < 0.35 * step; }), ticks.end());
+        ticks.insert(at < 0 ? ticks.begin() : ticks.end(), at);
+    };
+    if (piEnd(low) < 0) end(low);
+    if (piEnd(high) > 0) end(high);
     return ticks;
 }
+
+int piEnd(double value) { return std::abs(std::abs(value) - 3.14159265358979323846) < 1e-9 ? (value < 0 ? -1 : 1) : 0; }
 
 // A label needs about 80 pixels across and 44 up (figureCard's grid).
 std::vector<double> plotGridValues(double low, double high, double pixels, double textScale, bool vertical) {

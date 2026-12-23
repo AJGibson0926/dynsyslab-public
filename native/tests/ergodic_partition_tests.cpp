@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <iostream>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -147,6 +148,44 @@ void testCoexistingAttractors() {
     require(ergodicComponents(pointers, d, settings).component.back() == -1, "an unconverged orbit gets no component");
 }
 
+// The sorted, early-stopping grouping gives the components of the definition: single linkage over every pair.
+void testAgainstAllPairs() {
+    const auto d = ergodicDictionary(2, 0);
+    const ErgodicSettings settings;
+    std::mt19937_64 random(5);
+    std::uniform_real_distribution<double> uniform(-1, 1);
+    std::vector<ErgodicAverages> orbits(400);
+    for (std::size_t i = 0; i < orbits.size(); ++i) {
+        auto& orbit = orbits[i];
+        orbit.samples = 64;
+        orbit.error = i % 9 ? 0.012 * std::abs(uniform(random)) : 0.2;           // some have not converged
+        const double group = double(i % 7) * 0.25;
+        for (std::size_t w = 0; w < d.waves.size(); ++w)
+            orbit.coefficients.push_back({group * std::cos(double(w)) + 0.02 * uniform(random), group * std::sin(double(w)) + 0.02 * uniform(random)});
+    }
+    std::vector<const ErgodicAverages*> pointers;
+    for (const auto& orbit : orbits) pointers.push_back(&orbit);
+    std::vector<std::size_t> group(orbits.size());
+    for (std::size_t i = 0; i < group.size(); ++i) group[i] = i;
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (std::size_t i = 0; i < orbits.size(); ++i) for (std::size_t j = 0; j < orbits.size(); ++j) {
+            if (group[i] <= group[j] || !orbits[i].converged(settings) || !orbits[j].converged(settings)) continue;
+            if (ergodicDistance(orbits[i], orbits[j], d) > std::max(settings.joinFloor, settings.joinFactor * (orbits[i].error + orbits[j].error))) continue;
+            group[i] = group[j];
+            changed = true;
+        }
+    }
+    const auto split = ergodicComponents(pointers, d, settings);
+    require(split.size.size() > 1 && split.size.size() < 300, "several components of several orbits");
+    for (std::size_t i = 0; i < orbits.size(); ++i) {
+        require((split.component[i] < 0) == !orbits[i].converged(settings), "only converged orbits have a component");
+        for (std::size_t j = 0; j < i; ++j)
+            if (split.component[i] >= 0 && split.component[j] >= 0)
+                require((split.component[i] == split.component[j]) == (group[i] == group[j]), "the components of all pairs");
+    }
+}
+
 void testChaosConvergence() {
     const auto d = ergodicDictionary(2, 0);
     const ErgodicBox box{{0, 0}, {2 * kPi, 2 * kPi}};
@@ -200,6 +239,7 @@ int main() {
         testStandardMapTori();
         testPendulum();
         testCoexistingAttractors();
+        testAgainstAllPairs();
         testChaosConvergence();
         testSweepColoursAndSidecar();
     } catch (const std::exception& error) {

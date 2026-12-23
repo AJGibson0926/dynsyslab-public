@@ -19,6 +19,7 @@
 //   "run_values": {"NAME": [one per run]}         stored as array NAME (an abscissa for plots).
 // Arrays: one matrix per metric (runs x windows), run_end_time, run_completed, selected_index
 // (-1 when nothing qualifies). metadata names the selected source.
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
 #include "ControlScoreEstimation.hpp"
 
@@ -267,7 +268,7 @@ std::filesystem::path runControlScore(const std::vector<std::filesystem::path>& 
     meta["windows"] = json::Value(std::move(windowNames));
     record.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::report);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(record, dynsyslab::core::object_kind::report, "control-score", {});
     c::writeNpzAtomicNew(path, record);

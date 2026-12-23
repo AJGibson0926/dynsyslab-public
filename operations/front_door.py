@@ -178,6 +178,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _launch(_native_executable("DynSysLabViewer.exe"), selected)
     else:
         from quality.architecture import main as audit_main
+        if hasattr(sys.stdout, "reconfigure"):      # the report has characters a Windows console's code page lacks
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         options = ["--format", args.format]
         if args.strict:
             options.append("--strict")

@@ -2,6 +2,7 @@
 #include "SystemGraphics.hpp"
 #include "ArchiveCatalog.hpp"
 #include <dynsyslab/core/CampaignRegistry.hpp>
+#include <dynsyslab/core/Text.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -63,7 +64,7 @@ void appendSystemProperties(CatalogItem& item, const json::Value& system) {
             group.second.number(), system.at("dimensionless_group_units").at(group.first).string()));
     for (const auto& parameter : system.at("parameter_overrides").object())
         item.properties.emplace("override · " + parameter.first,
-            std::to_string(parameter.second.number()));
+            dynsyslab::core::shortestNumber(parameter.second.number()));
 }
 
 CatalogItem systemItem(const json::Value& system, const json::Value& root,

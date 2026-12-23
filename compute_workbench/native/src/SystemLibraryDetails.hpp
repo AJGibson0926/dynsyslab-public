@@ -25,6 +25,8 @@ private:
     void write();
     void follow(const ENLINK& link) const;
     RECT bar_{}, drawn_{};     // the track of the scroll bar, and its thumb as last drawn
+    RECT cross_{};             // closes the description, at its top right
+    bool closing_{};           // while the cross is held
     int grip_ = -1;            // where the thumb is held, from its top
     RECT thumb(SCROLLINFO& info) const;
     void paint(HDC dc) const;

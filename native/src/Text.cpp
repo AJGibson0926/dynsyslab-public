@@ -1,5 +1,8 @@
 #include <dynsyslab/core/Text.hpp>
 
+#include <cstdio>
+#include <cstdlib>
+
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -36,6 +39,15 @@ std::string narrow(const std::wstring& value) {
 #else
     return std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>>{}.to_bytes(value);
 #endif
+}
+
+std::string shortestNumber(double value) {   // 15 digits always survive decimal -> double -> decimal; 17 always identify a double
+    char text[40];
+    for (int digits = 15; digits <= 17; ++digits) {
+        std::snprintf(text, sizeof text, "%.*g", digits, value);
+        if (std::strtod(text, nullptr) == value) break;
+    }
+    return text;
 }
 
 }  // namespace dynsyslab::core

@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "../src/DocumentPayload.hpp"
 #include "../src/PlotExportData.hpp"
 #include "../src/SweepActivity.hpp"
@@ -43,7 +44,7 @@ void probeLiveComposite(const fs::path& path, const std::string& view, bool star
     const auto initialLoad = Clock::now();
     const auto status = json::load(path.wstring());
     const auto statusOnly = dsl::buildSweepPayload(status, path.u8string(), view, true);
-    const auto& cached = statusOnly.figures.at(0).sweepData;
+    const auto& cached = statusOnly.figures.at(0).sweep().sweepData;
     dsl::SweepPlot plot;
     constexpr int width = 1440, height = 900;
     std::vector<std::uint32_t> pixels(std::size_t(width) * height);
@@ -88,7 +89,7 @@ void probeLiveComposite(const fs::path& path, const std::string& view, bool star
                 paint();
                 saveCapture("-flat");
             }
-            if (firstFigure.sweepVolumeSource && firstFigure.sweepWrapPeriod > 0.0) {
+            if (firstFigure.sweep().sweepVolumeSource && firstFigure.sweep().sweepWrapPeriod > 0.0) {
                 const auto toggle = [&](const std::wstring& prefix) {
                     for (const auto& [rect, tip] : plot.toolbarTooltips())
                         if (tip.rfind(prefix, 0) == 0)
@@ -149,9 +150,9 @@ void probeLiveComposite(const fs::path& path, const std::string& view, bool star
     require(!startupOnly, "no startup cache for the scoped composite");
     auto current = dsl::buildSweepPayload(status, path.u8string(), view);
     const auto& figure = current.figures.at(0);
-    require(figure.sweepData && figure.sweepData->count > 50000, "live composite resolved to indexed sweep data");
+    require(figure.sweep().sweepData && figure.sweep().sweepData->count > 50000, "live composite resolved to indexed sweep data");
     require(current.warnings.empty(), "live composite loaded without archive warnings");
-    std::cout << "Composite indexed: " << figure.sweepData->count << " samples, " << figure.sweepData->parts.size()
+    std::cout << "Composite indexed: " << figure.sweep().sweepData->count << " samples, " << figure.sweep().sweepData->parts.size()
               << " indexes, " << elapsed(initialLoad) << " ms" << std::endl;
     plot.load(figure, path.u8string());
     const auto waitForDetail = [&] {
@@ -175,7 +176,7 @@ void probeLiveComposite(const fs::path& path, const std::string& view, bool star
     paint();
     waitForDetail();
     std::cout << "Full overview raster: " << plot.pointsInView() << " samples, " << elapsed(overviewStart) << " ms render, " << elapsed(initialLoad) << " ms from start of load" << std::endl;
-    require(plot.pointsInView() == figure.sweepData->count, "overview count covers the full composite");
+    require(plot.pointsInView() == figure.sweep().sweepData->count, "overview count covers the full composite");
 
     std::vector<double> times;
     for (int frame = 0; frame < 30; ++frame) {
@@ -203,7 +204,7 @@ void probeLiveComposite(const fs::path& path, const std::string& view, bool star
     paint();
     const auto resetPaint = elapsed(resetStart);
     waitForDetail();
-    require(plot.pointsInView() == updated.figures.at(0).sweepData->count, "Reset covers the refreshed full composite");
+    require(plot.pointsInView() == updated.figures.at(0).sweep().sweepData->count, "Reset covers the refreshed full composite");
     std::sort(times.begin(), times.end());
     std::cout << "Updated count: " << plot.pointsInView() << ", refresh and Reset settled in "
               << elapsed(reloadStart) << " ms; Reset paint " << resetPaint << " ms\n"
@@ -299,22 +300,22 @@ int main(int argc, char** argv) {
         const auto publish = [&] { std::ofstream(path) << json::dump(status); };
         publish();
         const auto loading = dsl::buildSweepPayload(status, path.u8string(), "sweep_bifurcation", true);
-        require(loading.figures.size() == 1 && loading.figures[0].sweepRuns.size() == 1
-            && loading.figures[0].sweepData->count == 0, "job board is available before sample indexing");
+        require(loading.figures.size() == 1 && loading.figures[0].sweep().sweepRuns.size() == 1
+            && loading.figures[0].sweep().sweepData->count == 0, "job board is available before sample indexing");
         const auto first = dsl::buildSweepPayload(status, path.u8string());
         const auto& figure = first.figures.at(0);
-        require(figure.sweepData && figure.sweepData->count == 61440, "large archive sample count");
+        require(figure.sweep().sweepData && figure.sweep().sweepData->count == 61440, "large archive sample count");
         for (const auto& trace : figure.traces) require(trace.x.empty() && trace.y.empty(), "large payload must not duplicate raw samples");
         status.at("update_counter") = 2.0; publish();
         const auto heartbeat = dsl::buildDocumentPayload(path, "sweep_bifurcation");
-        require(heartbeat.figures[0].sweepData->parts[0].samples == figure.sweepData->parts[0].samples, "heartbeat shares spatial index");
-        require(heartbeat.figures[0].sweepData->revision == figure.sweepData->revision, "heartbeat preserves raster revision");
+        require(heartbeat.figures[0].sweep().sweepData->parts[0].samples == figure.sweep().sweepData->parts[0].samples, "heartbeat shares spatial index");
+        require(heartbeat.figures[0].sweep().sweepData->revision == figure.sweep().sweepData->revision, "heartbeat preserves raster revision");
         chunk(folder, 60);
         status.at("results") = json::Value::Array{"chunks/points-000000-000059.npz", "chunks/points-000060-000119.npz"};
         status.at("update_counter") = 3.0; publish();
         const auto grown = dsl::buildDocumentPayload(path, "sweep_bifurcation");
-        require(grown.figures[0].sweepData->count == 122880, "new chunk adds exact sample count");
-        require(grown.figures[0].sweepData->parts[0].samples == figure.sweepData->parts[0].samples, "append retains existing index");
+        require(grown.figures[0].sweep().sweepData->count == 122880, "new chunk adds exact sample count");
+        require(grown.figures[0].sweep().sweepData->parts[0].samples == figure.sweep().sweepData->parts[0].samples, "append retains existing index");
         dsl::SweepPlot plot; plot.load(figure, "streaming"); plot.setView({1.1, 1.2, -0.5, 0.5}); plot.setMode(2);
         plot.load(grown.figures[0], "streaming");
         require(plot.view().x0 == 1.1 && plot.view().y1 == 0.5 && plot.mode() == 2, "live append preserves navigation and colour mode");
@@ -332,8 +333,8 @@ int main(int argc, char** argv) {
                 samples.push_back({double(i % 2048) / 2048, double(i / 2048) / 1024, 0, i});
             return samples;
         }()), {dsl::SweepOrbitStyle{}}});
-        auto large = figure; large.sweepData = dense;
-        large.sweepModes[1].colors = {"#f47230"};
+        auto large = figure; large.sweep().sweepData = dense;
+        large.sweep().sweepModes[1].colors = {"#f47230"};
         plot.load(large, "benchmark");
         std::vector<std::uint32_t> pixels(1280 * 720);
         Gdiplus::Bitmap bitmap(1280, 720, 1280 * 4, PixelFormat32bppARGB, reinterpret_cast<BYTE*>(pixels.data()));
@@ -379,7 +380,7 @@ int main(int argc, char** argv) {
         auto appended = std::make_shared<dsl::SweepLodData>(*dense);
         appended->add({dsl::SweepSamples::fromPoints({{0.47, 0.47, 0, 0}}), {dsl::SweepOrbitStyle{}}});
         auto live = large;
-        live.sweepData = appended;
+        live.sweep().sweepData = appended;
         plot.load(live, "benchmark");
         require(plot.view().x0 == 0.4, "live update preserves zoom before Reset");
         plot.reset();

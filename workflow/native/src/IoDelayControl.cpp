@@ -2,6 +2,7 @@
 // archived ARX model (Anderson and Moore, Optimal Control: Linear Quadratic Methods, 1990;
 // Ljung, System Identification, 1999; Korda and Mezic, Automatica 93, 2018).
 #include "IoDelayControl.hpp"
+#include "JobDefaults.hpp"
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
@@ -58,7 +59,7 @@ IoDelayControl buildIoDelayControl(const json::Value& settings, const json::Valu
     const double start = settings.at("start_time").number(0.0), stop = settings.at("final_time").number(NAN);
     if (!std::isfinite(start) || !std::isfinite(stop) || !(stop > start))
         throw std::invalid_argument("io_delay_lqr needs final_time > start_time for the known-target recursion");
-    const double tail = settings.at("preview_tail").number(5.0);
+    const double tail = settings.at("preview_tail").number(jobDefault("io-delay-control.preview_tail"));
     if (!std::isfinite(tail) || tail < 0) throw std::invalid_argument("io_delay_lqr preview_tail must be nonnegative");
     const double dt = model.sampleTime;
     const auto ticks = static_cast<std::size_t>(std::ceil((stop + tail - start) / dt - 1e-9)) + 2;

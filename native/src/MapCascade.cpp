@@ -1,6 +1,8 @@
 // Period-doubling cascades of interval maps and of the Henon map in double-double arithmetic (core/MapCascade.hpp).
 #include <dynsyslab/core/MapCascade.hpp>
 
+#include "MapFamilyStep.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,64 +12,9 @@
 namespace dynsyslab::core {
 namespace {
 
-using DD = DoubleDouble;
-constexpr std::size_t kMax = 2;   // largest state dimension
-using Vec = std::array<DD, kMax>;
-using Mat = std::array<std::array<DD, kMax>, kMax>;
+using namespace detail::mapcascade;
 
-// One step with the derivatives needed by Newton's method for flips: Jacobian J, df/da, dJ/dz_k and dJ/da.
-struct Eval {
-    Vec z{}, fa{};
-    Mat J{}, dJda{};
-    std::array<Mat, kMax> dJdz{};
-};
 
-Eval evaluate(const MapFamily& f, const Vec& z, DD a) {
-    Eval e;
-    const DD x = z[0];
-    switch (f.kind) {
-        case MapFamilyKind::Logistic:
-            e.z[0] = a * x * (DD(1) - x);
-            e.J[0][0] = a * (DD(1) - DD(2) * x);
-            e.fa[0] = x * (DD(1) - x);
-            e.dJdz[0][0][0] = DD(-2) * a;
-            e.dJda[0][0] = DD(1) - DD(2) * x;
-            break;
-        case MapFamilyKind::Quadratic:
-        case MapFamilyKind::QuarticQuadratic: {
-            const DD x2 = x * x, eps(f.kind == MapFamilyKind::Quadratic ? 0.0 : f.epsilon);
-            e.z[0] = DD(1) - a * x2 + eps * x2 * x2;
-            e.J[0][0] = DD(-2) * a * x + DD(4) * eps * x2 * x;
-            e.fa[0] = -x2;
-            e.dJdz[0][0][0] = DD(-2) * a + DD(12) * eps * x2;
-            e.dJda[0][0] = DD(-2) * x;
-            break;
-        }
-        case MapFamilyKind::Sine: {
-            DD s, c;
-            numerics::sinCos(numerics::kDoubleDoublePi * x, s, c);
-            const DD pi = numerics::kDoubleDoublePi;
-            e.z[0] = a * s;
-            e.J[0][0] = a * pi * c;
-            e.fa[0] = s;
-            e.dJdz[0][0][0] = -(a * pi * pi * s);
-            e.dJda[0][0] = pi * c;
-            break;
-        }
-        case MapFamilyKind::Henon:
-            e.z[0] = DD(1) - a * x * x + z[1];
-            e.z[1] = DD(f.b) * x;
-            e.J[0][0] = DD(-2) * a * x; e.J[0][1] = DD(1); e.J[1][0] = DD(f.b);
-            e.fa[0] = -(x * x);
-            e.dJdz[0][0][0] = DD(-2) * a;
-            e.dJda[0][0] = DD(-2) * x;
-            break;
-    }
-    return e;
-}
-
-DD det2(const Mat& m, std::size_t d) { return d == 1 ? m[0][0] : m[0][0] * m[1][1] - m[0][1] * m[1][0]; }
-double mag(DD v) { return std::abs(v.toDouble()); }
 
 // Iterates of a period-p orbit with the monodromy M = D f^p(z0) and its derivatives in z0_t (t < d) and a (t = d).
 struct Orbit {
@@ -151,12 +98,13 @@ bool orbitNewton(const MapFamily& f, Vec& z, DD a, std::size_t p, Mat* monodromy
     const std::size_t d = f.dimension();
     double last = std::numeric_limits<double>::infinity();
     for (int it = 0; it < 60; ++it) {
-        const Orbit o = propagate(f, z, a, p, false);
+        Orbit o;
+        try { o = propagate(f, z, a, p, false); } catch (const std::runtime_error&) { return false; }   // escaped: no orbit here
         std::vector<std::vector<DD>> A(d, std::vector<DD>(d));
         std::vector<DD> r(d);
         double size = 0;
         for (std::size_t i = 0; i < d; ++i) {
-            r[i] = z[i] - o.end[i];
+            r[i] = difference(f, z[i] - o.end[i], i);
             size = std::max(size, mag(r[i]));
             for (std::size_t j = 0; j < d; ++j) A[i][j] = o.M[i][j] - DD(i == j ? 1.0 : 0.0);
         }
@@ -175,19 +123,24 @@ bool flipNewton(const MapFamily& f, Vec& z, DD& a, std::size_t p, MapFlip& out) 
     const std::size_t d = f.dimension();
     double last = std::numeric_limits<double>::infinity();
     for (int it = 0; it < 60; ++it) {
-        const Orbit o = propagate(f, z, a, p, true);
+        Orbit o;
+        try { o = propagate(f, z, a, p, true); } catch (const std::runtime_error&) { return false; }   // escaped: no orbit here
         std::vector<std::vector<DD>> A(d + 1, std::vector<DD>(d + 1));
         std::vector<DD> r(d + 1);
         double size = 0;
         for (std::size_t i = 0; i < d; ++i) {
-            r[i] = z[i] - o.end[i];
+            r[i] = difference(f, z[i] - o.end[i], i);
             size = std::max(size, mag(r[i]));
             for (std::size_t j = 0; j < d; ++j) A[i][j] = o.M[i][j] - DD(i == j ? 1.0 : 0.0);
             A[i][d] = o.E[i];
         }
         const DD c = chi(o.M, d);
         r[d] = -c;
-        size = std::max(size, mag(c));
+        // chi is a sum of products of monodromy entries: its rounding floor grows with |M|^2 (deep area-preserving levels,
+        // where the anisotropic rescaling makes M large), so it is measured relative to 1 + max |M_ij|^2.
+        double scale = 1;
+        for (std::size_t i = 0; i < d; ++i) for (std::size_t j = 0; j < d; ++j) scale = std::max(scale, mag(o.M[i][j]) * mag(o.M[i][j]));
+        size = std::max(size, mag(c) / scale);
         for (std::size_t t = 0; t <= d; ++t) {
             const Mat& D = o.dM[t];
             A[d][t] = d == 1 ? D[0][0]
@@ -227,7 +180,7 @@ bool minimalPeriod(const MapFamily& f, const Vec& z, DD a, std::size_t p) {
     if (p == 1) return true;
     const Vec h = iterate(f, z, a, p / 2);
     double s = 0;
-    for (std::size_t i = 0; i < f.dimension(); ++i) s = std::max(s, mag(h[i] - z[i]));
+    for (std::size_t i = 0; i < f.dimension(); ++i) s = std::max(s, mag(difference(f, h[i] - z[i], i)));
     return s > 1e-14;
 }
 
@@ -238,75 +191,121 @@ bool locateFlip(const MapFamily& f, Vec z, DD a, double h, DD end, std::size_t p
     const std::size_t d = f.dimension();
     double c0 = chi(M, d).toDouble();
     if (!(c0 > 0)) return false;
+    // A march step may not move the orbit by more than half its splitting |f^(p/2)(z) - z|: near the orbit's birth its
+    // points move like the square root of the parameter, and a longer jump lets Newton land on another cycle of period p.
+    auto splitting = [&](const Vec& v, DD at) {
+        if (p < 2 || d < 2) return std::numeric_limits<double>::infinity();   // interval maps settle onto the branch
+        try {
+            const Vec h2 = iterate(f, v, at, p / 2);
+            double s = 0;
+            for (std::size_t i = 0; i < d; ++i) s = std::max(s, mag(difference(f, h2[i] - v[i], i)));
+            return s;
+        } catch (const std::runtime_error&) { return 0.0; }
+    };
+    double split = splitting(z, a);
     const double maximumStep = h;
     for (int step = 0; step < 4000 && a < end; ++step) {
         const DD b = std::min(a + DD(h), end);
-        if (!(a < b)) return false;
+        if (!(a < b) || !(h > 1e-30 * (1 + mag(a)))) return false;
         Vec zb = z;
         if (!orbitNewton(f, zb, b, p, &M) || !minimalPeriod(f, zb, b, p)) {
             h /= 2;
             continue;
         }
+        double moved = 0;
+        for (std::size_t i = 0; i < d; ++i) moved = std::max(moved, mag(difference(f, zb[i] - z[i], i)));
+        if (moved > 0.5 * split) { h /= 4; continue; }
         const double cb = chi(M, d).toDouble();
-        if (cb <= 0) {   // bracketed: Newton from the nearer end
+        if (cb <= 0) {   // bracketed: Newton from the nearer end; a failure shortens the step
             Vec zs = std::abs(cb) < std::abs(c0) ? zb : z;
             DD as = std::abs(cb) < std::abs(c0) ? b : a;
             if (flipNewton(f, zs, as, p, out) && as.toDouble() >= a.toDouble() - 1e-12 && as.toDouble() <= b.toDouble() + 1e-12)
                 return true;
-            return false;
+            h /= 4;
+            continue;
         }
         a = b; z = zb; c0 = cb;
+        split = splitting(z, a);
         h = std::min(maximumStep, 1.5 * h);
     }
     return false;
 }
 
 
+// sum ln |det D f| along the period-p orbit of z (double precision suffices: each factor is one step's Jacobian).
+double orbitLogDet(const MapFamily& f, Vec z, DD a, std::size_t p) {
+    if (f.dimension() == 1) return 0;
+    double sum = 0;
+    for (std::size_t i = 0; i < p; ++i) {
+        const Eval e = evaluate(f, z, a);
+        sum += std::log(std::abs(det2(e.J, 2).toDouble()));
+        z = e.z;
+    }
+    return sum;
+}
+
+// A planar family's guess of its attracting fixed point at a: the given start, Henon's closed form
+// x = 2 / ((1 - b) + sqrt((1 - b)^2 + 4 a)) (the branch born at the fold; the variable-Jacobian map uses it with b -> -b),
+// or the standard map's (pi, 0).
+Vec fixedPointGuess(const MapFamily& f, DD a, const std::vector<double>& start) {
+    Vec z{};
+    if (!start.empty()) { for (std::size_t i = 0; i < f.dimension() && i < start.size(); ++i) z[i] = DD(start[i]); return z; }
+    if (f.kind == MapFamilyKind::StandardDissipative) { z[0] = numerics::kDoubleDoublePi; return z; }
+    const double b = f.kind == MapFamilyKind::HenonVariable ? -f.b : f.b;
+    const double disc = (1 - b) * (1 - b) + 4 * a.toDouble();
+    if (disc < 0) return z;
+    z[0] = DD(2) / (DD(1 - b) + numerics::sqrt(DD(disc)));
+    z[1] = f.kind == MapFamilyKind::HenonVariable ? DD(f.epsilon) * z[0] * z[0] - DD(f.b) * z[0] : DD(b) * z[0];
+    return z;
+}
+
+// The doubled orbit of a planar family just past a flip: Newton on period p from the parent point (period p/2) moved along
+// the -1 eigenvector, both ways at growing distances; the nearest converged cycle of minimal period p with
+// 0 < chi <= 2 (1 + det) (both multipliers in the closed unit disc) is the newborn branch.
+bool seedDoubled(const MapFamily& f, const MapFlip& parent, DD a, std::size_t p, Vec& out) {
+    Vec z0{};
+    for (std::size_t i = 0; i < 2; ++i) z0[i] = parent.point[i];
+    // Seeds start well inside the parent's own splitting (the newborn cycle is closer to it than that) and grow by doubling;
+    // a few points of the parent cycle are tried, since one point may sit where the eigenvector leads Newton astray.
+    double start = 1e-6;
+    if (p >= 4) {
+        try {
+            const Vec h = iterate(f, z0, parent.parameter, p / 4);
+            start = std::max(1e-28, 1e-3 * std::max(mag(difference(f, h[0] - z0[0], 0)), mag(h[1] - z0[1])));
+        } catch (const std::runtime_error&) {}
+    }
+    for (std::size_t shift = 0; shift < std::min<std::size_t>(p / 2, 4); ++shift) {
+        if (shift > 0) {
+            try { z0 = evaluate(f, z0, parent.parameter).z; } catch (const std::runtime_error&) { return false; }
+        }
+        Mat M{};
+        try { M = propagate(f, z0, parent.parameter, p / 2, false).M; } catch (const std::runtime_error&) { return false; }
+        double v0 = M[0][1].toDouble(), v1 = -(M[0][0].toDouble() + 1);   // a null vector of M + I from its first row
+        if (std::hypot(v0, v1) < 1e-12 * (1 + std::abs(M[0][1].toDouble()))) { v0 = -(M[1][1].toDouble() + 1); v1 = M[1][0].toDouble(); }
+        const double l = std::hypot(v0, v1);
+        if (!(l > 0)) continue;
+        v0 /= l; v1 /= l;
+        double best = std::numeric_limits<double>::infinity();
+        for (double eps = start; eps < 0.6 && !std::isfinite(best); eps *= 2)
+            for (const double sign : {1.0, -1.0}) {
+                Vec w = z0;
+                w[0] += DD(sign * eps * v0);
+                w[1] += DD(sign * eps * v1);
+                Mat Mw{};
+                try {
+                    if (!orbitNewton(f, w, a, p, &Mw) || !minimalPeriod(f, w, a, p)) continue;
+                } catch (const std::runtime_error&) { continue; }
+                const double c = chi(Mw, 2).toDouble(), det = det2(Mw, 2).toDouble();
+                if (!(c > 0) || c > 2 * (1 + det) + 1e-9) continue;
+                const double d = std::hypot(difference(f, w[0] - z0[0], 0).toDouble(), (w[1] - z0[1]).toDouble());
+                if (d < best) { best = d; out = w; }
+            }
+        if (std::isfinite(best)) return true;
+    }
+    return false;
+}
 
 }  // namespace
-
-double MapFamily::criticalPoint() const {
-    return kind == MapFamilyKind::Logistic || kind == MapFamilyKind::Sine ? 0.5 : 0.0;
-}
-
-MapFamilyKind mapFamilyKind(const std::string& name) {
-    if (name == "logistic") return MapFamilyKind::Logistic;
-    if (name == "quadratic") return MapFamilyKind::Quadratic;
-    if (name == "sine") return MapFamilyKind::Sine;
-    if (name == "quartic_quadratic") return MapFamilyKind::QuarticQuadratic;
-    if (name == "henon") return MapFamilyKind::Henon;
-    throw std::invalid_argument("map family must be logistic, quadratic, sine, quartic_quadratic or henon");
-}
-
-std::vector<DD> mapStep(const MapFamily& family, const std::vector<DD>& z, DD a) {
-    if (z.size() != family.dimension()) throw std::invalid_argument("map step: state dimension");
-    Vec v{};
-    for (std::size_t i = 0; i < z.size(); ++i) v[i] = z[i];
-    const Vec w = evaluate(family, v, a).z;
-    return {w.begin(), w.begin() + std::ptrdiff_t(z.size())};
-}
-
-DD parseDoubleDouble(const std::string& s) {
-    DD value(0);
-    int exponent = 0;
-    bool fraction = false, negative = false;
-    std::size_t i = 0;
-    if (i < s.size() && (s[i] == '-' || s[i] == '+')) negative = s[i++] == '-';
-    for (; i < s.size(); ++i) {
-        const char ch = s[i];
-        if (ch == '.') { fraction = true; continue; }
-        if (ch == 'e' || ch == 'E') { exponent += std::stoi(s.substr(i + 1)); break; }
-        if (ch < '0' || ch > '9') throw std::invalid_argument("parseDoubleDouble: not a decimal number");
-        value = value * DD(10) + DD(double(ch - '0'));
-        if (fraction) --exponent;
-    }
-    DD scale(1);
-    for (int k = 0; k < std::abs(exponent); ++k) scale = scale * DD(10);
-    value = exponent < 0 ? value / scale : value * scale;
-    return negative ? -value : value;
-}
-
-DD feigenbaumDelta() { return parseDoubleDouble("4.6692016091029906718532038204662"); }
 
 MapCascade mapCascade(const MapFamily& f, const MapCascadeOptions& o) {
     if (!(std::isfinite(o.parameterStart) && std::isfinite(o.parameterStep) && o.parameterStep > 0)) throw std::invalid_argument("map cascade: parameter_step must be positive");
@@ -317,7 +316,13 @@ MapCascade mapCascade(const MapFamily& f, const MapCascadeOptions& o) {
     MapCascade out;
     // Level 1: settle on the fixed point at the start and march to its flip.
     DD a(o.parameterStart);
-    Vec z = iterate(f, startPoint(f), a, 4000);
+    Vec z{};
+    bool newton = false;
+    if (f.dimension() == 2) {   // Newton from the family's guess: area-preserving and weakly dissipative maps have no attractor to settle on
+        z = fixedPointGuess(f, a, o.startState);
+        try { newton = orbitNewton(f, z, a, 1, nullptr); } catch (const std::runtime_error&) { newton = false; }
+    }
+    if (!newton) z = iterate(f, startPoint(f), a, 4000);
     MapFlip flip;
     if (!locateFlip(f, z, a, o.parameterStep, a + DD(1e3 * o.parameterStep), 1, flip)) return out;
     out.flips.push_back(flip);
@@ -332,6 +337,18 @@ MapCascade mapCascade(const MapFamily& f, const MapCascadeOptions& o) {
         const DD end = level >= 3 ? last + gap * DD(3) : last + DD(1000 * o.parameterStep);
         Vec w{};
         bool settled = false;
+        if (f.dimension() == 2) {   // planar: seed along the -1 eigenvector just past the flip
+            const DD near = last + gap * DD(0.05);
+            if (seedDoubled(f, out.flips.back(), near, p, w)) {
+                MapFlip next;
+                if (!locateFlip(f, w, near, stepSize, end, p, next)) break;
+                Vec check{};
+                for (std::size_t i = 0; i < 2; ++i) check[i] = next.point[i];
+                if (!minimalPeriod(f, check, next.parameter, p)) break;
+                out.flips.push_back(next);
+                continue;
+            }
+        }
         try {
             w = iterate(f, startPoint(f), a0, 400 * p + 2000);
             settled = minimalPeriod(f, w, a0, p);
@@ -343,7 +360,7 @@ MapCascade mapCascade(const MapFamily& f, const MapCascadeOptions& o) {
             const auto& parent = out.flips.back().point;
             std::copy(parent.begin(), parent.end(), w.begin());
             w[0] += DD(1e-6);
-            w = iterate(f, w, a0, 2000 * p);
+            try { w = iterate(f, w, a0, 2000 * p); } catch (const std::runtime_error&) { break; }
         }
         MapFlip next;
         if (!locateFlip(f, w, a0, stepSize, end, p, next)) break;
@@ -351,6 +368,11 @@ MapCascade mapCascade(const MapFamily& f, const MapCascadeOptions& o) {
         for (std::size_t i = 0; i < next.point.size(); ++i) check[i] = next.point[i];
         if (!minimalPeriod(f, check, next.parameter, p)) break;
         out.flips.push_back(next);
+    }
+    for (auto& fl : out.flips) {
+        Vec q{};
+        for (std::size_t i = 0; i < fl.point.size(); ++i) q[i] = fl.point[i];
+        fl.logDet = orbitLogDet(f, q, fl.parameter, fl.period);
     }
     const std::size_t n = out.flips.size();
     if (n >= 3) {

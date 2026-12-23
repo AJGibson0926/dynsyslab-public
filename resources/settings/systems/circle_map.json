@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "circle_map",
+  "parameters": {"k": 1, "omega": 0.6066610634702},
+  "initial_state": [0.1]
+}

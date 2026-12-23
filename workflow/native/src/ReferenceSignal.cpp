@@ -6,6 +6,7 @@
 // The target's time derivative is analytic. The input is the least-squares solution
 // u = g^T (x' - f) / (g^T g), and matching_residual reports what g cannot reach.
 // Output arrays: time, target_values, target_derivative, inverse_drive, matching_residual.
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
@@ -170,7 +171,7 @@ std::filesystem::path runReferenceSignal(const std::vector<std::filesystem::path
         {"coordinate_names", json::parse(jsonStringArray(system->descriptor().stateNames))},
         {"target", targetSpec}, {"data_role", json::Value("reference_signal")}})));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::timeSeries);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(record, dynsyslab::core::object_kind::timeSeries, "reference-signal", {});
     c::writeNpzAtomicNew(path, record);

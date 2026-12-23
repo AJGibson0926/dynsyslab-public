@@ -21,10 +21,10 @@ struct Bridge {
     using Error = int (*)(char *, size_t, size_t *);
     using Destroy = void (*)(void *);
     using Run = int (*)(const char *, const char *, const char *, const Callbacks *, void **);
-    Query query{}, curvesWithProgress{};
+    Query query{}, curvesWithProgress{}, consolidate{};
     Run run{};
     Submit submit{};
-    Submit trajectory{}, curves{}, campaign{};
+    Submit trajectory{}, curves{}, campaign{}, labels{};
     Read read{};
     Error error{};
     Destroy destroy{};
@@ -48,7 +48,9 @@ struct Bridge {
         trajectory = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_sweep_trajectory_json"));
         curves = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_sweep_find_curves_json"));
         curvesWithProgress = reinterpret_cast<Query>(GetProcAddress(module, "dsl_workflow_sweep_find_curves_ex_json"));
+        consolidate = reinterpret_cast<Query>(GetProcAddress(module, "dsl_workflow_sweep_consolidate_json"));
         campaign = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_campaign_control_json"));
+        labels = reinterpret_cast<Submit>(GetProcAddress(module, "dsl_workflow_submit_sweep_labels_json"));
         read = reinterpret_cast<Read>(GetProcAddress(module, "dsl_workflow_result_json"));
         error = reinterpret_cast<Error>(GetProcAddress(module, "dsl_workflow_last_error"));
         destroy = reinterpret_cast<Destroy>(GetProcAddress(module, "dsl_workflow_result_destroy"));
@@ -127,6 +129,31 @@ json::Value callSweepSidecar(const json::Value& request, const std::filesystem::
     if (!bridge.submit) throw std::runtime_error("Installed solver does not support sweep refinement");
     void* raw = nullptr;
     const auto status = bridge.submit(json::dump(request).c_str(), archives.u8string().c_str(), &raw);
+    return readReply(bridge, status, raw);
+}
+
+json::Value callSweepConsolidateSidecar(const json::Value& request, const std::filesystem::path& archives,
+                                        const SweepCurveProgressSink& progress, const std::atomic_bool& cancelled) {
+    const auto& bridge = workflowBridge();
+    if (!bridge.consolidate) throw std::runtime_error("Installed solver does not support sweep consolidation");
+    struct State { const SweepCurveProgressSink& progress; const std::atomic_bool& cancelled; } state{progress, cancelled};
+    Callbacks callbacks{};
+    callbacks.userData = &state;
+    callbacks.cancellation = [](void* data) { return static_cast<State*>(data)->cancelled.load() ? 1 : 0; };
+    callbacks.progress = [](const char*, const char* message, double, std::size_t done, std::size_t total, void* data) {
+        try { static_cast<State*>(data)->progress(message ? message : "", done, total); }
+        catch (...) { /* progress is best effort and cannot cross the C ABI */ }
+    };
+    void* raw = nullptr;
+    const auto status = bridge.consolidate(json::dump(request).c_str(), archives.u8string().c_str(), &callbacks, &raw);
+    return readReply(bridge, status, raw);
+}
+
+json::Value callSweepLabelsSidecar(const json::Value& request, const std::filesystem::path& archives) {
+    const auto& bridge = workflowBridge();
+    if (!bridge.labels) throw std::runtime_error("Installed solver does not support label back-fill");
+    void* raw = nullptr;
+    const auto status = bridge.labels(json::dump(request).c_str(), archives.u8string().c_str(), &raw);
     return readReply(bridge, status, raw);
 }
 

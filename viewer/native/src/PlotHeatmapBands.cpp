@@ -1,5 +1,6 @@
 #include "PlotHeatmapBands.hpp"
 #include "PlotHeatmap.hpp"
+#include "dynsyslab_viewer/Theme.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -41,6 +42,7 @@ double sample(const Trace& trace, int rows, int columns, double x, double y) {
     const int j = std::clamp(int(std::upper_bound(ys.begin(), ys.end(), y) - ys.begin()) - 1, 0, rows - 2);
     const double u = (x - xs[i]) / (xs[i + 1] - xs[i]), v = (y - ys[j]) / (ys[j + 1] - ys[j]);
     const auto z = [&](int a, int b) { return trace.z[std::size_t(b) * columns + a]; };
+    if (trace.categorical) return z(u < 0.5 ? i : i + 1, v < 0.5 ? j : j + 1);   // nearest cell: labels do not interpolate
     return (1 - u) * (1 - v) * z(i, j) + u * (1 - v) * z(i + 1, j) + (1 - u) * v * z(i, j + 1) + u * v * z(i + 1, j + 1);
 }
 // The level set of `values` (row-major on the trace's grid), marching squares; a saddle cell joins its crossings in order.
@@ -84,6 +86,10 @@ void drawHeatmapContours(Gdiplus::Graphics& graphics, const Trace& trace, const 
 Gdiplus::Color heatmapColor(const Trace& trace, double fraction) {
     if (!std::isfinite(fraction)) return {0, 0, 0, 0};
     fraction = band(trace, std::clamp(fraction, 0.0, 1.0));
+    if (trace.categorical && trace.colorBands > 0) {   // a class's own colour, when the payload gives one
+        const auto k = std::size_t(std::clamp(int(fraction * trace.colorBands), 0, trace.colorBands - 1));
+        if (k < trace.categoryColors.size() && !trace.categoryColors[k].empty()) return theme::plotColor(trace.categoryColors[k], k);
+    }
     if (trace.colorMap == "viridis") return viridisColor(fraction);
     if (trace.colorMap == "viridis-reversed") return viridisColor(1 - fraction);
     if (trace.colorMap == "twilight") return twilightColor(fraction);
@@ -131,7 +137,7 @@ void drawBandedHeatmap(Gdiplus::Graphics& graphics, const Trace& trace, const Pl
                        0.f, 0.f, float(w), float(h), Gdiplus::UnitPixel);
     graphics.SetPixelOffsetMode(Gdiplus::PixelOffsetModeDefault);
     // Contour lines on every second band edge (marching squares; a saddle cell joins its crossings in order).
-    if (trace.colorBands > 1 && trace.contourLevels.empty()) {
+    if (trace.colorBands > 1 && trace.contourLevels.empty() && !trace.categorical) {
         graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         Gdiplus::Pen pen(Gdiplus::Color(150, 255, 255, 255), 0.7f);
         for (int edge = 2; edge < trace.colorBands; edge += 2)

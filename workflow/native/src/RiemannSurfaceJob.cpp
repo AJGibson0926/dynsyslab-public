@@ -1,4 +1,5 @@
 // Job kind "riemann_surface" (RiemannSurfaceJob.hpp).
+#include <dynsyslab/core/LongPath.hpp>
 #include "RiemannSurfaceJob.hpp"
 
 #include "ObjectPublishing.hpp"
@@ -109,7 +110,7 @@ RunResult executeRiemannSurface(const json::Value& job, const std::filesystem::p
     std::string name;
     for (const char ch : label) name += std::isalnum(static_cast<unsigned char>(ch)) ? ch : '-';
     const auto folder = publish::kindFolder(archiveRoot, c::object_kind::field);
-    std::filesystem::create_directories(folder);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(folder));
     const auto path = folder / std::filesystem::u8path(name + "__riemann-surface.npz");
     c::writeNpzAtomic(path, record);
     return {"riemann_surface", L"Riemann surface written:\r\n" + path.wstring(), {path}, {}, {"riemann_surface"}};

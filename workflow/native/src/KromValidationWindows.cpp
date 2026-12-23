@@ -16,6 +16,7 @@
 // The anchored test follows Koopman eigenfunction validation on trajectories (Mezic 2005,
 // Nonlinear Dyn. 41:309-325).
 #include "KromValidationWindows.hpp"
+#include "JobDefaults.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -184,7 +185,7 @@ void appendValidationWindows(dynsyslab::core::NpzRecord& archive, json::Value& m
     if (!binned.isNull() && !binned.at("axes").isNull())
         appendCellDefect(archive, binned, rates, psi, time, values, samples, dimension, modes);
     else if (!binned.isNull()) {
-        const double axisValue = binned.at("axis").number(0), binsValue = binned.at("bins").number(10);
+        const double axisValue = binned.at("axis").number(0), binsValue = binned.at("bins").number(jobDefault("krom-validation-windows.bins"));
         if (axisValue < 0 || axisValue >= double(dimension) || !(binsValue >= 1))
             throw std::invalid_argument("binned_defect needs a state axis and a positive bin count");
         const auto axis = static_cast<std::size_t>(axisValue), bins = static_cast<std::size_t>(binsValue);

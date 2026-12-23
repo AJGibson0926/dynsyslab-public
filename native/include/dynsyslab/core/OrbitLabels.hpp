@@ -33,8 +33,8 @@ namespace dynsyslab::core {
 
 struct OrbitCycleOptions {
     std::vector<std::size_t> angles;   // state components compared modulo 2 pi
-    std::size_t maxPeriod{64};
-    std::size_t maxBands{32};
+    std::size_t maxPeriod{256};
+    std::size_t maxBands{256};
     std::size_t minPerBand{3};          // samples a chaotic band needs to count
     double tolerance{1e-6};             // periodicity, relative to 1 + the orbit's diameter
 };

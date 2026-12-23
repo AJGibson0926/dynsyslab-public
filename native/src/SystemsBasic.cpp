@@ -8,24 +8,20 @@ namespace dynsyslab::core::detail {
 namespace {
 
 std::unique_ptr<ODESystem> duffing(SystemConfiguration configuration) {
-    double delta = 0.2, alpha = 1.0, beta = 1.0, gain = 1.0;
-    std::vector<double> initial{0.0, 0.0};
-    if (configuration.preset == "double_well_reference") initial = {0.1, 0.0};
-    if (configuration.preset == "hardening_single_well") initial = {0.2, 0.0}, alpha = -1.0;
-    if (configuration.preset == "gibson_undamped_klqr_2022") delta = 0.0, initial = {0.0, -2.8};
-    if (configuration.preset == "gibson_damped_stabilization_2022")
-        delta = 0.5, beta = 4.0, initial = {0.5, 0.0};
-    if (configuration.preset == "korda_mezic_optimal_2020") delta = 0.5, beta = 4.0, gain = 0.5;
-    delta = resolvedParameter(configuration, "delta", delta);
-    alpha = resolvedParameter(configuration, "alpha", alpha);
-    beta = resolvedParameter(configuration, "beta", beta);
-    gain = resolvedParameter(configuration, "input_gain", gain);
-    auto rhs = [delta, alpha, beta, gain](double, const double* x, double input, double* out) {
+    const double delta = resolvedParameter(configuration, "delta"), alpha = resolvedParameter(configuration, "alpha");
+    const double beta = resolvedParameter(configuration, "beta"), gain = resolvedParameter(configuration, "input_gain");
+    // Optional nonlinear damping delta (1 + e x^2) x' (e = damping_cubic; Rayleigh-van der Pol type, positive for e > 0): its
+    // Jacobian determinant varies along orbits, a test of the area-shrink variable of the cascade crossover
+    // (CascadeAnalysis.hpp). Recorded only when set, so existing parameter sets and fingerprints are unchanged.
+    const double cubic = configuration.parameters.count("damping_cubic")
+                             ? configuration.parameters.at("damping_cubic") : 0.0;
+    auto rhs = [delta, alpha, beta, gain, cubic](double, const double* x, double input, double* out) {
         out[0] = x[1];
-        out[1] = -delta * x[1] + alpha * x[0] - beta * x[0] * x[0] * x[0] + gain * input;
+        out[1] = -delta * (1.0 + cubic * x[0] * x[0]) * x[1] + alpha * x[0] - beta * x[0] * x[0] * x[0] + gain * input;
     };
-    auto jacobian = [delta, alpha, beta](double, const double* x) {
-        return std::vector<double>{0.0, 1.0, alpha - 3.0 * beta * x[0] * x[0], -delta};
+    auto jacobian = [delta, alpha, beta, cubic](double, const double* x) {
+        return std::vector<double>{0.0, 1.0, alpha - 3.0 * beta * x[0] * x[0] - 2.0 * delta * cubic * x[0] * x[1],
+                                   -delta * (1.0 + cubic * x[0] * x[0])};
     };
     auto input = [gain](const double*) { return std::vector<double>{0.0, gain}; };
     auto invalid = [](double, const double* x) { return genericInvalid(x, 2); };
@@ -39,7 +35,8 @@ std::unique_ptr<ODESystem> duffing(SystemConfiguration configuration) {
     // Unit-mass, dimensionless Duffing approximation to a magnetic double well.
     // This state observable excludes the separately applied gain * input.
     const auto q = AnalyticExpression::state(2, 0), v = AnalyticExpression::state(2, 1);
-    const auto force = alpha * q - beta * q.power(3) - delta * v;
+    auto force = alpha * q - beta * q.power(3) - delta * v;
+    if (cubic != 0.0) force = force - (delta * cubic) * q.power(2) * v;
     observables.push_back(Observable::fromExpressions(
         {"force", "Intrinsic force", "dimensionless", "dimensionless", {}, false}, {force}));
     observables.push_back(scalar("kinetic_energy", "Kinetic energy",
@@ -74,7 +71,7 @@ std::unique_ptr<ODESystem> duffing(SystemConfiguration configuration) {
     const std::vector<double> controlledInitial{
         alpha > 0.0 && beta > 0.0 ? std::sqrt(alpha / beta) : 0.0, 0.0};
     return std::make_unique<FunctionalSystem>(descriptorFor("duffing"), configuration,
-        selectedInitial(configuration, initial), rhs, jacobian, input, invalid, controlledInitial,
+        selectedInitial(configuration), rhs, jacobian, input, invalid, controlledInitial,
         std::move(observables), std::map<std::string,std::string>{{"x","position"},
         {"xdot","velocity"},{"force_dimensionless","force"}},
         std::map<std::string,std::vector<std::string>>{},
@@ -84,8 +81,7 @@ std::unique_ptr<ODESystem> duffing(SystemConfiguration configuration) {
 }
 
 std::unique_ptr<ODESystem> vanDerPol(SystemConfiguration configuration) {
-    double mu = configuration.preset == "weakly_nonlinear" ? 0.1 : 8.0;
-    mu = resolvedParameter(configuration, "mu", mu);
+    const double mu = resolvedParameter(configuration, "mu");
     auto rhs = [mu](double, const double* x, double input, double* out) {
         out[0] = x[1]; out[1] = mu * (1.0 - x[0] * x[0]) * x[1] - x[0] + input;
     };
@@ -96,7 +92,7 @@ std::unique_ptr<ODESystem> vanDerPol(SystemConfiguration configuration) {
     // The equations as expressions too: the library's series and continuation need them (EquilibriumSeries.hpp).
     const auto x = AnalyticExpression::state(2, 0), v = AnalyticExpression::state(2, 1);
     return std::make_unique<FunctionalSystem>(descriptorFor("van_der_pol"), configuration,
-        selectedInitial(configuration, {0.1, 0.0}), rhs, jacobian,
+        selectedInitial(configuration), rhs, jacobian,
         [](const double*) { return std::vector<double>{0.0, 1.0}; },
         [](double, const double* x) { return genericInvalid(x, 2); }, std::vector<double>{}, std::vector<Observable>{},
         std::map<std::string, std::string>{}, std::map<std::string, std::vector<std::string>>{},
@@ -105,8 +101,8 @@ std::unique_ptr<ODESystem> vanDerPol(SystemConfiguration configuration) {
 }
 
 std::unique_ptr<ODESystem> quadraticSaddleNode(SystemConfiguration configuration) {
-    const double mu = resolvedParameter(configuration, "mu", 0.0);
-    const double eta = resolvedParameter(configuration, "eta", 0.0);
+    const double mu = resolvedParameter(configuration, "mu");
+    const double eta = resolvedParameter(configuration, "eta");
     auto rhs = [mu, eta](double, const double *x, double input, double *out) {
         out[0] = mu + eta * x[0] - x[0] * x[0] + input;
     };
@@ -114,18 +110,16 @@ std::unique_ptr<ODESystem> quadraticSaddleNode(SystemConfiguration configuration
         return std::vector<double>{eta - 2 * x[0]};
     };
     return std::make_unique<FunctionalSystem>(descriptorFor("quadratic_saddle_node"),
-        configuration, selectedInitial(configuration, {1.0}), rhs, jacobian,
+        configuration, selectedInitial(configuration), rhs, jacobian,
         [](const double *) { return std::vector<double>{1}; },
         [](double, const double *x) { return genericInvalid(x, 1); });
 }
 
 std::unique_ptr<ODESystem> cubicBifurcation(SystemConfiguration configuration) {
-    const double epsilon = resolvedParameter(configuration, "epsilon", 0.0);
-    const double mu = resolvedParameter(configuration, "mu", 0.0);
-    double quadratic = resolvedParameter(configuration, "quadratic", 0.0);
-    double cubic = resolvedParameter(configuration, "cubic", -1.0);
-    if (configuration.preset == "imperfect_pitchfork")
-        quadratic = resolvedParameter(configuration, "quadratic", .2);
+    const double epsilon = resolvedParameter(configuration, "epsilon");
+    const double mu = resolvedParameter(configuration, "mu");
+    const double quadratic = resolvedParameter(configuration, "quadratic");
+    const double cubic = resolvedParameter(configuration, "cubic");
     auto rhs = [epsilon, mu, quadratic, cubic]
         (double, const double *x, double input, double *out) {
         out[0] = epsilon + mu * x[0] + quadratic * x[0] * x[0] +
@@ -136,15 +130,15 @@ std::unique_ptr<ODESystem> cubicBifurcation(SystemConfiguration configuration) {
                                    3 * cubic * x[0] * x[0]};
     };
     return std::make_unique<FunctionalSystem>(descriptorFor("cubic_bifurcation"),
-        configuration, selectedInitial(configuration, {0.0}), rhs, jacobian,
+        configuration, selectedInitial(configuration), rhs, jacobian,
         [](const double *) { return std::vector<double>{1}; },
         [](double, const double *x) { return genericInvalid(x, 1); });
 }
 
 std::unique_ptr<ODESystem> radialLimitCycle(SystemConfiguration configuration) {
-    const double mu = resolvedParameter(configuration, "mu", 1.0);
-    const double alpha = resolvedParameter(configuration, "alpha", 1.0);
-    const double omega = resolvedParameter(configuration, "omega", 1.0);
+    const double mu = resolvedParameter(configuration, "mu");
+    const double alpha = resolvedParameter(configuration, "alpha");
+    const double omega = resolvedParameter(configuration, "omega");
     auto rhs = [mu, alpha, omega](double, const double *x, double input, double *out) {
         const double radial = mu - alpha * (x[0] * x[0] + x[1] * x[1]);
         out[0] = radial * x[0] - omega * x[1] + input;
@@ -158,16 +152,15 @@ std::unique_ptr<ODESystem> radialLimitCycle(SystemConfiguration configuration) {
             mu - alpha * (x[0] * x[0] + 3 * x[1] * x[1])};
     };
     return std::make_unique<FunctionalSystem>(descriptorFor("radial_limit_cycle"),
-        configuration, selectedInitial(configuration, {1.0, 0.0}), rhs, jacobian,
+        configuration, selectedInitial(configuration), rhs, jacobian,
         [](const double *) { return std::vector<double>{1, 0}; },
         [](double, const double *x) { return genericInvalid(x, 2); });
 }
 
 std::unique_ptr<ODESystem> lorenz(SystemConfiguration configuration) {
-    const double sigma = resolvedParameter(configuration, "sigma", 10.0);
-    const double rho = resolvedParameter(configuration, "rho",
-        configuration.preset == "near_classic_transition" ? 24.06 : 28.0);
-    const double beta = resolvedParameter(configuration, "beta", 8.0 / 3.0);
+    const double sigma = resolvedParameter(configuration, "sigma");
+    const double rho = resolvedParameter(configuration, "rho");
+    const double beta = resolvedParameter(configuration, "beta");
     auto rhs = [sigma, rho, beta](double, const double* x, double input, double* out) {
         out[0] = sigma * (x[1] - x[0]) + input;
         out[1] = x[0] * (rho - x[2]) - x[1];
@@ -180,7 +173,7 @@ std::unique_ptr<ODESystem> lorenz(SystemConfiguration configuration) {
     // The equations as expressions too: equilibria, the library's series and principal_eigenfunctions need them (EquilibriumSeries.hpp).
     const auto x = AnalyticExpression::state(3, 0), y = AnalyticExpression::state(3, 1), z = AnalyticExpression::state(3, 2);
     return std::make_unique<FunctionalSystem>(descriptorFor("lorenz"), configuration,
-        selectedInitial(configuration, {1.0, 1.0, 1.0}), rhs, jacobian,
+        selectedInitial(configuration), rhs, jacobian,
         [](const double*) { return std::vector<double>{1.0, 0.0, 0.0}; },
         [](double, const double* x) { return genericInvalid(x, 3); }, std::vector<double>{}, std::vector<Observable>{},
         std::map<std::string, std::string>{}, std::map<std::string, std::vector<std::string>>{},
@@ -189,15 +182,8 @@ std::unique_ptr<ODESystem> lorenz(SystemConfiguration configuration) {
 }
 
 std::unique_ptr<ODESystem> rossler(SystemConfiguration configuration) {
-    double a = 0.2, b = 0.2, c = 5.7;
-    std::vector<double> initial{0.1, 0.1, 0.1};
-    if (configuration.preset == "common_alternative" || configuration.preset == "brunton_shavok_2021")
-        a = 0.1, b = 0.1, c = 14.0;
-    if (configuration.preset == "brunton_shavok_2021") initial = {1,1,1};
-    if (configuration.preset == "funnel_chaos_2021") a = 0.2925, b = 0.1, c = 8.5, initial = {1,1,1};
-    if (configuration.preset == "b045_chaos_2013") b = 0.45;
-    a = resolvedParameter(configuration, "a", a); b = resolvedParameter(configuration, "b", b);
-    c = resolvedParameter(configuration, "c", c);
+    const double a = resolvedParameter(configuration, "a"), b = resolvedParameter(configuration, "b");
+    const double c = resolvedParameter(configuration, "c");
     auto rhs = [a, b, c](double, const double* x, double input, double* out) {
         out[0] = -x[1] - x[2] + input; out[1] = x[0] + a * x[1];
         out[2] = b + x[2] * (x[0] - c);
@@ -207,7 +193,7 @@ std::unique_ptr<ODESystem> rossler(SystemConfiguration configuration) {
     };
     const auto x = AnalyticExpression::state(3, 0), y = AnalyticExpression::state(3, 1), z = AnalyticExpression::state(3, 2);
     return std::make_unique<FunctionalSystem>(descriptorFor("rossler"), configuration,
-        selectedInitial(configuration, initial), rhs, jacobian,
+        selectedInitial(configuration), rhs, jacobian,
         [](const double*) { return std::vector<double>{1,0,0}; },
         [](double, const double* x) { return genericInvalid(x, 3); }, std::vector<double>{}, std::vector<Observable>{},
         std::map<std::string, std::string>{}, std::map<std::string, std::vector<std::string>>{},
@@ -216,10 +202,10 @@ std::unique_ptr<ODESystem> rossler(SystemConfiguration configuration) {
 }
 
 std::unique_ptr<ODESystem> chua(SystemConfiguration configuration) {
-    const double alpha = resolvedParameter(configuration, "alpha", 15.6);
-    const double beta = resolvedParameter(configuration, "beta", 28.0);
-    const double m0 = resolvedParameter(configuration, "m0", -1.143);
-    const double m1 = resolvedParameter(configuration, "m1", -0.714);
+    const double alpha = resolvedParameter(configuration, "alpha");
+    const double beta = resolvedParameter(configuration, "beta");
+    const double m0 = resolvedParameter(configuration, "m0");
+    const double m1 = resolvedParameter(configuration, "m1");
     auto h = [m0, m1](double x) { return m1*x + 0.5*(m0-m1)*(std::abs(x+1)-std::abs(x-1)); };
     auto rhs = [alpha, beta, h](double, const double* x, double input, double* out) {
         out[0] = alpha * (x[1] - x[0] - h(x[0])) + input;
@@ -229,17 +215,14 @@ std::unique_ptr<ODESystem> chua(SystemConfiguration configuration) {
         const double dh = std::abs(x[0]) < 1.0 ? m0 : m1;
         return std::vector<double>{-alpha*(1+dh),alpha,0, 1,-1,1, 0,-beta,0};
     };
-    auto initial = std::vector<double>{0.1,0,0};
-    if (configuration.preset == "canonical_double_scroll") initial = {0.7,0,0};
-    if (configuration.preset == "double_scroll_seed_left") initial = {-0.7,0,0};
     return std::make_unique<FunctionalSystem>(descriptorFor("chua"), configuration,
-        selectedInitial(configuration, initial), rhs, jacobian,
+        selectedInitial(configuration), rhs, jacobian,
         [](const double*) { return std::vector<double>{1,0,0}; },
         [](double, const double* x) { return genericInvalid(x, 3); });
 }
 
 std::unique_ptr<ODESystem> henonHeiles(SystemConfiguration configuration) {
-    const double lambda = resolvedParameter(configuration, "lam", 1.0);
+    const double lambda = resolvedParameter(configuration, "lam");
     auto rhs = [lambda](double, const double* x, double input, double* out) {
         out[0]=x[2]; out[1]=x[3]; out[2]=-x[0]-2*lambda*x[0]*x[1]+input;
         out[3]=-x[1]-lambda*(x[0]*x[0]-x[1]*x[1]);
@@ -249,10 +232,8 @@ std::unique_ptr<ODESystem> henonHeiles(SystemConfiguration configuration) {
             -1-2*lambda*x[1],-2*lambda*x[0],0,0,
             -2*lambda*x[0],-1+2*lambda*x[1],0,0};
     };
-    auto initial = configuration.preset == "near_escape_energy"
-        ? std::vector<double>{0,0,0,0.55} : std::vector<double>{0,0.1,0,0.1};
     return std::make_unique<FunctionalSystem>(descriptorFor("henon_heiles"), configuration,
-        selectedInitial(configuration, initial), rhs, jacobian,
+        selectedInitial(configuration), rhs, jacobian,
         [](const double*) { return std::vector<double>{0,0,1,0}; },
         [](double,const double* x) { return genericInvalid(x,4); });
 }

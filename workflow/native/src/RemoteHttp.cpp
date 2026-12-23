@@ -114,6 +114,20 @@ std::pair<HttpHead, std::string> readMessage(SocketHandle handle, std::uint64_t 
     return {std::move(head), std::move(body)};
 }
 
+// Ends a connection whose request was not read to its end. Closing it with bytes unread resets it, and the reset can destroy the
+// reply before the other side has read it; so stop sending, then read what still comes, within bounds (RFC 9112, 9.6).
+void closeAfterReply(SocketHandle handle) {
+#ifdef _WIN32
+    ::shutdown(handle, SD_SEND);
+#else
+    ::shutdown(handle, SHUT_WR);
+#endif
+    setTimeouts(handle, 1.0);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    std::vector<char> block(65536);
+    while (std::chrono::steady_clock::now() < until && ::recv(handle, block.data(), static_cast<int>(block.size()), 0) > 0) {}
+}
+
 addrinfo* resolve(const HttpEndpoint& endpoint, bool passive) {
     addrinfo hints{};
     hints.ai_family = AF_UNSPEC;
@@ -271,8 +285,10 @@ void serveConnection(const std::shared_ptr<HttpServer::State>& state, SocketHand
     Socket socket(handle);
     setTimeouts(handle, state->options.ioTimeoutSeconds);
     HttpResponse response;
+    bool unread = true;
     try {
         auto [head, body] = readMessage(handle, state->options.maxBodyBytes);
+        unread = false;
         HttpRequest request;
         const auto first = head.startLine.find(' '), second = head.startLine.rfind(' ');
         if (first == std::string::npos || second == first || head.startLine.compare(second + 1, 5, "HTTP/") != 0)
@@ -290,7 +306,10 @@ void serveConnection(const std::shared_ptr<HttpServer::State>& state, SocketHand
     } catch (const std::exception&) {
         response = {500, {}, "{\"error\":\"internal error\"}", {}};
     }
-    try { writeResponse(handle, std::move(response)); } catch (const std::exception&) {}
+    try {
+        writeResponse(handle, std::move(response));
+        if (unread) closeAfterReply(handle);
+    } catch (const std::exception&) {}
 }
 
 }  // namespace

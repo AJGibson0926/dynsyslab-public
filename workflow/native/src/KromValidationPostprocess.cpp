@@ -1,3 +1,4 @@
+#include <dynsyslab/core/LongPath.hpp>
 #include "KromValidationWindows.hpp"
 #include "PostprocessInternal.hpp"
 #include "ObjectPublishing.hpp"
@@ -53,7 +54,7 @@ std::filesystem::path runKromValidation(
     const SourceData& inputSource,const json::Value& settings,
     const std::filesystem::path& root,const std::string& label) {
     const auto kromPath=std::filesystem::u8path(settings.at("krom").string());
-    if(kromPath.empty()||!std::filesystem::is_regular_file(kromPath))
+    if(kromPath.empty()||!std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(kromPath)))
         throw std::invalid_argument("Koopman validation requires an existing KROM path");
     const std::string role=settings.at("dataset_role").string("test");
     if(role!="training"&&role!="test"&&role!="validation")
@@ -159,7 +160,7 @@ std::filesystem::path runKromValidation(
         }
         if(kromArchive.contains("source_mode_indices"))evidence["source_mode_indices"]=kromArchive.at("source_mode_indices");
         const auto directory=kindFolder(root,dynsyslab::core::object_kind::krom);  // the validated K-ROM is a K-ROM
-        std::filesystem::create_directories(directory);
+        std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
         const auto linked=unusedArchivePath(directory,source.path.stem().u8string()+"__krom-link__"+timestamp());
         // Held-out one-step residuals, for the pairs that have none of their own.
         if(role!="training")for(std::size_t j=0;j<modes;++j)

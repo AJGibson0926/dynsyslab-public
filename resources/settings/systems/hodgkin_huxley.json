@@ -1,0 +1,42 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "hodgkin_huxley",
+  "parameters": {"bias_current": 0, "capacitance": 1, "e_k": -77, "e_l": -54.387, "e_na": 50, "g_k": 36, "g_l": 0.3, "g_na": 120},
+  "initial_state": [-65, 0.0529, 0.596, 0.3177],
+  "presets": [
+    {
+      "key": "squid_axon_rest",
+      "description": "Squid axon rest",
+      "parameters": {
+        "bias_current": 0,
+        "capacitance": 1,
+        "e_k": -77,
+        "e_l": -54.387,
+        "e_na": 50,
+        "g_k": 36,
+        "g_l": 0.3,
+        "g_na": 120
+      },
+      "initial_state": [-65, 0.0529, 0.596, 0.3177],
+      "driver": {"amplitude": 0, "frequency_hz": 100, "phase_radians": 0},
+      "reference": "Hodgkin--Huxley 1952 parameterization."
+    },
+    {
+      "key": "tonic_firing_10",
+      "description": "Tonic firing at input 10",
+      "parameters": {
+        "bias_current": 10,
+        "capacitance": 1,
+        "e_k": -77,
+        "e_l": -54.387,
+        "e_na": 50,
+        "g_k": 36,
+        "g_l": 0.3,
+        "g_na": 120
+      },
+      "initial_state": [-65, 0.0529, 0.596, 0.3177],
+      "driver": {"amplitude": 0, "frequency_hz": 100, "phase_radians": 0},
+      "reference": "Classic tonic-firing benchmark."
+    }
+  ]
+}

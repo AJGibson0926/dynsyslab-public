@@ -1,5 +1,7 @@
 #include <dynsyslab/workflow/Run.hpp>
 
+#include "ReferenceLearningJob.hpp"
+
 #include <dynsyslab/workflow/Campaign.hpp>
 #include <dynsyslab/workflow/KromControlSearch.hpp>
 #include <dynsyslab/workflow/Experiment.hpp>
@@ -11,6 +13,7 @@
 #include <dynsyslab/core/BuildInfo.hpp>
 #include <dynsyslab/workflow/JobGroup.hpp>
 
+#include "AnalyticJob.hpp"
 #include "CampaignDesign.hpp"
 #include "PostprocessGeometry.hpp"
 #include "SolveDispatch.hpp"
@@ -43,9 +46,10 @@ void validateJob(const json::Value& job) {
         throw std::invalid_argument("job kind \"pipeline\" is now \"experiment\"; rename the kind in the job file");
     if (kind != "solve" && kind != "solve_set" && kind != "postprocess"
         && kind != "krom_control_search" && kind != "experiment"
-        && kind != "job_group" && kind != "viewer_figure" && kind != "riemann_surface" && kind != "sweep_labels")
+        && kind != "job_group" && kind != "viewer_figure" && kind != "riemann_surface" && kind != "sweep_labels"
+        && kind != "analytic" && kind != "reference_learning")
         throw std::invalid_argument(
-            "job kind must be solve, solve_set, postprocess, krom_control_search, experiment, job_group, viewer_figure, riemann_surface, or sweep_labels");
+            "job kind must be solve, solve_set, postprocess, krom_control_search, experiment, job_group, viewer_figure, riemann_surface, sweep_labels, analytic, or reference_learning");
 }
 
 RunResult executeJob(const json::Value& submitted,
@@ -77,8 +81,12 @@ RunResult executeJob(const json::Value& submitted,
     if(const auto& outer=dynsyslab::core::activeRunProvenance(); outer.find("\"computed_by\"")!=std::string::npos)
         runProvenance["computed_by"]=json::parse(outer).at("computed_by");
     const dynsyslab::core::ScopedRunProvenance provenance(json::dump(json::Value(std::move(runProvenance))));
+    if (job.at("kind").string() == "reference_learning")  // repeated controlled solves (ReferenceLearningJob.hpp)
+        return indexed(detail::executeReferenceLearning(job, archiveRoot, progressPath, execution), archiveRoot);
     if(job.at("kind").string()=="viewer_figure")
         return detail::executeViewerFigure(job,archiveRoot);
+    if(job.at("kind").string()=="analytic")  // a CLI query with a result record (AnalyticJob.hpp)
+        return detail::executeAnalyticJob(job,archiveRoot);
     if(job.at("kind").string()=="riemann_surface")
         return indexed(detail::executeRiemannSurface(job,archiveRoot),archiveRoot);
     if(job.at("kind").string()=="solve_set")

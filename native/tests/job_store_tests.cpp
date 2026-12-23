@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -199,6 +200,30 @@ void sweepOverlap(const std::filesystem::path& database) {
     require(secondWorker.claimNext("remote:pc/2")->id == overlapping, "the waiting chunk can now reuse the published orbit");
 }
 
+// A dense pass of one start does not hide a coarser pass: every line gives its nearest orbit on each side.
+void nearestLines(const std::filesystem::path& database) {
+    dynsyslab::core::SweepPointIndex points(database);
+    std::vector<dynsyslab::core::SweepPointRecord> records;
+    const auto add = [&](const std::string& sweep, const std::string& branch, double coordinate) {
+        dynsyslab::core::SweepPointRecord record;
+        record.orbitKey = sweep + branch + std::to_string(coordinate);
+        record.settingsKey = "lines";
+        record.sweepId = sweep;
+        record.branchKey = branch;
+        record.coordinate = coordinate;
+        records.push_back(record);
+    };
+    for (int i = -200; i <= 200; ++i) add("dense", "a", 1 + 1e-4 * i);
+    add("coarse", "b", 0.985); add("coarse", "b", 1.015); add("coarse", "b", 1.03); add("coarse", "c", 1.5);
+    points.record(records);
+    const auto lines = points.nearLines("lines", 1.00005, 0.1);
+    require(lines.size() == 4, "two lines on two sides, and nothing from beyond the neighbourhood");
+    std::vector<double> coarse;
+    for (const auto& line : lines) if (line.sweepId == "coarse") coarse.push_back(line.coordinate); else
+        require(std::abs(line.coordinate - 1.00005) < 6e-5, "the dense pass gives its nearest orbits");
+    require(coarse == std::vector<double>({1.015, 0.985}), "and so does the coarse one");
+}
+
 void queuedSweepOwnership(const std::filesystem::path& database) {
     JobStore store(database), secondWorker(database);
     dynsyslab::core::CampaignRegistry campaigns(database);
@@ -286,6 +311,7 @@ int main(int, char** argv) {
         }
         registry(root / "state.sqlite");
         sweepOverlap(root / "overlap.sqlite");
+        nearestLines(root / "lines.sqlite");
         queuedSweepOwnership(root / "queued-overlap.sqlite");
         writersWaitTheirTurn(root / "state.sqlite");
         std::filesystem::remove_all(root, ignored);

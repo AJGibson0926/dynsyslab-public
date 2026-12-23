@@ -6,47 +6,27 @@
 // the whole diagram (ergodicSweepColours): the first picks the hue, the second the lightness, so coexisting tori, islands
 // and chaotic components are told apart and a component keeps its colour along the parameter (a mesochronic colouring,
 // Levnajic & Mezic, Chaos 20:033114, 2010). This file only reads the sidecars and maps the coordinates to colours.
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "SweepColouring.hpp"
 
 #include <dynsyslab/core/ErgodicPartition.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
-#include <future>
-#include <map>
+#include <cstdlib>
+#include <unordered_map>
 #include <memory>
-#include <mutex>
-#include <optional>
 
 namespace dsl {
 namespace {
 namespace core = dynsyslab::core;
 namespace fs = std::filesystem;
-using SidecarPtr = std::shared_ptr<const core::SweepErgodic>;
 
 const char* kNoAverages = "#8fa3b8";      // the shared "not labelled yet" slate
 const char* kNotConverged = "#5c6673";    // darker: averages computed but not settled
 constexpr std::size_t kHues = 24, kLevels = 3, kFirstColour = 2;
-
-// Sidecars are immutable once written; a missing one is looked for again on the next build.
-SidecarPtr sidecar(const fs::path& root, const std::string& key) {
-    static std::mutex lock;
-    static std::map<std::string, SidecarPtr> cache;
-    const std::string id = root.generic_u8string() + "|" + key;
-    {
-        std::lock_guard<std::mutex> guard(lock);
-        if (const auto found = cache.find(id); found != cache.end()) return found->second;
-    }
-    std::optional<core::SweepErgodic> read;
-    try { read = core::readSweepErgodic(core::sweepErgodicPath(root, key)); } catch (const std::exception&) {}
-    if (!read) return nullptr;
-    auto result = std::make_shared<const core::SweepErgodic>(std::move(*read));
-    std::lock_guard<std::mutex> guard(lock);
-    cache[id] = result;
-    return result;
-}
 
 // Hue ramp over the first quotient coordinate: blue, teal, green, olive, orange, red, magenta, violet (no grey).
 std::array<double, 3> ramp(double t) {
@@ -71,9 +51,14 @@ std::string hex(std::array<double, 3> rgb, double lighten) {
 constexpr double kLighten[kLevels]{-0.3, 0.0, 0.35};
 }  // namespace
 
-Figure::SweepMode ergodicSweepMode(const fs::path& root, const std::vector<SweepOrbitRef>& orbits,
+SweepFigure::SweepMode ergodicSweepMode(const fs::path& root, const std::vector<SweepOrbitRef>& orbits,
                                    std::vector<SweepOrbitColour>& colours) {
-    Figure::SweepMode mode{"Ergodic component", {"No ergodic averages yet", "Averages not converged"}, {kNoAverages, kNotConverged}, {}};
+    const auto started = std::chrono::steady_clock::now();
+    const auto timePhase = [&](const char* phase) {
+        if (std::getenv("DYNSYSLAB_SWEEP_PROFILE")) std::fprintf(stderr, "Sweep ergodic %s at %.0f ms\n", phase,
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+    };
+    SweepFigure::SweepMode mode{"Ergodic component", {"No ergodic averages yet", "Averages not converged"}, {kNoAverages, kNotConverged}, {}};
     for (std::size_t h = 0; h < kHues; ++h)
         for (std::size_t l = 0; l < kLevels; ++l) {
             mode.colors.push_back(hex(ramp((double(h) + 0.5) / double(kHues)), kLighten[l]));
@@ -83,36 +68,35 @@ Figure::SweepMode ergodicSweepMode(const fs::path& root, const std::vector<Sweep
             mode.labels.push_back(text);
         }
     const auto box = core::readErgodicBox(core::sweepErgodicBoxPath(root));
-    std::map<std::string, SidecarPtr> sidecars;
-    for (const auto& orbit : orbits) sidecars.try_emplace(orbit.key);
-    if (box) {
-        std::vector<decltype(sidecars)::value_type*> entries;
-        for (auto& entry : sidecars) entries.push_back(&entry);
-        std::array<std::future<void>, 6> readers;
-        for (std::size_t worker = 0; worker < readers.size(); ++worker)
-            readers[worker] = std::async(std::launch::async, [&, worker] {
-                for (std::size_t i = worker; i < entries.size(); i += readers.size()) entries[i]->second = sidecar(root, entries[i]->first);
-            });
-        for (auto& reader : readers) reader.get();
-    }
+    const auto sidecars = box ? core::loadSweepErgodicIndex(root, orbits) : core::SweepErgodicIndex{};
+    timePhase("sidecars");
     std::vector<core::ErgodicSweepOrbit> points(orbits.size());
     std::vector<bool> averaged(orbits.size());
     double low = 0, high = 0;
+    // Row lookup per sidecar: a chunk or a run archive can hold thousands of orbits, so a scan per orbit is quadratic.
+    std::unordered_map<const core::SweepErgodic*, std::unordered_map<std::size_t, const core::ErgodicAverages*>> rows;
     for (std::size_t i = 0; i < orbits.size(); ++i) {
         points[i].coordinate = orbits[i].coordinate;
         low = i ? std::min(low, orbits[i].coordinate) : orbits[i].coordinate;
         high = i ? std::max(high, orbits[i].coordinate) : orbits[i].coordinate;
+        if (!box) continue;
         const auto& data = sidecars.at(orbits[i].key);
         // Averages of another dictionary (a box fixed for another problem) are not comparable: left unlabelled.
         if (!data || data->maxWave != box->second || data->box.lower != box->first.lower || data->box.upper != box->first.upper) continue;
-        for (const auto& orbit : data->orbits)
-            if (orbit.row == orbits[i].row) { points[i].averages = &orbit.averages; averaged[i] = true; break; }
+        auto [index, fresh] = rows.try_emplace(data.get());
+        if (fresh) for (const auto& orbit : data->orbits) index->second.try_emplace(orbit.row, &orbit.averages);
+        if (const auto found = index->second.find(orbits[i].row); found != index->second.end()) {
+            points[i].averages = found->second;
+            averaged[i] = true;
+        }
     }
+    timePhase("lookup");
     std::size_t usable = 0;
     if (box) {
         const auto dictionary = core::ergodicDictionary(box->first.lower.size(), box->second);
         const core::ErgodicSettings settings;   // the core defaults: the same for the agent and the CLI
         const auto result = core::ergodicSweepColours(points, dictionary, settings, 1e-6 * std::max(high - low, 1e-9));
+        timePhase("core partition");
         std::vector<bool> used(mode.colors.size());
         for (std::size_t i = 0; i < orbits.size(); ++i) {
             auto& category = colours[i].ergodic;

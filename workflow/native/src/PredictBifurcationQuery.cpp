@@ -8,6 +8,7 @@
 // at the predicted accumulation point, band merges and windows. Saved beside a sweep as sweep-prediction.json, the Viewer
 // draws it over that sweep's bifurcation diagram.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/BifurcationPrediction.hpp>
 
@@ -37,7 +38,7 @@ json::Value evaluatePredictBifurcationQuery(const json::Value& request) {
     c::PredictionOptions options;
     options.first = request.at("first").number(missing);
     options.last = request.at("last").number(missing);
-    options.columns = std::size_t(request.at("points").number(2000));
+    options.columns = std::size_t(request.at("points").number(jobDefault("predict-bifurcation.points")));
     options.samples = 0;
     options.critical = 4;
     const auto component = std::size_t(request.at("component").number(0));

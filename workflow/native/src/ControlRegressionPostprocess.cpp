@@ -1,6 +1,7 @@
 // control_regression: constant and bilinear input maps B_psi of a krom regressed from controlled records
 // (core/ControlRegression.hpp); moved from Postprocess.cpp, which only dispatches.
 #include "KromTools.hpp"
+#include "JobDefaults.hpp"
 #include "TimeSeriesSource.hpp"
 #include <dynsyslab/core/EigenfunctionFit.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
@@ -148,8 +149,8 @@ std::filesystem::path runControlRegression(
             const double yPad = std::max(1e-9, 0.05 * (y1-y0));
             x0 -= xPad; x1 += xPad; y0 -= yPad; y1 += yPad;
         }
-        columns = static_cast<std::size_t>(settings.at("grid_columns").number(101));
-        rows = static_cast<std::size_t>(settings.at("grid_rows").number(101));
+        columns = static_cast<std::size_t>(settings.at("grid_columns").number(jobDefault("control-regression-postprocess.grid_columns")));
+        rows = static_cast<std::size_t>(settings.at("grid_rows").number(jobDefault("control-regression-postprocess.grid_rows")));
         constantError = dynsyslab::core::evaluateControlMapError2D(
             model, "constant", x0, x1, y0, y1, columns, rows);
         bilinearError = dynsyslab::core::evaluateControlMapError2D(

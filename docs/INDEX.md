@@ -1,0 +1,157 @@
+# Index of the documentation
+
+Written by `tools/maintenance/docs_index.py`; do not edit by hand. New here: [Start here](START_HERE.md).
+
+## Start, install, operate
+
+- [Analytic trajectories and phase-space context](ANALYTIC_SOLUTIONS_AND_PHASE_CONTEXT.md): Analytic solution families are properties of the configured native system.
+- [Antenna security boundary](ANTENNA_SECURITY.md): DynSysLab uses the shared `the-antenna` repository through a pinned external dependency.
+- [Archive management](ARCHIVE_MANAGEMENT.md): Archives are NumPy `.npz` files (ZIP containers of `.npy` arrays plus `metadata_json`) under an archive root.
+- [Build speed](BUILD_SPEED.md): Why rebuilds were slow and wrong, what was changed, and how to keep them fast.
+- [Build, test, and install native DynSysLab](BUILD_NATIVE.md): DynSysLab's canonical scientific engine, workflow service, CLI, Solver and Post-processor, and Viewer are compiled C++.
+- [Chat snapshot policy](CHAT_SNAPSHOT_POLICY.md): dynsyslab preserves two forms of conversational continuity
+- [Composable Koopman spectral and control-identification pipeline](KOOPMAN_COMPOSABLE_SPECTRAL_PIPELINE.md): DynSysLab now treats the following as distinct stages
+- [Compute a logistic-map bifurcation diagram](LOGISTIC_MAP_BIFURCATION.md): The logistic map iterates `x_next = r x (1 − x)`.
+- [Data packs](DATA_PACKS.md): A data pack is a set of ordinary job files that regenerates a published set of results from nothing.
+- [Duffing Koopman architecture, controlled-data regression, and exact-KLQR report](DUFFING_KOOPMAN_ARCHITECTURE_AND_CONTROL_REPORT_2026-08-27.md): DynSysLab now has explicit contracts for physical/model observables, observable reconstruction through a Koopman mode matrix `C`, and three independently selectable Koopman input ...
+- [DynSysLab documentation map](README.md): Start with Start here.
+- [DynSysLab overview](OVERVIEW.md): DynSysLab is a native C++ suite for simulating, analysing, modelling and controlling dynamical systems.
+- [DynSysLab tutorial: solve, analyze, and inspect](TUTORIAL.md): This tutorial follows the shipped, Python-free workflow.
+- [Gravity-free double-pendulum reference](GRAVITY_FREE_DOUBLE_PENDULUM.md): The native double_pendulum system owns the double-pendulum-gravity-free analytic family.
+- [H-DMD to SINDy pipeline contract and performance](HDMD_SINDY_PIPELINE.md): H-DMD uses one scalar observable (state index zero), a direct one-sample-shifted pair of 20,000-by-2,000 Hankel matrices, an absolute singular-value cutoff of `1e-10`, no fixed ...
+- [Hénon–Heiles analytic symmetry-axis orbits](HENON_HEILES_ANALYTIC.md): The native system owns the family 'henon-heiles-straight-line' in addition to its harmonic lam=0 limit.
+- [Install DynSysLab](INSTALL.md)
+- [KROM observation maps and training-domain expansion](KROM_OBSERVATION_AND_TRAINING_DOMAIN.md): DynSysLab treats three Koopman properties as separate contracts
+- [Manifold surface continuation](MANIFOLD_SURFACES.md): The explicit phase-space sidecar computes two-dimensional stable or unstable manifolds of autonomous hyperbolic saddle equilibria.
+- [Native multiwell systems](MULTIWELL_SYSTEMS.md): With state `(position, velocity)=(x_1,x_2)`, the equation is
+- [Optional Python client](PYTHON_CLIENT.md): DynSysLab does not require Python.
+- [Parallel streams in DynSysLab](PARALLEL_STREAMS.md): How to run several research or code streams at once (subagents or sessions that edit code, build, or run long computations) without build-lock fights, broken shared builds or ...
+- [Periodic phase-space context](PERIODIC_PHASE_CONTEXT.md): The optional native sidecar supports a fixed-forcing-phase return map for systems with a known sinusoidal clock.
+- [Poincare sections and bifurcation sidecar](POINCARE_AND_BIFURCATION_SIDECAR.md): DynSysLab's optional native phase-space sidecar exposes state-defined first returns, fixed-forcing-phase maps, phase-conditioned periodic shooting, and finite parameter ...
+- [Quadratic triangular benchmark](QUADRATIC_TRIANGULAR_BENCHMARK.md)
+- [Reproducing the Ross–Odell–Cremer shadow curves](SHADOW_CURVE_REPRODUCTION.md): An orbit diagram shows late iterates from specified starts.
+- [Run a parameter sweep unattended](PARAMETER_SWEEPS.md): This guide runs a bifurcation diagram for hours without supervision and watches it as it fills in.
+- [Shared Antenna integration](ANTENNA_INTEGRATION.md): dynsyslab uses the centralized Antenna repository for remote operations
+- [Start here: DynSysLab](START_HERE.md): The quadratic triangular benchmark is available as a native system with exact solutions, analytic eigenfunctions and derivative operators.
+- [System research metadata and paper catalogues](SYSTEM_RESEARCH_METADATA.md): Every native system descriptor owns a `research` section, including ODE, delay, PDE and lattice systems.
+- [Using the DynSysLab Solver and Post-processor](SOLVER_POSTPROCESSOR.md): The Start-menu and taskbar shortcuts point to this stable installed executable.
+- [Welcome to DynSysLab](AGENT_WELCOME.md)
+- [Writing math that renders](WRITING_MATH.md): Rules for LaTeX in Markdown files (reports, docs, notes) and in chat, so that the Claude desktop app shows it typeset instead of raw.
+- [dynsyslab AI context and maintainer guide](AI_CONTEXT.md): DynSysLab is a local, modular native C++ laboratory for defining dynamical systems, solving them numerically, preserving results, processing trajectory data, and displaying ...
+- [dynsyslab agent harness](AGENT_HARNESS.md): This file is the durable operating context for an AI or human maintainer.
+
+## Features and how they work
+
+- [A KLQR gain for a target that moves](architecture/MOVING_TARGET_GAIN.md)
+- [Analytic tori and perturbation tools](architecture/ANALYTIC_TORI_AND_PERTURBATIONS.md): The qualification criterion is a known invariant-set parametrization with a valid harmonic expansion in native model time.
+- [Architecture diagrams](architecture/ARCHITECTURE_DIAGRAMS.md): PNG export uses a headless Edge or Chrome, if one is installed.
+- [Bifurcation curves and the parameter atlas](architecture/PARAMETER_ATLAS.md): Two analytic queries map a driven system over two parameters, for the pendulum atlas (`research/pendulum-atlas/ATLAS-STATUS.md`, streams A and B) and for any catalogue system that ...
+- [Bubble models, model-owned observables, and Viewer support](architecture/BUBBLE_MODELS_AND_OBSERVABLES_2026-08-30.md): This work traces the retained MATLAB cleanup suite without modifying it or copying its architecture.
+- [Campaign and job scheduler](architecture/SCHEDULER.md): The native queue (JOB_QUEUE.md) schedules every job of an archive root, and the campaigns and sweeps (PARAMETER_SWEEPS.md) are job arrays in it.
+- [Cascade analysis: the crossover curve and the corrections](architecture/CASCADE_ANALYSIS.md): The flip ratios of a period-doubling cascade in a planar map, or in the period map of a forced planar flow, depend on one number beyond the first levels
+- [Cascades of autonomous flows on a Poincaré section](architecture/POINCARE_CASCADES.md)
+- [Certificate of an infinite period-doubling cascade](architecture/CASCADE_CERTIFICATE.md): That is the attractor route (q = 1).
+- [Certified bilinear control tools](architecture/CERTIFIED_BILINEAR_CONTROL_TOOLS.md): Native C++ tools for fitting a bilinear K-ROM, bounding its residual, and designing a state-feedback controller with a checked Lyapunov certificate.
+- [Classical ergodic theory of one-dimensional maps](architecture/ERGODIC_THEORY.md)
+- [Classical linear-systems toolkit](architecture/LINEAR_SYSTEMS_TOOLKIT.md): Every linear model DynSysLab produces is an ordinary LTI realization once a measurement and an input are chosen
+- [Colouring the sweep bifurcation diagram](architecture/SWEEP_COLOURING.md): The Viewer's sweep plot (`viewer/native/src/SweepPlot*.cpp`) draws every source of a problem at once
+- [Controlled periodic-coordinate transport](architecture/PERIODIC_CONTROL_TRANSPORT.md): This generic API advances a real two-dimensional periodic chart under a scalar control-affine input.
+- [Coordinate datasets and dynamics SINDy](architecture/COORDINATE_DYNAMICS_SINDY.md): The identification layer supports two regression objectives
+- [Covering relations and topological horseshoes](architecture/COVERING_RELATIONS.md): An h-set here is a parallelogram N = c + M[−1,1]², with u(N) = s(N) = 1
+- [Data objects](architecture/DATA_OBJECTS.md): Processing methods are black boxes
+- [Data roles of the RPE Koopman controllers (traced 2026-11-15)](architecture/CONTROL_DATA_ROLES.md): How each entry arises
+- [Display settings of a plot](architecture/PLOT_SETTINGS.md): Every plot of the Viewer, the Solver and the Post-processor is a `PlotCanvas`, so all of them have the same menu and the same settings.
+- [Drawing a cluster of initial conditions](architecture/CLUSTER_DRAWING.md): A cluster can be drawn on the Solver's initial-condition board
+- [Drawing large bifurcation diagrams](architecture/SWEEP_DISPLAY.md): How the Viewer draws a sweep diagram with hundreds of millions of samples, why the earlier renderer was slow, and how to measure it.
+- [DynSysLab Solver and Post-processor Workbench](architecture/SOLVER_POSTPROCESSOR_CPP_WORKBENCH.md): The Solver and Post-processor is a native C++ scientific-workflow UI over the canonical DynSysLab C++ services.
+- [DynSysLab native-core migration](architecture/NATIVE_CORE_MIGRATION.md): DynSysLab must install and run as compiled desktop software without locating, embedding, or launching Python.
+- [DynSysLab suite architecture remediation](architecture/DYNSYSLAB_SUITE_ARCHITECTURE_REMEDIATION_2026-08-31.md): The architecture audit now passes in absolute strict mode and against an empty debt baseline.
+- [Echo-only input-output delay control](architecture/IO_DELAY_CONTROL.md): Post-processing method.
+- [Eigenfunction and KROM API](architecture/EIGENFUNCTION_MODEL_API.md): The native runtime representation is now independent of the algorithm that fitted it.
+- [Eigenfunction subset selection for echo-only KLQE → KLQR](architecture/MODE_SELECTION.md): Online, the estimator measures the echo and nothing else.
+- [Ergodic partition and ergodic quotient](architecture/ERGODIC_PARTITION.md): The ergodic partition splits state space into invariant sets on which the time average of every observable is constant (Mezić & Wiggins 1999).
+- [Estimator module (KLQE) beside the Controller module](architecture/ESTIMATOR_MODULE.md): The native workflow has two plant-facing modules with matching shapes
+- [Exact Lie algebra and Koopman module analysis](architecture/LIE_ALGEBRA.md): For a control-affine system on a specified state manifold M,
+- [Experiments: one submitted, deterministic study](architecture/EXPERIMENTS.md): An experiment is a compute job (`"kind":"experiment"`) that runs an ordered list of ordinary compute jobs ("stages").
+- [Field models](architecture/FIELD_MODELS.md)
+- [Fourier coefficients under periodic time changes](architecture/PERIODIC_CLOCK_FOURIER.md): Let \(\alpha=\omega_s s\), \(dt/ds=w(\alpha)>0\), and let \(w_0\) be the clock mean.
+- [From a spectrum plot to a controller](architecture/CONTROLLER_WINDOW.md): In the Viewer a K-ROM can be cut out of a spectrum plot and closed with a controller, without writing a job.
+- [Functions on their domains and coordinate maps](architecture/DOMAIN_FIELDS.md): A function (an observable or an eigenfunction) lives on a domain
+- [H-DMD scalar-observable contract](architecture/HDMD_SCALAR_OBSERVABLES.md): The native pipeline also supports a shared multichannel decomposition; see Joint H-DMD and linear diagnostics.
+- [Identification options (native port, phase D)](architecture/IDENTIFICATION.md): The identification steps of the job pipeline and the settings phase D added to them.
+- [Integral action and PID in the controls framework](architecture/INTEGRAL_AND_PID_CONTROL.md): Two general components remove steady offsets that a model-based state feedback leaves when its model is imperfect (an unmodelled input, a biased map, a readout error).
+- [Inverse-scattering building blocks](architecture/INVERSE_SCATTERING.md): The spatial operator is \(L=-\partial_x^2+V\), with KdV convention \(V_t-6VV_x+V_{xxx}=0\).
+- [Joint H-DMD reconstruction and linear-system diagnostics](architecture/JOINT_HDMD_AND_LINEAR_ANALYSIS.md): The native postprocessor supports one shared Hankel decomposition of any number of real scalar observable channels.
+- [K-ROM control and estimation tools](architecture/KROM_TOOLS.md): Native replacements for the Python `rom/`, `control/`, `estimation/` and K-ROM training code (port phase E).
+- [KLQE / Koopman observer architecture: MATLAB trace and first Python design pass](architecture/KLQE_KOOPMAN_ESTIMATION_FIRST_PASS_2026-08-30.md): Implementation record
+- [KLQE and Koopman observability: first-pass Python implementation](architecture/KLQE_FIRST_PASS_IMPLEMENTATION_2026-08-30.md): DynSysLab now has an isolated first implementation of observable-driven Koopman linear-quadratic estimation.
+- [KROM closure, differential and control audits](architecture/KROM_AUDIT.md): The compiled `krom-audit` query diagnoses a frozen model without refitting it.
+- [Koopman Error-Evaluation Framework](architecture/KOOPMAN_ERROR_EVALUATION_FRAMEWORK.md): DynSysLab now treats error analysis as part of a Koopman model rather than as temporary plotting code.
+- [Koopman resolvent tools](architecture/KOOPMAN_RESOLVENT_TOOLS.md): Native, stateless tools in `dynsyslab::math` for the Laplace-domain view of Koopman dynamics.
+- [Lagrangian coherent structures and spectral submanifolds](architecture/LCS_AND_SSM.md): Two families of invariant geometry are computed natively in the C++ core and run as post-processing methods
+- [Learning the reference of a controller](architecture/REFERENCE_LEARNING.md): A tracking controller often leaves a repeatable error
+- [Measured-output KLQE and KLQR composition](architecture/KOOPMAN_OUTPUT_FEEDBACK.md): The native pipeline now supports a feedback loop in which a measured observable drives KLQE, KLQE estimates the KROM coordinates, and KLQR uses those estimates.
+- [Native C++ Viewer Workbench](architecture/VIEWER_CPP_WORKBENCH.md): The native Viewer workbench is the compiled desktop application for traversing and examining DynSysLab's related scientific objects.
+- [Native TimeSeries and Fourier contract](architecture/TIME_SERIES_AND_FOURIER.md): Fourier analysis is an optional sidecar, not part of solution generation or archive publication.
+- [Native UI parity release gate](architecture/NATIVE_UI_PARITY.md): Native UI parity is a release requirement for the compiled DynSysLab product.
+- [Native Viewer panel composer](architecture/VIEWER_PANEL_COMPOSER.md): Viewer's plot workspace is a session-local composition over immutable scientific archives.
+- [Native compilation graph](architecture/NATIVE_COMPILE_GRAPH.md): DynSysLab's scientific engine is compiled C++, but ordinary scientific and UI work must not repeatedly instantiate Eigen's template-heavy algorithms.
+- [Native job queue, campaigns and benchmarks](architecture/JOB_QUEUE.md): The native job store (`<archive_root>/job_manager/state.sqlite`, `native/src/JobStore.cpp`) is the only job history.
+- [Native mathematics toolkit](architecture/MATHEMATICS_TOOLKIT.md): Rationals use integer or numerator/denominator strings, at most 4096 characters per supplied integer.
+- [Native observable expressions, echo-only SINDy and control targets](architecture/NATIVE_OBSERVABLE_EXPRESSIONS_AND_TARGETS.md): The compiled core represents an observable as y=h(x) and a fitted eigenfunction as psi(x)=phi(h(x)).
+- [Native solver](architecture/NATIVE_SOLVER.md): The native ODE, delay, PDE and lattice solves
+- [Noise-robust numerical differentiation and measurement noise](architecture/NUMERICAL_DIFFERENTIATION.md): An echo-only lab controller has to form time derivatives (ė, and ψ̇ for eigenfunction and B_ψ fits) from a sampled, noisy signal.
+- [Observable Hankel matrices in the native pipeline](architecture/OBSERVABLE_HANKEL.md): The Hankel module never evaluates physics.
+- [Observable-coordinate SINDy and KLQR](architecture/OBSERVABLE_COORDINATE_SINDY_AND_KLQR.md): For the C++ engine, CLI, echo pipeline and direct observable targets, see NATIVE_OBSERVABLE_EXPRESSIONS_AND_TARGETS.md.
+- [One-dimensional maps](architecture/INTERVAL_MAPS.md)
+- [Orbit-family tools](architecture/ORBIT_FAMILY_TOOLS.md): Reusable native tools for one-degree-of-freedom period annuli, their weakly damped continuation, separatrix integrals and orbit-resolved Gramians.
+- [Oscillator observables and reusable spectral dictionaries](architecture/OSCILLATOR_OBSERVABLES_DICTIONARIES.md): Implemented 2026-11-21.
+- [Parameter sweeps (unattended bifurcation diagrams)](architecture/PARAMETER_SWEEPS.md): A parameter sweep integrates one driven ODE system at every point of a one- or two-axis parameter grid, discards a transient, and keeps only the section samples of the retained ...
+- [Period doubling in map families, renormalization modes and the half-period map](architecture/MAP_RENORMALIZATION.md): Three tools for quantitative renormalization studies.
+- [Period-map statistics and the orbit census](architecture/ORBIT_CENSUS.md): Long-time statistics of the stroboscopic map P of a driven oscillator x′ = f(x) + u(t) b(x), u(t) = A cos(2πft + φ)
+- [Periodic history features and nonlinear identification](architecture/PERIODIC_FEATURE_IDENTIFICATION.md): This interface tests information retained by a linear feature map of measured past histories.
+- [Periodic observable spectral comparisons](architecture/PERIODIC_SPECTRAL_COMPARISON.md): Repeatable mpEDMD/Rigged-DMD comparisons for supplied physical-time Fourier orbit banks.
+- [Periodic orbits and flip cascades of driven systems](architecture/FORCED_PERIODIC_ORBITS.md): Checks built into the output
+- [Periodic spectral analysis and estimation](architecture/PERIODIC_SPECTRAL_ANALYSIS.md): These tools compose existing analytic system properties, Fourier analysis and spectral fitting.
+- [Pipeline boundary refactor — 2026-10-31](architecture/PIPELINE_BOUNDARY_REFACTOR_2026-10-31.md): Implement the approved separation of physical systems, integration, observation processing, identification, extracted ROMs, control, estimation, and workflow.
+- [Planar and higher-dimensional maps, and FitzHugh-Nagumo, as library systems](architecture/DISCRETE_MAPS.md): Every system the research programme studies is an entry of the system library, studied through the standard pipeline (system id, preset, parameters) with no study-specific route.
+- [Predicting a tracking run before it is made](architecture/TRACKING_PREDICTION.md)
+- [Progress heartbeat, budget and fail-fast crossed form](architecture/PROGRESS_AND_BUDGET.md)
+- [Receiver arrays: retarded echoes, state readouts and ring errors](architecture/RECEIVER_ARRAYS.md): Several acoustic receivers of one bubble, synchronized on one clock, a readout of the bubble's state from their pressures, and errors scored oscillation by oscillation.
+- [Remote jobs: any allowlisted operation on the other PC](architecture/REMOTE_JOBS.md): REMOTE_WORKERS.md lets a second computer compute parameter-sweep chunks.
+- [Remote workers](architecture/REMOTE_WORKERS.md): A second computer can compute queue jobs for the machine that owns the archive root.
+- [Renormalization profiles of a period map](architecture/RENORMALIZATION_PROFILES.md): Two analytic query operations measure how close the renormalizations of a strongly dissipative planar period map come to the period-doubling fixed point.
+- [Resolvent plot](architecture/RESOLVENT_PLOT.md): Drop a `dynsyslab.resolvent-plot/v1` JSON document onto the native Viewer window or launch Viewer with `--source`.
+- [Riemann surfaces of inverse maps](architecture/RIEMANN_SURFACES.md): The surface of f⁻¹ is the graph {(z, w) 
+- [Script and scientific-package lifecycle policy](architecture/SCRIPT_LIFECYCLE_POLICY.md): DynSysLab keeps executable code only when it remains part of a supported workflow.
+- [Selecting components of a bifurcation diagram](architecture/DIAGRAM_COMPONENTS.md): While Select point, Box zoom and Issue sweep are off, the diagram's own curves and regions answer the mouse.
+- [Settings files](architecture/SETTINGS.md): Default values are data.
+- [Spectral KROMs and native Koopman analysis](architecture/SPECTRAL_KROM.md): Implemented November 2026.
+- [Spectral diagnostics tools](architecture/SPECTRAL_DIAGNOSTICS_TOOLS.md): Native, stateless tools in `dynsyslab::math` that sit between fitted spectra, orbit tables and sampled scalar functions.
+- [Spectrum and eigenfunctions of a K-ROM](architecture/EIGENFUNCTION_OBJECTS.md): A Koopman reduced-order model is a spectrum and a set of eigenfunctions (`native/include/dynsyslab/core/KoopmanModel.hpp`, the one class `core::KoopmanModel`), independent of the ...
+- [Structures on the initial-condition board](architecture/PLANE_STRUCTURES.md): The Solver's initial-condition board (the phase-plane picker on the System tab) can draw, under the points, what the system's vector field does in the plane being shown.
+- [Suite architecture audit, 2026-11-22](architecture/SUITE_ARCHITECTURE_AUDIT_2026-11-22.md): This audit covers the tools added since the 2026-08-31 audit
+- [Teaching gallery and bifurcation prediction](architecture/TEACHING_GALLERY.md): The gallery is a set of Viewer documents, one per topic, each pairing plots with a text panel.
+- [The input map B_psi: one switchable pipeline step](architecture/INPUT_MAP_B_PSI.md): A controlled KROM is `psi' = Lambda psi + B_psi(psi) u`.
+- [The mouse on a plot](architecture/PLOT_GESTURES.md): One set of rules holds for every plot of the Viewer, the Solver and the Post-processor, the bifurcation board included.
+- [The period of the undamped bubble grows with its energy](architecture/BUBBLE_TWIST.md): In units where the rest radius and the net ambient pressure are 1,
+- [Toda lattice](architecture/TODA_LATTICE.md): The ODE registry key is `toda_lattice`, with `periodic` and `open` presets.
+- [Torus sections of a sweep point](architecture/TORUS_SECTIONS.md): The panes beside the bifurcation diagram (Select point) show one point of the sweep
+- [Training data roles: autonomous eigenfunctions, forced input maps](architecture/TRAINING_DATA_ROLES.md): DynSysLab builds a controlled Koopman reduced-order model (KROM) in two separate identification problems
+- [Trajectory kernels, orbit geometry and model libraries](architecture/TRAJECTORY_KERNELS.md): Small native tools that studies used to run from side-car scripts (`tools/experiments/`), now in the C++ core with pipeline methods.
+- [Transfer operators on chosen function spaces](architecture/TRANSFER_OPERATORS.md): and computes its spectrum, its Ruelle-Pollicott resonances and the essential spectral radius.
+- [Viewer CLI: headless plots from archives and arrays](architecture/VIEWER_CLI.md): There are two entry points
+- [Viewer reports, export and result documents](architecture/VIEWER_REPORTS_AND_EXPORT.md): The native Viewer presents what the pipeline computed.
+
+## Records of the native port
+
+- [Capability ledger: Python Viewer, tools/, tools/experiments/, scripts/, case-study programs](architecture/native-port/VIEWER_TOOLS_EXPERIMENTS.md): Read-only audit, 2026-11-25.
+- [Capability ledger: Python solver / dynsyslib / archives / archiver / job_manager / infrastructure / performance / top-level](architecture/native-port/SOLVER_SYSTEMS_JOBS.md)
+- [Capability ledger: `postprocessing/`, `spectral/`, `analysis_data/` vs the native core](architecture/native-port/POSTPROCESSING.md)
+- [Capability ledger: rom/, control/, estimation/, campaigner/, operations/](architecture/native-port/ROM_CONTROL_ESTIMATION.md)
+- [Native port ledger](architecture/native-port/README.md)
+
+## Provenance
+
+- [Colbrook spectral-method reference inventory and integration proposal](provenance/colbrook/README.md): Checked 11 November 2026.
+- [Colbrook/coauthor native adaptation provenance](provenance/COLBROOK_NATIVE_ADAPTATION.md): All 14 publicly accessible reference repositories in the pinned manifest (repositories.json) were downloaded on 2026-11-11 to ignored `build/reference_sources/colbrook`.

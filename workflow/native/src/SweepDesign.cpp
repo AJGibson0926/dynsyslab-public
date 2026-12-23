@@ -1,5 +1,6 @@
 // Parameter-sweep settings and chunk plans (SweepDesign.hpp).
 #include "SweepDesign.hpp"
+#include "JobDefaults.hpp"
 
 #include "CampaignDesign.hpp"
 #include "ExtensionModelSolve.hpp"
@@ -84,7 +85,7 @@ SweepSettings sweepSettings(const json::Value& job) {
             throw std::invalid_argument("campaign.sweep.transient must be an object");
         auto& rule = result.transient;
         rule.enabled = transient.at("adaptive").boolean(true);
-        rule.tolerance = transient.at("tolerance").number(1e-8);
+        rule.tolerance = transient.at("tolerance").number(jobDefault("sweep-design.tolerance"));
         if (!(rule.tolerance > 0.0) || !std::isfinite(rule.tolerance))
             throw std::invalid_argument("campaign.sweep.transient.tolerance must be positive");
         rule.minimumCycles = whole(transient.at("minimum_cycles"), 50.0, "transient.minimum_cycles", 0.0);
@@ -95,7 +96,19 @@ SweepSettings sweepSettings(const json::Value& job) {
         rule.wrapPeriods[result.valueComponent] = result.wrapPeriod;
     }
     result.cyclesPerBlock = whole(sweep.at("cycles_per_block"), 256.0, "cycles_per_block", 1.0);
-    result.statusIntervalSeconds = sweep.at("status_interval_seconds").number(5.0);
+    result.statusIntervalSeconds = sweep.at("status_interval_seconds").number(jobDefault("sweep-design.status_interval_seconds"));
+    if (const auto& labels = sweep.at("labels"); !labels.isNull()) {
+        const auto mode = labels.at("lyapunov").string("rk4");
+        if (mode != "rk4" && mode != "period_map")
+            throw std::invalid_argument("campaign.sweep.labels.lyapunov must be \"rk4\" or \"period_map\"");
+        auto& e = result.labelExponent;
+        e.periodMap = mode == "period_map";
+        e.transient = whole(labels.at("transient"), 3000.0, "labels.transient", 0.0);
+        e.blocks = whole(labels.at("blocks"), 8.0, "labels.blocks", 1.0);
+        e.blockLength = whole(labels.at("block_length"), 2000.0, "labels.block_length", 1.0);
+        e.taylorOrder = whole(labels.at("taylor_order"), 16.0, "labels.taylor_order", 2.0);
+        e.stepsPerPeriod = whole(labels.at("steps_per_period"), 40.0, "labels.steps_per_period", 1.0);
+    }
     if (!(result.statusIntervalSeconds >= 1.0))
         throw std::invalid_argument("campaign.sweep.status_interval_seconds must be at least 1");
     return result;

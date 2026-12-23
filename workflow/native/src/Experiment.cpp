@@ -10,9 +10,12 @@
 
 #include <dynsyslab/core/Text.hpp>
 
+#include "AnalyticJob.hpp"
+#include "WorkflowExtensions.hpp"
 #include "WorkflowSupport.hpp"
 #include "ExperimentJson.hpp"
 #include "ExperimentStages.hpp"
+#include "ResultPath.hpp"
 
 #include <algorithm>
 #include <fstream>
@@ -27,29 +30,58 @@
 #include <variant>
 #include <vector>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
 
 namespace dynsyslab::workflow {
 using namespace experiment_detail;
 namespace {
 
-
 // ${id.archive} | ${id.archives[N]} | ${id.output:METHOD} | ${id.object:KIND} | ${id.manifest}
+// | ${id.result} | ${id.result.PATH}
 // A method may publish several data objects; its first is its primary output, which ${id.archive}
 // and ${id.output:METHOD} name. ${id.object:KIND} names the one object of that kind.
+// ${id.result} is the path of the stage's result document (an analytic stage's result record, else
+// its primary archive) and ${id.result.PATH} a value in it (ResultPath.hpp): an analytic query's
+// result, or the archive's metadata. As a whole string it is the JSON value, inside one its text.
 const std::regex& referencePattern() {
     static const std::regex pattern(
-        R"(\$\{([A-Za-z][A-Za-z0-9_-]*)\.(archive|manifest|archives\[([0-9]+)\]|output:([A-Za-z0-9_]+)|object:([A-Za-z0-9_]+)|archives)\})");
+        R"(\$\{([A-Za-z][A-Za-z0-9_-]*)\.(archive|manifest|archives\[([0-9]+)\]|output:([A-Za-z0-9_]+)|object:([A-Za-z0-9_]+)|result(?:\.([A-Za-z0-9_.-]+))?|archives)\})");
     return pattern;
 }
 
 struct StageOutput {
     RunResult run;
 };
+
+// A method that reads observables gets an automatic coordinate change first; that
+// intermediate archive is not the stage's result, so ${id.archive} names the one other.
+std::filesystem::path primaryArchive(const std::string& id, const RunResult& run) {
+    if (run.archives.size() > 1 && run.methods.size() == run.archives.size()) {
+        std::vector<std::filesystem::path> results;  // each method's primary object
+        for (std::size_t k = 0; k < run.archives.size(); ++k)
+            if (run.methods[k] != "coordinate_transform" && (k == 0 || run.methods[k] != run.methods[k - 1]))
+                results.push_back(run.archives[k]);
+        if (results.size() == 1) return results.front();
+    }
+    if (run.archives.size() != 1)
+        throw std::invalid_argument("stage '" + id + "' published " + std::to_string(run.archives.size())
+            + " archives; use ${" + id + ".archives[N]} or ${" + id + ".output:METHOD}");
+    return run.archives.front();
+}
+
+// The result document: an analytic stage's record (its manifest), else the primary archive.
+std::filesystem::path resultDocument(const std::string& id, const RunResult& run) {
+    return run.kind == "analytic" ? run.manifest : primaryArchive(id, run);
+}
+
+json::Value resultValue(const std::string& id, const RunResult& run, const std::string& path) {
+    const auto result = loadStageResult(resultDocument(id, run));
+    if (result.status != "ok")
+        throw std::invalid_argument("stage '" + id + "' recorded a failed query: " + result.error);
+    json::Value scratch;
+    const auto* value = findResultPath(result.base, path, scratch);
+    if (!value) throw std::invalid_argument("stage '" + id + "' result has no " + path);
+    return *value;
+}
 
 std::string resolveOne(const std::smatch& match, const std::map<std::string, StageOutput>& done) {
     const auto id = match[1].str();
@@ -65,20 +97,11 @@ std::string resolveOne(const std::smatch& match, const std::map<std::string, Sta
     }
     if (field == "archives")  // only a whole string names the list (resolve)
         throw std::invalid_argument("${" + id + ".archives} must be a whole string; it stands for a list");
-    if (field == "archive") {
-        // A method that reads observables gets an automatic coordinate change first; that
-        // intermediate archive is not the stage's result, so ${id.archive} names the one other.
-        if (run.archives.size() > 1 && run.methods.size() == run.archives.size()) {
-            std::vector<std::filesystem::path> results;  // each method's primary object
-            for (std::size_t k = 0; k < run.archives.size(); ++k)
-                if (run.methods[k] != "coordinate_transform" && (k == 0 || run.methods[k] != run.methods[k - 1]))
-                    results.push_back(run.archives[k]);
-            if (results.size() == 1) return text(results.front());
-        }
-        if (run.archives.size() != 1)
-            throw std::invalid_argument("stage '" + id + "' published " + std::to_string(run.archives.size())
-                + " archives; use ${" + id + ".archives[N]} or ${" + id + ".output:METHOD}");
-        return text(run.archives.front());
+    if (field == "archive") return text(primaryArchive(id, run));
+    if (field.rfind("result", 0) == 0) {
+        if (!match[6].matched) return text(resultDocument(id, run));
+        const auto& value = resultValue(id, run, match[6].str());
+        return std::holds_alternative<std::string>(value.storage()) ? value.string() : json::dump(value);
     }
     if (match[3].matched) {
         const auto index = std::stoul(match[3].str());
@@ -111,7 +134,14 @@ std::string resolveOne(const std::smatch& match, const std::map<std::string, Sta
 json::Value resolve(const json::Value& value, const std::map<std::string, StageOutput>& done) {
     if (const auto* text = std::get_if<std::string>(&value.storage())) {
         std::string out; auto begin = text->cbegin(); std::smatch match;
-        // "${id.archives}" as a whole string is the list of the stage's archives.
+        // "${id.archives}" as a whole string is the list of the stage's archives, and
+        // "${id.result.PATH}" the JSON value (a number stays a number).
+        if (std::regex_match(*text, match, referencePattern()) && match[6].matched) {
+            const auto found = done.find(match[1].str());
+            if (found == done.end())
+                throw std::invalid_argument("reference to stage '" + match[1].str() + "' that has not run earlier");
+            return resultValue(match[1].str(), found->second.run, match[6].str());
+        }
         if (std::regex_match(*text, match, referencePattern()) && match[2].str() == "archives") {
             const auto found = done.find(match[1].str());
             if (found == done.end())
@@ -128,7 +158,18 @@ json::Value resolve(const json::Value& value, const std::map<std::string, StageO
         return json::Value(out);
     }
     if (const auto* array = std::get_if<json::Value::Array>(&value.storage())) {
-        json::Value::Array out; for (const auto& item : *array) out.push_back(resolve(item, done));
+        // "${id.archives}" as an entry of a list is spliced into it: ["${a.archives}", "${b.archive}"]
+        // is every archive of a and then b's (the 2026-12-02 "no archive path was given" failure
+        // was a nested list here).
+        json::Value::Array out;
+        for (const auto& item : *array) {
+            auto resolved = resolve(item, done);
+            const auto* text = std::get_if<std::string>(&item.storage());
+            std::smatch match;
+            if (text && std::regex_match(*text, match, referencePattern()) && match[2].str() == "archives")
+                for (auto& path : resolved.array()) out.push_back(std::move(path));
+            else out.push_back(std::move(resolved));
+        }
         return json::Value(std::move(out));
     }
     if (const auto* object = std::get_if<json::Value::Object>(&value.storage())) {
@@ -169,27 +210,13 @@ RunResult archiveStage(const json::Value& job) {
     return run;
 }
 
-void atomicText(const std::filesystem::path& path, const std::string& contents) {
-    (void)dynsyslab::core::prepareOutputFile(path, "experiment manifest");
-    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
-    { std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-      if (!stream) throw std::runtime_error("unable to create experiment manifest");
-      stream << contents << '\n'; }
-#ifdef _WIN32
-    if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("unable to publish experiment manifest");
-#else
-    std::filesystem::rename(temporary, path);
-#endif
-}
-
 // Stage reuse: an earlier experiment manifest whose stage job is byte-identical
 // (after full resolution), computed by this same pipeline (its binaries' fingerprint), and whose
 // archives all still exist supplies the result. Identity cascades: reusing a stage keeps
 // downstream jobs identical. A changed pipeline recomputes, so rerunning an experiment shows it.
 std::optional<RunResult> reusableStage(const std::filesystem::path& archiveRoot,
                                        const json::Value& resolved) {
-    const auto directory = archiveRoot / L"campaigns" / L"experiments";
+    const auto directory = dynsyslab::core::extendedLengthPath(archiveRoot / L"campaigns" / L"experiments");
     if (!std::filesystem::is_directory(directory)) return std::nullopt;
     // Labels only name archives; they never change numerical work.
     auto identity = [](json::Value job) { job.object().erase("label"); return json::dump(job); };
@@ -213,7 +240,9 @@ std::optional<RunResult> reusableStage(const std::filesystem::path& archiveRoot,
             }
             for (const auto& item : stage.at("methods").array()) run.methods.push_back(item.string());
             run.manifest = std::filesystem::u8path(stage.at("manifest").string());
-            if (present && !run.archives.empty()) return run;
+            const bool record = run.kind == "analytic"  // its result is the record, not an archive
+                && std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(run.manifest));
+            if (present && (!run.archives.empty() || record)) return run;
         }
     }
     return std::nullopt;
@@ -225,7 +254,6 @@ json::Value pathArray(const std::vector<std::filesystem::path>& paths) {
 }
 
 }  // namespace
-
 
 namespace {
 json::Value inputValue(const std::string& text) {
@@ -360,6 +388,7 @@ RunResult executeExperiment(const json::Value& job, const std::filesystem::path&
                           const std::filesystem::path& progressPath,
                           const dynsyslab::core::ExecutionContext* execution) {
     const auto expanded = expandExperiment(job);
+    detail::loadExtensions(expanded);  // system libraries named by the experiment serve every stage
     (void)planExperiment(job);  // reject forward references before any work runs
     const auto& stages = expanded.at("stages").array();
     const auto label = expanded.at("label").string("experiment");
@@ -379,7 +408,7 @@ RunResult executeExperiment(const json::Value& job, const std::filesystem::path&
             {"extends_chain", expanded.at("extends_chain")},
             {"expanded_job", expanded}, {"stages", json::Value(record)}};
         if (!error.empty()) manifest["error"] = json::Value(error);
-        atomicText(result.manifest, json::dump(json::Value(std::move(manifest))));
+        detail::publishTextFile(result.manifest, json::dump(json::Value(std::move(manifest))) + "\n", "experiment manifest");
     };
     std::string current;
     try {
@@ -388,19 +417,37 @@ RunResult executeExperiment(const json::Value& job, const std::filesystem::path&
         const auto id = stages[index].at("id").string(); current = id;
         detail::atomicProgress(progressPath, double(index) / double(stages.size()), index,
                                stages.size(), "Running stage " + id);
-        const auto resolved = resolve(stages[index].at("job"), done);
+        const auto& stageJob = stages[index].at("job");
+        json::Value resolved;
+        try {
+            resolved = resolve(stageJob, done);
+        } catch (const std::exception& error) {
+            // An analytic stage that records failures records unavailable inputs too (AnalyticJob.hpp).
+            if (stageJob.at("kind").string() != "analytic" || stageJob.at("on_error").string() != "record") throw;
+            auto run = detail::executeAnalyticJob(stageJob, archiveRoot, error.what());
+            record.emplace_back(json::Value::Object{{"id", json::Value(id)}, {"kind", json::Value(run.kind)},
+                {"job", stageJob}, {"reused", json::Value(false)}, {"archives", json::Value(json::Value::Array{})},
+                {"methods", json::Value(json::Value::Array{})}, {"manifest", json::Value(run.manifest.generic_u8string())},
+                {"input_error", json::Value(std::string(error.what()))}});
+            summary += L"\r\n[" + dynsyslab::core::wide(id) + L"] " + run.summary + L"\r\n";
+            done[id] = {std::move(run)};
+            publishManifest(index + 1 == stages.size() ? "complete" : "running", {});
+            continue;
+        }
         std::optional<RunResult> reused;
         const auto& refresh = expanded.at("refresh_stages").array();
         const bool forced = std::any_of(refresh.begin(), refresh.end(),
             [&](const json::Value& item) { return item.string() == id; });
         const bool existing = resolved.at("kind").string() == "archive";
         const bool select = resolved.at("kind").string() == "select";
-        if (expanded.at("reuse_identical_stages").boolean(false) && !forced && !existing && !select)
+        const bool table = resolved.at("kind").string() == "result_table";
+        if (expanded.at("reuse_identical_stages").boolean(false) && !forced && !existing && !select && !table)
             reused = reusableStage(archiveRoot, resolved);
-        const auto selection = result.manifest.parent_path()
-            / dynsyslab::core::wide(detail::safeName(label, "experiment") + "__" + stamp + "." + id + ".selection.json");
+        const auto stem = result.manifest.parent_path()
+            / dynsyslab::core::wide(detail::safeName(label, "experiment") + "__" + stamp + "." + id);
         auto run = existing ? archiveStage(resolved)
-                 : select ? runSelect(resolved, selection)
+                 : select ? runSelect(resolved, std::filesystem::path(stem.wstring() + L".selection.json"))
+                 : table ? runResultTable(resolved, archiveRoot, stem)
                  : reused ? std::move(*reused) : executeJob(resolved, archiveRoot, {}, execution);
         record.emplace_back(json::Value::Object{
             {"id", json::Value(id)}, {"kind", json::Value(run.kind)}, {"job", resolved},

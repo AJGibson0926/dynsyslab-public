@@ -1,4 +1,5 @@
 #include "CoordinateDiagnostics.hpp"
+#include "JobDefaults.hpp"
 #include <dynsyslab/core/CoordinateClosure.hpp>
 #include <dynsyslab/core/PathCrossings.hpp>
 #include <dynsyslab/core/System.hpp>
@@ -67,8 +68,8 @@ void appendCoordinateDiagnostics(const SourceData& source, const J& settings, co
     const std::size_t ax = axes.size() == 2 ? std::size_t(axes[0].number()) : 0;
     const std::size_t ay = axes.size() == 2 ? std::size_t(axes[1].number()) : 1;
     if (ax >= d || ay >= d || ax == ay) throw std::invalid_argument("diagnostics crossings.axes must name two distinct coordinates");
-    const double tolerance = crossing.at("tolerance").number(1e-3);
-    const std::size_t keep = std::size_t(crossing.at("max_witnesses").number(20));
+    const double tolerance = crossing.at("tolerance").number(jobDefault("coordinate-diagnostics.tolerance"));
+    const std::size_t keep = std::size_t(crossing.at("max_witnesses").number(jobDefault("coordinate-diagnostics.max_witnesses")));
     std::vector<double> x(n), y(n);
     for (std::size_t k = 0; k < n; ++k) { x[k] = values[k * d + ax]; y[k] = values[k * d + ay]; }
     const auto found = c::findPathCrossings(x, y);
@@ -127,7 +128,7 @@ void appendCoordinateDiagnostics(const SourceData& source, const J& settings, co
         const auto system = c::createSystem(systemConfiguration(source));
         c::ObservableClosureOptions options;
         options.highestDerivativeOrder = 0;
-        options.sampleCount = std::size_t(closure.at("sample_count").number(512));
+        options.sampleCount = std::size_t(closure.at("sample_count").number(jobDefault("coordinate-diagnostics.sample_count")));
         options.stateMinimum.assign(stateWidth, INFINITY); options.stateMaximum.assign(stateWidth, -INFINITY);
         for (std::size_t k = 0; k < n; ++k) for (std::size_t c = 0; c < stateWidth; ++c) {
             options.stateMinimum[c] = std::min(options.stateMinimum[c], (*states)[k * stateWidth + c]);

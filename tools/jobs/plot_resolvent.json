@@ -1,0 +1,1 @@
+{"tool":"plot_resolvent","cmd":["py","-3.12","tools/plot_resolvent.py"],"args":"INPUT OUTPUT [--viewer-cli EXE] [--camera oblique|top] [--snapshot FILE]","purpose":"Render publication panels from the native Viewer resolvent mesh (needs matplotlib)","runtime":"seconds to minutes","selftest":["--help"]}

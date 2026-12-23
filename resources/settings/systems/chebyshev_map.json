@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "chebyshev_map",
+  "parameters": {"n": 2},
+  "initial_state": [0.3]
+}

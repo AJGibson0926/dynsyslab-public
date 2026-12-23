@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/PlotPresentation.hpp"
 #include "dynsyslab_viewer/PlotScale.hpp"
 #include "SweepLod.hpp"
@@ -75,8 +76,8 @@ std::vector<std::size_t> legendTraces(const Figure& figure, bool pointLabels) {
 
 static AxisLimits computedAxisLimits(const Figure& figure) {
     Range xr, yr;
-    if (figure.sweepData && figure.sweepData->count) {
-        const auto b = figure.sweepData->bounds;
+    if (figure.sweep().sweepData && figure.sweep().sweepData->count) {
+        const auto b = figure.sweep().sweepData->bounds;
         xr.include(b.x0); xr.include(b.x1); yr.include(b.y0); yr.include(b.y1);
         xr.normalize(); yr.normalize();
         return {xr.low, xr.high, yr.low, yr.high};

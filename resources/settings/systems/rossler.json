@@ -1,0 +1,74 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "rossler",
+  "parameters": {"a": 0.2, "b": 0.2, "c": 5.7},
+  "initial_state": [0.1, 0.1, 0.1],
+  "presets": [
+    {
+      "key": "classic_chaos",
+      "description": "Classic chaos",
+      "parameters": {"a": 0.2, "b": 0.2, "c": 5.7},
+      "initial_state": [0.1, 0.1, 0.1],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Rössler (1976): a=b=0.2, c=5.7."
+    },
+    {
+      "key": "common_alternative",
+      "description": "Common alternative",
+      "parameters": {"a": 0.1, "b": 0.1, "c": 14},
+      "initial_state": [0.1, 0.1, 0.1],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Frequently used Rössler alternative."
+    },
+    {
+      "key": "brunton_shavok_2021",
+      "description": "HAVOK reference",
+      "parameters": {"a": 0.1, "b": 0.1, "c": 14},
+      "initial_state": [1, 1, 1],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Hirsh, Ichinaga, Brunton, Kutz & Brunton, Structured time-delay models for dynamical systems with connections to Frenet-Serret frame (2021), doi:10.1098/rspa.2021.0097.",
+      "processing": {
+        "havok": {
+          "delay_embedding": {
+            "delay_count": 101,
+            "delay_spacing": 0.001,
+            "rank": 15,
+            "setting_origin": "dynsyslab reproducible implementation setting; the paper reports sampling but not these specific HAVOK truncation choices",
+            "window_duration": 0.1
+          },
+          "observable": {"name": "x(t)", "state_index": 0},
+          "paper_reported": {
+            "delta_t": 0.001,
+            "initial_state": [1, 1, 1],
+            "observable": "x(t)",
+            "parameters": {"a": 0.1, "b": 0.1, "c": 14},
+            "sample_count": 70000
+          },
+          "sampling": {
+            "delta_t": 0.001,
+            "integration_method": "adaptive DOP853 sampled onto the stated uniform grid",
+            "sample_count": 70000,
+            "time_span": [0, 69.999]
+          },
+          "settings": {"delays": 101, "observable": 0, "rank": 15}
+        }
+      }
+    },
+    {
+      "key": "funnel_chaos_2021",
+      "description": "Funnel chaos",
+      "parameters": {"a": 0.2925, "b": 0.1, "c": 8.5},
+      "initial_state": [1, 1, 1],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Kraemer et al., New Journal of Physics 23, 033017 (2021): funnel regime a=0.2925, b=0.1, c=8.5. The paper samples initial conditions uniformly on [0,2]; dynsyslab fixes (1,1,1) for reproducibility."
+    },
+    {
+      "key": "b045_chaos_2013",
+      "description": "b=0.45 reference",
+      "parameters": {"a": 0.2, "b": 0.45, "c": 5.7},
+      "initial_state": [0.1, 0.1, 0.1],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Non-Linear Dynamical Classification of Short Time Series of the RÃ¶ssler System in High Noise Regimes (2013): a=0.2, c=5.7, b=0.45 described as chaotic; b=1.0 is a simple attractor."
+    }
+  ]
+}

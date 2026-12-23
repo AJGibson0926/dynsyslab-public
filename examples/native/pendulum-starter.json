@@ -1,0 +1,8 @@
+{
+  "schema": "dynsyslab.sweep-starter/v1",
+  "system": {
+    "name": "nonlinear_pendulum",
+    "parameters": {"length_m": 1, "mass_kg": 1, "gravity_m_s2": 2.25, "damping_n_m_s": 0.3},
+    "driver": {"frequency_hz": 0.15915494309189535, "phase_rad": 0}
+  }
+}

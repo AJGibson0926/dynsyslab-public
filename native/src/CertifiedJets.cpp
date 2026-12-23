@@ -1,5 +1,6 @@
 // Entry point of the certified universal jets (core/CertifiedJets.hpp). Stage 1: the fixed point, alpha, delta and the
 // scaling fields. Stages 2-3 (manifold and events) are in CertifiedManifold.cpp.
+// Stage 3 also records Hypothesis M (the Misiurewicz data of the merge and full-chaos maps, MisiurewiczCheck).
 #include <dynsyslab/core/CertifiedJets.hpp>
 
 #include "certify/Certificates.hpp"
@@ -9,10 +10,10 @@
 namespace dynsyslab::core {
 namespace certify {
 void certifyManifoldAndEvents(const Setup& s, const Ball& g, const Operator& B, const std::vector<Eigenpair>& pairs, int order, int termsU,
-                              int stage, CertifiedJets& out);
+                              int stage, const ClassMOptions& classM, CertifiedJets& out);
 }
 
-CertifiedJets certifiedJets(int modes, int order, int termsW, int termsU, int stage) {
+CertifiedJets certifiedJets(int modes, int order, int termsW, int termsU, int stage, const ClassMOptions& classM) {
     using namespace certify;
     CertifiedJets out;
     const Setup s = defaultSetup(std::size_t(termsW));
@@ -41,7 +42,7 @@ CertifiedJets certifiedJets(int modes, int order, int termsW, int termsU, int st
         line << (j == 0 ? "delta" : "lambda_" + std::to_string(j)) << " = " << decimal(mu) << ", eigenvector radius " << pairs.back().radius;
         out.log.push_back(line.str());
     }
-    if (stage >= 2) certifyManifoldAndEvents(s, g.phi, B, pairs, order, termsU, stage, out);
+    if (stage >= 2) certifyManifoldAndEvents(s, g.phi, B, pairs, order, termsU, stage, classM, out);
     return out;
 }
 

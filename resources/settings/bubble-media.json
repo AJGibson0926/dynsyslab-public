@@ -1,0 +1,16 @@
+{
+  "schema": "dynsyslab.bubble-media/v1",
+  "description": "Gas and liquid of each named medium. A bubble system whose preset names one takes these values.",
+  "media": {
+    "air_water_0c": {"rho_kg_m3": 999.8, "mu_pa_s": 0.001792, "sigma_n_m": 0.0756, "vapor_pressure_pa": 611, "kappa": 1.4},
+    "air_water_37c": {"rho_kg_m3": 993.3, "mu_pa_s": 0.000691, "sigma_n_m": 0.0696, "vapor_pressure_pa": 6280, "kappa": 1.4},
+    "air_saline_37c": {"rho_kg_m3": 1004.6, "mu_pa_s": 0.00075, "sigma_n_m": 0.073, "vapor_pressure_pa": 6280, "kappa": 1.4},
+    "air_blood_37c": {"rho_kg_m3": 1025, "mu_pa_s": 0.0035, "sigma_n_m": 0.055, "vapor_pressure_pa": 6280, "kappa": 1.4},
+    "air_glycerol_20c": {"rho_kg_m3": 1261, "mu_pa_s": 1.49, "sigma_n_m": 0.0634, "vapor_pressure_pa": 0.01, "kappa": 1.4},
+    "air_glycerol_water_50pct_20c": {"rho_kg_m3": 1126, "mu_pa_s": 0.006, "sigma_n_m": 0.067, "vapor_pressure_pa": 1800, "kappa": 1.4},
+    "air_silicone_oil_100cst_25c": {"rho_kg_m3": 965, "mu_pa_s": 0.0965, "sigma_n_m": 0.02, "vapor_pressure_pa": 1, "kappa": 1.4},
+    "co2_water_20c": {"rho_kg_m3": 998.2, "mu_pa_s": 0.001002, "sigma_n_m": 0.0728, "vapor_pressure_pa": 2339, "kappa": 1.3},
+    "co2_honey_25c": {"rho_kg_m3": 1420, "mu_pa_s": 10, "sigma_n_m": 0.055, "vapor_pressure_pa": 3200, "kappa": 1.3},
+    "marmottant_matlab_reference": {"rho_kg_m3": 1000, "mu_pa_s": 0.001, "sigma_n_m": 0.0725, "vapor_pressure_pa": 0, "kappa": 1.095}
+  }
+}

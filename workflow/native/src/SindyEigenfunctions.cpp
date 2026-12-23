@@ -7,6 +7,7 @@
 //   eigenfunctions objects or a K-ROM -> the same eigenfunctions with a calibrated polynomial
 //   representation added (an extension object; the input's own representations are kept by reference).
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 #include <dynsyslab/core/SpectrumArchive.hpp>
 #include "CoordinateChangeKinds.hpp"
 #include "ObjectPublishing.hpp"
@@ -148,9 +149,9 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     const auto& source = selectedRows;
     const double dt = commonStep(fullSource);  // 0: no common step, so the eigenvalues stay continuous rates
     c::KoopmanSINDyOptions options;
-    options.polynomialDegree = static_cast<std::size_t>(settings.at("polynomial_degree").number(4));
-    options.threshold = settings.at("threshold").number(0.05);
-    options.maximumIterations = static_cast<std::size_t>(settings.at("max_iterations").number(20));
+    options.polynomialDegree = static_cast<std::size_t>(settings.at("polynomial_degree").number(jobDefault("sindy-eigenfunctions.polynomial_degree")));
+    options.threshold = settings.at("threshold").number(jobDefault("sindy-eigenfunctions.threshold"));
+    options.maximumIterations = static_cast<std::size_t>(settings.at("max_iterations").number(jobDefault("sindy-eigenfunctions.max_iterations")));
     options.normalizeStates = settings.at("normalize").boolean(true);
     options.includeConstant = settings.at("include_constant").boolean(true);
     options.reuseConjugateFits = settings.at("reuse_conjugate_fits").boolean(true);
@@ -171,7 +172,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     }
     options.sparsification = settings.at("sparsification_policy").string("iterative-relative");
     options.directionalDerivative = settings.at("directional_derivative").string("analytic");
-    options.directionalStep = settings.at("directional_step").number(1e-6);
+    options.directionalStep = settings.at("directional_step").number(jobDefault("sindy-eigenfunctions.directional_step"));
     auto given = resolveGiven(settings, spectrumPath);
     const auto sourceMetadata = source.metadataJson.empty() ? json::Value{} : json::parse(source.metadataJson);
     if (sourceMetadata.at("value_space").string() == "history-coordinates" || settings.at("input_space").string() == "coordinates") {
@@ -222,8 +223,8 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     if (given.kind == Given::Kind::data) {
         // Kaiser, Kutz & Brunton (2021), Algorithm 1 (SINDy.hpp): eigenvalues from the library generator.
         c::KoopmanSINDyEigenvalueOptions estimate;
-        estimate.validationTolerance = settings.at("validation_tolerance").number(0.1);
-        estimate.refinementIterations = std::size_t(settings.at("refinement_iterations").number(50));
+        estimate.validationTolerance = settings.at("validation_tolerance").number(jobDefault("sindy-eigenfunctions.validation_tolerance"));
+        estimate.refinementIterations = std::size_t(settings.at("refinement_iterations").number(jobDefault("sindy-eigenfunctions.refinement_iterations")));
         if (!training.oneTrajectory()) throw std::invalid_argument("SINDy eigenvalues from data need one trajectory");
         if (options.dictionary) throw std::invalid_argument("SINDy eigenvalues from data use the polynomial library; give eigenvalues for a dictionary fit");
         const auto found = c::estimateKoopmanEigenvaluesInCoordinates(training.states, training.samples, training.dimension,
@@ -283,7 +284,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
                                                            continuous, coordinates, velocities, options);
     // Calibrate the scale and phase to the reference values (anchored fits are already on them; their
     // scale is still the least-squares one), or normalize when there are none or they disagree.
-    const double tolerance = settings.at("agreement_tolerance").number(0.1);
+    const double tolerance = settings.at("agreement_tolerance").number(jobDefault("sindy-eigenfunctions.agreement_tolerance"));
     Calibration calibration;
     {
         const std::size_t stride = std::max<std::size_t>(1, training.samples / 2000);
@@ -404,7 +405,7 @@ std::filesystem::path runSindy(const SourceData& givenSource, const json::Value&
     json::Value transferRecord;
     const auto& transferSetting = settings.at("readout_transfer");
     if (reference && (transferSetting.boolean(false) || std::holds_alternative<json::Value::Object>(transferSetting.storage()))) {
-        const double transferTolerance = transferSetting.at("tolerance").number(0.2);
+        const double transferTolerance = transferSetting.at("tolerance").number(jobDefault("sindy-eigenfunctions.tolerance"));
         double worst = 0;
         for (const double value : calibration.mismatch) worst = std::max(worst, value);
         const bool passed = sameFunctions && std::isfinite(worst) && worst <= transferTolerance;

@@ -1,0 +1,20 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "harmonic_oscillator",
+  "parameters": {"damping_kg_s": 0, "mass_kg": 1, "stiffness_n_m": 1},
+  "initial_state": [1, 0],
+  "presets": [
+    {
+      "key": "undamped",
+      "description": "Undamped",
+      "parameters": {"damping_kg_s": 0, "mass_kg": 1, "stiffness_n_m": 1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "damped",
+      "description": "Damped",
+      "parameters": {"damping_kg_s": 0.2, "mass_kg": 1, "stiffness_n_m": 1},
+      "initial_state": [1, 0]
+    }
+  ]
+}

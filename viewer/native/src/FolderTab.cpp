@@ -1,5 +1,6 @@
 #include "dynsyslab_viewer/FolderTab.hpp"
 #include "dynsyslab_viewer/Theme.hpp"
+#include <algorithm>
 #include <string>
 namespace dsl {
 namespace {
@@ -33,7 +34,22 @@ void drawUpward(HDC dc, std::wstring text, const RECT& area, HFONT font) {
 }
 }
 
-void drawFolderTab(const DRAWITEMSTRUCT& item, bool active, HFONT font) {
+RECT folderTabCross(const RECT& tab) {
+    const int wide = tab.right - tab.left, side = wide * 4 / 7, left = tab.left + (wide - side + 1) / 2, top = tab.top + wide / 7;
+    return {left, top, left + side, top + side};
+}
+
+void drawCross(HDC dc, const RECT& area, COLORREF color) {
+    const int inset = (area.right - area.left) / 4, l = area.left + inset, t = area.top + inset, r = area.right - inset, b = area.bottom - inset;
+    const LOGBRUSH ink{BS_SOLID, color, 0};
+    const auto pen = ExtCreatePen(PS_GEOMETRIC | PS_SOLID | PS_ENDCAP_ROUND, std::max(1, (r - l) / 5), &ink, 0, nullptr);
+    const auto prior = SelectObject(dc, pen);
+    MoveToEx(dc, l, t, nullptr); LineTo(dc, r, b);
+    MoveToEx(dc, l, b, nullptr); LineTo(dc, r, t);
+    selectAndDelete(dc, pen, prior);
+}
+
+void drawFolderTab(const DRAWITEMSTRUCT& item, bool active, HFONT font, bool cross) {
     const RECT bounds = item.rcItem;
     const HDC dc = item.hDC;
     HBRUSH background = CreateSolidBrush(theme::background);
@@ -80,7 +96,9 @@ void drawFolderTab(const DRAWITEMSTRUCT& item, bool active, HFONT font) {
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, theme::text);
     if (vertical) {
-        drawUpward(dc, windowText(item.hwndItem), {bounds.left, bounds.top + radius, bounds.right, bounds.bottom - diagonal}, font);
+        const RECT close = folderTabCross(bounds);
+        if (cross) drawCross(dc, close, theme::muted);
+        drawUpward(dc, windowText(item.hwndItem), {bounds.left, cross ? close.bottom + 2 : bounds.top + radius, bounds.right, bounds.bottom - diagonal}, font);
         return;
     }
     SelectObject(dc, font);

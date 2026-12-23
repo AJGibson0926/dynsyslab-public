@@ -43,6 +43,87 @@ int main() {
             // A rectangle whose edge cuts through the attractor must not be accepted.
             const dynsyslab::numerics::IVec2 bad{Interval(-0.43, -0.03), Interval(2.60, 3.12)};
             for (const auto& t : certifyIsolation(osc, bad, 1.03, 1.0301, options, 0)) require(!t.proved, "an orbit on the edge is refused");
+            // The amplitude as a coordinate (certifyIsolationTiles) proves the same tiles with fewer integrations, refuses the
+            // same bad rectangle, also after halving from the failed tile's boxes, and resumes from the tiles it is told to skip.
+            IsolationOptions iso; iso.maxDepth = 2; iso.tilesPerEnclosure = 4;
+            std::size_t reference = 0, family = 0;
+            for (std::size_t k = 0; k < 4; ++k)
+                for (const auto& t : certifyIsolation(osc, domain, 1.03 + 5e-5 * double(k), 1.03 + 5e-5 * double(k + 1), options, 2)) {
+                    require(t.proved, "reference tiles"); reference += t.enclosures;
+                }
+            std::vector<std::size_t> seen;
+            iso.finished = [&](std::size_t k, const std::vector<IsolationTile>& pieces) {
+                seen.push_back(k);
+                for (const auto& t : pieces) { require(t.proved && t.margin >= 1, "family tiles"); family += t.enclosures; }
+            };
+            (void)certifyIsolationTiles(osc, domain, 1.03, 1.0302, 4, options, iso);
+            require(seen.size() == 4 && family < reference, "one family enclosure serves the batch");
+            std::cout << "isolation integrations: reference " << reference << ", family " << family << '\n';
+            iso.skip = [](std::size_t k) { return k != 2; };
+            seen.clear();
+            (void)certifyIsolationTiles(osc, domain, 1.03, 1.0302, 4, options, iso);
+            require(seen == std::vector<std::size_t>{2}, "resume decides only the missing tile");
+            IsolationOptions halves; halves.maxDepth = 1; halves.tilesPerEnclosure = 1;
+            for (const auto& t : certifyIsolationTiles(osc, bad, 1.03, 1.0301, 1, options, halves)) require(!t.proved, "edge refused, family");
+            for (const auto& t : certifyIsolation(osc, bad, 1.03, 1.0301, options, 1)) require(!t.proved, "edge refused, halves");
+        }
+        {   // amplitudeShift (two passes) and enclosePeriodFamily (one pass) enclose P(X, A) for A in a tile: sampled points lie
+            // inside, and over the whole batch the set is no wider than the direct enclosure with A as an interval (Lohner 1987).
+            using dynsyslab::numerics::IVec2;
+            const IVec2 box{Interval(-0.501, -0.499), Interval(2.899, 2.901)};
+            const Interval batch(1.0895, 1.0909);
+            const double c = batch.mid();
+            auto at = osc; at.amplitude = Interval(c);
+            auto over = osc; over.amplitude = batch;
+            const auto centre = enclosePeriod(at, LohnerSet::box(box), false).image;
+            const auto column = enclosePeriod(over, LohnerSet::box(box), false, true).amplitudeDerivative;
+            const auto width = [](const IVec2& h) { return std::max(h[0].hi - h[0].lo, h[1].hi - h[1].lo); };
+            const auto direct = enclosePeriod(over, LohnerSet::box(box), false).image;
+            const auto shifted = amplitudeShift(centre, column, c, batch);
+            std::cout << "batch image width: direct " << width(direct.hull()) << ", amplitude as a coordinate " << width(shifted.hull()) << '\n';
+            require(width(shifted.hull()) <= width(direct.hull()), "no wider over the batch");
+            for (int q = 0; q < 4; ++q) {   // a quarter tile: compare and sample
+                const Interval tile(batch.lo + 0.25 * q * (batch.hi - batch.lo), batch.lo + 0.25 * (q + 1) * (batch.hi - batch.lo));
+                auto one = osc; one.amplitude = tile;
+                const auto twoPass = amplitudeShift(centre, column, c, tile);
+                const auto set = enclosePeriodFamily(over, box, c).at(tile);   // one integration for the batch
+                std::cout << "  quarter " << q << ": two passes " << width(twoPass.hull()) << ", one pass " << width(set.hull()) << '\n';
+                require(width(set.hull()) < 1.2 * width(twoPass.hull()), "one-pass family close to the two-pass one");
+                std::cout << "  quarter " << q << ": direct " << width(enclosePeriod(one, LohnerSet::box(box), false).image.hull())
+                          << ", amplitude as a coordinate " << width(set.hull()) << '\n';
+                for (const auto* sample : {&set, &twoPass})
+                for (int s = 0; s < 9; ++s) {
+                    const auto& set = *sample;
+                    const auto inverse = dynsyslab::numerics::inverseEnclosure(set.basis);
+                    auto point = osc; point.amplitude = Interval(tile.lo + (tile.hi - tile.lo) * (s % 3) / 2.0);
+                    const double x = box[0].lo + (box[0].hi - box[0].lo) * (s / 3) / 2.0, v = box[1].lo + 0.37 * (box[1].hi - box[1].lo);
+                    const auto y = enclosePeriod(point, IVec2{Interval(x), Interval(v)}).image.hull();
+                    const auto r = dynsyslab::numerics::multiply(inverse, IVec2{y[0] - Interval(set.center[0]), y[1] - Interval(set.center[1])});
+                    for (int k = 0; k < 2; ++k) require(set.radius[k].lo <= r[k].lo && r[k].hi <= set.radius[k].hi, "sampled image inside");
+                }
+            }
+        }
+        {   // DP over a box by its own mean-value form (C^1-Lohner idea, Zgliczynski 2002): contains DP at sampled points and is
+            // several times narrower than the first-order enclosure, whose step Jacobians are taken over the hull of the set.
+            using dynsyslab::numerics::IVec2;
+            auto o = osc; o.amplitude = Interval(1.0902); o.stepsPerPeriod = 64; o.order = 12;
+            const IVec2 box{Interval(-0.501, -0.499), Interval(2.899, 2.901)};
+            const auto first = enclosePeriod(o, box).derivative;
+            const auto sharp = secondOrderDerivative(o, box, first);
+            double before = 0, after = 0;
+            for (int e = 0; e < 4; ++e) {
+                std::cout << "DP entry " << e << ": first order " << first[e].width() << ", second order " << sharp[e].width() << '\n';
+                require(sharp[e].width() < 0.5 * first[e].width(), "second-order DP is narrower");
+                before += first[e].width(); after += sharp[e].width();
+            }
+            require(after < 0.2 * before, "second-order DP is several times narrower");
+            for (int s = 0; s < 9; ++s) {
+                const double x = box[0].lo + (box[0].hi - box[0].lo) * (s % 3) / 2.0, v = box[1].lo + (box[1].hi - box[1].lo) * (s / 3) / 2.0;
+                const auto d = enclosePeriod(o, IVec2{Interval(x), Interval(v)}).derivative;
+                for (int e = 0; e < 4; ++e) require(sharp[e].lo <= d[e].lo && d[e].hi <= sharp[e].hi, "DP at a point inside");
+            }
+            auto duffing = o; duffing.cubic = 1;
+            require(refused([&] { (void)secondOrderDerivative(duffing, box, first); }), "second order needs the pendulum force");
         }
         {   // Past the first flip a coarse grid sees the sink of period 2 and the saddle, and must not call the whole a sink.
             osc.amplitude = Interval(1.075);

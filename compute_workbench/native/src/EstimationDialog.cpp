@@ -37,7 +37,7 @@ HWND control(HWND parent,const wchar_t* type,const wchar_t* text,DWORD style,int
 void label(DialogState& state,const wchar_t* text,int x,int y,int width) {
     control(state.window,L"STATIC",text,SS_LEFT,0,x,y,width,18,state.fonts->caption);
 }
-std::string quoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
+std::string jsonQuoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
 std::string lower(std::string value){std::transform(value.begin(),value.end(),value.begin(),
     [](unsigned char item){return static_cast<char>(std::tolower(item));});return value;}
 std::string systemKey(std::string value){value=lower(std::move(value));
@@ -106,12 +106,12 @@ void createChildren(DialogState& state){const auto settings=dsl::json::parse(jso
     control(state.window,L"BUTTON",L"Cancel",BS_PUSHBUTTON,kCancelId,495,507,103,30,state.fonts->body);
 }
 void accept(DialogState& state){try{const auto number=[](HWND item){return dsl::json::dump(dsl::json::parse(utf8Text(item)));};
-    state.output=mergeSettingsObject(state.current,{{"krom",quoted(utf8Text(state.krom))},
-        {"selected_modes",arrayLiteral(utf8Text(state.modes))},{"measurement",quoted(utf8Text(state.measurement))},
-        {"state_reconstruction",quoted(utf8Text(state.stateMap))},{"process_variance",number(state.process)},
+    state.output=mergeSettingsObject(state.current,{{"krom",jsonQuoted(utf8Text(state.krom))},
+        {"selected_modes",arrayLiteral(utf8Text(state.modes))},{"measurement",jsonQuoted(utf8Text(state.measurement))},
+        {"state_reconstruction",jsonQuoted(utf8Text(state.stateMap))},{"process_variance",number(state.process)},
         {"measurement_variance",number(state.measurementNoise)},{"process_diagonal",arrayLiteral(utf8Text(state.processDiagonal))},
         {"measurement_diagonal",arrayLiteral(utf8Text(state.measurementDiagonal))},{"initial_state",arrayLiteral(utf8Text(state.initialState))},
-        {"require_detectable",checked(state.detectable)?"true":"false"},{"observability_method",quoted(utf8Text(state.method))},
+        {"require_detectable",checked(state.detectable)?"true":"false"},{"observability_method",jsonQuoted(utf8Text(state.method))},
         {"observability_blocks",number(state.blocks)},{"observability_horizon",number(state.horizon)},
         {"observability_sample_time",number(state.sampleTime)},{"observability_tolerance",number(state.tolerance)},
         {"observability_maximum_entry",number(state.maximumEntry)}});DestroyWindow(state.window);

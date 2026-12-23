@@ -9,6 +9,7 @@
 // continuous, concatenated, with spectrum_offsets) and the symmetric nearest-neighbour RMS distance
 // matrices in both domains (core/SpectrumComparison.hpp). Hankel DMD: Arbabi & Mezic, SIAM J.
 // Appl. Dyn. Syst. 16(4), 2096 (2017).
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
@@ -129,7 +130,7 @@ std::filesystem::path runObservableSpectrumComparison(const std::vector<std::fil
         {"source_archives", json::Value(sourceList)}, {"settings", reference.at("settings")}, {"compared_settings", referenceSettings},
         {"setting_differences", json::Value(differences)}, {"same_state_training_data", sameData}})));
     const auto directory = kindFolder(root, c::object_kind::report);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(out, c::object_kind::report, "observable-spectrum-comparison", {});
     c::writeNpzAtomicNew(path, out);

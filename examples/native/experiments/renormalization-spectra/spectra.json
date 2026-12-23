@@ -1,0 +1,22 @@
+{
+  "schema": "dynsyslab.compute-job/v1",
+  "kind": "experiment",
+  "label": "renormalization-spectra",
+  "description": "Replaces the spectrum part of research/koopman-renormalization/final-pdf/gen_data.py. Eigenvalues of period n-tupling renormalization at a critical point of degree z (analytic operation renormalization_spectrum, double-double collocation; Feigenbaum 1978, Lanford 1982, Briggs 1991) for (z, n) = (2, 2), (4, 2), (2, 3), (4, 3). The table lists delta, alpha and the second and third eigenvalues per case; the full spectra stay in each stage's analytic result record.",
+  "reuse_identical_stages": true,
+  "parameters": {"terms_doubling": 30, "terms_tripling": 26},
+  "stages": [
+    {"id": "cases", "sweep": {
+      "variables": {"case": [
+        {"degree": 2, "tupling": 2, "terms": "${params.terms_doubling}"},
+        {"degree": 4, "tupling": 2, "terms": "${params.terms_doubling}"},
+        {"degree": 2, "tupling": 3, "terms": "${params.terms_tripling}"},
+        {"degree": 4, "tupling": 3, "terms": "${params.terms_tripling}"}]},
+      "stages": [{"id": "spectrum", "job": {"kind": "analytic", "on_error": "record", "query": {
+          "operation": "renormalization_spectrum", "degree": "${sweep.case.degree}",
+          "tupling": "${sweep.case.tupling}", "terms": "${sweep.case.terms}"},
+        "outputs": {"delta": "delta", "alpha": "alpha", "eigenvalue_2": "eigenvalues.1.value",
+                    "eigenvalue_3": "eigenvalues.2.value", "eigenvalue_count": "eigenvalues.length"}}}]}},
+    {"id": "spectra", "table": {"sweep": "cases", "stage": "spectrum"}}
+  ]
+}

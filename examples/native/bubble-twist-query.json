@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.analytic-query/v1",
+  "operation": "bubble_twist",
+  "kappa": "4/3",
+  "c": "1450/9767"
+}

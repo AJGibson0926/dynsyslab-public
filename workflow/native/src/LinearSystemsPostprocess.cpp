@@ -2,6 +2,7 @@
 // KROM (split realization) or to raw A/B/C/D arrays (DMDc, linear SINDy part,
 // any external model). Read-only on the source; one new immutable archive.
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 #include "LinearSystemsClassical.hpp"
 
 #include <dynsyslab/core/BalancedTruncation.hpp>
@@ -216,7 +217,7 @@ std::filesystem::path runLinearSystems(const std::filesystem::path& sourcePath, 
     for (const auto& d : modalDamping(model))
         damping.insert(damping.end(), {d.pole.real(), d.pole.imag(), d.naturalFrequency, d.dampingRatio});
     out.arrays["modal_damping"] = NpyArray::fromDoubles({n, 4}, damping);
-    if (model.inputs && model.outputs) details["structure"] = structureSummary(model, s.at("structure_tolerance").number(1e-10));
+    if (model.inputs && model.outputs) details["structure"] = structureSummary(model, s.at("structure_tolerance").number(jobDefault("linear-systems-postprocess.structure_tolerance")));
 
     BalancedReductionOptions reduction;
     reduction.order = count(s.at("reduction_order"), "reduction_order");
@@ -224,7 +225,7 @@ std::filesystem::path runLinearSystems(const std::filesystem::path& sourcePath, 
     const auto method = s.at("reduction_method").string("truncation");
     if (method != "truncation" && method != "residualization") throw std::invalid_argument("reduction_method must be truncation or residualization");
     reduction.method = method == "residualization" ? BalancedReductionMethod::residualization : BalancedReductionMethod::truncation;
-    reduction.stabilityMargin = s.at("stability_margin").number(1e-8);
+    reduction.stabilityMargin = s.at("stability_margin").number(jobDefault("linear-systems-postprocess.stability_margin"));
     const bool io = model.inputs && model.outputs;
     std::optional<BalancedReduction> reduced;
     if (io) {

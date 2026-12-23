@@ -1,5 +1,7 @@
 // mode_selection, part 3: exhaustive subset search, Pareto front, archive and optional K-ROM.
+#include <dynsyslab/core/LongPath.hpp>
 #include "ModeSelectionInternal.hpp"
+#include "JobDefaults.hpp"
 #include "ObjectPublishing.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
@@ -51,7 +53,7 @@ std::filesystem::path writeKrom(const std::filesystem::path& kromPath, const std
     for (auto u : chosen) for (auto m : units[u].modes) modes.push_back(m);
     const std::size_t n = modes.size(), d = score.readouts.stateStd.size();
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__mode-selection-krom__" + timestamp());
     std::map<std::string, c::NpyArray> extra;
     // 1. The subset, with each pair's lower mode made exactly conj(upper). H-DMD normalizes each
@@ -175,8 +177,8 @@ std::filesystem::path runModeSelection(const std::vector<std::filesystem::path>&
     std::vector<std::size_t> order(units.size());
     std::iota(order.begin(), order.end(), 0);
     std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) { return units[a].echoShare > units[b].echoShare; });
-    const auto poolSize = std::min<std::size_t>(units.size(), std::size_t(settings.at("pool_size").number(10)));
-    const auto maxUnits = std::min<std::size_t>(poolSize, std::size_t(settings.at("max_units").number(4)));
+    const auto poolSize = std::min<std::size_t>(units.size(), std::size_t(settings.at("pool_size").number(jobDefault("mode-selection.pool_size"))));
+    const auto maxUnits = std::min<std::size_t>(poolSize, std::size_t(settings.at("max_units").number(jobDefault("mode-selection.max_units"))));
     std::vector<std::size_t> pool(order.begin(), order.begin() + std::ptrdiff_t(poolSize));
     std::vector<std::vector<std::size_t>> candidates; std::vector<std::size_t> current;
     subsets(poolSize, maxUnits, current, 0, candidates);
@@ -295,7 +297,7 @@ std::filesystem::path runModeSelection(const std::vector<std::filesystem::path>&
     }
     out.arrays["metadata_json"] = c::NpyArray::fromString(json::dump(json::Value(std::move(meta))));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::report);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__mode-selection__" + timestamp());
     stampDataObject(out, dynsyslab::core::object_kind::report, "mode-selection", {});
     c::writeNpzAtomicNew(path, out);

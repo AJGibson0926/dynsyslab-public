@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "SweepPlot.hpp"
 #include <algorithm>
 #include <emmintrin.h>
@@ -15,10 +16,10 @@ void SweepPlot::drawLodPoints(Gdiplus::Graphics& graphics, std::uint32_t* target
         rasterView.x0 = bounds.x0 - .01 * span;
         rasterView.x1 = bounds.x1 + .01 * span;
     }
-    const bool logarithmic = !prepareOverview && logAxis_ && accumulation_.has_value();
+    const bool logarithmic = !prepareOverview && logAxis_ && !centres_.empty();
     request.projection = {rasterView, std::max(1, int(std::lround(plot_.Width))), std::max(1, int(std::lround(plot_.Height))),
-        logarithmic, logarithmic ? *accumulation_ : 0};
-    const double period = figure_ ? figure_->sweepWrapPeriod : 0;
+        logarithmic ? centres_ : dynsyslab::core::LogDistanceAxis{}};
+    const double period = figure_ ? figure_->sweep().sweepWrapPeriod : 0;
     if (period > 0 && (rasterView.y0 < -period / 2 || rasterView.y1 > period / 2))
         request.projection.valuePeriod = period;
     // One raster pixel per screen pixel up to 2560 x 1600; beyond that memory matters more than the last bit of sharpness.
@@ -33,6 +34,7 @@ void SweepPlot::drawLodPoints(Gdiplus::Graphics& graphics, std::uint32_t* target
         return a.x0 == b.x0 && a.x1 == b.x1 && a.y0 == b.y0 && a.y1 == b.y1;
     };
     const bool atHome = !logarithmic && (prepareOverview || sameView(rasterView, home_));
+    if (backgroundRaster_ && interactive_ && !prepareOverview && !atHome) addPanBuffer(request, period, budget);
     if (backgroundRaster_) {
         if (!overviewRaster_ && sweepData_->startupOverview) overviewRaster_ = sweepData_->startupOverview;
         if (sweepData_->parts.empty()) raster_ = sweepData_->startupOverview;
@@ -56,8 +58,17 @@ void SweepPlot::drawLodPoints(Gdiplus::Graphics& graphics, std::uint32_t* target
     const SweepRaster* display = drawable(raster_) ? raster_.get() : nullptr;
     if (interactive_ && drawable(overviewRaster_) && (!display || (atHome && !(shows(*display) && display->complete))))
         display = overviewRaster_.get();
+    // A mode whose picture is not drawn yet shows the one on screen in its own colours, never a blank plot.
+    std::size_t layerMode = mode_;
+    if (!display)
+        for (const auto* image : {raster_.get(), overviewRaster_.get()})
+            if (image && image->request.projection.sameAxes(request.projection) && !image->pixels.empty()) {
+                display = image;
+                layerMode = image->request.mode;
+                break;
+            }
     if (!display) return;
-    const auto& layer = display->pixelsFor(mode_);
+    const auto& layer = display->pixelsFor(layerMode);
     const auto& previous = display->request.projection;
     const auto& old = previous.view;
     const double sx = plot_.Width / (view_.x1 - view_.x0), sy = plot_.Height / (view_.y1 - view_.y0);

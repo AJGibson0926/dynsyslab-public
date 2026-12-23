@@ -1,0 +1,15 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "euler_top",
+  "default_preset": "regular_bounded",
+  "parameters": {"damping": 0, "inertia_1": 1, "inertia_2": 2, "inertia_3": 3, "input_gain": 1},
+  "initial_state": [0.2, 0.3, 1],
+  "presets": [
+    {
+      "key": "regular_bounded",
+      "description": "Regular momentum orbit",
+      "parameters": {"damping": 0, "inertia_1": 1, "inertia_2": 2, "inertia_3": 3, "input_gain": 1},
+      "initial_state": [0.2, 0.3, 1]
+    }
+  ]
+}

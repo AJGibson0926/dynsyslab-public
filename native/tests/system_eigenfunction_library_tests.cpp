@@ -115,10 +115,10 @@ int main() {
         }
 
         // Pendulum: libration and rotation phases (shell), energy, damped principal modes.
-        const auto pendulum = make("nonlinear_pendulum", {{"damping_n_m_s", 0.0}});
+        const auto pendulum = make("nonlinear_pendulum", {{"damping_n_m_s", 0.0}, {"gravity_m_s2", 9.80665}});
         check(*pendulum, {"energy", "libration_phase"}, {{0.5, 0.3}, {-1.0, 1.2}, {2.0, -0.5}, {0.1, -3.0}});
         check(*pendulum, {"rotation_phase"}, {{0.3, 7.0}, {-2.0, -8.0}});
-        const auto damped = make("nonlinear_pendulum", {{"damping_n_m_s", 0.4}});
+        const auto damped = make("nonlinear_pendulum", {{"damping_n_m_s", 0.4}, {"gravity_m_s2", 9.80665}});
         require(c::eigenfunctionGeneratorResidual(*damped, c::libraryEigenfunctions(*damped, {"principal", "principal_conjugate"}),
                                                   {1e-5, -2e-5})[0] < 1e-4, "pendulum principal mode near the origin");
 

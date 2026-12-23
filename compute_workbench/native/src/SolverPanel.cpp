@@ -97,7 +97,8 @@ bool SolverPanel::create(HWND parent, const dsl::theme::Fonts& fonts, const Regi
     add(tray_->handle()); add(traySplitter_.handle());
     if (!clusterTools_->create(parent, fonts, kSolverClusterToolsId, {
             [this](dsl::ClusterTool tool) { dsl::setClusterTool(phaseSlices_, tool); },
-            [this] { dsl::cancelClusterDrawing(phaseSlices_); }})) return false;
+            [this] { dsl::cancelClusterDrawing(phaseSlices_); },
+            [this] { updateStructures(); }})) return false;
     systemLibrary_ = createSystemLibraryPanel(parent, fonts,
         [this](auto identifier) { acceptSystem(std::move(identifier)); },
         [this] { closeSystemLibrary(); });

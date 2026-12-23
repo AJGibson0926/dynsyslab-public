@@ -138,6 +138,22 @@ void SolveJobPane::removeBatch(std::size_t index) {
     rebuild();
 }
 
+// The one shown stays; when it is the one removed, the next takes its place, or the one before it.
+void SolveJobPane::removeSystem(const SolveSystemAddress& address) {
+    auto shown = selectedNode();
+    if (!model_.remove({SolveNodeKind::system, address.batch, address.system, 0, 0})) return;
+    if (shown && shown->kind != SolveNodeKind::batch && shown->batch == address.batch && shown->system >= address.system) {
+        const auto left = model_.batches()[address.batch].systems.size();
+        if (shown->system > address.system) --shown->system;
+        else shown = SolveNodeAddress{SolveNodeKind::system, address.batch, std::min(address.system, left ? left - 1 : 0), 0, 0};
+    }
+    rebuild(shown);
+}
+
+void SolveJobPane::rememberTray(const SolveSystemAddress& address, bool bifurcations) {
+    if (auto* draft = model_.system(address)) draft->bifurcations = bifurcations;
+}
+
 // Systems never chosen go, and a batch left without any.
 void SolveJobPane::dropUnconfigured() {
     auto selected = selectedNode();

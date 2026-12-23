@@ -23,6 +23,7 @@
 // eigenvalues, the spectral quotient and invariance or fit errors; the data mode adds the tangent
 // space, the singular values and each source's model prediction (prediction_<k>_values).
 #include "GeometryPostprocess.hpp"
+#include "JobDefaults.hpp"
 #include "KromDatasetSupport.hpp"
 #include "ObjectPublishing.hpp"
 #include "ObservationSource.hpp"
@@ -85,7 +86,7 @@ std::filesystem::path publishBackbone(const std::filesystem::path& root, const S
                                       const J& spec, double radius, const c::StateOutputs& outputs,
                                       const std::vector<std::string>& names, J& summary) {
     if (ssm.dimension != 2 || std::abs(ssm.chart[1].imag()) != 1) return {};
-    const auto points = std::max<std::size_t>(2, std::size_t(spec.at("points").number(101)));
+    const auto points = std::max<std::size_t>(2, std::size_t(spec.at("points").number(jobDefault("ssm-postprocess.points"))));
     radius = spec.at("radius").number(radius);
     if (!(radius > 0)) return {};
     c::DomainGrid grid;
@@ -188,12 +189,12 @@ std::filesystem::path runSsm(const std::vector<std::filesystem::path>& sources, 
             guess.assign(first.values().end() - std::ptrdiff_t(n), first.values().end());
         const auto x0 = settings.at("equilibrium").isNull() ? c::equilibriumNear(field, guess) : numbers(settings.at("equilibrium"));
         c::SpectralSubmanifoldOptions options;
-        options.order = std::size_t(settings.at("order").number(5));
+        options.order = std::size_t(settings.at("order").number(jobDefault("ssm-postprocess.order")));
         if (!settings.at("master_modes").isNull()) for (const auto m : numbers(settings.at("master_modes"))) options.masterModes.push_back(std::size_t(m));
         const auto style = settings.at("style").string("normal_form");
         if (style != "normal_form" && style != "graph") throw std::invalid_argument("ssm style is normal_form or graph");
         options.style = style == "graph" ? c::SsmStyle::graph : c::SsmStyle::normalForm;
-        options.resonanceTolerance = settings.at("resonance_tolerance").number(1e-6);
+        options.resonanceTolerance = settings.at("resonance_tolerance").number(jobDefault("ssm-postprocess.resonance_tolerance"));
         options.imaginaryResonance = settings.at("imaginary_resonance").boolean(true);
         const auto ssm = c::spectralSubmanifold(field, x0, options);
         const auto model = polynomialModel(ssm.dimension, ssm.order, ssm.realReducedDynamics());
@@ -228,9 +229,9 @@ std::filesystem::path runSsm(const std::vector<std::filesystem::path>& sources, 
             trajectories.push_back(source.record.series);
         }
         c::SsmFitOptions options;
-        options.dimension = std::size_t(settings.at("dimension").number(2));
-        options.order = std::size_t(settings.at("order").number(3));
-        options.dynamicsOrder = std::size_t(settings.at("dynamics_order").number(3));
+        options.dimension = std::size_t(settings.at("dimension").number(jobDefault("ssm-postprocess.dimension")));
+        options.order = std::size_t(settings.at("order").number(jobDefault("ssm-postprocess.order_2")));
+        options.dynamicsOrder = std::size_t(settings.at("dynamics_order").number(jobDefault("ssm-postprocess.dynamics_order")));
         options.normalFormOrder = std::size_t(settings.at("normal_form_order").number(0));
         options.ridge = settings.at("ridge").number(0);
         options.skipTime = settings.at("skip_time").number(0);

@@ -1,5 +1,6 @@
 // Resident queue loop (`queue serve`) and command-template execution of claimed jobs, the
 // native replacement for the Python daemon and its SSH/scheduler backends.
+#include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/workflow/Queue.hpp>
 
 #include <dynsyslab/core/JobStore.hpp>
@@ -58,7 +59,7 @@ QueueRunResult JobQueue::runRemote(const dynsyslab::core::JobRecord& claimed,
                 store.find(job.id), {}, error.what()};
     }
     const auto directory = archiveRoot_ / L"job_manager" / L"remote";
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto jobFile = directory / dynsyslab::core::wide(job.id + ".json");
     const auto resultFile = directory / dynsyslab::core::wide(job.id + ".result.json");
     { std::ofstream out(jobFile, std::ios::binary | std::ios::trunc); out << job.manifestJson; }

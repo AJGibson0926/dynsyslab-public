@@ -45,6 +45,9 @@ struct WorkbenchArguments {
 };
 
 struct SweepSheetCatalog;
+class SectionPlot;   // SectionPlot.hpp
+class TorusLegend;   // TorusLegend.hpp
+struct TorusDisplay; // TorusSectionData.hpp
 struct SweepSchedulerSnapshot;
 
 class Workbench {
@@ -65,6 +68,10 @@ public:
     // The plot under the cursor takes the wheel, whichever control has the focus.
     void redirectWheel(MSG& event) const;
     [[nodiscard]] bool loading() const { return taskActive_; }
+    // The source of the selected catalogue item; empty when none is.
+    [[nodiscard]] std::filesystem::path shownSource() const {
+        return selected_ >= 0 ? std::filesystem::u8path(catalog_.items[static_cast<std::size_t>(selected_)].source) : std::filesystem::path{};
+    }
 
 private:
     std::function<void(const std::filesystem::path&)> postprocess_;
@@ -163,7 +170,8 @@ private:
     std::shared_ptr<SweepLoadProgress> sweepLoadingPayload_;
     bool retrySweepRefresh_ = false;
     std::future<AsyncResult> task_;
-    std::future<json::Value> sweepSubmitTask_, sweepCurveTask_;
+    std::future<json::Value> sweepSubmitTask_, sweepCurveTask_, lyapunovTask_;
+    void submitLyapunovBackfill();
     std::deque<json::Value> pendingSweepSubmissions_;
     std::string curveSearchSource_;
     struct CurveSearchProgress {
@@ -174,6 +182,14 @@ private:
     std::shared_ptr<CurveSearchMailbox> curveSearchMailbox_;
     void findSweepCurves();
     void pollSweepCurves();
+    struct SweepConsolidation {
+        struct Shared { std::atomic_bool named{false}, cancelled{false}; std::atomic<std::size_t> done{0}, total{0}; };
+        std::shared_ptr<Shared> shared;
+        std::future<json::Value> task;
+        ~SweepConsolidation() { if (shared) shared->cancelled = true; }   // closing stops after the file at hand; the next time goes on
+    } consolidation_;
+    void consolidateSweeps();
+    void pollConsolidation();
     bool taskActive_ = false;
     std::future<std::uint64_t> archiveGenerationTask_;
     std::uint64_t archiveGeneration_ = 0;  // archive index generation last shown (watchArchive)
@@ -226,21 +242,54 @@ private:
     void pollPointTrajectory();
     bool ensurePointTrajectoryPane();
     void closePointTrajectoryPane();
-    void setPointTrajectorySaveVisible(bool visible);
     void savePointTrajectory();
+    void startPointSelection(SweepPointSelection);
     void showTrajectoryFrame(const std::shared_ptr<Payload>&);
+    void takePointResults();
     void startPointMovieEncoding();
-    HWND pointTrajectoryClose_{}, pointTrajectorySave_{};
-    bool pointTrajectorySaveVisible_{};
+    void goToPoint(double parameter, double ordinate);
+    [[nodiscard]] bool pointDataMissing() const;
+    void pointDisplayChanged(bool needsData);
+    void updatePointMovieButtons();
+    void startPointMovie(SweepPointSelection range);          // WorkbenchPointMovie.cpp
+    void pointMovieProgress();
+    [[nodiscard]] unsigned pointMovieStep() const;
+    void choosePointMovieFrames();
+    void resetPointViews();
+    void choosePointAttractors(const Payload& frame);   // those of the components selected in the diagram
+    std::size_t pointSelectionRevision_{};
+    bool pointSelectionHeld_{};
+    [[nodiscard]] bool pointDataEnough(const Payload& frame) const;
+    void updatePointMovieRange();
+    void messagePointPane(const std::wstring& message);       // in place of the plots, which keep their camera
+    [[nodiscard]] bool colourPoint(const Payload& frame);
+    void matchPointColours();                                 // the panes follow the diagram's colour mode
+    void fitPointLegend();
+    void togglePointMovie();
+    [[nodiscard]] bool pointMovieReady() const;
+    HWND pointTrajectoryClose_{}, pointTrajectorySave_{}, pointTrajectoryPlay_{}, pointViewReset_{}, pointMovieFramesButton_{};
+    bool pointTrajectoryPlayVisible_{}, pointMovieFramesVisible_{}, pointMoviePaused_{};
     std::unique_ptr<PlotCanvas> pointTrajectoryPlot_;
-    std::future<Payload> pointTrajectoryTask_;
+    std::shared_ptr<TorusLegend> pointLegend_;        // the strip between the two plots
+    std::shared_ptr<SectionPlot> pointSectionPlot_;   // the Poincare section below it
+    std::shared_ptr<TorusDisplay> pointDisplay_;      // the legend's options, shared with the frames
+    std::map<std::size_t, Plot3DCameraState> pointCameras_;   // of the torus while a message stands in its place
+    std::string pointColourKey_;
+    int pointLegendLines_ = 1;
+    std::optional<double> pointSectionAngle_;         // the section plane's drive angle, kept across frames
+    struct PointTask { std::future<Payload> result; std::future<void> runner; std::size_t generation{}; std::optional<std::size_t> frame; };
+    std::vector<PointTask> pointTasks_;
     std::optional<SweepPointSelection> pendingPointSelection_, pointMovieRange_, displayedPointSelection_;
-    std::vector<std::shared_ptr<Payload>> pointMovieFrames_;
+    std::vector<std::shared_ptr<Payload>> pointMovieFrames_;   // null: not solved yet
+    std::vector<double> pointMovieParameters_;                 // of the frames
+    std::map<double, std::shared_ptr<Payload>> pointSolved_;   // the frames solved for pointSolvedFor_'s orbit, by parameter
+    std::optional<SweepPointSelection> pointSolvedFor_;
+    std::size_t pointMovieCount_{};                            // 0: the setting's
+    std::shared_ptr<Payload> pointShown_;
     std::future<std::vector<unsigned char>> pointGifTask_;
     std::vector<unsigned char> pointGif_;
-    std::size_t pointMovieFrame_{}, pointGeneration_{}, pointTaskGeneration_{}, pointGifGeneration_{};
+    std::size_t pointMovieFrame_{}, nextPointTask_{}, pointGeneration_{}, pointGifRevision_{}, pointGifStarted_{};
     ULONGLONG nextPointFrame_{};
-    bool pointTaskMovie_{};
     void pollSweepSubmission();
     void startSweepSubmission();
     void startComparison();

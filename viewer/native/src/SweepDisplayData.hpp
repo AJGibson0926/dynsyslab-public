@@ -9,6 +9,10 @@ struct SweepRunArchive { double coordinate{}; std::size_t samples{}; };
 using SweepChunkPtr = std::shared_ptr<const dynsyslab::core::SweepChunkRecord>;
 // Only one bounded decoded chunk cache; metadata never retains sample/state arrays.
 SweepChunkPtr sweepChunkMetadata(const std::filesystem::path&, const std::optional<SweepRunArchive>&);
+// A view's headers of an earlier session (once per view), and storing them after a load that had to open many archives.
+void restoreSweepChunkMetadata(const std::string& view);
+struct SweepSampleSource;
+void keepSweepChunkMetadata(const std::string& view, const std::vector<SweepSampleSource>&);
 struct SweepSampleSource {
     std::filesystem::path path;
     std::optional<SweepRunArchive> run;

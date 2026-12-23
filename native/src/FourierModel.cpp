@@ -10,21 +10,6 @@ namespace dynsyslab::numerics {
 double addUp(double x, double y) { return roundUp(x + y); }
 double mulUp(double x, double y) { return roundUp(x * y); }
 
-double CInterval::magUpper() const {
-    const double r = re.mag(), i = im.mag();
-    return roundUp(std::sqrt(addUp(mulUp(r, r), mulUp(i, i))));   // sqrt is correctly rounded
-}
-CInterval operator+(const CInterval& a, const CInterval& b) { return {a.re + b.re, a.im + b.im}; }
-CInterval operator-(const CInterval& a, const CInterval& b) { return {a.re - b.re, a.im - b.im}; }
-CInterval operator-(const CInterval& a) { return {-a.re, -a.im}; }
-CInterval operator*(const CInterval& a, const CInterval& b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
-CInterval operator/(const CInterval& a, const CInterval& b) {
-    const Interval d = b.re * b.re + b.im * b.im;
-    return {(a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d};
-}
-CInterval conj(const CInterval& a) { return {a.re, -a.im}; }
-CInterval& operator+=(CInterval& a, const CInterval& b) { return a = a + b; }
-
 double weightUpper(double rho, int j) {
     Interval w(1);
     for (int k = 0; k < std::abs(j); ++k) w = w * Interval(rho);

@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "beta_transformation",
+  "parameters": {"beta": "(1+sqrt(5))/2"},
+  "initial_state": [0.2]
+}

@@ -9,6 +9,7 @@
 #include <dynsyslab/core/SweepResults.hpp>
 
 #include "SweepDesign.hpp"
+#include "SweepPointJob.hpp"
 #include "SolveSettings.hpp"
 
 #include <algorithm>
@@ -159,26 +160,13 @@ json::Value sweepTrajectory(const fs::path& archiveRoot, const json::Value& requ
     const auto parameter = request.at("parameter").number(std::numeric_limits<double>::quiet_NaN());
     const auto angle = request.at("ordinate").number(std::numeric_limits<double>::quiet_NaN());
     if (!std::isfinite(parameter) || !std::isfinite(angle)) throw std::invalid_argument("Select a finite parameter and angle.");
-    const auto database = archiveRoot / "job_manager" / "state.sqlite";
-    if (!fs::is_regular_file(database)) throw std::invalid_argument("The selected sweep has no registered archive.");
-    const auto plan = core::CampaignRegistry(database).plan(request.at("source").string());
-    if (!plan || plan->kind != "bifurcation_sweep") throw std::invalid_argument("The selected sweep has no registered plan.");
-    const auto source = json::parse(plan->planJson);
-    const auto& campaign = source.at("campaign");
-    const auto& axes = campaign.at("axes").array();
-    const auto& section = campaign.at("sweep");
-    const double wrap = section.at("wrap_period").number();
-    const auto component = static_cast<std::size_t>(section.at("value_component").number());
-    const bool stroboscopic = section.at("sampling").string("stroboscopic") == "stroboscopic";
-    if (axes.empty() || axes.size() > 2 || !(wrap > 0))
-        throw std::invalid_argument("The torus view requires a wrapped coordinate and one or two parameter axes.");
-    auto job = source;
-    json::setPath(job, axes[0].at("path").string(), parameter * axes[0].at("scale").number(1.0));
-    if (axes.size() == 2) {
-        const auto slice = request.at("slice").number(std::numeric_limits<double>::quiet_NaN());
-        if (!std::isfinite(slice)) throw std::invalid_argument("Select a parameter slice first.");
-        json::setPath(job, axes[1].at("path").string(), slice * axes[1].at("scale").number(1.0));
-    }
+    if (request.at("contract").string("") == "dynsyslab.torus-sections/1") return sweepTorusSections(archiveRoot, request);
+    auto point = detail::sweepPointJob(archiveRoot, request);
+    const auto& source = *point.source;
+    auto job = std::move(point.job);
+    const double wrap = point.wrap;
+    const auto component = point.component;
+    const bool stroboscopic = point.stroboscopic;
     const auto& driver = std::as_const(job).at("system").at("driver");
     const double frequency = driver.at("frequency_hz").number(), phase = driver.at("phase_rad").number(driver.at("phase_radians").number());
     if (!(frequency > 0.0)) throw std::invalid_argument("The torus view needs a periodic driver with positive frequency.");

@@ -23,6 +23,8 @@ reports and JSON result documents render directly
 ([Viewer reports and export](VIEWER_REPORTS_AND_EXPORT.md)). Errors are `dynsyslab.viewer.error/v1` JSON on stderr with a nonzero exit.
 A relative `--output` (including a bare `plot.png`) resolves against the current directory and
 missing folders are created; a path that cannot be created is an error with `option` and `path`.
+The archive or document can be given as a plain argument instead of `--source PATH`, and `--help` after any command prints the usage.
+A document (a sweep's `status.json`, a result file) is drawn without listing the archive.
 
 ## Archive views
 
@@ -168,6 +170,22 @@ DynSysLabViewerCli render --source $PsiTrain --view observable_phase --label tra
 
 `inspect` takes the same selection and returns the payload as JSON (`--samples` adds
 every plotted array).
+
+### Result documents and the archive catalogue
+
+`--source` also takes a JSON result document that the Viewer presents (`DocumentPayload.cpp`), such as a
+`dynsyslab.parameter-atlas/v1` result. The session still loads the archive catalogue first, which is slow with a large
+archive root, and walks linked archive groups. For a document, point `--archives` at an empty folder:
+
+```powershell
+DynSysLabViewerCli render --source atlas-figure.analytic.json --output atlas.png --width 1400 --height 1150 `
+  --legend bottom --archives empty-folder --cache cache-folder
+```
+
+A heat-map trace with `"categorical":true` holds class indices, as an attractor atlas does. Each pixel takes its nearest
+cell's class: interpolating labels would invent classes along every border. The band contour lines are left out, and the
+colour bar shows one tick per class. `"category_labels"` names the classes on the bar, and `"category_colors"` gives each
+class its own colour.
 
 ## Arrays you saved yourself: `time-series`
 

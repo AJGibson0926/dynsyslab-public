@@ -1,12 +1,14 @@
 #include "CliUsage.hpp"
 
 #include <iostream>
+#include <sstream>
+#include <vector>
 
 namespace dynsyslab::cli {
-
-void usage() {
-    std::cout
-        << "DynSysLab native CLI (Python is not required)\n\n"
+namespace {
+std::string manual() {
+    std::ostringstream out;
+    out << "DynSysLab native CLI (Python is not required)\n\n"
         << "dynsyslab_cli capabilities\n"
         << "dynsyslab_cli quickstart [--archive-root PATH] [--format markdown|json]\n"
         << "    welcome, overview, bundled examples, Fourier summary and figures; no GUI\n"
@@ -33,9 +35,19 @@ void usage() {
         << "    \"operation\" selects a query; bifurcations: flip_cascade, band_merges, forced_orbit, periodic_curves,\n"
         << "    q_curves, map_cascade, certify_flips, certify_flip_curves, horseshoe (docs/architecture/FORCED_PERIODIC_ORBITS.md,\n"
         << "    MAP_RENORMALIZATION.md); `sweep clock` takes a flip_cascade or band_merges result;\n"
+        << "    crossover_curve, cascade_corrections: the ratios against the area shrink s, corrections, fits\n"
+        << "      (docs/architecture/CASCADE_ANALYSIS.md)\n"
+        << "    bifurcation_curve: fold, pitchfork and flip curves in two parameters with tips; parameter_atlas: adaptive\n"
+        << "      attractor atlas over two parameters with the curves overlaid (docs/architecture/PARAMETER_ATLAS.md)\n"
+        << "    poincare_cascade: flips, return-time drift and band merges of autonomous flows on a Poincare section\n"
+        << "      (docs/architecture/POINCARE_CASCADES.md)\n"
         << "    ergodic_partition: time averages, convergence, ergodic components (docs/architecture/ERGODIC_PARTITION.md)\n"
         << "    interval_map_orbit, interval_map_diagram, invariant_density: 1-D maps and their ergodic theory\n"
         << "      (cobweb, orbit diagram, Lyapunov, entropy, Ulam density and spectrum, correlations, Kac; docs/architecture/ERGODIC_THEORY.md)\n"
+        << "    transfer_operator: Perron-Frobenius spectra on a chosen space (BV, analytic, C^k, L2, H^s, anisotropic), essential\n"
+        << "      radii, Ruelle-Pollicott resonances by Galerkin and cycle expansion (docs/architecture/TRANSFER_OPERATORS.md)\n"
+        << "    bubble_twist: proof that the undamped bubble's period grows with its energy (docs/architecture/BUBBLE_TWIST.md)\n"
+        << "dynsyslab_cli analytic list   (every operation, with one line each)\n"
         << "dynsyslab_cli special-function <query.json>\n"
         << "dynsyslab_cli phase-space <query.json> [--archive-root PATH]\n"
         << "dynsyslab_cli research <query.json> [--archive-root PATH]\n"
@@ -98,15 +110,17 @@ void usage() {
         << "dynsyslab_cli queue coordinator [start|status|stop] | worker [start|status|stop] | token new FILE\n"
         << "                  | bundle create|verify|script | hosts | host drain|revoke|allow HOST\n"
         << "                  remote workers; each takes --help (docs/architecture/REMOTE_WORKERS.md)\n"
-        << "dynsyslab_cli sweep submit <spec.json> [--detach] [--workers N] [--max-threads N] | run <spec.json>\n"
+        << "dynsyslab_cli sweep submit <spec.json> [--detach] [--workers N] [--max-threads N] [--no-labels] [--label-every 8] [--label-priority -10] | run <spec.json> (label jobs are queued with the sweep)\n"
+        << "dynsyslab_cli sweep starter <request.json> --archive-root ROOT (the first diagram of a system: theory, scout, coarse to fine)\n"
         << "dynsyslab_cli sweep refine <request.json> --archive-root ROOT (queue a selected range)\n"
         << "dynsyslab_cli sweep serve|status <sweep-id|status.json> | list   (docs/PARAMETER_SWEEPS.md)\n"
         << "dynsyslab_cli sweep plan <spec.json>   (orbits reused from the point store vs to compute)\n"
         << "dynsyslab_cli sweep points [--system NAME] [--settings KEY [--output samples.csv]]\n"
         << "dynsyslab_cli sweep index <sweep folder|status.json>... --archive-root ROOT\n"
+        << "dynsyslab_cli sweep consolidate <sweep> [--label NAME] [--undo] --archive-root ROOT\n"
         << "dynsyslab_cli sweep index-archives <run.npz>... --like <sweep> [--last 1024] [--label NAME] --archive-root ROOT\n"
         << "dynsyslab_cli sweep labels <sweep>... [--runs LABEL] [--threads N] [--submit [--every 8] [--priority -10]] --archive-root ROOT\n"
-        << "dynsyslab_cli sweep clock <flips-merges.json> [--key NAME] [--scale S] --archive-root ROOT\n"
+        << "dynsyslab_cli sweep clock <flips-merges.json> [--sweep ID] [--key NAME] [--scale S] --archive-root ROOT\n"
         << "dynsyslab_cli campaign list|profiles | status|validate|repair <campaign-id>\n"
         << "dynsyslab_cli campaign restructure <campaign-id> --points-per-chunk N [--reason TEXT] | review <campaign-id>\n"
         << "dynsyslab_cli benchmark [--iterations N] [--warmup N] [--case NAME]... [--output FILE]\n"
@@ -118,6 +132,41 @@ void usage() {
         << "Without --archive-root, results go to DYNSYSLAB_ARCHIVE_DIR when set, else the installed\n"
         << "archive folder (runtime.json, set by install.ps1), or <checkout>/archives when run from a\n"
         << "source build; doctor reports which.\n";
+    auto text = out.str();
+    for (std::size_t at = 0; (at = text.find("dynsyslab_cli", at)) != std::string::npos; ) text.replace(at, 13, "dynsyslab-cli");   // as it is typed
+    return text;
+}
+
+bool names(const std::string& line, const std::string& word) {
+    std::istringstream in(line);
+    for (std::string item; in >> item;) {
+        std::istringstream parts(item);
+        for (std::string part; std::getline(parts, part, '|');) if (part == word) return true;
+    }
+    return false;
+}
+}  // namespace
+
+bool usage(const std::string& command, const std::string& operation) {
+    const auto text = manual();
+    if (command.empty()) { std::cout << text; return true; }
+    // An entry is a line "dynsyslab-cli COMMAND ..." and the indented lines below it.
+    std::vector<std::string> entries, narrower;
+    std::istringstream in(text);
+    bool open = false;
+    for (std::string line; std::getline(in, line);) {
+        const bool heading = line.rfind("dynsyslab-cli ", 0) == 0;
+        if (heading) {
+            open = names(line.substr(14, line.find(' ', 14) - 14), command);
+            if (open) entries.emplace_back();
+        } else if (line.empty() || line[0] != ' ') open = false;
+        if (open) entries.back() += line + "\n";
+    }
+    if (entries.empty()) return false;
+    if (!operation.empty()) for (const auto& entry : entries) if (names(entry, operation)) narrower.push_back(entry);
+    for (const auto& entry : narrower.empty() ? entries : narrower) std::cout << entry;
+    std::cout << "\nAll commands: dynsyslab-cli --help\n";
+    return true;
 }
 
 }  // namespace dynsyslab::cli

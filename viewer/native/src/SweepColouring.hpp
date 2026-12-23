@@ -5,9 +5,11 @@
 // attractor identity are the core's (alignAddresses, attractorIdentity); so are the ergodic components and quotient
 // coordinates (ergodicSweepColours, from the ergodic sidecars; SweepErgodicColouring.cpp). This file only maps labels
 // to colours and legends; an orbit without a sidecar yet is drawn grey ("not labelled yet").
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/Model.hpp"
 
 #include <cstdint>
+#include <limits>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -15,36 +17,26 @@
 
 namespace dsl {
 
-struct SweepOrbitRef {
-    std::string key;          // sidecar key: the archive relative to the root, "|<samples>" for a run
-    std::size_t row{};        // orbit row in the archive
-    std::string chain;        // continuation chain (sweep and start), empty for a run
-    double coordinate{};
-};
-
-struct SweepOrbitColour {
-    std::size_t bands{1}, shift{};
-    std::size_t addressBase{};   // first address category of the orbit's radix pattern; 0: trivial
-    bool labelled{};
-    std::uint16_t band{}, resonance{}, attractor{};   // categories of modes 2, 3 and 4
-    std::uint16_t ergodic{};                           // category of mode 5 (set for every orbit, labelled or not)
-};
+// The orbit list and the per-orbit categories are the core's data contract (dynsyslab/core/SweepColourData.hpp).
+using SweepOrbitRef = dynsyslab::core::SweepOrbitRef;
+using SweepOrbitColour = dynsyslab::core::SweepOrbitColour;
 
 // The order of Figure::sweepModes: provenance first (built by the payload), then these five.
 enum SweepModeIndex : std::size_t { kModeSweep = 0, kModeAddress, kModeBands, kModeResonance, kModeAttractor, kModeErgodic };
 
-// Appends the modes address, bands, resonance, attractor and ergodic to `modes` and returns each orbit's colours.
+// Appends the modes address, bands, resonance, attractor and ergodic to `modes` and returns each orbit's colours. Without
+// `ergodic` the last mode is a placeholder and nothing is cached: the partition takes ten times as long as all the others.
 [[nodiscard]] std::vector<SweepOrbitColour> colourSweepOrbits(const std::filesystem::path& root,
                                                               const std::vector<SweepOrbitRef>& orbits,
-                                                              std::vector<Figure::SweepMode>& modes);
+                                                              std::vector<SweepFigure::SweepMode>& modes, bool ergodic = true);
 // The ergodic mode alone (SweepErgodicColouring.cpp): sets each orbit's `ergodic` category.
-[[nodiscard]] Figure::SweepMode ergodicSweepMode(const std::filesystem::path& root, const std::vector<SweepOrbitRef>& orbits,
+[[nodiscard]] SweepFigure::SweepMode ergodicSweepMode(const std::filesystem::path& root, const std::vector<SweepOrbitRef>& orbits,
                                                  std::vector<SweepOrbitColour>& colours);
 // Category of sample n (in time order within its orbit) in the address mode.
 [[nodiscard]] std::uint16_t sweepAddressCategory(const SweepOrbitColour& orbit, std::size_t sample);
 
-// The root's Psi-clock marks (sorted flips and merges) and accumulation point, when `sweep clock` wrote one.
-struct SweepClock { std::vector<double> marks; std::optional<double> accumulation; std::optional<Figure::SweepCascade> cascade; };
-[[nodiscard]] SweepClock readSweepClock(const std::filesystem::path& root);
+// The Psi-clock marks (sorted flips and merges) and accumulation point of the settings group's problem, when `sweep clock` wrote them.
+struct SweepClock { std::vector<double> marks; std::optional<double> accumulation; std::optional<SweepFigure::SweepCascade> cascade; };
+[[nodiscard]] SweepClock readSweepClock(const std::filesystem::path& root, const std::string& settingsKey);
 
 }  // namespace dsl

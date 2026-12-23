@@ -11,22 +11,14 @@ constexpr auto brunton = "https://doi.org/10.1371/journal.pone.0150171";
 constexpr auto kaiser = "https://arxiv.org/abs/1707.01146";
 }
 std::unique_ptr<ODESystem> makeTriangularSystem(SystemConfiguration config) {
-    double a = -1, b = -3, c = 1;
-    if (config.preset == "brunton_2016") a = -.05, b = -1;
-    else if (config.preset == "kaiser_2021") a = -.1, b = -1;
-    else if (config.preset == "infinite_closure_saddle") a = 1, b = -3;
-    else if (!config.preset.empty() && config.preset != "gradient_closed_reference")
-        throw std::invalid_argument("Unknown quadratic_triangular preset");
-    if (config.preset.empty()) config.preset = "gradient_closed_reference";
-    a = resolvedParameter(config, "a", a);
-    b = resolvedParameter(config, "b", b);
-    c = resolvedParameter(config, "c", c);
-    const double g1 = resolvedParameter(config, "input_gain_1", 1);
-    const double g2 = resolvedParameter(config, "input_gain_2", 0);
+    config.preset = settledPreset(config);
+    const double a = resolvedParameter(config, "a"), b = resolvedParameter(config, "b"), c = resolvedParameter(config, "c");
+    const double g1 = resolvedParameter(config, "input_gain_1");
+    const double g2 = resolvedParameter(config, "input_gain_2");
     for (double value : {a,b,c,g1,g2})
         if (!std::isfinite(value))
             throw std::invalid_argument("Triangular system parameters must be finite");
-    auto initial = selectedInitial(config, {1,0});
+    auto initial = selectedInitial(config);
     for (double value : initial)
         if (!std::isfinite(value))
             throw std::invalid_argument("Triangular initial state must be finite");

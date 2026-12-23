@@ -1,4 +1,5 @@
 #include "ExtensionModelSolve.hpp"
+#include "JobDefaults.hpp"
 #include "SolveSettings.hpp"
 
 #include <dynsyslab/workflow/Hierarchy.hpp>
@@ -131,8 +132,8 @@ SolveResult executeExtensionModelSolve(const json::Value& job, const std::filesy
         } else {
             options.method = dynsyslab::core::PDEIntegrationMethod::adaptive;
             options.adaptiveMethod = dynsyslab::core::integrationMethodFromName(method);
-            options.relativeTolerance = job.at("solver").at("rtol").number(1.0e-6);
-            options.absoluteTolerance = job.at("solver").at("atol").number(1.0e-9);
+            options.relativeTolerance = job.at("solver").at("rtol").number(jobDefault("extension-model-solve.rtol"));
+            options.absoluteTolerance = job.at("solver").at("atol").number(jobDefault("extension-model-solve.atol"));
         }
         const auto initial = model.initialField(json::dump(job.at("system").at("parameters")), values);
         const auto solved = dynsyslab::core::integratePDE(mesh, shape, initial, options,

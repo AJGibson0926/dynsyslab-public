@@ -1,4 +1,5 @@
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 #include "SpectrumSource.hpp"
 #include <dynsyslab/core/SpectrumArchive.hpp>
 
@@ -74,12 +75,12 @@ std::filesystem::path runEigenvalueOptimization(
     dynsyslab::core::EigenvalueOptimizationOptions options;
     for(const auto& group:modeGroups){options.initialDiscreteGroups.emplace_back();
         for(const auto index:group)options.initialDiscreteGroups.back().push_back(initial[index]);}
-    options.lowerBound=settings.at("lower_bound").number(-1.05);
-    options.upperBound=settings.at("upper_bound").number(1.05);
+    options.lowerBound=settings.at("lower_bound").number(jobDefault("eigenvalue-optimization-postprocess.lower_bound"));
+    options.upperBound=settings.at("upper_bound").number(jobDefault("eigenvalue-optimization-postprocess.upper_bound"));
     options.maximumIterations=static_cast<std::size_t>(
-        settings.at("max_iterations").number(500));
-    options.memory=static_cast<std::size_t>(settings.at("memory").number(8));
-    options.tolerance=settings.at("tolerance").number(1.0e-10);
+        settings.at("max_iterations").number(jobDefault("eigenvalue-optimization-postprocess.max_iterations")));
+    options.memory=static_cast<std::size_t>(settings.at("memory").number(jobDefault("eigenvalue-optimization-postprocess.memory")));
+    options.tolerance=settings.at("tolerance").number(jobDefault("eigenvalue-optimization-postprocess.tolerance"));
     options.preserveConjugatePairs=settings.at("preserve_conjugates").boolean(true);
     const auto fit=dynsyslab::core::optimizeTrajectoryEigenvalues(
         ensemble,observable,options);

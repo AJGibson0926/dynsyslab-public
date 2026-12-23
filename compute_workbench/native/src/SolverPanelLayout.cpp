@@ -286,7 +286,7 @@ void SolverPanel::updateTray() {
         if (system.family != "ode" && system.family != "dde") why = L"A preview is made of systems of ordinary and delay equations.";
         else try { job = previewJob(jobJson("Preview")); } catch (const std::exception& error) { why = dsl::wide(error.what()); }
     }
-    tray_->show(system.name, job, why);
+    try { tray_->show(systemConfiguration(), job, why); } catch (const std::exception&) {}   // parameters being typed: the next look asks again
     nextPreview_ = GetTickCount64() + std::max<ULONGLONG>(350, 20 * (GetTickCount64() - started));
 }
 

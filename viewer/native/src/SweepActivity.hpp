@@ -3,6 +3,7 @@
 // written by the sweep server from the job store; docs/architecture/PARAMETER_SWEEPS.md): the parameter
 // range each running chunk computes (the Viewer's green strips, red when a worker fails), its host and
 // failure state, and each running sweep's progress and planned range (the job board, the grey strips). Remote lease heartbeats come directly from the scheduler while the archive summary catches up.
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/Model.hpp"
 
 #include <dynsyslab/core/Json.hpp>
@@ -24,7 +25,7 @@ struct SweepSchedulerSnapshot {
     std::map<std::string, Sweep> sweeps;
 };
 
-// Fills figure.sweepJobs and figure.sweepRuns. `group`: every sweep in root/sweeps with the shown
+// Fills figure.sweep().sweepJobs and figure.sweep().sweepRuns. `group`: every sweep in root/sweeps with the shown
 // sweep's first axis and value component (composite and union views); otherwise the shown sweep only.
 // A worker whose host differs from `localHost` (default: this machine) is remote: only its heartbeat
 // (stale after 120 s) tells whether it runs.

@@ -31,6 +31,8 @@ namespace dynsyslab::workflow::detail {
 // Deterministic queue job id of a campaign chunk.
 [[nodiscard]] std::string chunkJobId(const std::string& campaignId, std::size_t firstPoint, std::size_t pointCount);
 
+// queue.worker_targets as the store keeps it: lower-case names separated by commas; empty for "all" (or none named).
+[[nodiscard]] std::string workerTargets(const json::Value& names);
 // The queue jobs of a campaign: the current job of each registered chunk, in point order (a job that
 // campaign repair or restructure replaced is left out); the job array's tasks when no chunk is recorded.
 [[nodiscard]] std::vector<std::string> campaignJobIds(const std::filesystem::path& database,

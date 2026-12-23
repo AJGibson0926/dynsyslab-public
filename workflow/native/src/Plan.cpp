@@ -16,6 +16,8 @@
 
 #include <dynsyslab/workflow/JobGroup.hpp>
 
+#include "AnalyticJob.hpp"
+#include "ReferenceLearningJob.hpp"
 #include "ViewerFigureJob.hpp"
 #include "RiemannSurfaceJob.hpp"
 #include "WorkflowExtensions.hpp"
@@ -330,15 +332,20 @@ json::Value planJob(const json::Value& submitted) {
     validateJob(submitted);
     const auto job=detail::resolveJobDesign(submitted);  // campaign axes, profiles, cycle time
     const auto kind=job.at("kind").string();
-    if(kind=="experiment")return planExperiment(job);
+    if(kind=="experiment"){  // its "extensions" (system libraries) serve every stage
+        detail::loadExtensions(expandExperiment(job));
+        return planExperiment(job);
+    }
     if(kind=="job_group")return planJobGroup(job);
     if(kind=="viewer_figure")return detail::planViewerFigure(job);
+    if(kind=="analytic")return detail::planAnalyticJob(job);
     if(kind=="riemann_surface")return detail::planRiemannSurface(job);
     if(kind=="sweep_labels")  // label sidecars of published sweep chunks (Sweep.hpp labelSweeps)
         return json::Value::Object{{"kind","sweep_labels"},{"sweep_labels",job.at("sweep_labels")}};
     detail::loadExtensions(job);
     if(kind=="krom_control_search")return planKromControlSearch(job);
     if(kind=="solve_set")return solveSetPlan(job);
+    if (kind == "reference_learning") return detail::planReferenceLearning(job);
     return kind == "solve" ? solvePlan(job) : postprocessPlan(job);
 }
 

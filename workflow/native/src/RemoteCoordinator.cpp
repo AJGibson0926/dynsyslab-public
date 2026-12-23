@@ -6,6 +6,7 @@
 #include "CampaignDesign.hpp"
 #include "QueuePlanRef.hpp"
 #include "RemoteHttp.hpp"
+#include "RemoteJobStore.hpp"
 #include "RemoteLease.hpp"
 #include "RemoteSupport.hpp"
 
@@ -69,6 +70,7 @@ struct RemoteCoordinator::Implementation {
     std::string startedUtc{utcNow()};
     std::unique_ptr<HttpServer> server;
     SweepJobFilter filter;
+    RemoteJobService jobs;                 // generic jobs: /v1/gjob/ (RemoteJobStore.hpp)
     std::mutex lock;                       // leases and hosts
     std::mutex bundleLock;
     std::mutex publishLock;                // one publication at a time
@@ -87,7 +89,9 @@ struct RemoteCoordinator::Implementation {
     explicit Implementation(RemoteCoordinatorOptions value)
         : options(std::move(value)), token(readRemoteToken(options.tokenFile)),
           build(localRemoteBuild(options.binDir)), database(options.archiveRoot / L"job_manager" / L"state.sqlite"),
-          filter(options.archiveRoot) {}
+          filter(options.archiveRoot),
+          jobs({remoteFolder(options.archiveRoot), token, build.digest, options.genericJobSlots, options.leaseSeconds, 3,
+                [root = options.archiveRoot](const std::string& host) { return hostPolicy(root, host); }}) {}
 
     void seen(const std::string& host, const HttpRequest& request, const json::Value& body = {}) {
         std::lock_guard<std::mutex> guard(lock);
@@ -331,6 +335,7 @@ struct RemoteCoordinator::Implementation {
             return refuse(401, "token refused", "use the same token file on both machines");
         }
         const auto& target = request.target;
+        if (target.rfind("/v1/gjob/", 0) == 0) return jobs.handle(request);
         if (request.method == "GET" && target == "/v1/bundle/info") return reply(200, bundleInfo());
         if (request.method == "GET" && target == "/v1/bundle") {
             const auto info = bundleInfo();
@@ -378,7 +383,7 @@ struct RemoteCoordinator::Implementation {
             {"listen", options.listen}, {"port", static_cast<double>(server ? server->port() : 0)},
             {"archive_root", options.archiveRoot.generic_u8string()}, {"started_utc", startedUtc},
             {"updated_utc", utcNow()}, {"build", build.toJson()}, {"hosts", json::Value(std::move(hostList))},
-            {"leases", json::Value(std::move(leaseList))},
+            {"leases", json::Value(std::move(leaseList))}, {"generic_jobs", jobs.summary()},
             {"counters", json::Value::Object{{"published", published}, {"published_bytes", publishedBytes},
                                              {"reused_published", reusedPublished},
                                              {"refused_requests", refused}}}};
@@ -388,7 +393,7 @@ struct RemoteCoordinator::Implementation {
         std::size_t recovered = 0;
         try {
             core::JobStore store(database);
-            recovered = store.recoverRemoteLeases(options.leaseSeconds);
+            recovered = store.recoverRemoteLeases(options.leaseSeconds) + jobs.steward();
             if (options.stewardHook) options.stewardHook();
         } catch (const std::exception&) { /* the next pass retries */ }
         if (options.statusFile) {

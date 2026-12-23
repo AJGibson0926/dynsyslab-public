@@ -14,21 +14,17 @@ class MarmottantNative final : public ODESystem {
 public:
     explicit MarmottantNative(SystemConfiguration configuration)
         : configuration_(std::move(configuration)), descriptor_(descriptorFor("marmottant")) {
-        BubbleMedium reference{1000.0, 1.0e-3, 0.0725, 0.0, 1.095};
-        medium_ = bubbleMedium(configuration_, reference);
-        if (configuration_.preset == "matlab_cleanup_long") {
-            radius0_ = 0.82e-6; shellViscosity_ = 7.2e-9; criticalTension_ = 0.13;
-        }
-        radius0_ = resolvedParameter(configuration_, "equilibrium_radius_m", radius0_);
-        ambient_ = resolvedParameter(configuration_, "ambient_pressure_pa", ambient_);
-        shellViscosity_ = resolvedParameter(configuration_, "shell_viscosity_kg_s", shellViscosity_);
-        bucklingRadius_ = resolvedParameter(configuration_, "buckling_radius_m", radius0_);
-        criticalTension_ = resolvedParameter(configuration_, "critical_surface_tension_n_m", criticalTension_);
-        shellElasticity_ = resolvedParameter(configuration_, "shell_elasticity_n_m", shellElasticity_);
-        liquidSoundSpeed_ = resolvedParameter(configuration_, "liquid_sound_speed_m_s", liquidSoundSpeed_);
-        gasSoundSpeed_ = resolvedParameter(configuration_, "gas_sound_speed_m_s", gasSoundSpeed_);
+        medium_ = bubbleMedium(configuration_);
+        radius0_ = resolvedParameter(configuration_, "equilibrium_radius_m");
+        ambient_ = resolvedParameter(configuration_, "ambient_pressure_pa");
+        shellViscosity_ = resolvedParameter(configuration_, "shell_viscosity_kg_s");
+        bucklingRadius_ = resolvedParameter(configuration_, "buckling_radius_m");
+        criticalTension_ = resolvedParameter(configuration_, "critical_surface_tension_n_m");
+        shellElasticity_ = resolvedParameter(configuration_, "shell_elasticity_n_m");
+        liquidSoundSpeed_ = resolvedParameter(configuration_, "liquid_sound_speed_m_s");
+        gasSoundSpeed_ = resolvedParameter(configuration_, "gas_sound_speed_m_s");
         // shell_law: 0 linear (Marmottant et al. 2005), 1 cubic sigmoid, 2 Gompertz.
-        const double law = resolvedParameter(configuration_, "shell_law", 0.0);
+        const double law = resolvedParameter(configuration_, "shell_law");
         if (law != 0.0 && law != 1.0 && law != 2.0)
             throw std::invalid_argument("Marmottant shell_law must be 0 (linear), 1 (sigmoid) or 2 (gompertz)");
         shellLaw_ = static_cast<int>(law);
@@ -36,7 +32,7 @@ public:
               && bucklingRadius_ > 0.0 && criticalTension_ > 0.0 && shellElasticity_ > 0.0))
             throw std::invalid_argument("Marmottant physical parameters must be positive");
         initializeGroups();
-        initial_ = selectedInitial(configuration_, {1.0, 0.0});
+        initial_ = selectedInitial(configuration_);
         if (initial_.size() != 2) throw std::invalid_argument("Marmottant initial state must have size 2");
     }
 
@@ -203,9 +199,9 @@ private:
     SystemDescriptor descriptor_;
     BubbleMedium medium_;
     std::vector<double> initial_;
-    double radius0_{0.975e-6}, ambient_{101.0e3}, shellViscosity_{15.0e-9};
-    double bucklingRadius_{0.975e-6}, criticalTension_{1.0}, shellElasticity_{1.0};
-    double liquidSoundSpeed_{1480.0}, gasSoundSpeed_{0.0};
+    double radius0_{}, ambient_{}, shellViscosity_{};
+    double bucklingRadius_{}, criticalTension_{}, shellElasticity_{};
+    double liquidSoundSpeed_{}, gasSoundSpeed_{};
     double liquidMach_{}, gasMach_{}, euler_{}, viscosity_{}, gasPressureRatio_{};
     double shellViscosityGroup_{}, buckling_{}, rupture_{}, breaking_{};
     int shellLaw_{0};

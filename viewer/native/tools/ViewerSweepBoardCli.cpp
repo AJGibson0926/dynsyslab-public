@@ -3,6 +3,7 @@
 // its overall %, ETA, planned range and status, and per running chunk its range, %, ETA, worker, host
 // (empty: this machine) and failure text. --all covers every sweep under the status file's archive
 // root with the same first axis, as the composite view does. Read-only: only status files are read.
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "../src/SweepActivity.hpp"
 #include "../src/SweepBoard.hpp"
 
@@ -27,9 +28,9 @@ int viewerSweepBoardCommand(int argc, wchar_t** argv) {
         dsl::Figure figure;
         dsl::addSweepActivity(figure, status, root, all);
         json::Value::Array runs;
-        for (const auto& run : figure.sweepRuns) {
+        for (const auto& run : figure.sweep().sweepRuns) {
             json::Value::Array chunks;
-            for (const auto& job : figure.sweepJobs) {
+            for (const auto& job : figure.sweep().sweepJobs) {
                 if (job.sweepId != run.sweepId) continue;
                 chunks.emplace_back(json::Value::Object{{"x0", job.x0}, {"x1", job.x1}, {"fraction", job.fraction},
                     {"eta_seconds", number(job.eta)}, {"worker", job.worker}, {"host", job.host}, {"alive", job.alive},
@@ -41,8 +42,8 @@ int viewerSweepBoardCommand(int argc, wchar_t** argv) {
                 {"chunks", json::Value(chunks)}});
         }
         std::cout << json::dump(json::Value::Object{{"schema", "dynsyslab.viewer.sweep-board/v1"},
-            {"summary", runs.empty() ? std::string() : dsl::sweepboard::runSummary(figure.sweepRuns, figure.sweepJobs.size())},
-            {"hosts", dsl::sweepboard::hostsSummary(figure.sweepJobs)}, {"runs", json::Value(runs)}}) << '\n';
+            {"summary", runs.empty() ? std::string() : dsl::sweepboard::runSummary(figure.sweep().sweepRuns, figure.sweep().sweepJobs.size())},
+            {"hosts", dsl::sweepboard::hostsSummary(figure.sweep().sweepJobs)}, {"runs", json::Value(runs)}}) << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "sweep-board: " << error.what() << '\n';

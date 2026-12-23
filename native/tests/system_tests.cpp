@@ -83,6 +83,11 @@ void testMechanicalSystems() {
     close(derivative[0], 0.1, 1.0e-14, "pendulum velocity");
     close(derivative[1], -9.80665*std::sin(0.2) - 0.002 + 0.3, 1.0e-12,
           "pendulum acceleration");
+    // The model default: theta'' + 0.75 theta' + 2.25 sin(theta), the sweeps' pendulum.
+    dynsyslab::core::SystemConfiguration swept;
+    swept.identifier = "nonlinear_pendulum";
+    dynsyslab::core::createSystem(swept)->rhsWithInput(0.0, state, 0.3, derivative);
+    close(derivative[1], -2.25*std::sin(0.2) - 0.075 + 0.3, 1.0e-12, "default pendulum acceleration");
     auto fput = system("fput", "alpha_fput_32");
     require(fput->descriptor().stateDimension == 64, "FPUT preset dimension");
     dynsyslab::core::SystemConfiguration expanded;

@@ -13,27 +13,9 @@
 #include <sstream>
 #include <stdexcept>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace dynsyslab::workflow::detail {
 namespace {
-
-void atomicJson(const std::filesystem::path& path, const json::Value& value) {
-    (void)dynsyslab::core::prepareOutputFile(path, "solve-set manifest");
-    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
-    { std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-      if (!stream) throw std::runtime_error("unable to create solve-set manifest");
-      stream << json::dump(value) << '\n'; }
-#ifdef _WIN32
-    if (!MoveFileExW(temporary.c_str(), path.c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("unable to publish solve-set manifest");
-#else
-    std::filesystem::rename(temporary, path);
-#endif
-}
 
 std::size_t systemCount(const json::Value& job) {
     std::size_t result = 0;
@@ -143,7 +125,7 @@ RunResult executeSolveSet(const json::Value& job,
     json::Value::Array paths;
     for (const auto& archive : archives) paths.emplace_back(archive.generic_u8string());
     record["solution_archives"] = json::Value(std::move(paths));
-    atomicJson(manifest, json::Value(std::move(record)));
+    publishTextFile(manifest, json::dump(json::Value(std::move(record))) + "\n", "solve-set manifest");
     summary << L"\r\n\r\nManifest:\r\n" << manifest.wstring();
     return {"solve_set", summary.str(), std::move(archives), manifest};
 }

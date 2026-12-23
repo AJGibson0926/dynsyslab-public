@@ -6,9 +6,9 @@ namespace dynsyslab::core::detail {
 
 std::unique_ptr<ODESystem> makeRPE(SystemConfiguration configuration) {
     const auto medium = bubbleMedium(configuration);
-    const double radius0 = resolvedParameter(configuration, "equilibrium_radius_m", 10.0e-6);
-    const double ambient = resolvedParameter(configuration, "ambient_pressure_pa", 100000.0);
-    const double inputSign = resolvedParameter(configuration, "pressure_input_sign", -1.0);
+    const double radius0 = resolvedParameter(configuration, "equilibrium_radius_m");
+    const double ambient = resolvedParameter(configuration, "ambient_pressure_pa");
+    const double inputSign = resolvedParameter(configuration, "pressure_input_sign");
     const auto scaling = bubbleScaling(medium, radius0, ambient);
     const double gas = scaling.gasPressure / scaling.pressureScale;
     const double vapor = medium.vaporPressure / scaling.pressureScale;
@@ -113,7 +113,7 @@ std::unique_ptr<ODESystem> makeRPE(SystemConfiguration configuration) {
         {"far_field_acoustic_echo_dot_dv","\\frac{\\partial \\dot e_0}{\\partial v}","Pa m","dimensionless",{},false},
         {echoDot.derivative(1)}));
     return std::make_unique<FunctionalSystem>(descriptorFor("rpe"), configuration,
-        selectedInitial(configuration, {1.0, 0.0}), rhs, jacobian, input,
+        selectedInitial(configuration), rhs, jacobian, input,
         [](double, const double* x) {
             return genericInvalid(x, 2) || x[0] <= 0.01;
         }, std::vector<double>{1.0, 0.0}, std::move(observables),

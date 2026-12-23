@@ -144,21 +144,30 @@ struct SweepRefiner::Brush {
 };
 
 void SweepRefiner::begin(const SweepRasterRequest& request) {
+    const bool sameSamples = data_ == request.data && orbits_ && mode_ == request.mode;
     if (data_ != request.data || !orbits_) orbits_ = request.data->orbits();
+    const auto before = projection_;
+    const bool sameMargins = marginX_ == request.marginX && marginY_ == request.marginY;
     data_ = request.data;
     projection_ = request.projection;
+    marginX_ = request.marginX; marginY_ = request.marginY;
     mode_ = request.mode;
+    const auto formerPalette = palette_;
     const auto width = std::size_t(projection_.width), height = std::size_t(projection_.height);
     palette_.clear();
     for (const auto rgb : request.colors)
         palette_.push_back({(rgb & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f, ((rgb >> 16) & 255) / 255.0f, 1.0f});
     if (palette_.empty()) palette_.push_back({0.72f, 0.72f, 0.72f, 1.0f});
 
-    if (order_.size() != width) {
-        order_.resize(width);
+    if (order_.size() != width || !sameMargins) {   // the view first, then what lies beside it
+        order_.clear();
         const auto stride = goldenStride(std::uint32_t(width));
-        for (std::size_t i = 0, at = 0; i < width; ++i, at = (at + stride) % width) order_[i] = std::uint32_t(at);
+        for (const bool inside : {true, false})
+            for (std::size_t i = 0, at = 0; i < width; ++i, at = (at + stride) % width)
+                if ((at >= std::size_t(marginX_) && at + marginX_ < width) == inside) order_.push_back(std::uint32_t(at));
     }
+    const bool sameSize = columns_.size() == width && sums_.size() == 4 * width * (height + 2);
+    auto former = std::move(columns_);
     sums_.resize(4 * width * (height + 2));   // cleared column by column on first use
     columns_.assign(width, {});
     const auto [first, last] = sweepOrbitsInView(*orbits_, projection_);
@@ -181,6 +190,7 @@ void SweepRefiner::begin(const SweepRasterRequest& request) {
         most_ = std::max(most_, column.orbits);
         if (column.orbits > 2) column.stride = goldenStride(column.orbits);
     }
+    if (remember_ && sameSamples && sameSize && sameMargins && palette_ == formerPalette && error_.empty()) carry(before, former);
     cursor_ = 0; leftovers_.clear(); target_ = 0; passes_ = 0; settled_ = most_ == 0;
     samplesRead_ = 0; orbitsRead_ = 0; error_.clear();
     prior_.valid = false;
@@ -188,6 +198,31 @@ void SweepRefiner::begin(const SweepRasterRequest& request) {
     // Resampling a resampled picture again and again blurs it: start from the last one drawn from samples.
     if (shown_.valid && shown_.fresh) { std::swap(anchor_, shown_); shown_.valid = false; }
     adopt();
+}
+
+// Moves the columns that the pan from `before` leaves in the raster, with the samples they hold.
+void SweepRefiner::carry(const SweepProjection& before, std::vector<Column>& former) {
+    const auto &a = before.view, &b = projection_.view;
+    const double dx = (b.x1 - b.x0) / projection_.width, dy = (b.y1 - b.y0) / projection_.height;
+    if (!before.sameAxes(projection_) || before.height != projection_.height || before.valuePeriod != projection_.valuePeriod
+        || std::abs((a.x1 - a.x0) / before.width - dx) > 1e-9 * dx
+        || std::abs(a.y0 - b.y0) > 1e-6 * dy || std::abs(a.y1 - b.y1) > 1e-6 * dy) return;
+    const double moved = (b.x0 - a.x0) / dx;
+    const auto width = std::ptrdiff_t(columns_.size()), shift = std::ptrdiff_t(std::llround(std::clamp(moved, -1e9, 1e9)));
+    if (std::abs(moved - double(shift)) > 1e-4 || std::abs(shift) >= width) return;
+    const std::size_t block = 4 * (std::size_t(projection_.height) + 2);
+    for (std::ptrdiff_t i = 0; i < width; ++i) {
+        const auto to = shift >= 0 ? i : width - 1 - i, from = to + shift;   // never over a column still to be moved
+        if (from < 0 || from >= width) continue;
+        const auto& old = former[std::size_t(from)];
+        auto& column = columns_[std::size_t(to)];
+        // The columns at the raster's ends may have been cut; rounding may give an orbit to the neighbour.
+        if (!old.visited || old.begin != column.begin || old.orbits != column.orbits || old.total != column.total) continue;
+        const float left = column.left, right = column.right;
+        column = old;
+        column.left = left; column.right = right;
+        if (shift) std::memmove(sums_.data() + std::size_t(to) * block, sums_.data() + std::size_t(from) * block, block * sizeof(float));
+    }
 }
 
 void SweepRefiner::keepAsHome() { if (shown_.valid) home_ = shown_; }
@@ -207,6 +242,7 @@ void SweepRefiner::adopt() {
     struct Row { std::int32_t at; float weight; };
     std::vector<Row> rows[kept];
     double share[kept]{};     // of a column that each source covers
+    double sharp[kept]{};     // its pixels per pixel of the view, at most 1
     for (int s = 0; s < kept; ++s) if (sources[s]) {
         const auto& p = sources[s]->projection;
         const double period = std::max(projection_.valuePeriod, p.valuePeriod), oldDy = (p.view.y1 - p.view.y0) / p.height;
@@ -221,7 +257,15 @@ void SweepRefiner::adopt() {
             ++covered;
         }
         share[s] = double(covered) / height;
+        sharp[s] = std::min(1.0, dx / ((p.view.x1 - p.view.x0) / p.width) * dy / oldDy);
     }
+    // The sharpest picture that covers at least half the rows, else the one that covers most. The rows it lacks are drawn from
+    // the samples at once: an enlarged home view in place of a picture that is there already would turn a pan into blocks.
+    const auto better = [&](int s, int than) {
+        const bool most = share[s] >= 0.5, other = share[than] >= 0.5;
+        if (most != other) return most;
+        return most && std::abs(sharp[s] - sharp[than]) > 0.01 ? sharp[s] > sharp[than] : share[s] > share[than] + 0.01;
+    };
     std::atomic<int> next{0};
     SweepRenderThreads::shared().run([&] {
         for (int begin; (begin = next.fetch_add(16)) < width;) for (int c = begin; c < std::min(width, begin + 16); ++c) {
@@ -231,7 +275,7 @@ void SweepRefiner::adopt() {
             for (int s = 0; s < kept; ++s) if (sources[s]) {
                 const auto& p = sources[s]->projection;
                 const double a = (x - p.view.x0) / (p.view.x1 - p.view.x0) * p.width;
-                if (a >= 0 && a <= p.width && share[s] > 0 && (chosen < 0 || share[s] > share[chosen] + 0.01)) { chosen = s; at = a; }
+                if (a >= 0 && a <= p.width && share[s] > 0 && (chosen < 0 || better(s, chosen))) { chosen = s; at = a; }
             }
             if (chosen < 0) continue;
             const auto& source = *sources[chosen];
@@ -269,6 +313,7 @@ void SweepRefiner::paint(std::size_t index, Brush& brush) {
     auto* sums = accumulator(index);
     if (!column.visited) std::memset(sums, 0, 4 * sizeof(float) * (std::size_t(projection_.height) + 2));
     const std::size_t bins = 2 * std::size_t(projection_.height);
+    const std::size_t firstRow = 2 * std::size_t(marginY_), rows = bins - 2 * firstRow;   // the bins that count
     const auto colorOf = [&](std::size_t category) { return _mm_loadu_ps(palette_[category < palette_.size() ? category : 0].data()); };
     std::sort(brush.orbits.begin(), brush.orbits.end(), [](const auto& a, const auto& b) {
         return a.category != b.category ? a.category < b.category : a.columns->high + a.first < b.columns->high + b.first;
@@ -287,7 +332,7 @@ void SweepRefiner::paint(std::size_t index, Brush& brush) {
                 const auto bin = where.path == Bins::Path::fast ? where.fast(c.high[orbit.first + n]) : where.exact(c, orbit.first + n);
                 if (bin > bins) continue;
                 deposit(sums, std::min<std::size_t>(bin, bins - 1), colorOf(orbit.style->addressBase + phase));
-                ++column.hits;
+                column.hits += std::min<std::size_t>(bin, bins - 1) - firstRow < rows;
             }
         } else if (where.path == Bins::Path::fast) {
             const auto* codes = c.high + orbit.first;
@@ -305,7 +350,7 @@ void SweepRefiner::paint(std::size_t index, Brush& brush) {
             if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_loadu_si128(four), zero)) == 0xffff) continue;
             for (std::size_t k = b; k < b + 4; ++k) if (const auto n = counts[k]) {
                 deposit(sums, k, _mm_mul_ps(color, _mm_set1_ps(float(n))));
-                column.hits += n;
+                if (k - firstRow < rows) column.hits += n;
             }
             _mm_storeu_si128(four, zero);
         }
@@ -459,7 +504,7 @@ void SweepRefiner::compose(SweepRaster& raster) {
     }, background_);
     if (remember_) { shown_.valid = true; shown_.fresh = settled_ || 2 * ownShare > drawn; }
     double visible = 0;
-    for (const auto& column : columns_) if (column.visited)
+    for (int c = marginX_; c < width - marginX_; ++c) if (const auto& column = columns_[std::size_t(c)]; column.visited)
         visible += column.visited == column.total ? double(column.hits) : double(column.hits) * double(column.total) / double(column.visited);
     raster.visible = static_cast<std::uint64_t>(visible + 0.5);
     raster.complete = settled_;

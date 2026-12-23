@@ -1,4 +1,5 @@
 #include "HankelAnalysis.hpp"
+#include "JobDefaults.hpp"
 #include "HdmdObjects.hpp"
 #include "OperatorFitSupport.hpp"
 #include "SampledDomain.hpp"
@@ -25,7 +26,7 @@ c::HankelDMDOptions hdmdOptions(const json::Value& settings, const std::vector<H
     options.alignToWindowEnd=lead.alignEnd;
     options.channelScales=lead.scales;
     options.rank=countSetting(settings,"rank",0);
-    options.singularValueTolerance=settings.at("svd_tolerance").number(1.0e-10);
+    options.singularValueTolerance=settings.at("svd_tolerance").number(jobDefault("hdmd-postprocess.svd_tolerance"));
     // "rank_rule": "optimal_hard_threshold" (Gavish-Donoho) truncates the noise floor of noisy data
     const auto rule=settings.at("rank_rule").string("tolerance");
     if(rule!="tolerance"&&rule!="optimal_hard_threshold")

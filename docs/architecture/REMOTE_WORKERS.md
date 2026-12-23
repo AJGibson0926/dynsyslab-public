@@ -7,8 +7,9 @@ and publishes it through the local publication path. Status files, the sweep poi
 validate` and the Viewer cannot tell a remote chunk from a local one, except that `workers[].host`
 names the remote computer.
 
-Remote leases cover **parameter-sweep chunks** (the bulk work). Other job kinds stay with local
-`queue serve` workers.
+Remote leases cover **parameter-sweep chunks** (the bulk work). Allowlisted analytic operations and approved tools
+run as generic remote jobs on the same coordinator and worker: see [REMOTE_JOBS.md](REMOTE_JOBS.md). Other queue job
+kinds stay with local `queue serve` workers.
 
 This page is a complete runbook. Every command prints JSON and takes `--help`. Codex, Claude or a
 person can follow it without any other context.
@@ -365,3 +366,7 @@ revoked host. `dynsyslab_remote_loopback_tests`: a coordinator on 127.0.0.1 and 
 compute a continuation sweep and a plain sweep; the status shows the remote host alive, a released
 lease returns unspent, a silent lease is requeued, every chunk publishes and validates with the remote
 host in its provenance.
+
+## Tool checkout in the bundle
+
+The bundle includes `tool-repo/` (the `remote_ok` tool specs and their Python files, from `queue bundle stage-tools`), so a worker started from an unpacked bundle runs `tool:` jobs with no `--repo`. It counts in the build digest: a tool change propagates through the same drain-and-restart update as a binary change. See REMOTE_JOBS.md.

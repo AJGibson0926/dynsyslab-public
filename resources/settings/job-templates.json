@@ -1,0 +1,38 @@
+{
+  "schema": "dynsyslab.settings/v1",
+  "about": "The jobs that a new solve, post-processing or estimation starts from. docs/architecture/SETTINGS.md",
+  "solve": {
+    "schema": "dynsyslab.compute-job/v1", "kind": "solve", "label": "interactive-solve",
+    "system": {"name": "duffing", "preset": "double_well_reference", "parameters": {}},
+    "time": {"start": 0.0, "stop": 10.0, "output_step": 0.01, "coordinate_system": "automatic"},
+    "initial_conditions": {"mode": "default", "count": 1, "clusters": 1, "seed": 0,
+                           "values": [], "ranges": []},
+    "controller": {"kind": "none", "settings": {}, "target": {"kind": "constant", "state": [0.0, 0.0]}},
+    "campaign": {"enabled": false, "mode": "cartesian", "axes": []},
+    "solver": {"method": "automatic", "rtol": 1e-8, "atol": 1e-10},
+    "execution": {"max_threads": 0, "max_memory_mib": 0},
+    "queue": {"retry_limit": 0, "depends_on": [], "hold": false, "reuse": "none"},
+    "archive": {"enabled": true}
+  },
+  "postprocess": {
+    "schema": "dynsyslab.compute-job/v1", "kind": "postprocess", "label": "interactive-postprocess",
+    "sources": [],
+    "methods": [
+      {"name": "hdmd", "enabled": true,
+       "settings": {"observable": 0, "matrix_size": 200, "sampling_window": 1000}},
+      {"name": "sindy", "enabled": true, "settings": {"archive_storage": "coefficient-first"}}
+    ],
+    "execution": {"max_threads": 0, "max_memory_mib": 0},
+    "archive": {"enabled": true}
+  },
+  "estimate": {
+    "schema": "dynsyslab.compute-job/v1", "kind": "postprocess", "label": "interactive-estimation",
+    "sources": [],
+    "methods": [
+      {"name": "observability", "enabled": true,
+       "settings": {"krom": "", "measurement": "echo", "state_reconstruction": "state",
+                    "observability_method": "continuous-gramian", "observability_horizon": 10.0}}
+    ],
+    "archive": {"enabled": true}
+  }
+}

@@ -3,6 +3,8 @@
 #include "../src/LiveSolvePayload.hpp"
 #include "dynsyslab_viewer/DocumentView.hpp"
 
+#include <dynsyslab/core/SweepPointIndex.hpp>
+
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -70,6 +72,16 @@ int main() {
         dsl::LiveSolveNode node;
         node.run = 0;
         require(curves(drawn(node), "phase") == 3, "a system has all of its trajectories in one plot");
+        {   // several initial conditions: still one time plot, the first state on the left in solid lines, the second on the right dashed
+            const auto system = drawn(node);
+            std::size_t plots = 0, dashed = 0;
+            for (const auto& figure : system.figures) if (figure.kind == "time") {
+                ++plots;
+                require(figure.rightAxis.has_value() && figure.traces.size() == 6, "one plot with an ordinate for each state, a curve for each initial condition");
+                for (const auto& trace : figure.traces) dashed += trace.rightAxis && trace.lineStyle == "dash";
+            }
+            require(plots == 1 && dashed == 3, "the second state is dashed, on the right");
+        }
         node.cluster = 0;
         require(curves(drawn(node), "phase") == 2, "a cluster has its own");
         node.cluster = node.all; node.trajectory = 2;
@@ -101,6 +113,32 @@ int main() {
         bool refused = false;
         try { dsl::addSweepArchive(folder / "archive", folder / "job"); } catch (const std::exception&) { refused = true; }
         require(refused, "a folder without sweeps is refused");
+
+        // The diagram of a system is the sweep made at its parameters; without any, the parameters with the most points.
+        {
+            const auto root = folder / "sweeps-by-parameters";
+            fs::create_directories(root / "job_manager");
+            dynsyslab::core::SweepPointIndex index(root / "job_manager" / "state.sqlite");
+            const auto sweep = [&](const std::string& id, const std::string& settings, double damping, double points) {
+                index.recordSettings(settings, "nonlinear_pendulum", R"({"system":{"name":"nonlinear_pendulum","driver":{"amplitude":2},"parameters":{"damping_n_m_s":)"
+                    + json::dump(json::Value(damping)) + R"(,"gravity_m_s2":2.25}},"axes":[["system.driver.amplitude",2.25]],"section":{}})");
+                const json::Value status = json::Value::Object{{"schema", "dynsyslab.sweep-status/v1"}, {"sweep_id", id}, {"points", json::Value::Object{{"done", points}}},
+                    {"sweep", json::Value::Object{{"settings_key", settings}, {"axes", json::Value::Array{json::Value::Object{{"path", "system.driver.amplitude"}}}}}}};
+                fs::create_directories(root / "sweeps" / id);
+                std::ofstream(root / "sweeps" / id / "status.json") << json::dump(status);
+            };
+            sweep("a-undamped", "s0", 0, 24000);
+            sweep("b-damped", "s1", 0.75, 24000);
+            sweep("c-damped-other-start", "s2", 0.75, 9000);
+            sweep("d-less-damped", "s3", 0.6, 2000);
+            const auto chosen = [&](double damping, double gravity) {
+                return dsl::bifurcationDiagrams(root, "nonlinear_pendulum", {{"damping_n_m_s", damping}, {"gravity_m_s2", gravity}, {"mass_kg", 1}})
+                    .at("nonlinear_pendulum").parent_path().filename();
+            };
+            require(dsl::bifurcationDiagrams(root).at("nonlinear_pendulum").parent_path().filename() == "b-damped", "the most points at the same parameters");
+            require(chosen(0.75, 2.25) == "b-damped" && chosen(0, 2.25) == "a-undamped" && chosen(0.6, 2.25) == "d-less-damped", "the sweep made at the system's parameters");
+            require(chosen(0.02, 9.8) == "b-damped" && chosen(0, 9.8) == "a-undamped", "a damped system gets a damped sweep, an undamped one the undamped");
+        }
         fs::remove_all(folder);
         std::cout << "Live solve tree and overlays verified\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

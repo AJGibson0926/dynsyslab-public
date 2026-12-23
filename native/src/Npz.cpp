@@ -212,6 +212,23 @@ NpzRecord readNpzStored(const std::filesystem::path& path) {
     return result;
 }
 
+PackedSweepMembers npzMembers(const std::vector<std::uint8_t>& npz, const std::vector<std::string>& names) {
+    Reader reader;
+    if (!reader.get()) throw std::runtime_error("unable to allocate archive reader");
+    archive_read_support_format_zip(reader.get());
+    archive_read_support_filter_all(reader.get());
+    if (archive_read_open_memory(reader.get(), npz.data(), npz.size()) != ARCHIVE_OK) archiveError(reader.get(), "unable to open NPZ archive");
+    PackedSweepMembers result;
+    archive_entry* entry = nullptr;
+    while (nextEntry(reader.get(), entry, "chunk")) {
+        const auto name = arrayName(archive_entry_pathname(entry));
+        const auto size = archive_entry_size(entry);
+        if (size < 0 || std::find(names.begin(), names.end(), name) == names.end()) { archive_read_data_skip(reader.get()); continue; }
+        result.emplace_back(name, readEntry(reader.get(), static_cast<std::size_t>(size), "chunk"));
+    }
+    return result;
+}
+
 bool NpzIndex::contains(const std::string& name) const {
     return std::find(arrays.begin(), arrays.end(), name) != arrays.end();
 }

@@ -12,6 +12,20 @@ std::vector<ResearchPaper> builtInResearchPapers(const std::string &identifier) 
         p.findings="Global Birkhoff coordinates for periodic Toda on reduced symplectic leaves; the open chain has different scattering data.";
         return {p};
     }
+    if (identifier == "fitzhugh_nagumo") {
+        ResearchPaper f, n, r;
+        f.id = "fitzhugh-1961"; f.title = "Impulses and physiological states in theoretical models of nerve membrane";
+        f.authors = {"Richard FitzHugh"}; f.year = 1961; f.venue = "Biophysical Journal 1(6), 445-466";
+        f.doi = "10.1016/S0006-3495(61)86902-6";
+        f.findings = "Bonhoeffer-van der Pol model: cubic fast variable, linear recovery; excitable and oscillatory regimes.";
+        n.id = "nagumo-arimoto-yoshizawa-1962"; n.title = "An active pulse transmission line simulating nerve axon";
+        n.authors = {"J. Nagumo", "S. Arimoto", "S. Yoshizawa"}; n.year = 1962; n.venue = "Proc. IRE 50(10), 2061-2070";
+        n.doi = "10.1109/JRPROC.1962.288235"; n.findings = "The electronic-circuit form of the same equations.";
+        r.id = "rajasekar-lakshmanan-1988"; r.title = "Period-doubling bifurcations, chaos, phase-locking and devil's staircase in a Bonhoeffer-van der Pol oscillator";
+        r.authors = {"S. Rajasekar", "M. Lakshmanan"}; r.year = 1988; r.venue = "Physica D 32(2), 146-152";
+        r.doi = "10.1016/0167-2789(88)90047-5"; r.findings = "Periodically forced Bonhoeffer-van der Pol oscillator: period-doubling cascade and chaos in the forcing amplitude.";
+        return {f, n, r};
+    }
     if (identifier == "quadratic_triangular") return triangularResearchPapers();
     if (auto oscillators = oscillatorResearchPapers(identifier); !oscillators.empty())
         return oscillators;

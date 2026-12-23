@@ -1,7 +1,7 @@
 // The classical loop of a Koopman controller, frozen at a time along its target (docs/architecture/LINEAR_SYSTEMS_TOOLKIT.md).
 //   {"name": "controller_loops", "settings": {"controller": {a solve's controller block, default the source run's own},
 //      "solver": {likewise}, "times": [0, 20, 40] or {"start", "stop", "count"}, "state": [r, r'] (optional, default the target state), "frequency_points": 2000,
-//      "step_responses": {...}, "root_locus": true}}
+//      "step_responses": {...}, "root_locus": true, "minimum_phase": true, "plant_fit": {...}}} (the last two: LoopAnalysisPostprocess.cpp)
 // The stage's source is the control run the report is about, or the K-ROM when the settings give the controller (no run is
 // needed). A job without sources names its plant, {"system": {"name", "preset", "parameters"}}, and states the controller:
 // any feedback law, with or without a K-ROM. The plant is the job's system when given, else the K-ROM's, else the run's.
@@ -23,6 +23,7 @@
 // Systems, 3rd ed., 1997, sec. 7.3). The coefficients are frozen at t0 (the same frozen-coefficient reading as
 // tracking_prediction); an estimator in the loop, or a window law that also reads the state, is refused.
 #include "HistoryTrackingPrediction.hpp"
+#include "JobDefaults.hpp"
 #include "KlqrAugmentation.hpp"
 #include "ControllerLoopsSetup.hpp"
 #include "MovingLoop.hpp"
@@ -134,7 +135,7 @@ ControllerLoopSource prepareControllerLoopSource(const std::vector<std::filesyst
     if (configuration.identifier.empty()) throw std::invalid_argument("controller_loops: neither the job nor the K-ROM names a system");
     auto plant = c::createSystem(configuration);
     const std::size_t n = plant->descriptor().stateDimension;
-    const double step = solver.at("control_sample_time").number(0.001);
+    const double step = solver.at("control_sample_time").number(jobDefault("controller-loops-postprocess.control_sample_time"));
     std::vector<double> start;
     for (const auto& x : pick("initial_state", "initial_state").array()) start.push_back(x.number());
     if (start.empty()) start = plant->controlledInitialState();
@@ -172,7 +173,7 @@ std::filesystem::path runControllerLoops(const std::vector<std::filesystem::path
     if (const auto& grid = settings.at("times"); std::holds_alternative<J::Object>(grid.storage())) {
         const double start = grid.at("start").number(0.0);
         double stop = grid.at("stop").number(start);
-        const double count = grid.at("count").number(41);
+        const double count = grid.at("count").number(jobDefault("controller-loops-postprocess.count"));
         if (grid.at("count").isNull() && stop > start && !timeDependent(*plant, setup.target(start), start, stop)) {
             const auto& aim = settings.at("controller").at("target");
             const double span = aim.isNull() ? std::numeric_limits<double>::infinity() : targetSpan(aim);
@@ -255,7 +256,7 @@ std::filesystem::path runControllerLoops(const std::vector<std::filesystem::path
     }
     J::Object analysis{{"loops", J(std::move(loops))}};
     if (settings.at("state").isNull()) if (auto moving = alongTarget(source, pickTarget(settings, sources), times); !moving.isNull()) analysis["moving_loop"] = std::move(moving);
-    for (const char* key : {"frequency_points", "root_locus", "root_locus_gains", "step_responses"})
+    for (const char* key : {"frequency_points", "root_locus", "root_locus_gains", "step_responses", "minimum_phase", "plant_fit"})
         if (!settings.at(key).isNull()) analysis[key] = settings.at(key);
     if (sources.empty()) return runInlineLoopAnalysis(J(std::move(analysis)), root, label);
     return runLoopAnalysis(sources.front(), J(std::move(analysis)), root, label);

@@ -1,4 +1,5 @@
 #include <dynsyslab/workflow/PDESolve.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/Hierarchy.hpp>
@@ -129,8 +130,8 @@ dynsyslab::core::PDEIntegrationOptions integrationOptions(
         // Adams, LSODA) and its error control.
         result.method = dynsyslab::core::PDEIntegrationMethod::adaptive;
         result.adaptiveMethod = dynsyslab::core::integrationMethodFromName(method);
-        result.relativeTolerance = job.at("solver").at("rtol").number(1.0e-6);
-        result.absoluteTolerance = job.at("solver").at("atol").number(1.0e-9);
+        result.relativeTolerance = job.at("solver").at("rtol").number(jobDefault("pdesolve.rtol"));
+        result.absoluteTolerance = job.at("solver").at("atol").number(jobDefault("pdesolve.atol"));
         result.maximumStep = job.at("solver").at("max_step").number(0.0);
         return result;
     }

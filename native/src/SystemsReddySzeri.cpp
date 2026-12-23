@@ -19,13 +19,13 @@ public:
     explicit ReddySzeriNative(SystemConfiguration configuration)
         : configuration_(std::move(configuration)), descriptor_(descriptorFor("reddy_szeri")) {
         medium_ = bubbleMedium(configuration_);
-        radius0_ = resolvedParameter(configuration_, "equilibrium_radius_m", 2.0e-6);
-        ambient_ = resolvedParameter(configuration_, "ambient_pressure_pa", 100.0e3);
-        liquidSoundSpeed_ = resolvedParameter(configuration_, "liquid_sound_speed_m_s", 0.0);
-        gasSoundSpeed_ = resolvedParameter(configuration_, "gas_sound_speed_m_s", 0.0);
-        translationEnabled_ = resolvedParameter(configuration_, "translation_enabled", 1.0) != 0.0;
-        acousticAmplitude_ = resolvedParameter(configuration_, "acoustic_pressure_amplitude", 0.0, "Pa");
-        driveFrequency_ = resolvedParameter(configuration_, "drive_frequency_hz", 850.75e3);
+        radius0_ = resolvedParameter(configuration_, "equilibrium_radius_m");
+        ambient_ = resolvedParameter(configuration_, "ambient_pressure_pa");
+        liquidSoundSpeed_ = resolvedParameter(configuration_, "liquid_sound_speed_m_s");
+        gasSoundSpeed_ = resolvedParameter(configuration_, "gas_sound_speed_m_s");
+        translationEnabled_ = resolvedParameter(configuration_, "translation_enabled") != 0.0;
+        acousticAmplitude_ = resolvedParameter(configuration_, "acoustic_pressure_amplitude", "Pa");
+        driveFrequency_ = resolvedParameter(configuration_, "drive_frequency_hz");
         const auto scaling = bubbleScaling(medium_, radius0_, ambient_);
         configuration_.coordinateScaling = {scaling.timeScale, ambient_, true, true,
             "tau", "p_control/p0", "Pa"};
@@ -42,12 +42,7 @@ public:
         configuration_.dimensionlessGroupUnits = {
             {"natural_frequency_hz", "Hz"}, {"characteristic_time_s", "s"}};
         if (translationEnabled_) descriptor_.observableTimeDerivatives["translation"]={"translation_velocity",false};
-        const std::vector<double> standard{0.524736182055959, 0.0, 0.0, 0.1,
-            0.1, 0.0, 0.1, 0.0, 0.1, 0.0, 0.1, 0.0};
-        const std::vector<double> control{1.0, 0.0, 0.0, 0.01,
-            0.01, 0.0, 0.01, 0.0, 0.01, 0.0, 0.01, 0.0};
-        initial_ = selectedInitial(configuration_,
-            configuration_.preset == "matlab_cleanup_control" ? control : standard);
+        initial_ = selectedInitial(configuration_);
         if (initial_.size() != 12) throw std::invalid_argument("Reddy-Szeri initial state must have size 12");
     }
 
@@ -249,9 +244,9 @@ private:
     BubbleMedium medium_;
     ReddyGroups groups_;
     std::vector<double> initial_;
-    double radius0_{2.0e-6}, ambient_{100.0e3}, liquidSoundSpeed_{}, gasSoundSpeed_{};
+    double radius0_{}, ambient_{}, liquidSoundSpeed_{}, gasSoundSpeed_{};
     bool translationEnabled_{true};
-    double acousticAmplitude_{}, driveFrequency_{850.75e3};
+    double acousticAmplitude_{}, driveFrequency_{};
 };
 
 }  // namespace

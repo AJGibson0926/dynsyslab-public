@@ -4,6 +4,7 @@
 #include <dynsyslab/core/SweepOrbitLabels.hpp>
 #include <dynsyslab/core/System.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <iostream>
@@ -34,6 +35,10 @@ int main() {
             const auto b = orbitCycles(banded.data(), 128, 2, options);
             require(b.period == 0 && b.bands == 2 && b.centroids[2] > 3, "two cyclic bands");
             require(orbitCycles(cloud.data(), 128, 2, options).bands == 1, "one band");
+            std::vector<double> many;      // 64 short pieces of a curve visited in turn
+            for (int n = 0; n < 1024; ++n) { const double s = (n * 27 % 64) * 0.7 + 0.1 * unit(random); many.push_back(s); many.push_back(std::sin(0.1 * s)); }
+            const auto m = orbitCycles(many.data(), 1024, 2, options);
+            require(m.period == 0 && m.bands == 64, "sixty-four bands");
             // An angle wrapped across +-pi is still one periodic point.
             std::vector<double> wrapped;
             for (int n = 0; n < 16; ++n) { wrapped.push_back(n % 2 ? pi - 1e-9 : -pi + 1e-9); wrapped.push_back(0.1); }
@@ -72,6 +77,39 @@ int main() {
             require(identity.component[0] == identity.component[1] && identity.component[0] == identity.component[3], "same attractor");
             require(identity.component[2] != identity.component[0] && identity.component[4] != identity.component[0], "distinct attractors");
             require(identity.twin[identity.component[0]] == static_cast<long>(identity.component[2]), "mirror twins paired");
+        }
+        {   // Twins of many attractors: the same pairs as comparing every one with every other.
+            const std::size_t count = 3000;
+            std::vector<double> at(2 * count);
+            std::vector<LabelledOrbit> orbits(count);
+            for (std::size_t i = 0; i < count; ++i) {   // chains of one to five orbits, each somewhere else
+                const std::size_t chain = i / 5 * 5 + (unit(random) < 0.3 ? i % 5 : 0);
+                at[2 * i] = double(chain);
+                orbits[i] = {"c" + std::to_string(chain), std::floor(400 * unit(random)) / 100, 1, at.data() + 2 * i, 0.1,
+                             {int(chain % 3), int(chain / 5 % 3) - 1}};
+            }
+            const auto identity = attractorIdentity(orbits, 2, {}, 1e-9);
+            const std::size_t n = identity.size.size();
+            std::vector<double> low(n, 1e9), high(n, -1e9);
+            std::vector<OrbitClass> kind(n);
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto c = identity.component[i];
+                low[c] = std::min(low[c], orbits[i].coordinate); high[c] = std::max(high[c], orbits[i].coordinate); kind[c] = orbits[i].kind;
+            }
+            std::vector<long> twin(n, -1);
+            std::size_t pairs = 0;
+            for (std::size_t a = 0; a < n; ++a) {
+                if (!kind[a].parity || twin[a] >= 0) continue;
+                double best = -1;
+                long chosen = -1;
+                for (std::size_t b = 0; b < n; ++b) {
+                    if (twin[b] >= 0 || kind[b].family != kind[a].family || kind[b].parity != -kind[a].parity) continue;
+                    const double overlap = std::min(high[a], high[b]) - std::max(low[a], low[b]);
+                    if (overlap >= 0 && overlap > best) { best = overlap; chosen = long(b); }
+                }
+                if (chosen >= 0) { twin[a] = chosen; twin[std::size_t(chosen)] = long(a); ++pairs; }
+            }
+            require(n > 500 && pairs > 100 && identity.twin == twin, "twins found through the index");
         }
         {   // Sidecars: written once, read back.
             const auto root = std::filesystem::temp_directory_path() / "dynsyslab-orbit-labels-test";

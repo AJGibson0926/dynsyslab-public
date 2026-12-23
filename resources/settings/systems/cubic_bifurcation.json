@@ -1,0 +1,20 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "cubic_bifurcation",
+  "parameters": {"cubic": -1, "epsilon": 0, "mu": 0, "quadratic": 0},
+  "initial_state": [0],
+  "presets": [
+    {
+      "key": "symmetric_pitchfork",
+      "description": "Reflection-symmetric pitchfork",
+      "parameters": {"cubic": -1, "epsilon": 0, "mu": 0, "quadratic": 0},
+      "initial_state": [0]
+    },
+    {
+      "key": "imperfect_pitchfork",
+      "description": "Imperfect pitchfork / cusp slice",
+      "parameters": {"cubic": -1, "epsilon": 0, "mu": 0, "quadratic": 0.2},
+      "initial_state": [0]
+    }
+  ]
+}

@@ -1,13 +1,16 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/Workbench.hpp"
 #include "LiveSolvePayload.hpp"
 #include "DocumentPayload.hpp"
 #include "ResolventPayload.hpp"
 #include "PanelPickerDialog.hpp"
 #include "SweepPayload.hpp"
+#include "SweepColourRefresh.hpp"
 #include "SweepPlot.hpp"
 #include "SweepActivity.hpp"
 #include "Sweep3D.hpp"
 #include "dynsyslab_viewer/SweepLabels.hpp"
+#include <dynsyslab/core/Settings.hpp>
 #include <dynsyslab/core/ArchiveIndex.hpp>
 #include <dynsyslab/core/Json.hpp>
 #include <chrono>
@@ -18,7 +21,7 @@ namespace dsl {
 namespace {
 bool hasExactSweepOverview(const Payload& payload) {
     return std::any_of(payload.figures.begin(), payload.figures.end(), [](const auto& figure) {
-        const auto& data = figure.sweepData;
+        const auto& data = figure.sweep().sweepData;
         if (!data || data->indexing || !data->startupOverview) return false;
         const auto& raster = *data->startupOverview;
         return !raster.pixelsFor(0).empty() && raster.visible == data->count && raster.sourceRevision == data->revision;
@@ -78,18 +81,19 @@ void Workbench::requestView(std::string view) {
                 try { result.sheets = std::make_shared<SweepSheetCatalog>(readSweepSheetCatalog(archive, status)); }
                 catch (const std::exception&) {}
                 for (auto& figure : startup.figures) {
-                    if (result.sheets && figure.sweepVolumeSource) {
-                        auto volume = std::make_shared<SweepVolumeSource>(*figure.sweepVolumeSource);
+                    if (result.sheets && figure.sweep().sweepVolumeSource) {
+                        auto volume = std::make_shared<SweepVolumeSource>(*figure.sweep().sweepVolumeSource);
                         volume->initialAxes = result.sheets->axes;
-                        figure.sweepVolumeSource = std::move(volume);
+                        figure.sweep().sweepVolumeSource = std::move(volume);
                     }
-                    figure.sweepJobs.clear();
-                    figure.sweepRuns.clear();
+                    figure.sweep().sweepJobs.clear();
+                    figure.sweep().sweepRuns.clear();
                     addSweepActivity(figure, status, archive, group, {}, result.sheets.get());
                 }
                 publish(std::move(startup));
                 result.initialSweepCounter = group
                     ? sweepGroupCounter(path, result.sheets.get()) : sweepUpdateCounter(path);
+                if (result.initialSweepCounter) *result.initialSweepCounter += double(sweepColourRevision());
                 result.payload = std::make_shared<Payload>(buildSweepPayload(status, path.u8string(), view));
             } else if (resolvent) {
                 result.payload = std::make_shared<Payload>(buildDocumentPayload(*resolvent, view, item.source));
@@ -130,6 +134,7 @@ void Workbench::requestSheetPage() {
             const bool composite = view == "sweep_composite" || view == "sweep_union";
             result.initialSweepCounter = composite ? sweepGroupCounter(target, result.sheets.get())
                                                    : sweepUpdateCounter(target);
+            if (result.initialSweepCounter) *result.initialSweepCounter += double(sweepColourRevision());
             // Commit the selected sheet as soon as its navigation data is ready.
             // Rebuilding composite colour layers would delay the page turn even
             // though the current plot can render the new viewport on demand.
@@ -231,6 +236,15 @@ void Workbench::observeSweepScheduler(std::shared_ptr<const SweepSchedulerSnapsh
     } else status_.background({});
 }
 
+namespace {
+double processorSeconds() {     // of all threads of this program
+    FILETIME created, ended, kernel, user;
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &ended, &kernel, &user)) return 0;
+    const auto ticks = [](const FILETIME& t) { return double((std::uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime); };
+    return (ticks(kernel) + ticks(user)) * 1e-7;
+}
+}  // namespace
+
 void Workbench::watchSweep() {
     if (selected_ < 0 || static_cast<std::size_t>(selected_) >= catalog_.items.size()) return;
     const auto item = activeItem();
@@ -262,8 +276,10 @@ void Workbench::watchSweep() {
         }
         if (source == key && counter) {
             if (!sweepRefresh_) sweepRefresh_ = std::make_shared<SweepRefresh>();
-            const bool changed = sweepRefresh_->observe(key, *counter);
-            if (changed || std::exchange(retrySweepRefresh_, false)) {
+            if (sweepRefresh_->observe(key, *counter)) retrySweepRefresh_ = true;
+            // A minimized window catches up when it is opened again.
+            if (retrySweepRefresh_ && !IsIconic(GetAncestor(window_, GA_ROOT)) && sweepRefresh_->due(double(GetTickCount64()) / 1000, processorSeconds(),
+                    dynsyslab::core::settings::number("views", "live_refresh.cores"), dynsyslab::core::settings::number("views", "live_refresh.longest_seconds"))) {
                 retrySweepRefresh_ = false;
                 const auto view = activeView_;
                 requestUpdate([this, item, view] {
@@ -289,6 +305,7 @@ void Workbench::watchSweep() {
             catch (const std::exception&) {}
             const auto* sheet = volume ? nullptr : result.sheets.get();
             result.counter = group ? sweepGroupCounter(source, sheet) : sweepUpdateCounter(source);
+            if (result.counter) *result.counter += double(sweepColourRevision());   // newer colours are a change too
             auto scheduler = std::make_shared<SweepSchedulerSnapshot>();
             addSweepActivity(*result.activity, status, root, group, {}, result.sheets.get(), volume, scheduler.get());
             result.scheduler = std::move(scheduler);
@@ -370,6 +387,7 @@ void Workbench::pollTask() {
     status_.tick();
     pollSweepSubmission();
     pollSweepCurves();
+    pollConsolidation();
     pollPointTrajectory();
     refreshSweepWorkers();
     if (auto loading = std::atomic_exchange(&sweepLoadingPayload_, std::shared_ptr<SweepLoadProgress>{});
@@ -378,7 +396,7 @@ void Workbench::pollTask() {
         const bool hadSheets = showSweepSheetControls();
         const bool hasOverview = arguments_.backgroundCheck && !firstSweepOverviewMs_
             && std::any_of(loading->payload->figures.begin(), loading->payload->figures.end(), [](const auto& figure) {
-                return figure.sweepData && figure.sweepData->startupOverview;
+                return figure.sweep().sweepData && figure.sweep().sweepData->startupOverview;
             });
         const bool hasExactOverview = hasExactSweepOverview(*loading->payload);
         const auto recordOverview = [&] {

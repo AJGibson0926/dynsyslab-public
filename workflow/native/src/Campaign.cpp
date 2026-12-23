@@ -17,9 +17,6 @@
 #include <sstream>
 #include <stdexcept>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace dynsyslab::workflow {
 namespace {
@@ -68,21 +65,6 @@ std::size_t pointCount(const std::vector<Axis>& axes) {
         result *= axis.values.size();
     }
     return result;
-}
-
-void atomicText(const std::filesystem::path& path, const std::string& contents) {
-    (void)dynsyslab::core::prepareOutputFile(path, "campaign manifest");
-    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
-    { std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-      if (!stream) throw std::runtime_error("unable to create campaign manifest");
-      stream << contents << '\n'; }
-#ifdef _WIN32
-    if (!MoveFileExW(temporary.c_str(), path.c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("unable to publish campaign manifest");
-#else
-    std::filesystem::rename(temporary, path);
-#endif
 }
 
 dynsyslab::core::ExecutionContext pointExecution(
@@ -263,7 +245,7 @@ CampaignResult executeCampaign(const json::Value& job,
         points.emplace_back(std::move(point));
     }
     manifest["points"] = json::Value(std::move(points));
-    atomicText(result.manifest, json::dump(json::Value(std::move(manifest))));
+    detail::publishTextFile(result.manifest, json::dump(json::Value(std::move(manifest))) + "\n", "campaign manifest");
     registry.recordChunk({result.id, firstPoint, count, {}, result.manifest.generic_u8string(), {}});
     if (execution) execution->report({"campaign", "Campaign archived", 1.0, count, count});
     return result;

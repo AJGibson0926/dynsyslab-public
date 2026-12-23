@@ -1,0 +1,22 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "standard_dissipative_map",
+  "parameters": {"a": 1, "b": 0.5},
+  "initial_state": [3, 0],
+  "presets": [
+    {
+      "key": "weakly_dissipative",
+      "description": "b = 0.8, a = 3",
+      "parameters": {"a": 3, "b": 0.8},
+      "initial_state": [3, 0],
+      "reference": "Chirikov 1979, Phys. Rep. 52:263; Zaslavsky 1978, Phys. Lett. A 69:145"
+    },
+    {
+      "key": "area_preserving",
+      "description": "Chirikov standard map (b = 1), K = 0.9716",
+      "parameters": {"a": 0.9716, "b": 1},
+      "initial_state": [0.5, 0.1],
+      "reference": "Chirikov 1979, Phys. Rep. 52:263; Greene 1979, J. Math. Phys. 20:1183"
+    }
+  ]
+}

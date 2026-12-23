@@ -1,4 +1,5 @@
 #include "LinearAnalysisModal.hpp"
+#include "JobDefaults.hpp"
 #include "PostprocessInternal.hpp"
 #include <dynsyslab/core/ModalObservability.hpp>
 #include <dynsyslab/core/EigenfunctionObservability.hpp>
@@ -26,7 +27,7 @@ ObservabilityOptions options(const json::Value& s) {
     if(!std::isfinite(blocks)||blocks<0||std::floor(blocks)!=blocks||blocks>1e8)
         throw std::invalid_argument("analysis blocks must be a bounded nonnegative integer");
     o.blockCount=static_cast<std::size_t>(blocks);o.horizon=s.at("horizon").number(1);
-    o.sampleTime=s.at("sample_time").number();o.relativeTolerance=s.at("relative_tolerance").number(1e-10);
+    o.sampleTime=s.at("sample_time").number();o.relativeTolerance=s.at("relative_tolerance").number(jobDefault("linear-analysis-postprocess.relative_tolerance"));
     return o;
 }
 void spectralArrays(NpzRecord& record,const std::string& prefix,std::size_t n,
@@ -73,7 +74,7 @@ std::filesystem::path runModalObservabilityMatrix(const std::filesystem::path& s
     out.arrays["modal_direction_magnitudes"]=NpyArray::fromDoubles({n,k},magnitude);
     out.arrays["modal_multipliers"]=NpyArray::fromComplex({n},r.multipliers);
     out.arrays["continuous_eigenvalues"]=NpyArray::fromComplex({n},model.continuousEigenvalues());
-    const double relativeTolerance=settings.at("relative_tolerance").number(1e-10);
+    const double relativeTolerance=settings.at("relative_tolerance").number(jobDefault("linear-analysis-postprocess.relative_tolerance"));
     if(!(relativeTolerance>0)||!std::isfinite(relativeTolerance))throw std::invalid_argument("relative_tolerance must be positive");
     json::Value::Array sv;for(double s:r.singularValues)sv.push_back(s);
     std::size_t rank=0;for(double s:r.singularValues)rank+=s>relativeTolerance*r.singularValues.front();
@@ -100,8 +101,8 @@ std::filesystem::path runEigenfunctionObservability(const std::filesystem::path&
     if(measurement.empty())throw std::invalid_argument("eigenfunction-observability needs a measurement");
     EigenfunctionObservabilityOptions o;
     o.horizon=settings.at("horizon").number(1.0);
-    o.noiseIntensity=settings.at("noise_intensity").number(1e-4);
-    o.regularization=settings.at("regularization").number(1e-12);
+    o.noiseIntensity=settings.at("noise_intensity").number(jobDefault("linear-analysis-postprocess.noise_intensity"));
+    o.regularization=settings.at("regularization").number(jobDefault("linear-analysis-postprocess.regularization"));
     o.processCovariance=settings.at("process_covariance").number(0.0);
     const auto r=eigenfunctionObservability(model,measurement,o);
     const std::size_t n=r.modes;

@@ -1,0 +1,45 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "heat_equation_1d",
+  "default_preset": "periodic_diffusion",
+  "parameters": {
+    "amplitude": 1,
+    "boundary_code": 0,
+    "decay_rate": 0,
+    "diffusivity": 0.01,
+    "length": 1,
+    "offset": 0,
+    "points": 64,
+    "wave_number": 1
+  },
+  "presets": [
+    {
+      "key": "periodic_diffusion",
+      "description": "Periodic diffusion",
+      "parameters": {
+        "amplitude": 1,
+        "boundary_code": 0,
+        "decay_rate": 0,
+        "diffusivity": 0.01,
+        "length": 1,
+        "offset": 0,
+        "points": 64,
+        "wave_number": 1
+      }
+    },
+    {
+      "key": "periodic_decay",
+      "description": "Periodic diffusion with linear decay",
+      "parameters": {
+        "amplitude": 1,
+        "boundary_code": 0,
+        "decay_rate": 0.1,
+        "diffusivity": 0.01,
+        "length": 1,
+        "offset": 0,
+        "points": 64,
+        "wave_number": 1
+      }
+    }
+  ]
+}

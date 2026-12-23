@@ -1,4 +1,5 @@
 #include "MeasurementMap.hpp"
+#include "JobDefaults.hpp"
 #include <dynsyslab/workflow/ControlFactory.hpp>
 #include "KlqrAugmentation.hpp"
 #include "ModelBindingOptions.hpp"
@@ -214,7 +215,7 @@ void buildKoopmanControl(const std::string& kind, const json::Value& settings, c
                     if(name.empty())throw std::invalid_argument("online_measurement needs an \"observable\"");
                     return name; }()),
                 derivative,clock.sampleTime,trajectoryCount,
-                static_cast<std::size_t>(online.at("warmup_samples").number(3)),settings.at("warmup_input").number(0));
+                static_cast<std::size_t>(online.at("warmup_samples").number(jobDefault("control-factory-koopman.warmup_samples"))),settings.at("warmup_input").number(0));
             result.modelBindingEvidence.object()["online_measurement"]=online;
         } else if(history&&!inputMemory.empty()) {
             if(controller->stateful()||controller->feedforward())throw std::invalid_argument("an input-memory map needs a stateless KLQR without feedforward");

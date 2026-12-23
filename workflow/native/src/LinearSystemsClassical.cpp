@@ -1,4 +1,5 @@
 #include "LinearSystemsClassical.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/ControlDesign.hpp>
 #include <dynsyslab/core/LoopMargins.hpp>
@@ -179,7 +180,7 @@ void appendLoopRobustness(NpzRecord& out, json::Value::Object& details, const St
     if (model.inputs != 1 || !model.outputs) return;  // classical loops need a single control input
     const double q = s.at("lqr_state_weight").number(), r = s.at("lqr_input_weight").number();
     const double w = s.at("lqe_process_weight").number(), v = s.at("lqe_measurement_weight").number();
-    const std::size_t points = static_cast<std::size_t>(s.at("loop_frequency_points").number(2000));
+    const std::size_t points = static_cast<std::size_t>(s.at("loop_frequency_points").number(jobDefault("linear-systems-classical.loop_frequency_points")));
     if (points < 16 || points > 1000000) throw std::invalid_argument("loop_frequency_points must be 16..1e6");
     const bool control = q > 0 && r > 0, estimation = w > 0 && v > 0, siso = model.outputs == 1;
     json::Value::Object loops; json::Value::Array order;

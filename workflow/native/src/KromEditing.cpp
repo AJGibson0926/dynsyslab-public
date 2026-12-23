@@ -16,7 +16,9 @@
 //   (KromReadoutStates.hpp): an echo readout for a K-ROM of exact eigenfunctions, so that KLQE can measure it.
 //   "rest" (the default when every eigenfunction vanishes at the rest state x*) fixes h0 = h(x*), so a settled
 //   estimate decodes to the rest state exactly; true fits h0 freely, false sets it to zero.
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 #include "KromReadoutStates.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
@@ -67,7 +69,7 @@ std::filesystem::path publish(const c::KoopmanModel& model, const std::filesyste
     auto record = c::makeKoopmanArchive(model, json::dump(metadata));
     stampDataObject(record, c::object_kind::krom, folder, {source});
     const auto directory = kindFolder(root, c::object_kind::krom);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, source.stem().u8string() + suffix + timestamp());
     c::writeNpzAtomicNew(path, record);
     return path;
@@ -168,7 +170,7 @@ std::filesystem::path runKromRecenter(const std::vector<std::filesystem::path>& 
         }
     }
     // Where psi(x*) is not (nearly) zero, psi - psi(x*) obeys z' = lambda z + lambda c, which no K-ROM states.
-    const double tolerance = settings.at("equilibrium_tolerance").number(0.05);
+    const double tolerance = settings.at("equilibrium_tolerance").number(jobDefault("krom-editing.equilibrium_tolerance"));
     if (!systemEquilibrium(model, target)) {
         const auto& values = model.spectrum().values();
         const bool discrete = model.spectrum().domain() == c::EigenvalueDomain::discreteTime;
@@ -240,7 +242,7 @@ std::filesystem::path runKromReadout(const std::vector<std::filesystem::path>& s
                 for (const auto& value : model.evaluate(rest.data())) largest = std::max(largest, std::abs(value));
                 through = largest < 1e-9;
             }
-            const double ridge = readout.at("ridge").number(1e-10);
+            const double ridge = readout.at("ridge").number(jobDefault("krom-editing.ridge"));
             auto fitted = through ? c::fitObservableReconstructionThrough(model, states.values, states.samples, observable, rest, ridge)
                 : c::fitObservableReconstruction(model, states.values, states.samples, observable, ridge, choice.boolean(true));
             fits.emplace_back(json::Value::Object{{"name", json::Value(name)}, {"states", states.evidence},
@@ -251,8 +253,8 @@ std::filesystem::path runKromReadout(const std::vector<std::filesystem::path>& s
         }
         if (readout.at("kind").string() != "lifted_split")
             throw std::invalid_argument("krom_readout: unknown readout kind: " + readout.at("kind").string());
-        const double relative = readout.at("pair_relative_tolerance").number(1e-5);
-        const double absolute = readout.at("pair_absolute_tolerance").number(1e-8);
+        const double relative = readout.at("pair_relative_tolerance").number(jobDefault("krom-editing.pair_relative_tolerance"));
+        const double absolute = readout.at("pair_absolute_tolerance").number(jobDefault("krom-editing.pair_absolute_tolerance"));
         std::vector<Complex> rows(2 * m * m);
         // conj(psi_k) as `weight` times the pair's other mode.
         const auto write = [&](std::size_t k, std::size_t partner, Complex weight) {

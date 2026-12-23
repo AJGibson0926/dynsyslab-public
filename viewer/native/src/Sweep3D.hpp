@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "dynsyslab_viewer/Plot3D.hpp"
 
 #include <algorithm>
@@ -60,7 +61,7 @@ struct SweepVolume {
     struct JobSlice {
         double coordinate{}, scale{1};
         bool perpendicular{};
-        Figure::SweepRun snapshot;
+        SweepFigure::SweepRun snapshot;
     };
     std::vector<SweepVolumeAxis> axes;
     std::size_t selected{};

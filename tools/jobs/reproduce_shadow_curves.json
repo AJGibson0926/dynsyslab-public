@@ -1,0 +1,1 @@
+{"tool":"reproduce_shadow_curves","cmd":["py","-3.12","tools/reproduce_shadow_curves.py"],"args":"--cli dynsyslab-cli.exe --output FOLDER","purpose":"Reproduce the 18 figures of Ross, Odell and Cremer (2009) with DynSysLab (needs matplotlib, SciPy)","runtime":"minutes","selftest":["--help"]}

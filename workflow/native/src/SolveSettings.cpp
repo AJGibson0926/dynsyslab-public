@@ -1,4 +1,5 @@
 #include "SolveSettings.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/TimeSeriesOperations.hpp>
@@ -89,11 +90,11 @@ SolveSettings solveSettings(const json::Value& job) {
     }
     if (!(options.initialTime < options.finalTime) || !(options.outputStep > 0.0))
         throw std::invalid_argument("solve time requires start < stop and positive output step");
-    options.relativeTolerance = solver.at("rtol").number(1.0e-8);
-    options.absoluteTolerance = solver.at("atol").number(1.0e-10);
+    options.relativeTolerance = solver.at("rtol").number(jobDefault("solve-settings.rtol"));
+    options.absoluteTolerance = solver.at("atol").number(jobDefault("solve-settings.atol"));
     options.maximumStep = solver.at("max_step").number(0.0);
     options.initialStep = solver.at("step_size").number(0.0);
-    const double budget = solver.at("max_internal_steps").number(10000000.0);
+    const double budget = solver.at("max_internal_steps").number(jobDefault("solve-settings.max_internal_steps"));
     if (budget < 1.0 || std::floor(budget) != budget || budget > 9.0e15)
         throw std::invalid_argument("max_internal_steps must be a positive integer");
     options.maximumInternalSteps = static_cast<std::size_t>(budget);

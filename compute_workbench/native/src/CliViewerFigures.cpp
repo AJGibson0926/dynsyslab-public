@@ -9,7 +9,7 @@
 namespace dynsyslab::cli {
 namespace {
 
-std::wstring quoted(const std::wstring& value) {  // CommandLineToArgvW quoting
+std::wstring argumentQuoted(const std::wstring& value) {  // CommandLineToArgvW quoting
     std::wstring out = L"\"";
     std::size_t slashes = 0;
     for (const wchar_t c : value) {
@@ -34,11 +34,11 @@ bool renderFigure(const std::filesystem::path& viewerCli, const FigureRequest& r
     }
     std::filesystem::create_directories(core::extendedLengthPath(request.output.parent_path()), ignored);
 #ifdef _WIN32
-    std::wstring command = quoted(viewerCli.wstring()) + L" render --archives "
-        + quoted(request.archiveRoot.wstring()) + L" --cache " + quoted(cache.wstring())
-        + L" --source " + quoted(request.archive.wstring()) + L" --view " + quoted(std::wstring(request.view.begin(), request.view.end()))
-        + L" --width 1200 --height 800 --output " + quoted(request.output.wstring());
-    for (const auto& option : request.extra) command += L" " + quoted(option);
+    std::wstring command = argumentQuoted(viewerCli.wstring()) + L" render --archives "
+        + argumentQuoted(request.archiveRoot.wstring()) + L" --cache " + argumentQuoted(cache.wstring())
+        + L" --source " + argumentQuoted(request.archive.wstring()) + L" --view " + argumentQuoted(std::wstring(request.view.begin(), request.view.end()))
+        + L" --width 1200 --height 800 --output " + argumentQuoted(request.output.wstring());
+    for (const auto& option : request.extra) command += L" " + argumentQuoted(option);
     SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
     HANDLE nul = CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                              &inherit, OPEN_EXISTING, 0, nullptr);

@@ -67,6 +67,7 @@ void PlotCanvas::zoomToBox() {
 }
 
 void PlotCanvas::pointerDrag(POINT point) {
+    if (dragMode_ == DragMode::torusSection) { turnTorusSection(point); return; }
     if (dragMode_ == DragMode::box) {
         boxEnd_ = point;
         hoverProbe_.reset(); InvalidateRect(window_, nullptr, FALSE);

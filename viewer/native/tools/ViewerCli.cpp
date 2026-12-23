@@ -163,7 +163,8 @@ void usage() {
 int viewerSweepBoardCommand(int argc, wchar_t** argv);   // ViewerSweepBoardCli.cpp
 
 int wmain(int argc, wchar_t** argv) {
-    if (argc < 2 || std::wstring(argv[1]) == L"--help") { usage(); return 0; }
+    if (argc < 2) { usage(); return 0; }
+    for (int i = 1; i < argc; ++i) if (std::wstring(argv[i]) == L"--help" || std::wstring(argv[i]) == L"-h") { usage(); return 0; }
     const std::wstring command = argv[1];
     if (command == L"windows") {
         std::cout << dsl::json::dump(dsl::runningViewerWindows()) << '\n'; return 0;

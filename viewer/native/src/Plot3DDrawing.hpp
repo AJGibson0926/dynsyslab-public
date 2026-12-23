@@ -21,6 +21,14 @@ inline Gdiplus::Color wrappedSurfaceRim(bool front) {
     return Gdiplus::Color(front ? 169 : 82, 94, 124, 156);
 }
 
+// The torus of a sweep point's trajectory (TrajectoryTorusDrawing.cpp) and its turnable section plane.
+void drawTrajectoryTorus(Gdiplus::Graphics& graphics, const Figure& figure, const Plot3DViewport& viewport,
+    const Plot3DCamera& camera, Plot3DControl hovered);
+// Whether the pixel lies on the section plane, and the drive angle (radians) whose point on the torus' centre circle is
+// nearest the pixel: the angle a drag of the plane turns it to.
+[[nodiscard]] bool torusPlaneHit(const Figure& figure, const Plot3DCamera& camera, const Plot3DViewport& viewport, double x, double y);
+[[nodiscard]] double torusAngleAt(const Figure& figure, const Plot3DCamera& camera, const Plot3DViewport& viewport, double x, double y);
+
 void drawPlot3D(Gdiplus::Graphics& graphics, const Figure& figure,
                 const Plot3DViewport& viewport, const Plot3DCamera& camera,
                 Plot3DControl hoveredControl, const theme::Fonts& fonts);

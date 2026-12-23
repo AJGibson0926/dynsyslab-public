@@ -144,6 +144,8 @@ void paint(HWND window, State& state, HDC target, RECT region) {
                 state.sketch->paint(graphics, card(cell), plot, figure, content.points, state.fonts);
                 return;
             }
+            if (axes.first != axes.second)   // under everything else
+                state.layer.addTo(window, index, {axes.first, axes.second, limits.xMin, limits.xMax, limits.yMin, limits.yMax}, content.reference, plot, figure);
             addCurve(state, axes, figure);
             for (const auto group : state.groups) for (const bool chosen : {false, true}) {
                 Trace points;

@@ -426,6 +426,7 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lpar
     }
     case WM_TIMER:
         if (wparam == kScaledTimer) commitScaled(window, *state);
+        if (wparam == kStructureTimer) state->layer.poll(window);
         if (wparam == kKeyTimer && state->keys.changed(window, kKeyTimer)) {
             setPointer(window, *state);
             if (state->curveDrag || state->drag) {   // the same place does something else now

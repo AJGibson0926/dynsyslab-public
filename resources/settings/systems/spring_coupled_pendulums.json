@@ -1,0 +1,76 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "spring_coupled_pendulums",
+  "parameters": {
+    "damping1_n_m_s": 0.01,
+    "damping2_n_m_s": 0.01,
+    "gravity_m_s2": 9.80665,
+    "length1_m": 1,
+    "length2_m": 1,
+    "mass1_kg": 1,
+    "mass2_kg": 1,
+    "pivot_separation_m": 1,
+    "spring_constant_n_m": 1,
+    "spring_rest_length_m": 1
+  },
+  "initial_state": [0.45, 0, -0.2, 0],
+  "presets": [
+    {
+      "key": "symmetric_weak_coupling",
+      "description": "Symmetric weak coupling",
+      "parameters": {
+        "damping1_n_m_s": 0.01,
+        "damping2_n_m_s": 0.01,
+        "gravity_m_s2": 9.80665,
+        "length1_m": 1,
+        "length2_m": 1,
+        "mass1_kg": 1,
+        "mass2_kg": 1,
+        "pivot_separation_m": 1,
+        "spring_constant_n_m": 0.5,
+        "spring_rest_length_m": 1
+      },
+      "initial_state": [0.45, 0, -0.2, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 0.5, "phase_radians": 0},
+      "reference": "Useful for in-phase and anti-phase normal-mode studies."
+    },
+    {
+      "key": "strong_nonlinear_coupling",
+      "description": "Strong nonlinear coupling",
+      "parameters": {
+        "damping1_n_m_s": 0.005,
+        "damping2_n_m_s": 0.005,
+        "gravity_m_s2": 9.80665,
+        "length1_m": 1,
+        "length2_m": 1,
+        "mass1_kg": 1,
+        "mass2_kg": 1,
+        "pivot_separation_m": 1,
+        "spring_constant_n_m": 20,
+        "spring_rest_length_m": 1
+      },
+      "initial_state": [1.1, 0, -0.9, 0],
+      "driver": {"amplitude": 0.2, "frequency_hz": 0.7, "phase_radians": 0},
+      "reference": "Not the small-angle coupled-pendulum approximation."
+    },
+    {
+      "key": "detuned_energy_exchange",
+      "description": "Detuned energy exchange",
+      "parameters": {
+        "damping1_n_m_s": 0.01,
+        "damping2_n_m_s": 0.015,
+        "gravity_m_s2": 9.80665,
+        "length1_m": 0.85,
+        "length2_m": 1.15,
+        "mass1_kg": 0.8,
+        "mass2_kg": 1.2,
+        "pivot_separation_m": 1,
+        "spring_constant_n_m": 3,
+        "spring_rest_length_m": 1
+      },
+      "initial_state": [0.7, 0, 0.05, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 0.55, "phase_radians": 0},
+      "reference": "Geometric coupling produces state-dependent effective stiffness."
+    }
+  ]
+}

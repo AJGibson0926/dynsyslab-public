@@ -1,4 +1,5 @@
 #include "TrainingPreflight.hpp"
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/TrainingDomain.hpp>
 
@@ -92,10 +93,10 @@ Prepared prepare(const json::Value& job, std::size_t dimension,
         throw std::invalid_argument("training preflight coordinates differ from system coordinates");
     dynsyslab::core::StateDomainExpansionOptions options;
     options.pointsPerAxis = sizes(source.at("points_per_axis"));
-    options.marginFraction = source.at("margin_fraction").number(0.1);
+    options.marginFraction = source.at("margin_fraction").number(jobDefault("training-preflight.margin_fraction"));
     options.outsideCurrentOnly = source.at("outside_current_only").boolean(true);
     options.anchors = flattenedRows(source.at("anchors"), dimension, options.anchorCount);
-    const double maximum = source.at("maximum_initial_conditions").number(100000.0);
+    const double maximum = source.at("maximum_initial_conditions").number(jobDefault("training-preflight.maximum_initial_conditions"));
     if (maximum < 1.0 || maximum != std::floor(maximum))
         throw std::invalid_argument("maximum_initial_conditions must be a positive integer");
     options.maximumInitialConditions = static_cast<std::size_t>(maximum);
@@ -105,12 +106,12 @@ Prepared prepare(const json::Value& job, std::size_t dimension,
         domain(source.at("required_domain"), requested), options);
     const auto& screen = source.at("screening");
     result.screening.integration.initialTime = 0.0;
-    result.screening.integration.finalTime = screen.at("time_end").number(0.25);
+    result.screening.integration.finalTime = screen.at("time_end").number(jobDefault("training-preflight.time_end"));
     result.screening.integration.outputStep = screen.at("output_step").number(
-        screen.at("maximum_step").number(0.002));
-    result.screening.integration.maximumStep = screen.at("maximum_step").number(0.002);
-    result.screening.integration.relativeTolerance = screen.at("rtol").number(1.0e-9);
-    result.screening.integration.absoluteTolerance = screen.at("atol").number(1.0e-12);
+        screen.at("maximum_step").number(jobDefault("training-preflight.maximum_step")));
+    result.screening.integration.maximumStep = screen.at("maximum_step").number(jobDefault("training-preflight.maximum_step"));
+    result.screening.integration.relativeTolerance = screen.at("rtol").number(jobDefault("training-preflight.rtol"));
+    result.screening.integration.absoluteTolerance = screen.at("atol").number(jobDefault("training-preflight.atol"));
     result.screening.integration.method = method(screen.at("method").string("RK45"));
     result.screening.stateMinimum = numbers(screen.at("state_minimum"));
     result.screening.stateMaximum = numbers(screen.at("state_maximum"));

@@ -7,6 +7,7 @@
 . "$(dirname "$0")/common.sh"
 name="$1"; log="$2"; targets="$3"; regex="$4"; jobs="${5:-6}"
 wt=$(stream_dir "$name")
+sccache_env "$wt"
 [ -d "$wt/build/sf" ] || { echo "no build dir: run tools/streams/new.sh $name"; exit 2; }
 lines=("cmake --build \"$(cygpath -w "$wt/build/sf")\" -j $jobs --target $targets" 'if errorlevel 1 exit /b 12')
 [ -n "$regex" ] && lines+=("ctest --test-dir \"$(cygpath -w "$wt/build/sf")\" -j $jobs --output-on-failure -R \"$regex\"")

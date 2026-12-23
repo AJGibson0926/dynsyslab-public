@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "SweepVolumeState.hpp"
 #include "dynsyslab_viewer/MathTextDrawing.hpp"
 #include "Plot3DDrawing.hpp"
@@ -46,7 +47,7 @@ std::shared_ptr<const CachedVolumePreview> cacheVolumePreview(const SweepVolumeS
             if (frame || cancelled) break;
             frame = read(alternative);
         }
-        if (frame && !frame->request.projection.logarithmic && frame->pixelBytes() <= cacheBudget - cachedBytes) {
+        if (frame && frame->request.projection.axis.empty() && frame->pixelBytes() <= cacheBudget - cachedBytes) {
             cachedBytes += frame->pixelBytes();
             result->sheets.emplace_back(choice.value * result->axis.parameter.displayScale, std::move(frame));
         }
@@ -85,7 +86,7 @@ Plot3DBounds boundsOf(const SweepVolume& volume) {
 
 
 void SweepPlot::toggleVolume() {
-    if (!figure_ || !figure_->sweepVolumeSource) return;
+    if (!figure_ || !figure_->sweep().sweepVolumeSource) return;
     if (!volume_) volume_ = std::make_shared<VolumeState>();
     volume_->shown = !volume_->shown;
     selectVolumeData();
@@ -96,7 +97,7 @@ bool SweepPlot::circleDomain() const { return volume_ && volume_->circle; }
 bool SweepPlot::spatialSweepShown() const { return volumeShown() || circleDomain(); }
 
 bool SweepPlot::circleAvailable() const {
-    if (!figure_ || !figure_->sweepVolumeSource || !(figure_->sweepWrapPeriod > 0)) return false;
+    if (!figure_ || !figure_->sweep().sweepVolumeSource || !(figure_->sweep().sweepWrapPeriod > 0)) return false;
     return true;
 }
 
@@ -123,25 +124,25 @@ void SweepPlot::toggleCircleDomain() {
 }
 
 void SweepPlot::cycleVolumeAxis() {
-    if (!volumeShown() || !figure_ || !figure_->sweepVolumeSource) return;
+    if (!volumeShown() || !figure_ || !figure_->sweep().sweepVolumeSource) return;
     const auto count = volume_->data ? volume_->data->axes.size()
-        : figure_->sweepVolumeSource->initialAxes.size();
+        : figure_->sweep().sweepVolumeSource->initialAxes.size();
     if (count < 2) return;
     volume_->depth = (volume_->depth + 1) % count;
     selectVolumeData();
 }
 
 std::wstring SweepPlot::volumeAxisLabel() const {
-    if (!volumeShown() || !figure_ || !figure_->sweepVolumeSource) return L"Depth";
+    if (!volumeShown() || !figure_ || !figure_->sweep().sweepVolumeSource) return L"Depth";
     if (volume_->data && volume_->depth < volume_->data->axes.size())
         return sweepboard::utf16(volume_->data->axes[volume_->depth].label);
-    const auto& hints = figure_->sweepVolumeSource->initialAxes;
+    const auto& hints = figure_->sweep().sweepVolumeSource->initialAxes;
     if (volume_->depth < hints.size()) return sweepboard::utf16(hints[volume_->depth].parameter.label);
     return L"Depth";
 }
 
 bool SweepPlot::detailPending() const {
-    return (rasterWorker_ && rasterWorker_->pending()) ||
+    return (rasterWorker_ && rasterWorker_->pending()) || selection_->busy() ||
         (spatialSweepShown() && (volume_->pending.valid() || volume_->chromeDirty));
 }
 
@@ -269,16 +270,16 @@ void SweepPlot::drawVolume(Gdiplus::Graphics& g) {
     scene.chromeDirty = false;
     if (sweepData_) drawLodPoints(g, nullptr, 0, true);
     auto frame = overviewRaster_;
-    if (raster_ && (raster_->complete || !frame) && !raster_->request.projection.logarithmic
+    if (raster_ && (raster_->complete || !frame) && raster_->request.projection.axis.empty()
         && !logAxis_ && raster_->request.projection.view.x0 == home_.x0
         && raster_->request.projection.view.x1 == home_.x1
         && (!frame || (sweepData_ && raster_->sourceRevision == sweepData_->revision && frame->sourceRevision != sweepData_->revision))) frame = raster_;
-    if (frame && !frame->request.projection.logarithmic
+    if (frame && frame->request.projection.axis.empty()
         && (scene.previewFrame != frame || scene.previewMode != mode_)) {
         scene.previewFrame = frame;
         scene.previewMode = mode_;
         auto preview = std::make_shared<SweepVolume>();
-        preview->wrapPeriod = figure_->sweepWrapPeriod;
+        preview->wrapPeriod = figure_->sweep().sweepWrapPeriod;
         preview->sampleCount = frame->visible;
         const auto& projection = frame->request.projection;
         const auto& pixels = frame->pixelsFor(mode_).empty() ? frame->pixelsFor(0) : frame->pixelsFor(mode_);
@@ -303,7 +304,7 @@ void SweepPlot::drawVolume(Gdiplus::Graphics& g) {
         scene.previewEpoch = volumeEpoch_;
         scene.previewMode = mode_;
         auto preview = std::make_shared<SweepVolume>();
-        preview->wrapPeriod = figure_->sweepWrapPeriod;
+        preview->wrapPeriod = figure_->sweep().sweepWrapPeriod;
         preview->sampleCount = rawX_.size();
         for (std::size_t i = 0; i < rawX_.size(); ++i) {
             const auto category = categories_[mode_][i];
@@ -333,14 +334,14 @@ void SweepPlot::drawVolume(Gdiplus::Graphics& g) {
     const auto cached = scene.cache.find(desired);
     const bool cachedCurrent = cached != scene.cache.end() && cached->second.first == volumeEpoch_;
     if ((volumeShown() || (!sweepData_ && rawX_.empty()))
-        && !scene.pending.valid() && figure_ && figure_->sweepVolumeSource && !cachedCurrent
+        && !scene.pending.valid() && figure_ && figure_->sweep().sweepVolumeSource && !cachedCurrent
         && (scene.requestedEpoch != volumeEpoch_ || scene.requestedDepth != desired)) {
         if (cached != scene.cache.end()) scene.data = cached->second.second;
         scene.requestedEpoch = volumeEpoch_;
         scene.requestedDepth = desired;
         scene.error.clear();
         scene.cancellation = std::make_shared<std::atomic<bool>>(false);
-        auto source = figure_->sweepVolumeSource;
+        auto source = figure_->sweep().sweepVolumeSource;
         const bool omitAnchor = sweepData_ || !rawX_.empty();
         scene.previewMailbox = std::make_shared<std::shared_ptr<const CachedVolumePreview>>();
         std::packaged_task<SweepVolume()> task([source, depth = desired, omitAnchor, cancel = scene.cancellation,
@@ -368,10 +369,10 @@ void SweepPlot::drawVolume(Gdiplus::Graphics& g) {
         ? std::atomic_load(scene.previewMailbox.get()) : nullptr;
     if (!scene.combined || scene.preview != scene.combinedPreview || source != scene.combinedSource
         || cachedSheets != scene.combinedCachedSheets || mode_ != scene.combinedMode
-        || desired != scene.combinedDepth || (!source && scene.combinedHints != figure_->sweepVolumeSource)) {
+        || desired != scene.combinedDepth || (!source && scene.combinedHints != figure_->sweep().sweepVolumeSource)) {
         auto combined = source ? std::make_shared<SweepVolume>(*source) : std::make_shared<SweepVolume>();
-        if (!source && desired != kSweepSection && figure_->sweepVolumeSource) {
-            const auto& hints = figure_->sweepVolumeSource->initialAxes;
+        if (!source && desired != kSweepSection && figure_->sweep().sweepVolumeSource) {
+            const auto& hints = figure_->sweep().sweepVolumeSource->initialAxes;
             if (desired < hints.size()) {
                 for (const auto& hint : hints) combined->axes.push_back(hint.parameter);
                 const auto& axis = hints[desired];
@@ -422,7 +423,7 @@ void SweepPlot::drawVolume(Gdiplus::Graphics& g) {
         scene.combined = std::move(combined);
         scene.combinedPreview = scene.preview;
         scene.combinedSource = source;
-        scene.combinedHints = figure_->sweepVolumeSource;
+        scene.combinedHints = figure_->sweep().sweepVolumeSource;
         scene.combinedDepth = desired;
         scene.combinedCachedSheets = cachedSheets;
         scene.combinedMode = mode_;
@@ -441,12 +442,12 @@ void SweepPlot::drawVolume(Gdiplus::Graphics& g) {
     const auto saved = g.Save();
     g.SetClip(plot_, Gdiplus::CombineModeIntersect);
     struct SliceTrack {
-        const Figure::SweepRun* run{};
+        const SweepFigure::SweepRun* run{};
         double slice{}, scale{1}, first{}, last{};
         bool perpendicular{};
     };
     std::vector<SliceTrack> tracks;
-    const auto addTrack = [&](const Figure::SweepRun& run, double slice, double scale, bool perpendicular) {
+    const auto addTrack = [&](const SweepFigure::SweepRun& run, double slice, double scale, bool perpendicular) {
         const auto first = run.x0 * scale, last = run.x1 * scale;
         tracks.push_back({&run, slice, scale, std::min(first, last), std::max(first, last), perpendicular});
     };
@@ -621,8 +622,8 @@ void SweepPlot::drawVolume(Gdiplus::Graphics& g) {
         Gdiplus::Bitmap image(width, height, width * 4, PixelFormat32bppPARGB, reinterpret_cast<BYTE*>(cache.pixels.data()));
         g.DrawImage(&image, plot_.X, plot_.Y, float(width), float(height));
     }
-    if (figure_->sweepCurves)
-        drawProjectedCurves(g, *figure_->sweepCurves, showCurves_, showQCurves_, showKCurves_, scale_, low.x, high.x,
+    if (figure_->sweep().sweepCurves)
+        drawProjectedCurves(g, *figure_->sweep().sweepCurves, showCurves_, showQCurves_, showKCurves_, scale_, low.x, high.x,
             anchor.wrapPeriod, [&](double x, double theta) {
                 return project({x, sheetDepth, theta});
             });
@@ -640,7 +641,7 @@ void SweepPlot::drawVolume(Gdiplus::Graphics& g) {
             g.DrawLine(&pen, pos, {pos.X + outside.X * 4 * scale_, pos.Y + outside.Y * 4 * scale_});
             const double tickValue = minimum + f * (maximum - minimum);
             const auto value = logarithmic
-                ? sweepNumberText(parameterOf(tickValue) - *accumulation_, 8)
+                ? logTickText(parameterOf(tickValue))
                 : sweepNumberText(tickValue, precision);
             float x = pos.X + outside.X * 29 * scale_, y = pos.Y + outside.Y * 10 * scale_;
             const auto size = measureMathTextPixels(g, value, 11 * scale_);

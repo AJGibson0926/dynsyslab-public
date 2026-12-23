@@ -1,4 +1,5 @@
 #include <dynsyslab/workflow/CoordinateClosureQuery.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/core/CoordinateClosure.hpp>
 #include <dynsyslab/core/GlobalJetClosure.hpp>
 #include <dynsyslab/core/System.hpp>
@@ -157,11 +158,11 @@ json::Value evaluateCoordinateClosureQuery(const json::Value& request) {
     options.maximumRefinementIterations=count(request.at("maximum_refinement_iterations"),
         "maximum_refinement_iterations",80);
     options.seed=static_cast<std::uint64_t>(count(request.at("seed"),"seed",1));
-    options.minimumNormalizedStateSeparation=request.at("minimum_normalized_state_separation").number(0.05);
-    options.collisionTolerance=request.at("collision_tolerance").number(1.0e-9);
+    options.minimumNormalizedStateSeparation=request.at("minimum_normalized_state_separation").number(jobDefault("coordinate-closure.minimum_normalized_state_separation"));
+    options.collisionTolerance=request.at("collision_tolerance").number(jobDefault("coordinate-closure.collision_tolerance"));
     options.successorDifferenceTolerance=
-        request.at("successor_difference_tolerance").number(1.0e-8);
-    options.rankTolerance=request.at("rank_tolerance").number(1.0e-10);
+        request.at("successor_difference_tolerance").number(jobDefault("coordinate-closure.successor_difference_tolerance"));
+    options.rankTolerance=request.at("rank_tolerance").number(jobDefault("coordinate-closure.rank_tolerance"));
     for(const auto& pair:request.at("pair_seeds").array()) {
         const auto left=parseNumbers(pair.at("left"));
         const auto right=parseNumbers(pair.at("right"));

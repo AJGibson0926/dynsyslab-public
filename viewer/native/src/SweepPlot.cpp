@@ -1,9 +1,13 @@
 // Data, view and input of the sweep plot (SweepPlot.hpp). The gestures follow the HTML explorer:
-// wheel zoom at the cursor (Ctrl: parameter only, Alt: value only), drag pan, Ctrl+drag or "Box
+// a click selects a component of the diagram (SweepPlotSelection.cpp), wheel zoom at the cursor (Shift: parameter only, Ctrl: value only), drag pan, Shift+drag or "Box
 // zoom" to zoom to a rectangle, Back undoes a view
 // change, Reset and double-click return home.
 #include "SweepPlot.hpp"
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "SweepBoard.hpp"
+#include "dynsyslab_viewer/SweepLabels.hpp"
+#include "Sweep3D.hpp"
+#include "PlotView.hpp"
 
 #include "dynsyslab_viewer/Theme.hpp"
 
@@ -34,30 +38,30 @@ int SweepPlot::decimals(double step) {
     return step > 0 && std::isfinite(step) ? std::clamp(-static_cast<int>(std::floor(std::log10(step) + 1e-9)), 0, 17) : 0;
 }
 
-// Log axis about the accumulation point g: x' = sgn(d) max(0, log10|d| + kDecades), d = parameter - g,
-// so the geometric flips (below g) and merges (above) are evenly spaced; |d| < 10^-kDecades is at 0.
-constexpr double kDecades = 7.0;
+// The log axis (core/LogDistanceAxis.hpp): the geometric flips on one side of an accumulation point and merges on the other are
+// evenly spaced.
+double SweepPlot::shownX(double x) const { return logAxis_ ? centres_.shown(x) : x; }
 
-double SweepPlot::shownX(double x) const {
-    if (!logAxis_ || !accumulation_) return x;
-    SweepProjection projection;
-    projection.logarithmic = true;
-    projection.accumulation = *accumulation_;
-    return projection.x(x);
+double SweepPlot::parameterOf(double shown) const { return logAxis_ ? centres_.parameter(shown) : shown; }
+
+std::wstring SweepPlot::logTickText(double parameter) const {
+    return centres_.size() == 1 ? sweepNumberText(parameter - centres_.begin()->at, 8) : sweepNumberText(parameter, 6);
 }
 
-double SweepPlot::parameterOf(double shown) const {
-    if (!logAxis_ || !accumulation_) return shown;
-    if (shown == 0.0) return *accumulation_;
-    return *accumulation_ + (shown > 0 ? 1.0 : -1.0) * std::pow(10.0, std::abs(shown) - kDecades);
+double SweepPlot::between(double first, double last, double fraction) const {
+    if (fraction <= 0 || fraction >= 1) return fraction <= 0 ? first : last;
+    if (!logAxis_) return first + fraction * (last - first);
+    const double a = shownX(first);
+    return parameterOf(a + fraction * (shownX(last) - a));
 }
 
 void SweepPlot::rebuildX() {
-    shownOrigin_ = logAxis_ && accumulation_ ? 0.0 : xOrigin_;
+    shownOrigin_ = logAxis_ ? 0.0 : xOrigin_;
     if (sweepData_ && sweepData_->count) {
         const auto b = sweepData_->bounds;
         const double a = shownX(b.x0), z = shownX(b.x1), span = z > a ? z - a : 1;
         home_.x0 = a - 0.01 * span; home_.x1 = z + 0.01 * span;
+        fitHome();
         return;
     }
     x_.resize(rawX_.size());
@@ -70,10 +74,15 @@ void SweepPlot::rebuildX() {
     if (!std::isfinite(xMin)) { xMin = 0; xMax = 1; }
     const double dx = xMax > xMin ? xMax - xMin : 1.0;
     home_.x0 = xMin - 0.01 * dx; home_.x1 = xMax + 0.01 * dx;
+    fitHome();
+}
+
+void SweepPlot::fitHome() {
+    if (figure_ && figure_->sweep().sweepParameterFloor) home_.x0 = std::max(home_.x0, shownX(*figure_->sweep().sweepParameterFloor));
 }
 
 void SweepPlot::setLogAxis(bool on) {
-    if (on && !accumulation_) return;
+    if (on && centres_.empty()) return;
     if (on == logAxis_) return;
     logAxis_ = on;
     invalidateVolumeProjection();
@@ -117,7 +126,7 @@ void SweepPlot::load(const Figure& figure, const std::string& key) {
         && view_.y0 == home_.y0 && view_.y1 == home_.y1;
     figure_ = &figure; key_ = key; xLabel_ = figure.xLabel; yLabel_ = figure.yLabel;
     hasPCurves_ = hasQCurves_ = hasKCurves_ = false;
-    if (figure.sweepCurves) for (const auto& curve : figure.sweepCurves->series) {
+    if (figure.sweep().sweepCurves) for (const auto& curve : figure.sweep().sweepCurves->series) {
         hasPCurves_ |= curve.period > 0;
         hasQCurves_ |= curve.period == 0 && !curve.reflectedCritical;
         hasKCurves_ |= curve.reflectedCritical;
@@ -131,9 +140,11 @@ void SweepPlot::load(const Figure& figure, const std::string& key) {
         clearPointMarker();
         selectedPoint_.reset();
     }
-    if (!figure.sweepData || !figure.sweepData->indexing) ++volumeEpoch_;
-    sweepData_ = figure.sweepData && std::none_of(figure.traces.begin(), figure.traces.end(),
-        [](const auto& trace) { return !trace.x.empty(); }) ? figure.sweepData : nullptr;
+    if (!figure.sweep().sweepData || !figure.sweep().sweepData->indexing) ++volumeEpoch_;
+    sweepData_ = figure.sweep().sweepData && std::none_of(figure.traces.begin(), figure.traces.end(),
+        [](const auto& trace) { return !trace.x.empty(); }) ? figure.sweep().sweepData : nullptr;
+    if (!same) selection_ = std::make_shared<DiagramSelection>();
+    selection_->setData(sweepData_, figure.sweep().sweepWrapPeriod);
     if (!same) {
         // A previous sheet can still be reading its archive on the raster worker.
         // Invalidate that job without waiting for it on the Viewer thread.
@@ -155,7 +166,7 @@ void SweepPlot::load(const Figure& figure, const std::string& key) {
     xOrigin_ = 0.5 * (xMin + xMax);
     // Colour modes: the figure's, else one mode with a colour per trace (a figure from another source).
     modes_.clear();
-    for (const auto& mode : figure.sweepModes) {
+    for (const auto& mode : figure.sweep().sweepModes) {
         const auto rgb = [](const std::string& color) {
             return color.size() == 7 && color[0] == '#'
                 ? static_cast<std::uint32_t>(hexByte(color, 1)) << 16 | hexByte(color, 3) << 8 | hexByte(color, 5) : 0xB8B8B8u;
@@ -205,28 +216,33 @@ void SweepPlot::load(const Figure& figure, const std::string& key) {
             const auto category = style.at(m, 0);
             if (category < modes_[m].counts.size()) ++modes_[m].counts[category];
         }
-    jobs_ = figure.sweepJobs;
-    runs_ = figure.sweepRuns;
-    pageEta_ = figure.sweepPageEta;
-    systemEta_ = figure.sweepSystemEta;
+    jobs_ = figure.sweep().sweepJobs;
+    runs_ = figure.sweep().sweepRuns;
+    pageEta_ = figure.sweep().sweepPageEta;
+    systemEta_ = figure.sweep().sweepSystemEta;
     filterBoard();
-    clock_ = figure.sweepClock;
-    accumulation_ = figure.sweepAccumulation;
+    clock_ = figure.sweep().sweepClock;
+    knownAccumulation_ = figure.sweep().sweepAccumulation;
+    if (!same) centred_ = false;
+    if (!centred_) {
+        centres_ = {};
+        if (knownAccumulation_) centres_.add(*knownAccumulation_);
+    }
     if (!same && !keepPreferences) {
-        mode_ = std::min(figure.sweepMode, modes_.empty() ? std::size_t{0} : modes_.size() - 1);
-        showCurves_ = figure.showSweepCurves;
-        showQCurves_ = figure.showSweepCurves && hasQCurves_;
-        showKCurves_ = figure.showSweepCurves && hasKCurves_;
-        stripes_ = figure.sweepStripes && !clock_.empty();
-        logAxis_ = figure.sweepLogAxis && accumulation_.has_value();
-        showConstants_ = figure.sweepConstants && figure.sweepCascade.has_value();
-        if (!runsPreferenceSet_) runsOpen_ = figure.sweepRunsOpen;
+        mode_ = std::min(figure.sweep().sweepMode, modes_.empty() ? std::size_t{0} : modes_.size() - 1);
+        showCurves_ = figure.sweep().showSweepCurves;
+        showQCurves_ = figure.sweep().showSweepCurves && hasQCurves_;
+        showKCurves_ = figure.sweep().showSweepCurves && hasKCurves_;
+        stripes_ = figure.sweep().sweepStripes && !clock_.empty();
+        logAxis_ = figure.sweep().sweepLogAxis && !centres_.empty();
+        showConstants_ = figure.sweep().sweepConstants && hasConstants();
+        if (!runsPreferenceSet_) runsOpen_ = figure.sweep().sweepRunsOpen;
         if (!start_.empty()) {
             const char* names[]{"sweep", "address", "bands", "resonance", "attractor", "ergodic"};
             for (std::size_t m = 0; m < kSweepModeCount && m < modes_.size(); ++m) if (start_.rfind(names[m], 0) == 0) mode_ = m;
             if (start_.find("+clock") != std::string::npos && !clock_.empty()) stripes_ = true;
-            if (start_.find("+log") != std::string::npos && accumulation_) logAxis_ = true;
-            if (start_.find("+constants") != std::string::npos && figure.sweepCascade) showConstants_ = true;
+            if (start_.find("+log") != std::string::npos && !centres_.empty()) logAxis_ = true;
+            if (start_.find("+constants") != std::string::npos && hasConstants()) showConstants_ = true;
             if (start_.find("+curves") != std::string::npos) {
                 showCurves_ = true;
                 if (!hasPCurves_) showQCurves_ = true;
@@ -240,15 +256,15 @@ void SweepPlot::load(const Figure& figure, const std::string& key) {
         }
     } else {
         mode_ = std::min(mode_, modes_.size() - 1);
-        if (!accumulation_) logAxis_ = false;
+        if (centres_.empty()) logAxis_ = false;
         if (clock_.empty()) stripes_ = false;
-        if (!figure.sweepCascade) showConstants_ = false;
+        if (!hasConstants()) showConstants_ = false;
     }
     const double dy = yMax > yMin ? yMax - yMin : 1.0;
     home_.y0 = yMin - 0.015 * dy; home_.y1 = yMax + 0.015 * dy;
-    if (figure.sweepWrapPeriod > 0.0) {
-        home_.y0 = -figure.sweepWrapPeriod / 2;
-        home_.y1 = figure.sweepWrapPeriod / 2;
+    if (figure.sweep().sweepWrapPeriod > 0.0) {
+        home_.y0 = -figure.sweep().sweepWrapPeriod / 2;
+        home_.y1 = figure.sweep().sweepWrapPeriod / 2;
     }
     rebuildX();
     if (!same) {
@@ -263,7 +279,7 @@ std::size_t SweepPlot::pointsInView() const {
     if (sweepData_) return raster_ ? static_cast<std::size_t>(raster_->visible)
         : overviewRaster_ ? static_cast<std::size_t>(overviewRaster_->visible) : 0;
     const auto x0 = static_cast<float>(view_.x0 - shownOrigin_), x1 = static_cast<float>(view_.x1 - shownOrigin_);
-    const auto period = figure_ ? figure_->sweepWrapPeriod : 0.0;
+    const auto period = figure_ ? figure_->sweep().sweepWrapPeriod : 0.0;
     std::size_t count = 0;
     for (std::size_t i = 0; i < x_.size(); ++i) {
         if (x_[i] < x0 || x_[i] > x1) continue;
@@ -282,16 +298,10 @@ void SweepPlot::push() {
 }
 
 void SweepPlot::clampValueAxis(SweepView& view) const {
-    const double period = figure_ ? figure_->sweepWrapPeriod : 0.0;
-    if (!(period > 0.0)) return;
-    const double half = period / 2.0;
-    const double span = view.y1 - view.y0;
-    if (!(span > 0.0) || span > period * (1 + 8 * std::numeric_limits<double>::epsilon())) {
-        view.y0 = -half;
-        view.y1 = half;
-    } else {
-        view.y0 = sweepWrappedValue(view.y0, -half, period);
-        view.y1 = view.y0 + std::min(span, period);
+    keepToOneTurn(view.y0, view.y1, figure_ ? figure_->sweep().sweepWrapPeriod : 0.0);
+    if (figure_ && figure_->sweep().sweepParameterFloor) {   // a pan stops there, a zoom gives the rest to the other side
+        const double floor = shownX(*figure_->sweep().sweepParameterFloor), below = floor - view.x0;
+        if (below > 0 && std::isfinite(below)) { view.x0 = floor; view.x1 = std::max(view.x1 + below, floor); }
     }
 }
 
@@ -302,33 +312,34 @@ void SweepPlot::setView(SweepView view) {
 
 void SweepPlot::zoomAt(double px, double py, double fx, double fy) {
     const double g = dataX(px), t = dataY(py);
-    const auto scaleAxis = [](double anchor, double factor, double& low, double& high) {
-        if (factor == 1.0) return;
-        const auto a = anchor + (low - anchor) * factor;
-        const auto b = anchor + (high - anchor) * factor;
-        const auto minimum = 32 * std::numeric_limits<double>::epsilon() * std::max(std::abs(a), std::abs(b));
-        if (std::isfinite(b - a) && b - a > minimum) { low = a; high = b; }
-    };
-    scaleAxis(g, fx, view_.x0, view_.x1);
-    scaleAxis(t, fy, view_.y0, view_.y1);
+    zoomAxis(g, fx, view_.x0, view_.x1);
+    zoomAxis(t, fy, view_.y0, view_.y1);
     clampValueAxis(view_);
 }
 
 bool SweepPlot::wheel(POINT point, int delta, bool parameterOnly, bool valueOnly) {
+    if (showLyapunov_ && delta && lyapunovRect_.Contains(float(point.x), float(point.y)) && !spatialSweepShown()) {
+        // The Λ strip shares the parameter axis: a wheel step there scales x about the pointer only.
+        const auto now = GetTickCount64();
+        if (now - lastWheel_ > 600) push();
+        lastWheel_ = now;
+        zoomAt(point.x, plot_.Y + plot_.Height / 2, std::exp(-delta * kWheelPerUnit), 1.0);
+        return true;
+    }
     if (!plot_.Contains(static_cast<float>(point.x), static_cast<float>(point.y)) || !delta) return false;
     if (spatialSweepShown()) {
         const auto now = GetTickCount64();
         if (now - lastWheel_ > 600) rememberVolume();
         lastWheel_ = now;
-        // Ctrl, Alt and both scale one axis, as on every 3-D plot.
-        const auto axis = gesture::wheelAxis((parameterOnly ? gesture::kControl : 0u) | (valueOnly ? gesture::kAlt : 0u), true);
+        // Ctrl, Shift and both scale one axis.
+        const auto axis = gesture::diagramWheelAxis((parameterOnly ? gesture::kShift : 0u) | (valueOnly ? gesture::kControl : 0u), true);
         zoomVolume(std::exp(delta * kWheelPerUnit), axis);
         return true;
     }
     // An outward step that reaches the wrap cap uses the same reduced factor on both axes.
     // Further unmodified outward steps at the cap are consumed without changing the view.
     double f = std::exp(-delta * kWheelPerUnit);
-    const double period = figure_ ? figure_->sweepWrapPeriod : 0.0;
+    const double period = figure_ ? figure_->sweep().sweepWrapPeriod : 0.0;
     const double span = view_.y1 - view_.y0;
     const bool reachesCap = !parameterOnly && f > 1.0 && period > 0.0 && span * f >= period;
     if (reachesCap) f = period / span;
@@ -345,9 +356,9 @@ bool SweepPlot::wheel(POINT point, int delta, bool parameterOnly, bool valueOnly
     return true;
 }
 
-bool SweepPlot::pointerDown(POINT point, bool control) {
+bool SweepPlot::pointerDown(POINT point, bool control, bool shift) {
     toolbarFocus_ = 0;
-    const float x = static_cast<float>(point.x), y = static_cast<float>(point.y);
+    float x = static_cast<float>(point.x), y = static_cast<float>(point.y);
     if (legendLimit_ > 0 && legendHit_.Contains(x, y)) {
         legendDrag_ = LegendDrag{point.x, legendOffset_};
         return true;
@@ -357,34 +368,51 @@ bool SweepPlot::pointerDown(POINT point, bool control) {
         if (!hit.rect.Contains(x, y)) continue;
         if (hit.action <= -10 && hit.action > -20) mode_ = static_cast<std::size_t>(-10 - hit.action);
         else if (hit.action == -20) stripes_ = !stripes_;
-        else if (hit.action == -21) setLogAxis(!logAxis_);
+        else if (hit.action == -21) toggleLogAxis();
         else if (hit.action == -30) { showConstants_ = !showConstants_; barImage_.reset(); }
         else if (hit.action == -1) reset();
         else if (hit.action == -2) back();
-        else if (hit.action == -3) { cancelSweepSelection(); selectPoint_ = false; boxMode_ = !boxMode_; }
+        else if (hit.action == -3) {
+            cancelSweepSelection();
+            if (selectPoint_) { selectPoint_ = false; clearPointMarker(); selectedPoint_.reset(); pointSelectionClosed_ = true; }
+            boxMode_ = !boxMode_;
+        }
         else if (hit.action == -5) toggleSweepSelection();
         else if (hit.action == -6) toggleVolume();
         else if (hit.action == -7) cycleVolumeAxis();
         else if (hit.action == -8) { showCurves_ = !showCurves_; barImage_.reset(); }
         else if (hit.action == -22) { showQCurves_ = !showQCurves_; barImage_.reset(); }
+        else if (hit.action == -31) { showLyapunov_ = !showLyapunov_; barImage_.reset(); }
         else if (hit.action == -29) { showKCurves_ = !showKCurves_; barImage_.reset(); }
         else if (hit.action == -23) togglePointSelection();
         else if (hit.action == -24) curveSearchRequested_ = true;
+        else if (hit.action == -32) consolidateRequested_ = true;
         else if (hit.action == -9) toggleCircleDomain();
         else if (hit.action == -28) resetVolume();
         else if (hit.action >= -27 && hit.action <= -25) alignVolume(-25 - hit.action);
         return true;
     }
+    if (showLyapunov_ && lyapunovRect_.Contains(x, y) && !spatialSweepShown()) {
+        if (lyapunovComputeRect_.Contains(x, y)) { lyapunovBackfillRequested_ = true; return true; }
+        if (!selectPoint_) {
+            push();
+            drag_ = Drag{point, view_, false, true};
+            return true;
+        }
+        point.y = LONG(plot_.Y + plot_.Height / 2);   // Select point works on the strip as on the diagram
+        y = float(point.y);
+    }
     if (!plot_.Contains(x, y)) return false;
     if (selectPoint_ && !spatialSweepShown()) {
         const auto parameter = pointParameter(point);
         if (std::isfinite(parameter) && figure_) {
-            const double period = figure_->sweepWrapPeriod;
-            pointDrag_ = PointDrag{point.x, parameter, sweepWrappedValue(dataY(y), -period / 2, period),
-                pointMarker_, pointRange_};
+            const double period = figure_->sweep().sweepWrapPeriod;
+            const bool onLine = pointMarker_ && pointOrdinate_ && onPointLine(x);
+            pointDrag_ = PointDrag{point.x, onLine ? *pointMarker_ : parameter,
+                onLine ? *pointOrdinate_ : sweepWrappedValue(dataY(y), -period / 2, period), pointMarker_, pointRange_, shift};
             pointPlayback_.reset();
             pointRange_.reset();
-            pointMarker_ = parameter;
+            pointMarker_ = pointDrag_->start;
         }
         return true;
     }
@@ -399,7 +427,7 @@ bool SweepPlot::pointerDown(POINT point, bool control) {
         return true;
     }
     if (!selectSweep_) push();
-    if (selectSweep_ || boxMode_ || control) box_ = Box{point, point};
+    if (selectSweep_ || boxMode_ || shift) box_ = Box{point, point};
     else drag_ = Drag{point, view_};
     return true;
 }
@@ -445,21 +473,30 @@ std::vector<std::pair<RECT, std::wstring>> SweepPlot::toolbarTooltips() const {
 }
 
 double SweepPlot::pointParameter(POINT point) const {
+    if (adhere_ && snap_) return *snap_;
     const double shown = dataX(std::clamp(double(point.x), double(plot_.X), double(plot_.GetRight())));
-    return logAxis_ && accumulation_ && shown == 0.0 ? *accumulation_ : parameterOf(shown);
+    return parameterOf(shown);
 }
 
 void SweepPlot::trackPointSelection(POINT point, bool commit) {
     auto& drag = *pointDrag_;
-    drag.moved |= std::abs(point.x - drag.pixel) > 6;
+    drag.moved |= std::abs(point.x - drag.pixel) > (drag.range ? 6 : 2);
     const auto parameter = drag.moved ? pointParameter(point) : drag.start;
     if (!std::isfinite(parameter) || !figure_) return;
-    const bool range = drag.moved && parameter != drag.start;
+    const bool range = drag.range && drag.moved && parameter != drag.start;
+    const bool live = !drag.range && drag.moved && pointMarker_ != parameter;   // the line takes the trajectory with it
     pointRange_ = range ? std::optional(std::pair{drag.start, parameter}) : std::nullopt;
     pointMarker_ = parameter;
-    if (commit)
-        selectedPoint_ = SweepPointSelection{figure_->sweepRefinementSource, xLabel_, parameter,
-            drag.ordinate, figure_->sweepRefinementSlice, range ? std::optional(drag.start) : std::nullopt};
+    if (commit) pointOrdinate_ = drag.ordinate;
+    if (commit || live)
+        selectedPoint_ = SweepPointSelection{figure_->sweep().sweepRefinementSource, xLabel_, parameter,
+            drag.ordinate, figure_->sweep().sweepRefinementSlice, range ? std::optional(drag.start) : std::nullopt,
+            figure_->sweep().sweepVolumeSource ? figure_->sweep().sweepVolumeSource->root.u8string() : std::string{}};
+}
+
+bool SweepPlot::onPointLine(float x) const {
+    return pointMarker_ && view_.x1 > view_.x0
+        && std::abs(plot_.X + (shownX(*pointMarker_) - view_.x0) / (view_.x1 - view_.x0) * plot_.Width - x) <= 6 * scale_;
 }
 
 void SweepPlot::clearPointMarker() {
@@ -467,12 +504,13 @@ void SweepPlot::clearPointMarker() {
     pointRange_.reset();
     pointDrag_.reset();
     pointPlayback_.reset();
+    pointBifurcations_.reset();
     cursor_.reset();
 }
 
 bool SweepPlot::restorePointSelection(const SweepPointSelection& selection) {
-    if (pointDrag_ || !figure_ || figure_->sweepRefinementSource.empty()
-        || xLabel_ != selection.axis || figure_->sweepRefinementSlice != selection.slice) return false;
+    if (pointDrag_ || !figure_ || figure_->sweep().sweepRefinementSource.empty()
+        || xLabel_ != selection.axis || figure_->sweep().sweepRefinementSlice != selection.slice) return false;
     const auto range = selection.rangeStart
         ? std::optional(std::pair{*selection.rangeStart, selection.parameter}) : std::nullopt;
     const bool changed = pointMarker_ != selection.parameter || pointRange_ != range;
@@ -490,10 +528,10 @@ bool SweepPlot::cancelPointDrag() {
 }
 
 void SweepPlot::setPointPlayback(const Figure::TrajectoryTorus& torus) {
-    if (!pointRange_ || !torus.sweepParameter || !figure_ || !(figure_->sweepWrapPeriod > 0)) return;
+    if (!pointRange_ || !torus.sweepParameter || !figure_ || !(figure_->sweep().sweepWrapPeriod > 0)) return;
     auto& frame = pointPlayback_.emplace();
     frame.parameter = *torus.sweepParameter;
-    const double scale = figure_->sweepWrapPeriod / 6.283185307179586;
+    const double scale = figure_->sweep().sweepWrapPeriod / 6.283185307179586;
     for (const auto& p : torus.intersections) {
         const auto ordinate = std::atan2(p[2], std::hypot(p[0], p[1]) - torus.majorRadius) * scale;
         if (std::isfinite(ordinate)) frame.ordinates.push_back(ordinate);
@@ -502,6 +540,7 @@ void SweepPlot::setPointPlayback(const Figure::TrajectoryTorus& torus) {
 
 bool SweepPlot::pointerMove(POINT point) {
     cursor_ = point;
+    updateSnap(point);
     if (pointDrag_) { trackPointSelection(point, false); return true; }
     if (legendDrag_) {
         const float offset = std::clamp(legendDrag_->offset + static_cast<float>(legendDrag_->x - point.x),
@@ -520,8 +559,10 @@ bool SweepPlot::pointerMove(POINT point) {
         const double sy = (drag_->view.y1 - drag_->view.y0) / plot_.Height;
         view_.x0 = drag_->view.x0 - (point.x - drag_->start.x) * sx;
         view_.x1 = drag_->view.x1 - (point.x - drag_->start.x) * sx;
-        view_.y0 = drag_->view.y0 + (point.y - drag_->start.y) * sy;
-        view_.y1 = drag_->view.y1 + (point.y - drag_->start.y) * sy;
+        if (!drag_->xOnly) {
+            view_.y0 = drag_->view.y0 + (point.y - drag_->start.y) * sy;
+            view_.y1 = drag_->view.y1 + (point.y - drag_->start.y) * sy;
+        }
         clampValueAxis(view_);
         return true;
     }
@@ -529,21 +570,23 @@ bool SweepPlot::pointerMove(POINT point) {
 }
 
 bool SweepPlot::toggleSweepSelection() {
-    if (!figure_ || figure_->sweepRefinementSource.empty()) return false;
+    if (!figure_ || figure_->sweep().sweepRefinementSource.empty()) return false;
     if (cancelSweepSelection()) return true;
     if (dragging()) return false;
     selectSweep_ = true;
-    selectPoint_ = false;
+    if (selectPoint_) { selectPoint_ = false; clearPointMarker(); selectedPoint_.reset(); pointSelectionClosed_ = true; }
     boxMode_ = false;
     return true;
 }
 
 bool SweepPlot::togglePointSelection() {
-    if (spatialSweepShown() || !figure_ || figure_->sweepRefinementSource.empty() ||
-        !(figure_->sweepWrapPeriod > 0) || dragging()) return false;
+    if (spatialSweepShown() || !figure_ || figure_->sweep().sweepRefinementSource.empty() ||
+        !(figure_->sweep().sweepWrapPeriod > 0) || dragging()) return false;
     cancelSweepSelection();
     boxMode_ = false;
     selectPoint_ = !selectPoint_;
+    // Off: the red line goes, and so does the trajectory beside the plot.
+    if (!selectPoint_) { clearPointMarker(); selectedPoint_.reset(); pointSelectionClosed_ = true; }
     return true;
 }
 
@@ -578,15 +621,17 @@ bool SweepPlot::pointerUp(POINT point) {
             const auto parameter = [&](POINT at) {
                 if (spatialSweepShown()) return spatialParameter(at);
                 const double shown = dataX(std::clamp(double(at.x), double(plot_.X), double(plot_.GetRight())));
-                return logAxis_ && accumulation_ && shown == 0.0 ? *accumulation_ : parameterOf(shown);
+                return parameterOf(shown);
             };
             const auto start = parameter(a.start), end = parameter(point);
             const auto first = std::min(start, end), last = std::max(start, end);
             const double distance = spatialSweepShown() ? std::hypot(point.x - a.start.x, point.y - a.start.y)
                                                         : std::abs(point.x - a.start.x);
             if (distance > 6 && std::isfinite(first) && std::isfinite(last) && first < last) {
-                selectedRange_ = SweepRangeSelection{figure_->sweepRefinementSource, xLabel_, first, last,
-                                                     figure_->sweepRefinementSlice};
+                selectedRange_ = SweepRangeSelection{figure_->sweep().sweepRefinementSource, xLabel_, first, last,
+                                                     figure_->sweep().sweepRefinementSlice,
+                                                     figure_->sweep().sweepVolumeSource ? figure_->sweep().sweepVolumeSource->root.u8string() : std::string{},
+                                                     logAxis_ ? centres_ : dynsyslab::core::LogDistanceAxis{}};
                 selectSweep_ = false;
             } else if (distance <= 6) {
                 notice_ = L"Sweep selection is too narrow. Zoom in or drag across at least 7 pixels.";
@@ -601,7 +646,10 @@ bool SweepPlot::pointerUp(POINT point) {
             const double g0 = dataX(std::min(a.start.x, a.end.x)), g1 = dataX(std::max(a.start.x, a.end.x));
             const double t1 = dataY(std::min(a.start.y, a.end.y)), t0 = dataY(std::max(a.start.y, a.end.y));
             setView({g0, g1, t0, t1});
-        } else if (!history_.empty()) history_.pop_back();   // a click, not a zoom
+        } else {   // a click, not a zoom
+            if (!history_.empty()) history_.pop_back();
+            clickComponent(point, gesture::modifiers() | gesture::kShift);
+        }
         return true;
     }
     if (drag_) {
@@ -609,6 +657,7 @@ bool SweepPlot::pointerUp(POINT point) {
         const bool moved = view_.x0 != drag_->view.x0 || view_.y0 != drag_->view.y0;
         drag_.reset();
         if (!moved && !history_.empty()) history_.pop_back();
+        if (!moved) clickComponent(point, gesture::modifiers());
         return true;
     }
     return false;
@@ -651,9 +700,13 @@ gesture::Pointer SweepPlot::pointer(POINT point) const {
     for (const auto& hit : hits_) if (hit.action && hit.rect.Contains(x, y)) return Pointer::hand;
     if (drag_) return drag_->turn ? Pointer::turn : Pointer::move;
     if (!plot_.Contains(x, y)) return Pointer::arrow;
+    if (pointDrag_) return pointDrag_->range ? Pointer::box : Pointer::closedHand;
+    if (selectPoint_ && !spatialSweepShown() && onPointLine(x) && !(gesture::modifiers() & gesture::kShift)) return Pointer::openHand;   // the line can be dragged
     if (boxMode_ || selectSweep_ || selectPoint_ || box_) return Pointer::box;
+    if (!drag_ && componentAt(point)) return Pointer::hand;   // a click selects it
+    if (!spatialSweepShown() && (gesture::modifiers() & gesture::kKeys) == gesture::kShift) return Pointer::box;   // Shift drags a zoom box
     if (spatialSweepShown() && (gesture::modifiers() & gesture::kKeys) == gesture::kControl) return Pointer::turn;
-    return gesture::pointerFor(gesture::wheelAxis(gesture::modifiers(), spatialSweepShown()));
+    return gesture::pointerFor(gesture::diagramWheelAxis(gesture::modifiers(), spatialSweepShown()));
 }
 
 }  // namespace dsl

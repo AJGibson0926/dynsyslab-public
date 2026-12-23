@@ -1,0 +1,5 @@
+{"schema":"dynsyslab.analytic-query/v1","operation":"stable_windows",
+ "system":{"name":"nonlinear_pendulum","parameters":{"length_m":1,"mass_kg":1,"gravity_m_s2":2.25,"damping_n_m_s":0.75},
+           "driver":{"amplitude":2.4,"frequency_hz":0.15915494309189535,"phase_radians":0}},
+ "angle_components":[0],"parameter":{"name":"amplitude","range":[2.385,2.44]},
+ "low":[-3.14159265,-4],"high":[3.14159265,4],"max_period":3,"census_values":3,"threads":4}

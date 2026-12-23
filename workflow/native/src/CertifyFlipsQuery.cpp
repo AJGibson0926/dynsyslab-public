@@ -14,6 +14,7 @@
 // With certify_windows, each window between two proved flips is then covered from the upper flip downward by a proved branch
 // of the period-2p orbit (certifyBranch), linked to the upper flip's orbit; "reached" says how close to the lower flip it got.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/CertifiedFlips.hpp>
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
@@ -67,25 +68,25 @@ json::Value evaluateCertifyFlipsQuery(const json::Value& request) {
     if (const auto b = config.parameters.find("bias_torque_n_m"); b != config.parameters.end()) osc.bias = b->second / inertia;
     osc.omega = omega;
     osc.phase = config.driver.phaseRadians;
-    osc.stepsPerPeriod = std::size_t(request.at("validated_steps_per_period").number(64));
-    osc.order = std::size_t(request.at("taylor_order").number(18));
+    osc.stepsPerPeriod = std::size_t(request.at("validated_steps_per_period").number(jobDefault("certify-flips.validated_steps_per_period")));
+    osc.order = std::size_t(request.at("taylor_order").number(jobDefault("certify-flips.taylor_order")));
 
     c::StroboscopicSettings settings;
-    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
+    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(jobDefault("certify-flips.steps_per_period")));
     for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
     std::vector<double> start;
     for (const auto& x : request.at("initial_state").array()) start.push_back(x.number());
     const auto& range = request.at("amplitude_range").array();
-    const std::size_t levels = std::size_t(request.at("certify_levels").number(4));
+    const std::size_t levels = std::size_t(request.at("certify_levels").number(jobDefault("certify-flips.certify_levels")));
     if (levels < 1 || levels > 12) throw std::invalid_argument("certify_flips: certify_levels must lie in 1..12");
     c::FlipCascadeOptions options;
     options.amplitudeStart = range.at(0).number();
     options.amplitudeEnd = range.at(1).number();
     options.initialStep = request.at("initial_step").number(0);
     options.levels = levels + 1;
-    options.settlePeriods = std::size_t(request.at("settle_periods").number(2000));
+    options.settlePeriods = std::size_t(request.at("settle_periods").number(jobDefault("certify-flips.settle_periods")));
     const auto flips = c::flipCascade(*system, config.driver, settings, start, options);
-    const double fraction = request.at("epsilon_fraction").number(1e-4);
+    const double fraction = request.at("epsilon_fraction").number(jobDefault("certify-flips.epsilon_fraction"));
 
     json::Value::Array rows, ratios;
     std::vector<Interval> enclosures;
@@ -136,7 +137,7 @@ json::Value evaluateCertifyFlipsQuery(const json::Value& request) {
         ratios.push_back(interval(r));
     }
     json::Value::Array windows;
-    const std::size_t maxPieces = std::size_t(request.at("window_max_pieces").number(3000));
+    const std::size_t maxPieces = std::size_t(request.at("window_max_pieces").number(jobDefault("certify-flips.window_max_pieces")));
     for (std::size_t k = 0; request.at("certify_windows").boolean(true) && k + 1 < proved.size(); ++k) {
         const auto& lower = proved[k];
         const auto& upper = proved[k + 1];

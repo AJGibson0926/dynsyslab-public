@@ -34,6 +34,7 @@
 //
 // The output is a KROM archive with the map stored under "map_name" (default: the
 // representation) so a controller selects it with control_representation alone.
+#include <dynsyslab/core/LongPath.hpp>
 #include "MeasurementMap.hpp"
 #include "PostprocessInternal.hpp"
 #include "KromDatasetSupport.hpp"
@@ -439,7 +440,7 @@ std::filesystem::path runInputMap(const std::vector<std::filesystem::path>& sour
         {"control_map_time_domain", json::Value("continuous-time")}, {"independent_archive", json::Value(true)}};
     if (!transformPath.empty()) meta["history_transform"] = json::Value(transformPath);
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__input-map-" + representation
         + "__" + timestamp());
     // A child of the krom: its modes and the input map B fitted here (the parent keeps its training samples).

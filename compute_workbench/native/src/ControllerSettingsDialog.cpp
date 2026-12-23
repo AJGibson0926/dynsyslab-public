@@ -23,7 +23,7 @@ struct DialogState {
 };
 HWND control(HWND parent,const wchar_t* type,const wchar_t* text,DWORD style,int id,int x,int y,int width,int height,HFONT font){const bool edge=std::wstring(type)==L"EDIT"||std::wstring(type)==L"COMBOBOX";
     HWND result=CreateWindowExW(edge?WS_EX_CLIENTEDGE:0,type,text,WS_CHILD|WS_VISIBLE|style,x,y,width,height,parent,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);dsl::theme::styleControl(result,font);return result;}
-std::string quoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
+std::string jsonQuoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
 std::string compact(const dsl::json::Value& value,const std::string& fallback){return value.isNull()?fallback:dsl::json::dump(value);}
 std::string valueOr(const dsl::json::Value& settings,const std::initializer_list<const char*>& keys,const std::string& fallback){for(const auto* key:keys)if(!settings.at(key).isNull())return compact(settings.at(key),fallback);return fallback;}
 std::string listLiteral(std::string value){const auto first=value.find_first_not_of(" \t\r\n");if(first==std::string::npos)return "[]";if(value[first]!='[')value="["+value+"]";const auto parsed=dsl::json::parse(value);

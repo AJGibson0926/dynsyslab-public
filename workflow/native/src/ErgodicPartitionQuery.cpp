@@ -14,6 +14,7 @@
 // converged) and diffusion coordinates (converged orbits only); the component sizes; the dictionary and settings used.
 // Averages that have not settled within `samples` are flagged and never labelled.
 #include <dynsyslab/core/ErgodicPartition.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/core/ErgodicQuotientEmbedding.hpp>
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
@@ -81,8 +82,8 @@ std::vector<Orbit> sampleOrbits(const std::vector<std::vector<double>>& starts, 
 json::Value evaluateErgodicPartitionQuery(const json::Value& request) {
     const auto threads = std::size_t(request.at("threads").number(1));
     if (threads < 1 || threads > 64) throw std::invalid_argument(std::string(kName) + "threads must lie in 1..64");
-    const auto transient = std::size_t(request.at("transient").number(100));
-    const auto count = std::size_t(request.at("samples").number(2000));
+    const auto transient = std::size_t(request.at("transient").number(jobDefault("ergodic-partition.transient")));
+    const auto count = std::size_t(request.at("samples").number(jobDefault("ergodic-partition.samples")));
     if (count < 2 || count > 10000000 || transient > 10000000) throw std::invalid_argument(std::string(kName) + "samples in 2..1e7, transient <= 1e7");
     std::vector<std::size_t> angles;
     if (!request.at("angle_components").isNull())
@@ -133,7 +134,7 @@ json::Value evaluateErgodicPartitionQuery(const json::Value& request) {
         config.driver = {driver.at("amplitude").number(), driver.at("frequency_hz").number(), driver.at("phase_radians").number(0)};
         if (!(config.driver.frequencyHz > 0)) throw std::invalid_argument(std::string(kName) + "driver.frequency_hz (the sampling clock) must be positive");
         c::StroboscopicSettings settings;
-        settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(128));
+        settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(jobDefault("ergodic-partition.steps_per_period")));
         settings.angles = angles;
         dimension = c::createSystem(config)->descriptor().stateDimension;
         for (const auto& s : starts) if (s.size() != dimension) throw std::invalid_argument(std::string(kName) + "each start needs the state dimension");
@@ -184,8 +185,8 @@ json::Value evaluateErgodicPartitionQuery(const json::Value& request) {
     for (std::size_t i = 0; i < averages.size(); ++i) if (components.component[i] >= 0) embedded.push_back(i);
     c::DiffusionMapSettings embedding;
     const auto& diffusion = request.at("diffusion");
-    embedding.coordinates = std::size_t(diffusion.at("coordinates").number(4));
-    embedding.neighbours = std::size_t(diffusion.at("neighbours").number(8));
+    embedding.coordinates = std::size_t(diffusion.at("coordinates").number(jobDefault("ergodic-partition.coordinates")));
+    embedding.neighbours = std::size_t(diffusion.at("neighbours").number(jobDefault("ergodic-partition.neighbours")));
     embedding.bandwidth = diffusion.at("bandwidth").number(0);
     if (embedded.size() > 4000) throw std::invalid_argument(std::string(kName) + "at most 4000 converged orbits can be embedded");
     std::optional<c::DiffusionMap> map;

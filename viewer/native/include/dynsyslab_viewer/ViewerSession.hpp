@@ -23,7 +23,9 @@ struct ViewRequest {
 class ViewerSession {
 public:
     explicit ViewerSession(BackendConfig config);
-    const Catalog& catalog() const { return catalog_; }
+    // The archive's catalog, read when something first needs it: a document (a sweep diagram, a result file) selected by its path
+    // does not, and a large archive takes minutes to list.
+    const Catalog& catalog() const;
     json::Value tree(const std::string& search = {},
                      const std::optional<std::string>& parent = std::nullopt) const;
     const CatalogItem& select(const std::string& id);
@@ -43,8 +45,9 @@ private:
     std::pair<std::string, std::string> resolveView(const CatalogItem& item, const std::string& view,
                                                     const std::string& panel) const;
     Backend backend_;
-    Catalog catalog_;
-    int selection_ = -1;
+    mutable Catalog catalog_;
+    mutable int selection_ = -1;
+    mutable bool listed_ = false;
 };
 
 // A compact inspection includes labels, sample counts/ranges, reference points,

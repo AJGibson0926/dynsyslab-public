@@ -64,6 +64,19 @@ int main() {
             require(std::abs(gradient.value(k).real() - std::sqrt(4 * q[0] * q[0] + 1) / 2) < 1e-9, "scaled gradient norm");
         }
 
+        // Conformal distortion of the oscillator's eigenfunction psi = v + 2 i x: D = 5/4 in (x, v), 1 in (2 x, v),
+        // where psi is the holomorphic v + i (2x) and its phase changes only along the level sets of |psi| (no shear).
+        for (const double scale : {1.0, 2.0}) {
+            const auto conformal = run(sourcePath, root / ("conformal" + std::to_string(int(scale))), {{"function", O{{"library", A{"mode"}}}},
+                {"domain", box}, {"operation", "conformal_distortion"}, {"scales", A{scale, 1.0}}});
+            const auto& d = conformal.frames.front();
+            require(d.outputs == 2 && !d.complexValued, "distortion and shear share per function");
+            for (std::size_t k = 0; k < d.grid.size(); ++k) {
+                require(std::abs(d.value(k, 0).real() - (scale == 1.0 ? 1.25 : 1.0)) < 1e-6, "conformal distortion");
+                if (scale == 2.0) require(std::abs(d.value(k, 1).real()) < 1e-6, "no shear");
+            }
+        }
+
         // Koopman action: the energy k x^2 + m v^2 is invariant, and x o Phi^t is the exact rotation.
         const auto energy = run(sourcePath, root / "action", {{"function", O{{"expression", "stiffness_n_m*position^2 + mass_kg*velocity^2"}}},
             {"domain", box}, {"operation", "koopman_action"}, {"time_step", 0.25}, {"steps", 3.0}, {"maximum_step", 1e-3}});

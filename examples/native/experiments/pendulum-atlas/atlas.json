@@ -1,0 +1,238 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "experiment",
+ "label": "pendulum-parameter-atlas",
+ "description": "Adaptive attractor atlas (parameter_atlas, docs/architecture/PARAMETER_ATLAS.md) of theta'' + beta theta' + 2.25 sin theta = 2.25 gamma cos t over beta in [0.05, 3.3], gamma in [0, 4], with the bifurcation curves of bifurcation-curves.json overlaid. Floating point. Render with dynsyslab_viewer_cli render --source <result.json>. The figure stage rebuilds the legend (the 16 largest classes, the rest as 'other') without recomputing the atlas.",
+ "reuse_identical_stages": true,
+ "stages": [
+  {
+   "id": "atlas",
+   "job": {
+    "kind": "analytic",
+    "query": {
+     "schema": "dynsyslab.analytic-query/v1",
+     "system": {
+      "name": "nonlinear_pendulum",
+      "parameters": {
+       "length_m": 1,
+       "mass_kg": 1,
+       "gravity_m_s2": 2.25,
+       "damping_n_m_s": 0.75
+      },
+      "driver": {
+       "amplitude": 2.400075,
+       "frequency_hz": 0.15915494309189535,
+       "phase_radians": 0
+      }
+     },
+     "angle_components": [
+      0
+     ],
+     "parameters": {
+      "p0": {
+       "name": "damping_n_m_s",
+       "label": "beta"
+      },
+      "p1": {
+       "name": "amplitude",
+       "scale": 2.25,
+       "label": "gamma"
+      }
+     },
+     "operation": "parameter_atlas",
+     "box": {
+      "p0": [
+       0.05,
+       3.3
+      ],
+      "p1": [
+       0,
+       4
+      ]
+     },
+     "base": [
+      65,
+      80
+     ],
+     "max_depth": 2,
+     "threads": 2,
+     "overlay": {
+      "curves": [
+       {
+        "label": "flip period 1",
+        "test": "flip",
+        "iterate": 1,
+        "scan": {
+         "p0": 0.75,
+         "p1": [
+          1.05,
+          1.075,
+          25
+         ],
+         "state": [
+          -1.5707963267948966,
+          0
+         ],
+         "settle": 300
+        },
+        "p0_range": [
+         0.02,
+         3.3
+        ],
+        "p1_range": [
+         0,
+         4.2
+        ],
+        "max_points": 4000,
+        "initial_step": 0.002,
+        "max_step": 0.02
+       },
+       {
+        "label": "flip period 2",
+        "test": "flip",
+        "iterate": 2,
+        "scan": {
+         "p0": 0.75,
+         "p1": [
+          1.068,
+          1.0805,
+          25
+         ],
+         "state": [
+          -1.5707963267948966,
+          0
+         ],
+         "settle": 400
+        },
+        "p0_range": [
+         0.02,
+         3.3
+        ],
+        "p1_range": [
+         0,
+         4.2
+        ],
+        "max_points": 4000,
+        "initial_step": 0.001,
+        "max_step": 0.01
+       },
+       {
+        "label": "flip period 4",
+        "test": "flip",
+        "iterate": 4,
+        "scan": {
+         "p0": 0.75,
+         "p1": [
+          1.0796,
+          1.0825,
+          30
+         ],
+         "state": [
+          -1.5707963267948966,
+          0
+         ],
+         "settle": 600
+        },
+        "p0_range": [
+         0.02,
+         3.3
+        ],
+        "p1_range": [
+         0,
+         4.2
+        ],
+        "max_points": 4000,
+        "initial_step": 0.0005,
+        "max_step": 0.005
+       },
+       {
+        "label": "pitchfork of the symmetric period-1 orbit",
+        "test": "pitchfork",
+        "map": "G",
+        "iterate": 1,
+        "scan": {
+         "p0": 0.75,
+         "p1": [
+          0.3,
+          1.05,
+          75
+         ],
+         "state": [
+          0,
+          0
+         ],
+         "settle": 200
+        },
+        "p0_range": [
+         0.02,
+         3.3
+        ],
+        "p1_range": [
+         0,
+         4.2
+        ],
+        "max_points": 4000,
+        "initial_step": 0.002,
+        "max_step": 0.02
+       },
+       {
+        "label": "flip period 2 (end-of-chaos bubble)",
+        "test": "flip",
+        "iterate": 2,
+        "scan": {
+         "p0": 1.69,
+         "p1": [
+          2.26,
+          2.45,
+          95
+         ],
+         "state": [
+          0,
+          0
+         ],
+         "settle": 600
+        },
+        "p0_range": [
+         0.02,
+         3.3
+        ],
+        "p1_range": [
+         0,
+         4.2
+        ],
+        "max_points": 4000,
+        "initial_step": 0.0005,
+        "max_step": 0.005
+       }
+      ]
+     }
+    },
+    "outputs": {
+     "labels": "labels",
+     "classes": "classes",
+     "viewer_payload": "viewer_payload"
+    }
+   }
+  },
+  {
+   "id": "figure",
+   "job": {
+    "kind": "analytic",
+    "query": {
+     "schema": "dynsyslab.analytic-query/v1",
+     "operation": "parameter_atlas",
+     "atlas": "${atlas.result}",
+     "title": "Damped driven pendulum: attractors of the period map",
+     "legend": {
+      "min_fraction": 0.002,
+      "max_classes": 16
+     }
+    },
+    "outputs": {
+     "classes": "classes",
+     "viewer_payload": "viewer_payload"
+    }
+   }
+  }
+ ]
+}

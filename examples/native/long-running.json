@@ -1,7 +1,10 @@
 {
   "schema": "dynsyslab.example-runtimes/v1",
-  "description": "Shipped examples that take longer than 5 minutes to run from an empty archive folder. The release install test validates and plans them but does not run them to completion; every other shipped example is run, and one that exceeds 5 minutes without being listed here fails the test.",
+  "description": "Shipped examples that take longer than 5 minutes to run from an empty archive folder. The release install test validates and plans them but does not run them to completion (nor atlas-figure.json, which draws the result of atlas.json); every other shipped example is run, and one that exceeds 5 minutes without being listed here fails the test.",
   "long_running": [
+    "experiments/map-cascade-families/cascades.json",
+    "experiments/pendulum-atlas/atlas-figure.json",
+    "experiments/pendulum-atlas/atlas.json",
     "experiments/rpe-coordinate-dynamics/study.json",
     "experiments/rpe-echo-jet-klqr-rediscovery/20kpa.json",
     "experiments/rpe-klqe/echo-to-state.json",
@@ -12,6 +15,8 @@
     "experiments/rpe-viscous-klqr-multisine/xi4-history-exact.json",
     "experiments/rpe-viscous-klqr-multisine/xi4-history-regressed.json",
     "pendulum-cascade-sweep.json",
+    "pendulum-massive-beta000-sweep.json",
+    "pendulum-massive-beta075-sweep.json",
     "pendulum-multistart-sweep.json"
   ]
 }

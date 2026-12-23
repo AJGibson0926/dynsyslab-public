@@ -12,6 +12,7 @@
 
 #include <windows.h>
 
+#include <functional>
 #include <memory>
 #include <map>
 #include <optional>
@@ -29,6 +30,11 @@ constexpr UINT kPlotSettingsChangedMessage = WM_APP + 47;  // the payload's K-RO
 constexpr UINT kSweepRangeSelectedMessage = WM_APP + 48;
 constexpr UINT kSweepPointSelectedMessage = WM_APP + 49;
 constexpr UINT kSweepFindCurvesMessage = WM_APP + 50;
+constexpr UINT kSweepConsolidateMessage = WM_APP + 73;
+constexpr UINT kSweepLyapunovMessage = WM_APP + 0x71;      // the user asked to compute the missing Lyapunov exponents
+constexpr UINT_PTR kPointMovieTimer = 309;                 // of the Viewer's window, while a movie plays
+constexpr UINT kPointSolvedMessage = WM_APP + 0x72;        // a picked point or movie frame has been solved
+constexpr UINT kSweepPointClosedMessage = WM_APP + 0x70;   // Select point was switched off: close the trajectory pane
 
 struct AxisPanelState {
     std::wstring title;
@@ -58,6 +64,10 @@ public:
     // The shown sweep plot, loaded with the current payload, or null outside a sweep view: its job
     // board is drawn by the toolbar band (PlotDragToolbar), which repaints itself after a toggle.
     SweepPlot* shownSweepPlot();
+    // The section plane of a sweep point's torus (Figure::TrajectoryTorus::sections) is turned by dragging it; `observer` gets
+    // the plane's drive angle (radians) at every step, and the drag is reported while the button is down.
+    void setTorusSectionObserver(std::function<void(double)> observer) { torusSectionObserver_ = std::move(observer); }
+    [[nodiscard]] bool torusSectionDragging() const { return dragMode_ == DragMode::torusSection; }
     void toggleSweepBoard();
     std::optional<SweepRangeSelection> takeSweepSelection() { return std::exchange(sweepSelection_, {}); }
     std::optional<SweepPointSelection> takePointSelection() { return std::exchange(sweepPointSelection_, {}); }
@@ -74,6 +84,7 @@ public:
     PlotCanvasState captureState() const;
     std::optional<PhaseSpaceDomain> phaseSpaceDomain() const;
     void restoreState(PlotCanvasState state);
+    void resetCameras();   // of the 3-D plots, to their first view
     void setMessage(std::wstring title, std::wstring detail = {});
     void nextPage();
     void previousPage();
@@ -193,7 +204,9 @@ private:
         std::size_t figureIndex{};
         CurveProbe probe{};
     };
-    enum class DragMode { none, reorder, resize, probe, pan, orbit3d, pan3d, zoom3d, box };
+    enum class DragMode { none, reorder, resize, probe, pan, orbit3d, pan3d, zoom3d, box, torusSection };
+    std::function<void(double)> torusSectionObserver_;
+    void turnTorusSection(POINT point);
     std::vector<PanelHitRegion> hitRegions_;
     std::optional<std::size_t> hoveredPanel_;
     std::optional<CanvasProbe> hoverProbe_;

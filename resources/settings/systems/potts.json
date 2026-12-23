@@ -1,0 +1,13 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "potts",
+  "default_preset": "q3_reference",
+  "parameters": {"coupling": 1, "field": 0, "size": 32, "states": 3, "temperature": 1},
+  "presets": [
+    {
+      "key": "q3_reference",
+      "description": "Three-state square-lattice reference",
+      "parameters": {"coupling": 1, "field": 0, "size": 32, "states": 3, "temperature": 1}
+    }
+  ]
+}

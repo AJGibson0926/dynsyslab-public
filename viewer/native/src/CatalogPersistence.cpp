@@ -1,6 +1,7 @@
 #include "dynsyslab_viewer/Model.hpp"
 
 #include <dynsyslab/core/Json.hpp>
+#include <dynsyslab/core/Text.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -30,7 +31,7 @@ std::string propertyString(const Value& value) {
     if (value.isNull()) return {};
     constexpr double sentinel = -9.87654321e307;
     const double number = value.number(sentinel);
-    if (number != sentinel) return std::to_string(number);
+    if (number != sentinel) return dynsyslab::core::shortestNumber(number);
     return value.boolean(false) ? "yes" : "no";
 }
 

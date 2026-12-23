@@ -1,0 +1,13 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "ising",
+  "default_preset": "critical",
+  "parameters": {"coupling": 1, "field": 0, "size": 32, "temperature": 2.269},
+  "presets": [
+    {
+      "key": "critical",
+      "description": "Square lattice near the critical temperature",
+      "parameters": {"coupling": 1, "field": 0, "size": 32, "temperature": 2.269}
+    }
+  ]
+}

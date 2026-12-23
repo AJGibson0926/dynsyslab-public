@@ -61,7 +61,7 @@ class ArchitectureQualityTests(unittest.TestCase):
         self.assertGreater(result["native"]["files"], 20)
         self.assertEqual(result["documentation"]["broken_links"], [])
         self.assertEqual(result["python"]["package_cycles"], [])
-        self.assertGreaterEqual(result["python"]["public_docstring_coverage"], 0.70)
+        self.assertGreaterEqual(result["python"]["public_docstring_coverage"], 0.95)
         self.assertIn("compute_workbench",
                       result["python"]["package_public_docstrings"])
         self.assertIn("# DynSysLab architecture audit", render_markdown(result))
@@ -155,6 +155,9 @@ class ArchitectureQualityTests(unittest.TestCase):
             # Ulam transfer spectrum and ergodic diffusion-map units; their public headers are Eigen-free.
             "native/src/IntervalTransfer.cpp",
             "native/src/ErgodicQuotientEmbedding.cpp",
+            # Transfer-operator spectra and cycle expansions; their public headers are Eigen-free.
+            "native/src/TransferGalerkin.cpp", "native/src/TransferUlam.cpp", "native/src/TransferSpectrum.cpp",
+            "native/src/CycleExpansion.cpp",
         }
         allowed.update(
             path.relative_to(PROJECT_ROOT).as_posix()
@@ -172,8 +175,9 @@ class ArchitectureQualityTests(unittest.TestCase):
         self.assertNotRegex(cmake,
             r"target_link_libraries\([^)]*PUBLIC[^)]*Eigen3::Eigen")
         self.assertEqual(set(re.findall(r"dynsyslab_eigen_module\((\w+)\)", cmake)), {
-            "dynsyslab_numerics", "dynsyslab_observation", "dynsyslab_history_koopman",
-            "dynsyslab_control_certificates"})
+            "dynsyslab_numerics_core", "dynsyslab_linear_systems", "dynsyslab_cascade", "dynsyslab_gallery",
+            "dynsyslab_transfer", "dynsyslab_connection", "dynsyslab_ndim", "dynsyslab_criticality",
+            "dynsyslab_control_certificates", "dynsyslab_observation", "dynsyslab_history_koopman"})
         self.assertIn("set(DYNSYSLAB_EIGEN_COMPILE_JOBS 3 CACHE STRING", cmake)
 
     def test_native_sources_use_narrow_numerical_interfaces(self):

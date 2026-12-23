@@ -1,0 +1,86 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "rpe",
+  "parameters": {
+    "ambient_pressure_pa": 100000,
+    "equilibrium_radius_m": 1e-05,
+    "kappa": "4/3",
+    "mu_pa_s": 0.001,
+    "pressure_input_sign": -1,
+    "rho_kg_m3": 998,
+    "sigma_n_m": 0.0725,
+    "vapor_pressure_pa": 2330
+  },
+  "initial_state": [1, 0],
+  "presets": [
+    {
+      "key": "air_water_0c",
+      "description": "Air in water at 0 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "air_water_20c",
+      "description": "Air in water at 20 C",
+      "parameters": {
+        "ambient_pressure_pa": 100000,
+        "equilibrium_radius_m": 1e-05,
+        "kappa": 1.3333333333333333,
+        "mu_pa_s": 0.001,
+        "pressure_input_sign": -1,
+        "rho_kg_m3": 998,
+        "sigma_n_m": 0.0725,
+        "vapor_pressure_pa": 2330
+      },
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "air_water_37c",
+      "description": "Air in water at 37 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "air_saline_37c",
+      "description": "Air in saline at 37 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "air_blood_37c",
+      "description": "Air in blood at 37 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "air_glycerol_20c",
+      "description": "Air in glycerol at 20 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "air_glycerol_water_50pct_20c",
+      "description": "Air in 50% glycerol-water at 20 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "air_silicone_oil_100cst_25c",
+      "description": "Air in 100 cSt silicone oil at 25 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "co2_water_20c",
+      "description": "CO2 in water at 20 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    },
+    {
+      "key": "co2_honey_25c",
+      "description": "CO2 in honey at 25 C",
+      "parameters": {"ambient_pressure_pa": 100000, "equilibrium_radius_m": 1e-05, "pressure_input_sign": -1},
+      "initial_state": [1, 0]
+    }
+  ]
+}

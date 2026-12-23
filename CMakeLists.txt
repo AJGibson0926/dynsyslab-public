@@ -1,8 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
-project(DynSysLab VERSION 0.14.0 LANGUAGES CXX)
+project(DynSysLab VERSION 0.15.0 LANGUAGES CXX)
 
 include(CTest)
 include(cmake/DynSysLabExtensions.cmake)
+include(cmake/DevUi.cmake)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
@@ -12,6 +13,7 @@ endif()
 
 option(DYNSYSLAB_BUILD_TESTS "Build native release gates" ON)
 option(DYNSYSLAB_BUILD_PYTHON "Build optional Python bindings" OFF)
+option(DYNSYSLAB_DEV_UI "Compile the interface for fast edits (cmake/DevUi.cmake); cannot be installed" OFF)
 option(DYNSYSLAB_BUILD_VIEWER "Build DynSysLab Viewer" ON)
 option(DYNSYSLAB_BUILD_COMPUTE "Build DynSysLab Solver and Post-processor" ON)
 
@@ -26,6 +28,7 @@ set(DYNSYSLAB_VIEWER_BUILD_TESTS ${DYNSYSLAB_BUILD_TESTS} CACHE BOOL "" FORCE)
 
 add_subdirectory(native)
 add_subdirectory(workflow/native)
+dynsyslab_dev_ui_begin()
 add_subdirectory(native_ui)
 if(DYNSYSLAB_BUILD_COMPUTE)
   add_subdirectory(compute_workbench/native)
@@ -33,6 +36,7 @@ endif()
 if(DYNSYSLAB_BUILD_VIEWER)
   add_subdirectory(viewer/native)
 endif()
+dynsyslab_dev_ui_end()
 
 if(DYNSYSLAB_BUILD_TESTS)
   # Discover test executables after all subdirectories are registered. A hand-maintained
@@ -107,6 +111,7 @@ install(FILES README.md ARCHITECTURE.md SOLVER.md PERFORMANCE.md CHANGELOG.md
 install(FILES install.ps1 DESTINATION .)
 install(DIRECTORY resources/koopman-analysis/ DESTINATION resources/koopman-analysis)
 install(DIRECTORY resources/latent-lift/ DESTINATION resources/latent-lift)
+install(DIRECTORY resources/settings/ DESTINATION resources/settings)
 install(DIRECTORY resources/system-library/ DESTINATION resources/system-library)
 install(DIRECTORY examples/native/ DESTINATION resources/examples
   ${_dsl_private_examples}

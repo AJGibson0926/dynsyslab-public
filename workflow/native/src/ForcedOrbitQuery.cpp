@@ -10,12 +10,18 @@
 //  "orbit_guess":[[x, y], ...]      p guessed cycle points, and/or
 //  "seed_grid":{"x":[lo, hi, n], "y":[lo, hi, n]}   a grid of seed states (planar systems),
 //  "continuation":{"from_amplitude":A0, "max_step":dA}   the seeds are at A0; each orbit found there is continued to A,
-//  "validated":{"omega":1, "amplitude_interval":[lo, hi], "steps_per_period":64, "taylor_order":18}}   pendulum only
+//  "validated":{"omega":1, "amplitude_interval":[lo, hi], "damping":[lo, hi] or {"lo":..,"hi":..} or a number (N m s, as
+//               damping_n_m_s; default the system's), "splits":0, "segments":1 (shooting segments per period),
+//               "sensitivity":true, "steps_per_period":64, "taylor_order":18}}
+//               pendulum only; one run proves the saddle over the whole (damping, amplitude) box, bisecting a failed cell up to
+//               `splits` times, and encloses the damping derivatives of the multipliers and of r = ln|a_u| / |ln|a_s||
 // Returns dynsyslab.forced-orbits/v1: per distinct cycle of minimal period p its points, multipliers, determinant, type,
 // unstable dimension, real eigenvectors of D P^p at points[0], the GORY crisis exponent 1/2 + ln|a_u| / |ln|a_s|| of a planar
 // saddle (Grebogi, Ott, Romeiras & Yorke 1987, Phys. Rev. A 36:5365), and the continuation and certificate when asked.
-// Numerical evidence except the certificate, whose rigour is that of numerics/Interval.hpp.
+// Numerical evidence except the certificate (Krawczyk 1969, Computing 4:187; Moore 1977, SIAM J. Numer. Anal. 14:611; Lohner
+// 1987, Computer Arithmetic, Teubner), whose rigour is that of numerics/Interval.hpp.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 #include "PeriodicCurveQuery.hpp"
 
 #include <dynsyslab/core/CertifiedSaddle.hpp>
@@ -40,6 +46,28 @@ json::Value numbers(const std::vector<double>& v) {
     return a;
 }
 json::Value interval(Interval x) { return json::Value::Array{x.lo, x.hi}; }
+json::Value intervalPair(const numerics::IVec2& x) { return json::Value::Array{interval(x[0]), interval(x[1])}; }
+// A parameter interval as [lo, hi], {"lo": .., "hi": ..} or a number; `fallback` when absent.
+std::pair<double, double> parameterRange(const json::Value& v, double fallback) {
+    if (std::holds_alternative<json::Value::Array>(v.storage())) return {v.array().at(0).number(), v.array().at(1).number()};
+    if (std::holds_alternative<json::Value::Object>(v.storage())) return {v.at("lo").number(), v.at("hi").number()};
+    const double x = v.number(fallback);
+    return {x, x};
+}
+json::Value sign(Interval x) { return x.lo > 0 ? "positive" : x.hi < 0 ? "negative" : "undetermined"; }
+json::Value sensitivity(const c::SaddleSensitivity& s) {
+    json::Value::Object out{{"proved", s.proved}};
+    if (!s.proved) return out;
+    out["orbit_shift"] = intervalPair(s.orbitShift);
+    out["trace"] = interval(s.trace);
+    out["unstable_multiplier"] = interval(s.unstable);
+    out["stable_multiplier"] = interval(s.stable);
+    out["log_unstable"] = interval(s.logUnstable);
+    out["ratio"] = interval(s.ratio);
+    out["ratio_derivative"] = interval(s.ratioDerivative);
+    out["ratio_derivative_sign"] = sign(s.ratioDerivative);
+    return out;
+}
 std::vector<double> vectorOf(const json::Value& v) {
     std::vector<double> out;
     for (const auto& x : v.array()) out.push_back(x.number());
@@ -93,7 +121,11 @@ json::Value certificate(const json::Value& spec, const c::SystemConfiguration& c
     if (o.points.front().size() != 2) throw std::invalid_argument("forced_orbit: validated needs a planar orbit");
     const double L = config.parameters.at("length_m"), m = config.parameters.at("mass_kg"), inertia = m * L * L;
     c::DrivenSineOscillator osc;
-    osc.beta = config.parameters.at("damping_n_m_s") / inertia;
+    const auto [dampingLo, dampingHi] = parameterRange(spec.at("damping"), config.parameters.at("damping_n_m_s"));
+    if (!(dampingLo <= dampingHi) || !(dampingLo >= 0)) throw std::invalid_argument("forced_orbit: validated damping must be [lo, hi], 0 <= lo <= hi");
+    // A thin damping keeps the exact quotient; an interval is divided with outward rounding.
+    osc.beta = dampingLo == dampingHi ? Interval(dampingLo / inertia)
+                                      : Interval(numerics::roundDown(dampingLo / inertia), numerics::roundUp(dampingHi / inertia));
     osc.a = config.parameters.at("gravity_m_s2") / L;
     osc.kappa = 1 / inertia;
     if (const auto b = config.parameters.find("bias_torque_n_m"); b != config.parameters.end()) osc.bias = b->second / inertia;
@@ -101,16 +133,26 @@ json::Value certificate(const json::Value& spec, const c::SystemConfiguration& c
     if (std::abs(osc.omega / (2 * 3.141592653589793) - drive.frequencyHz) > 1e-12 * osc.omega)
         throw std::invalid_argument("forced_orbit: validated omega must equal 2 pi times the driver frequency");
     osc.phase = drive.phaseRadians;
-    osc.stepsPerPeriod = std::size_t(spec.at("steps_per_period").number(64));
-    osc.order = std::size_t(spec.at("taylor_order").number(18));
+    osc.stepsPerPeriod = std::size_t(spec.at("steps_per_period").number(jobDefault("forced-orbit.steps_per_period")));
+    osc.order = std::size_t(spec.at("taylor_order").number(jobDefault("forced-orbit.taylor_order")));
     const auto& range = spec.at("amplitude_interval");
     osc.amplitude = std::holds_alternative<json::Value::Array>(range.storage())
                         ? Interval(range.array().at(0).number(), range.array().at(1).number())
                         : Interval(drive.amplitude);
     std::vector<std::array<double, 2>> seed;
     for (const auto& q : o.points) seed.push_back({q[0], q[1]});
-    const auto cert = c::certifySaddle(osc, seed, windings(system, drive, settings, o));
+    c::SaddleBoxOptions options;
+    options.splits = int(spec.at("splits").number(0));
+    if (options.splits < 0 || options.splits > 12) throw std::invalid_argument("forced_orbit: validated splits must be 0..12");
+    options.sensitivity = spec.at("sensitivity").boolean(true);
+    const double segments = spec.at("segments").number(1);
+    if (!(segments >= 1 && segments <= 64) || segments != std::floor(segments))
+        throw std::invalid_argument("forced_orbit: validated segments must be 1..64");
+    options.segments = std::size_t(segments);
+    const auto cert = c::certifySaddleOverBox(osc, seed, windings(system, drive, settings, o), options);
     json::Value::Object out{{"amplitude_interval", interval(osc.amplitude)},
+                            {"damping_interval", json::Value::Array{dampingLo, dampingHi}},
+                            {"beta_interval", interval(osc.beta)},
                             {"orbit_proved", cert.orbitProved},
                             {"saddle_proved", cert.saddleProved},
                             {"box_radius", cert.radius}};
@@ -119,6 +161,22 @@ json::Value certificate(const json::Value& spec, const c::SystemConfiguration& c
         out["unstable_multiplier"] = interval(cert.unstable);
         out["stable_multiplier"] = interval(cert.stable);
         out["crisis_exponent"] = interval(cert.crisisExponent);
+        if (options.sensitivity) out["beta_derivatives"] = sensitivity(cert.sensitivity);
+    }
+    if (cert.cells.size() > 1) {
+        json::Value::Array cells;
+        for (const auto& k : cert.cells) {
+            json::Value::Object row{{"beta_interval", interval(k.beta)}, {"amplitude_interval", interval(k.amplitude)},
+                                    {"orbit_proved", k.orbitProved}, {"saddle_proved", k.saddleProved}, {"box_radius", k.radius}};
+            if (k.saddleProved) {
+                row["unstable_multiplier"] = interval(k.unstable);
+                row["stable_multiplier"] = interval(k.stable);
+                row["crisis_exponent"] = interval(k.crisisExponent);
+                if (options.sensitivity) row["beta_derivatives"] = sensitivity(k.sensitivity);
+            }
+            cells.push_back(row);
+        }
+        out["cells"] = cells;
     }
     return out;
 }
@@ -139,13 +197,13 @@ json::Value evaluateForcedOrbitQuery(const json::Value& request) {
     const std::size_t n = system->descriptor().stateDimension;
 
     c::StroboscopicSettings settings;
-    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
+    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(jobDefault("forced-orbit.steps_per_period_2")));
     for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
     const auto period = std::size_t(request.at("period").number(1));
     if (period < 1 || period * n > 4096) throw std::invalid_argument("forced_orbit: period out of range");
     c::OrbitSearchOptions options;
-    options.tolerance = request.at("tolerance").number(1e-11);
-    options.distinctRadius = request.at("distinct_radius").number(1e-6);
+    options.tolerance = request.at("tolerance").number(jobDefault("forced-orbit.tolerance"));
+    options.distinctRadius = request.at("distinct_radius").number(jobDefault("forced-orbit.distinct_radius"));
 
     std::vector<std::vector<double>> seeds;
     for (const auto& x : request.at("seeds").array()) seeds.push_back(vectorOf(x));
@@ -179,7 +237,7 @@ json::Value evaluateForcedOrbitQuery(const json::Value& request) {
         json::Value::Object row;
         if (continuing) {
             const auto r = c::continueForcedOrbit(*system, drive, settings, orbit, seedDriver.amplitude, drive.amplitude,
-                                                  cont.at("max_step").number(1e-3), options.tolerance);
+                                                  cont.at("max_step").number(jobDefault("forced-orbit.max_step")), options.tolerance);
             row["continuation"] = json::Value::Object{{"reached", r.reached}, {"steps", double(r.steps)},
                                                       {"complete", r.complete}, {"stop_reason", r.stopReason}};
             orbit = r.orbit;
@@ -230,7 +288,7 @@ json::Value evaluatePeriodicCurvesRange(const json::Value& request, const core::
     const double first = request.at("first").number(missing), last = request.at("last").number(missing);
     const double seedAt = request.at("seed_at").number(first);
     const double scale = request.at("amplitude_scale").number(1), wrap = request.at("wrap_period").number(0);
-    const double count = request.at("points").number(201), periodValue = request.at("period").number(1);
+    const double count = request.at("points").number(jobDefault("forced-orbit.points")), periodValue = request.at("period").number(1);
     const double componentValue = request.at("value_component").number(0);
     const auto& seeds = request.at("seeds").array();
     const auto& angles = request.at("angle_components").array();

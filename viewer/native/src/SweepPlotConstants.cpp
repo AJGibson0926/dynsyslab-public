@@ -1,6 +1,7 @@
 // The constants of a period-doubling cascade drawn over its bifurcation diagram: flips, band merges and the accumulation point
 // as lines, and below them the intervals whose ratios tend to delta and to the merge ratio rho; the forks whose ratio tends to
 // alpha. Only what has room is labelled, so the finer levels appear as one zooms in.
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "CascadeConstants.hpp"
 #include "SweepBoard.hpp"
 #include "SweepPlot.hpp"
@@ -8,19 +9,26 @@
 #include "dynsyslab_viewer/SweepLabels.hpp"
 
 #include <algorithm>
+#include <cwchar>
+#include <utility>
 
 namespace dsl {
 namespace {
-const Gdiplus::Color kFlip(230, 20, 92, 168), kMerge(230, 186, 84, 10), kLimit(240, 130, 20, 120), kFork(240, 16, 120, 90);
+const Gdiplus::Color kFlip(230, 20, 92, 168), kMerge(230, 186, 84, 10), kLimit(240, 130, 20, 120), kFork(240, 16, 120, 90),
+    kThreshold(230, 176, 24, 24), kBand(200, 96, 96, 104), kLocated(230, 90, 40, 150);
 Gdiplus::Color colourOf(CascadeMark::Kind kind) {
     return kind == CascadeMark::Kind::flip ? kFlip : kind == CascadeMark::Kind::merge ? kMerge : kLimit;
 }
 }  // namespace
 
+bool SweepPlot::hasConstants() const {
+    return figure_ && (figure_->sweep().sweepCascade || !figure_->sweep().sweepMarks.empty());
+}
+
 void SweepPlot::drawConstants(Gdiplus::Graphics& g) const {
-    if (!showConstants_ || !figure_ || !figure_->sweepCascade || !(view_.x1 > view_.x0)) return;
+    if (!showConstants_ || !hasConstants() || !(view_.x1 > view_.x0)) return;
     const std::wstring symbol = sweepboard::utf16(sweepMathSymbol(xLabel_));
-    const auto constants = cascadeConstants(*figure_->sweepCascade, symbol);
+    const auto constants = cascadeConstants(figure_->sweep().sweepCascade.value_or(SweepFigure::SweepCascade{}), symbol);
     const float s = scale_, size = 12.5f * s;
     const auto px = [&](double parameter) { return plot_.X + float((shownX(parameter) - view_.x0) / (view_.x1 - view_.x0)) * plot_.Width; };
     const auto py = [&](double value) { return plot_.Y + float((view_.y1 - value) / (view_.y1 - view_.y0)) * plot_.Height; };
@@ -49,10 +57,26 @@ void SweepPlot::drawConstants(Gdiplus::Graphics& g) const {
         if (mark.kind == CascadeMark::Kind::merge) line.SetDashStyle(Gdiplus::DashStyleDash);
         g.DrawLine(&line, x, plot_.Y, x, bottom);
     }
+    // Theory's marks, named along the top: dotted for the averaged bands, a full line for a threshold or a located value.
+    float free = -1e9f;
+    for (const auto& mark : figure_->sweep().sweepMarks) {
+        const float x = px(mark.parameter);
+        if (!(x >= plot_.X && x <= plot_.GetRight())) continue;
+        const auto& colour = mark.located ? kLocated : mark.band ? kBand : kThreshold;
+        Gdiplus::Pen line(colour, (mark.band ? 1.1f : 1.6f) * s);
+        if (mark.band) line.SetDashStyle(Gdiplus::DashStyleDot);
+        g.DrawLine(&line, x, plot_.Y, x, bottom);
+        const auto name = mark.band ? sweepboard::utf16(mark.label) : symbol + L"_{" + sweepboard::utf16(mark.label) + L"}";
+        const float half = measureMathTextPixels(g, name, size).Width / 2 + 4 * s;
+        const float at = std::clamp(x, plot_.X + half, std::max(plot_.X + half, plot_.GetRight() - half));
+        if (at - half < free) continue;
+        free = at + half;
+        label(name, at, plot_.Y + 12 * s, colour, 1e6f);
+    }
     // Names: the accumulation point first, then from the coarsest mark inwards while there is room.
     std::vector<const CascadeMark*> order;
     for (const auto& mark : constants.marks) order.push_back(&mark);
-    const double centre = figure_->sweepCascade->accumulation.value_or(0.0);
+    const double centre = figure_->sweep().sweepCascade ? figure_->sweep().sweepCascade->accumulation.value_or(0.0) : 0.0;
     std::sort(order.begin(), order.end(), [&](const auto* a, const auto* b) {
         const bool la = a->kind == CascadeMark::Kind::accumulation, lb = b->kind == CascadeMark::Kind::accumulation;
         return la != lb ? la : std::abs(a->parameter - centre) > std::abs(b->parameter - centre);
@@ -97,22 +121,35 @@ void SweepPlot::drawConstants(Gdiplus::Graphics& g) const {
             if (!ratio.empty() && std::abs(a - b) > 20 * s)
                 label(ratio, x - measureMathTextPixels(g, ratio, size).Width / 2 - 8 * s, (a + b) / 2, kFork, 1e6f);
         }
-    // The sequences and their limits, top left, before the cascade starts.
-    if (!constants.summary.empty() && plot_.Width > 420 * s && plot_.Height > 240 * s) {
-        float width = 0;
-        for (const auto& line : constants.summary) width = std::max(width, measureMathTextPixels(g, line, size).Width);
-        const float height = 20 * s * float(constants.summary.size()) + 8 * s;
-        const Gdiplus::RectF box(plot_.X + 8 * s, plot_.Y + 8 * s, width + 16 * s, height);
-        g.FillRectangle(&paper, box);
-        Gdiplus::Pen edge(Gdiplus::Color(70, 60, 70, 85), s);
-        g.DrawRectangle(&edge, box);
-        float y = box.Y + 4 * s;
-        for (const auto& line : constants.summary) {
-            drawMathTextPixels(g, line, {box.X + 8 * s, y, width + 2 * s, 20 * s}, size, RGB(34, 42, 54), Gdiplus::StringAlignmentNear);
-            y += 20 * s;
-        }
-    }
     g.Restore(saved);
+}
+
+// The measured sequences and their limits (delta_k, delta_k(m), rho_k, alpha_k), drawn in the bar above the plot rather than over the
+// data: in columns of two lines when the room to the right allows it. Returns the bottom of what was drawn (y when nothing was).
+float SweepPlot::drawConstantsSummary(Gdiplus::Graphics& g, float x, float y, float right) const {
+    if (!showConstants_ || !hasConstants()) return y;
+    const auto symbol = sweepboard::utf16(sweepMathSymbol(xLabel_));
+    auto constants = cascadeConstants(figure_->sweep().sweepCascade.value_or(SweepFigure::SweepCascade{}), symbol);
+    bool bands = false;
+    for (const auto& mark : figure_->sweep().sweepMarks) {
+        if (mark.band && std::exchange(bands, true)) continue;   // one line explains them all
+        wchar_t value[32];
+        std::swprintf(value, 32, L"%.5g", mark.parameter);
+        constants.summary.push_back(mark.band ? L"j_{0,k}\\text{: " + sweepboard::utf16(mark.meaning) + L"}"
+            : symbol + L"_{" + sweepboard::utf16(mark.label) + L"} = " + value + L"\\text{: " + sweepboard::utf16(mark.meaning) + L"}");
+    }
+    if (constants.summary.empty()) return y;
+    const float s = scale_, size = 12.5f * s, line = 17 * s;
+    float width = 0;
+    for (const auto& text : constants.summary) width = std::max(width, measureMathTextPixels(g, text, size).Width);
+    const std::size_t count = constants.summary.size();
+    const std::size_t fit = static_cast<std::size_t>(std::max(1.0f, std::floor((right - x) / (width + 18 * s))));
+    const std::size_t columns = std::min<std::size_t>(fit, (count + 1) / 2), rows = (count + columns - 1) / columns;
+    for (std::size_t i = 0; i < count; ++i) {
+        const float cx = x + float(i / rows) * (width + 18 * s), cy = y + float(i % rows) * line;
+        drawMathTextPixels(g, constants.summary[i], {cx, cy, width + 2 * s, line}, size, RGB(34, 42, 54), Gdiplus::StringAlignmentNear);
+    }
+    return y + float(rows) * line;
 }
 
 }  // namespace dsl

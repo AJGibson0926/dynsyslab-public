@@ -47,7 +47,12 @@ std::optional<double> sweepGroupCounter(const std::filesystem::path& statusFile,
 class SweepRefresh {
 public:
     bool observe(const std::string& source, double counter);
+    // Whether a live redraw may start: `seconds` is the wall clock and `processor` the processor time this program has used, both in
+    // seconds. Redraws (reading, colouring and rasters, on whichever threads) may keep `share` of one core busy on average, and
+    // none waits longer than `longest`. A true answer starts the next measurement.
+    bool due(double seconds, double processor, double share, double longest);
 private:
+    double begun_ = -1.0, used_{};
     std::string source_;
     double counter_ = -1.0;
 };

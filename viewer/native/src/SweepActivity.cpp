@@ -1,5 +1,6 @@
 // Running chunk jobs and sweep progress from status files (SweepActivity.hpp).
 #include "SweepActivity.hpp"
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "Sweep3D.hpp"
 #include "DocumentPayload.hpp"
 
@@ -24,7 +25,7 @@ namespace fs = std::filesystem;
 
 constexpr double kStaleSeconds = 120.0;   // the queue's own rule for a remote worker's heartbeat
 
-void accumulateEta(Figure::SweepEta& eta, const Figure::SweepRun& run) {
+void accumulateEta(SweepFigure::SweepEta& eta, const SweepFigure::SweepRun& run) {
     if (!run.workers) return;
     ++eta.active;
     if (!std::isfinite(run.eta) || run.eta < 0) return;
@@ -230,7 +231,7 @@ void addStatus(Figure& figure, const json::Value& status, const std::string& loc
         if (chunk.size() != 2) continue;
         const auto a = static_cast<std::size_t>(chunk[0].number()), b = static_cast<std::size_t>(chunk[1].number());
         const std::size_t i0 = a % n, i1 = b % n;
-        Figure::SweepJob job;
+        SweepFigure::SweepJob job;
         job.sweepId = sweepId;
         if (b < a || b - a + 1 >= n || i1 < i0) { job.x0 = *min - half; job.x1 = *max + half; }
         else {
@@ -261,9 +262,9 @@ void addStatus(Figure& figure, const json::Value& status, const std::string& loc
             }
         }
         failed += job.failed ? 1 : 0;
-        figure.sweepJobs.push_back(job);
+        figure.sweep().sweepJobs.push_back(job);
     }
-    Figure::SweepRun run;
+    SweepFigure::SweepRun run;
     run.label = label;
     run.sweepId = sweepId;
     run.fraction = total > 0 ? published / total : 0.0;
@@ -284,17 +285,17 @@ void addStatus(Figure& figure, const json::Value& status, const std::string& loc
     }
     else if (state == "stalled") run.status = "stalled";
     else if (state == "queued") run.status = "queued";
-    figure.sweepRuns.push_back(run);
+    figure.sweep().sweepRuns.push_back(run);
 }
 
 }  // namespace
 
 void addSweepActivitySnapshot(Figure& figure, const json::Value& status, const fs::path& root) {
-    if (!root.empty()) figure.sweepQueueDatabase = (root / L"job_manager" / L"state.sqlite").u8string();
+    if (!root.empty()) figure.sweep().sweepQueueDatabase = (root / L"job_manager" / L"state.sqlite").u8string();
     try {
         addStatus(figure, status, dynsyslab::core::currentHost(), nullptr, nullptr);
-        for (const auto& run : figure.sweepRuns) accumulateEta(figure.sweepPageEta, run);
-        figure.sweepSystemEta = figure.sweepPageEta;
+        for (const auto& run : figure.sweep().sweepRuns) accumulateEta(figure.sweep().sweepPageEta, run);
+        figure.sweep().sweepSystemEta = figure.sweep().sweepPageEta;
     } catch (const std::exception&) {}
 }
 
@@ -302,15 +303,15 @@ void addSweepActivity(Figure& figure, const json::Value& status, const fs::path&
                       const std::string& localHost, const SweepSheetCatalog* sheet, bool allSheets,
                       SweepSchedulerSnapshot* scheduler) {
     try {
-        figure.sweepPageEta = {};
-        figure.sweepSystemEta = {};
+        figure.sweep().sweepPageEta = {};
+        figure.sweep().sweepSystemEta = {};
         const auto host = localHost.empty() ? dynsyslab::core::currentHost() : localHost;
         std::optional<RemoteWorkers> live;
         std::map<std::string, dynsyslab::core::JobArrayCounts> counts;
         std::optional<dynsyslab::core::CampaignRegistry> registry;
         const auto database = root / L"job_manager" / L"state.sqlite";
         if (!root.empty() && fs::is_regular_file(database)) {
-            figure.sweepQueueDatabase = database.u8string();
+            figure.sweep().sweepQueueDatabase = database.u8string();
             try { live = readRemoteWorkers(database); } catch (const std::exception&) {}
             try { registry.emplace(database); } catch (const std::exception&) {}
             try {
@@ -357,8 +358,8 @@ void addSweepActivity(Figure& figure, const json::Value& status, const fs::path&
         if (root.empty()) {
             observe(status);
             add(figure, status);
-            for (const auto& run : figure.sweepRuns) accumulateEta(figure.sweepPageEta, run);
-            figure.sweepSystemEta = figure.sweepPageEta;
+            for (const auto& run : figure.sweep().sweepRuns) accumulateEta(figure.sweep().sweepPageEta, run);
+            figure.sweep().sweepSystemEta = figure.sweep().sweepPageEta;
             return;
         }
         const auto anchorId = status.at("sweep_id").string();
@@ -374,18 +375,18 @@ void addSweepActivity(Figure& figure, const json::Value& status, const fs::path&
             const bool onBoard = onPage || (allSheets && sameAxis && !anchorSystem.empty()
                 && sweepSystemIdentifier(document, path, &systems) == anchorSystem);
             if (onBoard) {
-                const auto previous = figure.sweepRuns.size();
+                const auto previous = figure.sweep().sweepRuns.size();
                 add(figure, document);
-                if (figure.sweepRuns.size() == previous) return;
-                const auto& run = figure.sweepRuns.back();
-                if (onPage) accumulateEta(figure.sweepPageEta, run);
-                accumulateEta(figure.sweepSystemEta, run);
+                if (figure.sweep().sweepRuns.size() == previous) return;
+                const auto& run = figure.sweep().sweepRuns.back();
+                if (onPage) accumulateEta(figure.sweep().sweepPageEta, run);
+                accumulateEta(figure.sweep().sweepSystemEta, run);
             } else if (!anchorSystem.empty() && (document.at("state").string() == "running"
                 || !document.at("workers").array().empty() || (live && live->count(id)))
                 && sweepSystemIdentifier(document, path, &systems) == anchorSystem) {
                 Figure activity;
                 add(activity, document);
-                for (const auto& run : activity.sweepRuns) accumulateEta(figure.sweepSystemEta, run);
+                for (const auto& run : activity.sweep().sweepRuns) accumulateEta(figure.sweep().sweepSystemEta, run);
             }
         };
         const auto key = axisKey(status);
@@ -401,8 +402,8 @@ void addSweepActivity(Figure& figure, const json::Value& status, const fs::path&
                 if (other.at("sweep_id").string() != anchorId) read(other, file, axisKey(other) == key);
             } catch (const std::exception&) {}
         }
-        std::stable_partition(figure.sweepRuns.begin(), figure.sweepRuns.end(),
-            [](const Figure::SweepRun& run) { return run.workers > 0; });
+        std::stable_partition(figure.sweep().sweepRuns.begin(), figure.sweep().sweepRuns.end(),
+            [](const SweepFigure::SweepRun& run) { return run.workers > 0; });
     } catch (const std::exception&) {}
 }
 

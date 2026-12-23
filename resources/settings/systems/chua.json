@@ -1,0 +1,24 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "chua",
+  "parameters": {"alpha": 15.6, "beta": 28, "m0": -1.143, "m1": -0.714},
+  "initial_state": [0.1, 0, 0],
+  "presets": [
+    {
+      "key": "canonical_double_scroll",
+      "description": "Canonical double scroll",
+      "parameters": {"alpha": 15.6, "beta": 28, "m0": -1.143, "m1": -0.714},
+      "initial_state": [0.7, 0, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Canonical dimensionless Chua double-scroll benchmark."
+    },
+    {
+      "key": "double_scroll_seed_left",
+      "description": "Left-lobe seed",
+      "parameters": {"alpha": 15.6, "beta": 28, "m0": -1.143, "m1": -0.714},
+      "initial_state": [-0.7, 0, 0],
+      "driver": {"amplitude": 0, "frequency_hz": 1, "phase_radians": 0},
+      "reference": "Initial-condition companion to the canonical double scroll."
+    }
+  ]
+}

@@ -10,6 +10,7 @@
 //   clock_audit      {"reference": "<dense.npz>", "window": [a, b], "array": "values", "reference_array": "values"}
 //       The source's samples against a dense reference record of the same quantity.
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 #include "TrajectoryKernelsPostprocess.hpp"
 
 #include "CoordinateChannels.hpp"
@@ -106,7 +107,7 @@ std::filesystem::path runPrehistory(const std::filesystem::path& path, const J& 
     const double maximum = settings.at("maximum_step").number(0) > 0 ? settings.at("maximum_step").number() : step / 10;
     const std::vector<double> x0(source.values().begin(), source.values().begin() + std::ptrdiff_t(n));
     const auto history = c::backwardHistory(*system, x0, t0, times, maximum);
-    const double tolerance = settings.at("roundtrip_tolerance").number(1e-8);
+    const double tolerance = settings.at("roundtrip_tolerance").number(jobDefault("trajectory-kernels-postprocess.roundtrip_tolerance"));
     if (history.roundtripError > tolerance)
         throw std::runtime_error("prehistory: backward and forward integration differ by " + std::to_string(history.roundtripError));
     auto time = times;

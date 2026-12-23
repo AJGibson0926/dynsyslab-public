@@ -31,7 +31,7 @@ namespace fs = std::filesystem;
 using dynsyslab::core::narrow;
 using namespace dynsyslab::workflow;
 
-const std::set<std::string> kCommands{"coordinator", "worker", "token", "bundle", "hosts", "host"};
+const std::set<std::string> kCommands{"coordinator", "worker", "token", "bundle", "hosts", "host", "rjob"};
 
 std::atomic<bool> interrupted{false};
 #ifdef _WIN32
@@ -86,7 +86,7 @@ void print(const json::Value& value) { std::cout << json::dump(value) << std::en
 const char* helpText(const std::string& command) {
     if (command == "coordinator") return
         "dynsyslab-cli queue coordinator [start] --listen ADDRESS:PORT --token-file FILE --archive-root ROOT\n"
-        "      [--bin-dir DIR] [--lease-seconds 120] [--heartbeat-seconds 20]\n"
+        "      [--bin-dir DIR] [--lease-seconds 120] [--heartbeat-seconds 20] [--job-slots 4]\n"
         "  Serves queue jobs (sweep chunks) to remote workers until `coordinator stop` or Ctrl+C. Binds ADDRESS\n"
         "  only (use this machine's Tailscale address). Prints a JSON `ready` line, then the final status.\n"
         "  It is the archive root's scheduler (no local workers) and refuses to start (exit 3) when one runs:\n"
@@ -97,6 +97,7 @@ const char* helpText(const std::string& command) {
     if (command == "worker") return
         "dynsyslab-cli queue worker [start] --coordinator HOST:PORT --token-file FILE --scratch DIR [--workers N]\n"
         "      [--host-name NAME] [--max-threads N] [--max-memory-mib M] [--max-jobs N] [--idle-exit S] [--poll-seconds S]\n"
+        "      [--repo DIR] [--cli FILE] [--generic-jobs on|off]   (generic jobs: REMOTE_JOBS.md; --repo allows remote_ok tools)\n"
         "  Leases jobs, computes them under DIR, uploads results; reconnects with backoff. Exit code 5 when the\n"
         "  coordinator refuses this worker (build mismatch: rerun the bootstrap; token refused; host revoked).\n"
         "dynsyslab-cli queue worker status --scratch DIR              JSON: running, connected, slots, counters\n"
@@ -107,6 +108,7 @@ const char* helpText(const std::string& command) {
         "  other machine. The token is never printed.\n";
     if (command == "bundle") return
         "dynsyslab-cli queue bundle create --output ZIP [--bin-dir DIR]   zip of this build (default: this bin)\n"
+        "dynsyslab-cli queue bundle stage-tools --repo DIR [--bin-dir DIR]  copy the remote_ok tools into BIN/tool-repo\n"
         "dynsyslab-cli queue bundle verify ZIP|DIR [--sha256 HEX]         exit code 4 when not intact\n"
         "dynsyslab-cli queue bundle script --coordinator HOST:PORT --token-file FILE [--workers N] [--scratch DIR]\n"
         "      [--output FILE]   the PowerShell bootstrap for the worker machine\n";
@@ -130,6 +132,7 @@ int coordinator(const Arguments& args, const Options& options) {
     settings.binDir = fs::u8path(options.text("--bin-dir"));
     settings.leaseSeconds = options.number("--lease-seconds", kRemoteLeaseSeconds);
     settings.heartbeatSeconds = options.number("--heartbeat-seconds", 20.0);
+    settings.genericJobSlots = options.count("--job-slots", settings.genericJobSlots);
     // One scheduler per archive root: a remote lease is a claim of the root's scheduler. Standalone, the
     // coordinator is that scheduler (with no local workers); otherwise the running one must serve it.
     auto lease = SchedulerLease::acquire(args.archiveRoot);
@@ -179,6 +182,9 @@ int worker(const Options& options) {
     settings.maxJobs = options.count("--max-jobs", 0);
     settings.idleExitSeconds = options.number("--idle-exit", -1.0);
     settings.pollSeconds = options.number("--poll-seconds", 5.0);
+    settings.toolRepo = fs::u8path(options.text("--repo"));
+    settings.cliPath = fs::u8path(options.text("--cli"));
+    settings.genericJobs = options.text("--generic-jobs", "on") != "off";
     catchInterrupt();
     print(json::Value::Object{{"schema", "dynsyslab.remote-cli/v1"}, {"operation", "worker"}, {"state", "starting"},
         {"coordinator", settings.coordinator}, {"workers", static_cast<double>(settings.workers)},
@@ -201,6 +207,12 @@ int bundle(const Arguments& args, const Options& options) {
         print(createRemoteBundle(bin, args.output));
         return 0;
     }
+    if (action == "stage-tools") {
+        const auto bin = options.text("--bin-dir").empty() ? executableDirectory() : fs::u8path(options.text("--bin-dir"));
+        if (options.text("--repo").empty()) throw std::invalid_argument("queue bundle stage-tools needs --repo DIR");
+        print(stageRemoteToolRepo(fs::u8path(options.text("--repo")), bin));
+        return 0;
+    }
     if (action == "verify") {
         if (options.operands.size() < 2) throw std::invalid_argument("queue bundle verify needs a zip or a folder");
         const auto report = verifyRemoteBundle(fs::u8path(options.operands[1]), options.text("--sha256"));
@@ -219,7 +231,7 @@ int bundle(const Arguments& args, const Options& options) {
         print(json::Value::Object{{"schema", "dynsyslab.remote-bootstrap/v1"}, {"path", fs::absolute(args.output).generic_u8string()}});
         return 0;
     }
-    throw std::invalid_argument("queue bundle takes create, verify or script");
+    throw std::invalid_argument("queue bundle takes create, stage-tools, verify or script");
 }
 
 }  // namespace
@@ -231,6 +243,7 @@ bool isRemoteCommand(const Arguments& args) {
 int remoteCommand(const Arguments& args) {
     const auto command = narrow(args.positional[1]);
     if (args.help) { std::cout << helpText(command); return 0; }
+    if (command == "rjob") return remoteJobCommand(args);
     const Options options(args, 2);
     if (command == "coordinator") return coordinator(args, options);
     if (command == "worker") return worker(options);

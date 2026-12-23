@@ -1,4 +1,5 @@
 #include <dynsyslab/core/ScientificCompatibility.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/workflow/EstimationPostprocess.hpp>
 #include "ObservationSource.hpp"
 #include "ModelBindingOptions.hpp"
@@ -114,9 +115,9 @@ dynsyslab::core::ObservabilityOptions observabilityOptions(
     } else result.blockCount=stateDimension;
     result.horizon=settings.at("observability_horizon").number(1.0);
     result.sampleTime=settings.at("observability_sample_time").number();
-    result.relativeTolerance=settings.at("observability_tolerance").number(1.0e-10);
+    result.relativeTolerance=settings.at("observability_tolerance").number(jobDefault("estimation-postprocess.observability_tolerance"));
     result.maximumAbsoluteEntry=
-        settings.at("observability_maximum_entry").number(1.0e150);
+        settings.at("observability_maximum_entry").number(jobDefault("estimation-postprocess.observability_maximum_entry"));
     return result;
 }
 
@@ -156,7 +157,7 @@ std::filesystem::path runEstimationPostprocess(
     if(observed.dimension()!=p)throw std::invalid_argument("Measurement components differ from the KROM reconstruction");
     const auto Q=dynsyslab::core::splitCovariance(model,numbers(settings.at("process_diagonal")),
         settings.at("process_variance").number(1.0),"process covariance");
-    const auto R=diagonal(p,settings.at("measurement_variance").number(1.0e-4),
+    const auto R=diagonal(p,settings.at("measurement_variance").number(jobDefault("estimation-postprocess.measurement_variance")),
                           settings.at("measurement_diagonal"));
     // Observability is a property of (A, C): a pair that is not detectable is analysed without an estimator.
     const auto generator=model.generatorSplit();

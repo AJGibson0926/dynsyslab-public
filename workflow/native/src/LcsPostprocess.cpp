@@ -17,6 +17,7 @@
 // lcs_points (samples x 2), lcs_offsets (curves + 1), lcs_direction (+1 forward, -1 backward),
 // lcs_length and lcs_mean_stretching; cauchy_green_eigenvalues_d holds lambda_1..lambda_k per node.
 #include "GeometryPostprocess.hpp"
+#include "JobDefaults.hpp"
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/GridFieldArchive.hpp>
@@ -104,9 +105,9 @@ std::filesystem::path runFtle(const std::filesystem::path& sourcePath, const J& 
     const auto& lcs = settings.at("lcs");
     const bool curves = g.axes.size() == 2 && lcs.at("enabled").boolean(true);
     c::StrainlineOptions strain;
-    strain.threshold = lcs.at("threshold").number(settings.at("ridge_threshold").number(0.3));
-    strain.seedStride = std::size_t(lcs.at("seed_stride").number(3));
-    strain.step = lcs.at("step").number(0.25);
+    strain.threshold = lcs.at("threshold").number(settings.at("ridge_threshold").number(jobDefault("lcs-postprocess.ridge_threshold")));
+    strain.seedStride = std::size_t(lcs.at("seed_stride").number(jobDefault("lcs-postprocess.seed_stride")));
+    strain.step = lcs.at("step").number(jobDefault("lcs-postprocess.step"));
     strain.minimumLength = lcs.at("minimum_length").number(0);
     strain.maximumLength = lcs.at("maximum_length").number(0);
     strain.failureLength = lcs.at("failure_length").number(0);

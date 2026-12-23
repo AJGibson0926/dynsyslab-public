@@ -25,8 +25,13 @@
 namespace dynsyslab::core {
 
 struct StroboscopicSettings {
-    std::size_t stepsPerPeriod{256};       // fixed DOP853 steps over one forcing period
+    std::size_t stepsPerPeriod{256};       // fixed steps over one forcing period (DOP853, or Taylor steps)
     std::vector<std::size_t> angles;       // state components compared modulo 2 pi
+    // "dop853" (default) or "taylor": the Taylor-series period map of TaylorPeriodMap.hpp (Moore 1966; Jorba & Zou 2005), for
+    // catalogue systems with elementary expressions; about 40 steps of order 16 per period match 256 DOP853 steps to 1e-14.
+    // Sampling inside a period (sampleStroboscopicPeriod) always uses DOP853.
+    std::string integrator{"dop853"};
+    std::size_t taylorOrder{16};
 };
 
 // P over one forcing period; fills the row-major monodromy DP when asked. The driver's frequency must be positive.
@@ -80,6 +85,12 @@ struct FlipCascadeOptions {
     double orbitTolerance{1e-11};
     std::size_t maxNewtonIterations{40};
     bool multipleShooting{false};             // Newton on the multiple-shooting system (ForcedOrbitShooting.hpp): deep levels
+    // Bracket each flip on the sign of chi = det(DP^p + I) (default), which changes sign at a multiplier -1 whether the
+    // multipliers were a complex pair or real before it; false brackets on the real multiplier nearest -1 (the earlier rule,
+    // which steps over the short real window before each flip when the damping per orbit period is small).
+    bool determinantBracket{true};
+    double newtonStepCap{0.02};               // single shooting: largest Newton step |dx| (damped Newton), so a cycle close to
+                                              // a lower-period orbit is not lost; 0 = undamped
 };
 
 struct FlipBifurcation {
@@ -87,6 +98,9 @@ struct FlipBifurcation {
     double amplitude{};            // A_k (mu_k, the family's parameter, when a DrivenFamily is given)
     ForcedOrbit orbit;             // the orbit at A_k
     std::vector<double> flipVector;  // eigenvector of the -1 multiplier at points[0]
+    // ln |det DP^p| accumulated along the orbit, sum of ln |det DP(x_i)| over its p points (each det from the variational
+    // equation over one period, so no product of p matrices underflows); s = -logDet is the area shrink per orbit period.
+    double logDet{};
 };
 
 struct FlipCascadeResult {

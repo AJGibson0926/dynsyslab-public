@@ -1,0 +1,36 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "henon_like_3d_map",
+  "parameters": {"a": 1, "b1": 0.2, "c": 0, "d": 0.5, "k": 0.05, "q": 0, "s": 0},
+  "initial_state": [0, 0, 0],
+  "presets": [
+    {
+      "key": "toy",
+      "description": "z decoupled from x except through y",
+      "parameters": {"a": 1, "b1": 0.2, "c": 0, "d": 0.5, "k": 0.05, "q": 0, "s": 0},
+      "initial_state": [0, 0, 0],
+      "reference": "Henon-like skew products with a strongly contracting third direction; dominated-splitting studies"
+    },
+    {
+      "key": "coupled",
+      "description": "all couplings on",
+      "parameters": {"a": 1, "b1": 0.2, "c": 0.3, "d": 0.5, "k": 0.05, "q": 0.2, "s": 0.1},
+      "initial_state": [0, 0, 0],
+      "reference": "Henon-like skew products with a strongly contracting third direction; dominated-splitting studies"
+    },
+    {
+      "key": "complex",
+      "description": "complex transverse multipliers (d < 0)",
+      "parameters": {"a": 1, "b1": 0.1, "c": 0.3, "d": -0.3, "k": 0.1, "q": 0, "s": 0},
+      "initial_state": [0, 0, 0],
+      "reference": "Henon-like skew products with a strongly contracting third direction; dominated-splitting studies"
+    },
+    {
+      "key": "nearconf",
+      "description": "near-conformal transverse contraction",
+      "parameters": {"a": 1, "b1": 0.1, "c": 0.05, "d": 0.05, "k": 0.08, "q": 0.1, "s": 0.05},
+      "initial_state": [0, 0, 0],
+      "reference": "Henon-like skew products with a strongly contracting third direction; dominated-splitting studies"
+    }
+  ]
+}

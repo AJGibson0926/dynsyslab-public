@@ -207,6 +207,10 @@ void expandSweepsAndSelects(J& expanded) {
             aliases[id] = J(std::move(generated));
             continue;
         }
+        if (!stage.at("table").isNull()) {
+            out.push_back(J::Object{{"id", J(id)}, {"job", tableStageJob(id, stage.at("table"), sweeps, label)}});
+            continue;
+        }
         if (!stage.at("select").isNull()) {
             const auto& spec = stage.at("select");
             const auto metric = spec.at("metric").string();

@@ -1,0 +1,359 @@
+{
+  "schema": "dynsyslab.settings/v1",
+  "about": "What a job, query or analysis request uses for an entry that it leaves out: by the source file that reads it, then the entry. docs/architecture/SETTINGS.md",
+  "analytic-progress": {
+    "min_interval_s": 5
+  },
+  "bubble-twist": {
+    "centre": 0.02,
+    "reach": 50,
+    "boxes": 2000
+  },
+  "animation-manifest": {
+    "frame_seconds": 0.4
+  },
+  "band-merge": {
+    "steps_per_period": 256
+  },
+  "band-projection-postprocess": {
+    "harmonics": 64
+  },
+  "bifurcation-curve": {
+    "margin": 0.02, "validated_steps_per_period": 64, "taylor_order": 18, "segments": 8
+  },
+  "bifurcation-points": {
+    "tail_fraction": 0.25
+  },
+  "boundary-postprocess": {
+    "interpolation_neighbors": 8, "gradient_relative_step": 1e-06, "svd_tolerance": 1e-12
+  },
+  "cascade-analysis": {
+    "per_octave": 4, "levels": 13, "min_level": 4, "max_level": 10, "bin_width": 0.125, "s_max": 0.35,
+    "l2": -0.123652712, "l3": -0.057307021, "top": 15
+  },
+  "cascade-certificate": {
+    "modes": 4, "order": 2, "terms_w": 34, "terms_u": 14, "stage": 3, "degree": 2, "tupling": 2, "order_2": 12,
+    "range": 1.2
+  },
+  "certificate-cover": {
+    "side": 0.25, "inflation": 1.02, "steps": 160, "limit": 2.95, "batch": 12, "subdivisions": 4, "rho_out": 2.2,
+    "edge_points": 8, "L": 24, "degree": 12, "crude_degree": 8, "q": 2, "rounds": 3
+  },
+  "certificate-cover-support": {
+    "periods": 32
+  },
+  "certificate-cover-transverse": {
+    "dy": 0.5, "dx": 0.8, "h1": 0.6, "h2": 0.6, "m": 2, "k": 8, "degree": 12, "winding_retry_k": 2
+  },
+  "certificate-design": {
+    "c2sharp": 32.6516, "r1": 0.0038, "b0": 1.27e-09, "steps": 320, "L": 24, "side": 0.25, "samples_per_cell": 2,
+    "a": 0.26, "R": 2e-08, "pieces": 52, "b0_2": 5.44e-12, "pieces_2": 4000
+  },
+  "certify-flips": {
+    "validated_steps_per_period": 64, "taylor_order": 18, "steps_per_period": 256, "certify_levels": 4,
+    "settle_periods": 2000, "epsilon_fraction": 0.0001, "window_max_pieces": 3000
+  },
+  "class-mlanding": {
+    "domain": 1.1, "r_star": 0.05, "r_deep": 0.001, "ratio": 1.02, "min_scale": 2e-09, "grid_step": 0.002,
+    "max_sweeps": 200000, "terms_w": 34, "terms_u": 14
+  },
+  "complex-period-map": {
+    "scale_ratio": -0.3995356
+  },
+  "control-factory-koopman": {
+    "warmup_samples": 3
+  },
+  "controller-loops-postprocess": {
+    "control_sample_time": 0.001, "count": 41
+  },
+  "control-regression-postprocess": {
+    "grid_columns": 101, "grid_rows": 101
+  },
+  "coordinate-closure": {
+    "minimum_normalized_state_separation": 0.05, "collision_tolerance": 1e-09,
+    "successor_difference_tolerance": 1e-08, "rank_tolerance": 1e-10
+  },
+  "coordinate-diagnostics": {
+    "tolerance": 0.001, "max_witnesses": 20, "sample_count": 512
+  },
+  "criticality-ladder": {
+    "z": 4, "source": 4, "target": 2, "t": 0.001, "levels": 20, "levels_2": 10, "b": 1e-05
+  },
+  "curve-cluster": {
+    "aspect": 0.5
+  },
+  "cycle-fields": {
+    "steps_per_period": 256, "max_periods": 2000, "capture_radius": 0.001
+  },
+  "delay-solve": {
+    "output_step": 0.05
+  },
+  "dictionary-terms": {
+    "smoothness": 2
+  },
+  "domain-field-functions": {
+    "order": 40, "maximum_step": 0.01
+  },
+  "domain-field-postprocess": {
+    "tolerance": 0.001, "oversampling": 3, "time_step": 0.1, "steps": 8, "maximum_step": 0.01
+  },
+  "echo-history-koopman": {
+    "relative_ridge": 1e-10
+  },
+  "eigenvalue-optimization-postprocess": {
+    "lower_bound": -1.05, "upper_bound": 1.05, "max_iterations": 500, "memory": 8, "tolerance": 1e-10
+  },
+  "empirical-observability-postprocess": {
+    "points": 41, "samples": 201, "substeps": 20, "noise_intensity": 0.0001, "relative_perturbation": 1e-05
+  },
+  "ensemble-relaxation": {
+    "steps_per_period": 64, "periods": 100
+  },
+  "ergodic-partition": {
+    "transient": 100, "samples": 2000, "steps_per_period": 128, "coordinates": 4, "neighbours": 8
+  },
+  "estimation-postprocess": {
+    "observability_tolerance": 1e-10, "observability_maximum_entry": 1e+150, "measurement_variance": 0.0001
+  },
+  "extension-model-solve": {
+    "rtol": 1e-06, "atol": 1e-09
+  },
+  "family-certificate": {
+    "L": 24, "r1": 0.0038, "rho_out": 2.2, "degree": 12, "steps_per_period": 64, "taylor_order": 18, "periods": 32,
+    "gamma_degree": 8, "work_radius": 0.2, "theta": 0.5, "gamma_radius": 0.0005, "gamma_perp": 5e-05,
+    "subdivisions": 4, "k": 8, "k_2": 16, "rho": 1.5
+  },
+  "field-model-postprocess": {
+    "tolerance": 1e-12, "starts": 4
+  },
+  "flip-cascade": {
+    "taylor_order": 16, "levels": 8, "settle_periods": 2000, "parameter_tolerance": 1e-13, "orbit_tolerance": 1e-11,
+    "max_newton_iterations": 40, "newton_step_cap": 0.02, "slope_step_fraction": 0.01
+  },
+  "flip-curves": {
+    "validated_steps_per_period": 64, "taylor_order": 18, "segments": 8, "steps_per_period": 256,
+    "settle_periods": 2000, "continuation_steps": 60, "initial_width": 0.001, "minimum_width": 1e-07,
+    "max_boxes": 2000, "threads": 2, "harmonics": 24, "rho": 1.02, "exp_terms": 60, "samples": 64
+  },
+  "forced-orbit": {
+    "steps_per_period": 64, "taylor_order": 18, "steps_per_period_2": 256, "tolerance": 1e-11,
+    "distinct_radius": 1e-06, "max_step": 0.001, "points": 201
+  },
+  "forward-chart": {
+    "degree": 8, "gamma_perp": 1e-06, "subdivisions": 4, "rho_out": 2.2, "k": 8, "h1": 0.6, "h2": 0.6, "rho": 1.5,
+    "m": 2, "fold_rho": 0.5, "fold_k": 64, "k_2": 16, "degree_2": 12, "steps_per_period": 64, "taylor_order": 18,
+    "periods": 32
+  },
+  "global-connection": {
+    "degree": 26
+  },
+  "half-period": {
+    "steps_per_period": 256, "tolerance": 1e-11, "count": 1000
+  },
+  "hdmd-postprocess": {
+    "svd_tolerance": 1e-10
+  },
+  "horseshoe": {
+    "a": 2.25, "kappa": 2.25, "validated_steps_per_period": 64, "taylor_order": 18, "steps_per_period": 256
+  },
+  "initial-conditions": {
+    "norm_tolerance": 1e-12
+  },
+  "input-map-memory": {
+    "ridge": 1e-10
+  },
+  "io-delay-control": {
+    "preview_tail": 5
+  },
+  "io-delay-postprocess": {
+    "relative_ridge": 1e-10
+  },
+  "job-group": {
+    "relative_tolerance": 1e-09, "absolute_tolerance": 1e-12
+  },
+  "klqe-process-covariance": {
+    "floor": 1e-06
+  },
+  "koopman-spectral-postprocess": {
+    "svd_tolerance": 1e-10
+  },
+  "koopman-spectral": {
+    "svd_tolerance": 1e-10, "damping": 0.85, "modulus_tolerance": 0.01, "residual_tolerance": 0.05,
+    "root_tolerance": 0.02, "tower_minimum_modulus": 0.02
+  },
+  "krom-audit": {
+    "tolerance": 1e-10, "frequency_points": 1200, "Q": 5000, "R": 0.01, "V": 0.0001
+  },
+  "krom-control-search": {
+    "case_timeout_seconds": 300, "release_error_tolerance": 0.02, "final_error_tolerance": 0.1
+  },
+  "krom-control-search-variants": {
+    "tube_radius": 0.05
+  },
+  "krom-editing": {
+    "equilibrium_tolerance": 0.05, "ridge": 1e-10, "pair_relative_tolerance": 1e-05, "pair_absolute_tolerance": 1e-08
+  },
+  "krom-mode-rules": {
+    "r2_threshold": 0.99, "max_modes": 8, "minimum_relative_improvement": 0.0001
+  },
+  "krom-postprocess": {
+    "imaginary_tolerance": 1e-09, "constant_tolerance": 1e-06, "threshold": 0.99, "ridge": 1e-10, "max_residual": 0.3
+  },
+  "krom-readout-states": {
+    "points": 2000
+  },
+  "krom-tools": {
+    "columns": 41, "rows": 41, "energy": 0.999, "rate_tolerance": 0.1
+  },
+  "krom-training-plan": {
+    "probes_per_target": 33, "probes": 33, "margin_fraction": 0.1, "stop": 25, "output_step": 0.001
+  },
+  "krom-validation-windows": {
+    "bins": 10
+  },
+  "lcs-postprocess": {
+    "ridge_threshold": 0.3, "seed_stride": 3, "step": 0.25
+  },
+  "level-frame": {
+    "max_level": 5, "seeds": 40, "reach": 2.5, "disc_radius": 1.2, "refine_step": 1e-09, "c2sharp": 32.6516,
+    "r1": 0.0038, "b0": 1.27e-09
+  },
+  "linear-analysis-postprocess": {
+    "relative_tolerance": 1e-10, "noise_intensity": 0.0001, "regularization": 1e-12
+  },
+  "linear-systems-classical": {
+    "loop_frequency_points": 2000
+  },
+  "linear-systems-postprocess": {
+    "structure_tolerance": 1e-10, "stability_margin": 1e-08
+  },
+  "loop-analysis-postprocess": {
+    "numerator_degree": 2, "denominator_degree": 2, "frequency_points": 2000, "horizon": 10, "samples": 1001
+  },
+  "map-cascade": {
+    "levels": 12
+  },
+  "map-renormalization": {
+    "points": 801, "iterates": 6, "points_2": 241, "max_period": 6, "state_cells": 4096, "orbit_transient": 600,
+    "orbit_samples": 64, "modes": 8, "levels": 12
+  },
+  "map-solve": {
+    "stop": 1000
+  },
+  "mode-selection": {
+    "pool_size": 10, "max_units": 4
+  },
+  "mode-selection-data": {
+    "max_samples_per_record": 20000, "imaginary_tolerance": 1e-09, "invariance_horizon": 0.25
+  },
+  "orbit-census": {
+    "seed": 11
+  },
+  "orbit-geometry-postprocess": {
+    "cycle_samples": 400, "min_spacing_time": 0.5, "prominence": 0.15
+  },
+  "parameter-atlas": {
+    "min_fraction": 0.002, "max_classes": 16
+  },
+  "pca-postprocess": {
+    "tolerance": 1e-07
+  },
+  "pdesolve": {
+    "rtol": 1e-06, "atol": 1e-09
+  },
+  "periodic-feature": {
+    "relative_tolerance": 1e-10, "finite_difference_step": 1e-05, "step_tolerance": 1e-09, "gradient_tolerance": 1e-08
+  },
+  "periodic-spectral": {
+    "svd_tolerance": 1e-10
+  },
+  "phase-cover": {
+    "relative_frequency_tolerance": 1e-06, "samples": 1024
+  },
+  "planar-box": {
+    "eta": 0.008, "e1": 1e-06, "tau0": 0.001, "r_W": 1.45, "r_W_out": 1.8, "rho_out": 2.2, "L": 24, "arcs": 2048,
+    "eta_max": 0.05, "r1": 0.0015, "CN_sharp_old": 29350.0, "eta_max_2": 0.008
+  },
+  "poincare-cascade": {
+    "step": 0.01, "max_return_time": 1000, "levels": 5, "settle_returns": 500, "max_base_period": 32,
+    "max_newton_iterations": 40, "steps_per_level": 12
+  },
+  "predict-bifurcation": {
+    "points": 2000
+  },
+  "prescribed-control": {
+    "interval": 0.1
+  },
+  "pulse-control-postprocess": {
+    "stop": 30, "step": 0.01
+  },
+  "quotient-spectrum": {
+    "r": 1.5, "terms": 34
+  },
+  "receiver-postprocess": {
+    "sound_speed": 1480
+  },
+  "reference-learning-job": {
+    "iterations": 8, "extra_tones": 4, "probe": 0.02, "damping": 0.01, "attempts": 6, "tone_spacing": 0.1, "samples": 2000
+  },
+  "remote-job-spec": {
+    "timeout_seconds": 3600
+  },
+  "remote-worker": {
+    "heartbeat_seconds": 20
+  },
+  "renormalization": {
+    "order": 24, "order_without_symmetry": 40, "steps_per_period": 256, "orbit_tolerance": 1e-11,
+    "feigenbaum_order": 24, "seeds": 240, "seed_offset": 1e-06, "max_bands": 120, "grid_points": 201
+  },
+  "sindy-dynamics-postprocess": {
+    "rollout_segment": 0.5, "rollout_max_steps": 100000, "rollout_vertices": 60000, "threshold": 0.001,
+    "svd_tolerance": 1e-10
+  },
+  "sindy-eigenfunctions": {
+    "polynomial_degree": 4, "threshold": 0.05, "max_iterations": 20, "directional_step": 1e-06,
+    "validation_tolerance": 0.1, "refinement_iterations": 50, "agreement_tolerance": 0.1, "tolerance": 0.2
+  },
+  "sindy-training": {
+    "density": 20
+  },
+  "solve-settings": {
+    "rtol": 1e-08, "atol": 1e-10, "max_internal_steps": 10000000
+  },
+  "spectral-entry": {
+    "taylor_order": 16, "epsilon": 0.1, "max_L": 10, "last_level": 1000000000.0, "last": 1000000000.0,
+    "box_radius": 0.0038, "thin_bound": 5.44e-12
+  },
+  "ssm-postprocess": {
+    "points": 101, "order": 5, "resonance_tolerance": 1e-06, "dimension": 2, "order_2": 3, "dynamics_order": 3
+  },
+  "sweep-design": {
+    "tolerance": 1e-08, "status_interval_seconds": 5
+  },
+  "sweep-status": {
+    "status_interval_seconds": 5
+  },
+  "sweep-submit": {
+    "gravity_m_s2": 2.25, "systems_per_job": 4, "every": 8, "priority": -10, "decades": 7
+  },
+  "tracking-prediction-postprocess": {
+    "stop": 30, "tolerance": 5, "rtol": 1e-09, "atol": 1e-09
+  },
+  "training-preflight": {
+    "margin_fraction": 0.1, "maximum_initial_conditions": 100000, "time_end": 0.25, "maximum_step": 0.002,
+    "rtol": 1e-09, "atol": 1e-12
+  },
+  "trajectory-kernels-postprocess": {
+    "roundtrip_tolerance": 1e-08
+  },
+  "transfer-operator": {
+    "steps_per_period": 128, "threads": 2, "samples": 2000, "degree": 24, "refine": 1.5, "noise": 0.001,
+    "eigenvalues": 16, "vectors": 4, "samples_2": 16, "tolerance": 0.001, "points": 31, "max_period": 8
+  },
+  "universal-spectrum": {
+    "terms": 24, "rho_count": 0.015, "threshold": 0.0152, "tau": 0.005, "product_order": 4, "rho_outer": 1.6
+  },
+  "workflow-capi": {
+    "every": 8, "priority": -10
+  }
+}

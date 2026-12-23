@@ -68,6 +68,18 @@ This path materializes dense matrices. X alone uses eight bytes per entry in mem
 
 The common `window` object uses explicit counts and defaults to end alignment. Legacy job fields keep their existing meanings: H-DMD's `matrix_size` counts pairs and `sampling_window` caps the delay count, while Hankel POD's `matrix_size` counts delay blocks. Legacy start-aligned jobs retain their timestamps. Choose either the common object or the legacy geometry fields.
 
+## Is an eigenfunction linear in the history coordinates? `history_linearity`
+
+`{"name":"history_linearity","sources":[eigenfunctions, xi record, ...],"settings":{"mode":0,"quadratic":true,"quantiles":[0.5,0.9]}}`
+reads $\psi$ along a record from the first source (any archive with `eigenfunction_values` and `training_time`, such
+as a `principal_eigenfunctions` output) and, for each later source (a `coordinate_transform` of kind `history`), fits
+$\psi \approx a + c \cdot \xi$ by least squares at the common times. The report `history_linearity[k]` holds the
+relative rms residual (over the rms of $\psi$ minus its mean) on all samples, on those with $\lvert \psi \rvert$ at or
+below the first quantile and at or above the second, and with `quadratic` the same for a full quadratic in
+$(\xi_1, \xi_2)$. The default mode is the one with the largest imaginary rate. Swept over sensor, window and rank in
+an experiment, with a table stage over `history_linearity.0.linear.all`, it replaces the research drivers `xi_lin.py`
+and `xi_lin2.py` (2026-12-06).
+
 ## Observable derivatives
 
 A system descriptor can declare a named first derivative and its domain of validity. Catalog lookups resolve aliases and can follow multiple links. For RPE the links are radius → radial velocity and echo → echo-dot → echo-double-dot. The named echo derivatives describe the zero-input drift on the model clock τ. Duffing links position → velocity and velocity → intrinsic force; the latter also describes zero-input dynamics.

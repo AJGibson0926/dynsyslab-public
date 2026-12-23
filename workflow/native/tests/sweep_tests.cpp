@@ -6,23 +6,32 @@
 #include <dynsyslab/core/JobStore.hpp>
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/CampaignRegistry.hpp>
+#include <dynsyslab/core/FileDigest.hpp>
+#include <dynsyslab/core/SweepOrbitLabels.hpp>
+#include <dynsyslab/core/SweepPack.hpp>
 #include <dynsyslab/core/SweepPointIndex.hpp>
 #include <dynsyslab/core/SweepResults.hpp>
 #include <dynsyslab/workflow/Queue.hpp>
 #include <dynsyslab/workflow/Solve.hpp>
 #include <dynsyslab/workflow/Sweep.hpp>
+#include <dynsyslab/workflow/SweepStarter.hpp>
 #include <dynsyslab/workflow/SweepCurveSearch.hpp>
 
 #include "../src/SweepDesign.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <complex>
 #include <filesystem>
+#include <fstream>
+#include <functional>
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -172,6 +181,42 @@ void continuation(const fs::path& root) {
     require(dynsyslab::core::json::dump(recovered.at("section_points"))
             == dynsyslab::core::json::dump(trajectory.at("section_points")),
             "reopening an archived trajectory reproduces the same section");
+    {   // The torus sections of the point: every coexisting attractor on a drive-phase grid, and the periodic orbits.
+        const json::Value request = json::Value::Object{{"source", id}, {"parameter", 1.07}, {"ordinate", 0.0},
+            {"contract", "dynsyslab.torus-sections/1"}, {"periods", 24.0}};
+        const auto sections = dynsyslab::workflow::sweepTorusSections(root, request);
+        require(sections.at("contract").string() == "dynsyslab.torus-sections/1" && sections.at("phases").number() == 128.0,
+                "torus sections contract");
+        const auto& attractors = sections.at("attractors").array();
+        require(!attractors.empty(), "at least one attractor");
+        std::size_t selected = 0;
+        for (const auto& a : attractors) selected += a.at("selected").boolean() ? 1 : 0;
+        require(selected == 1, "exactly one attractor holds the picked point");
+        const auto& grid = attractors.front().at("grid");
+        require(grid.at("states").array().size() == (24 * 128 + 1) * 2, "phase grid of 24 periods");
+        const auto& orbits = sections.at("orbits").array();
+        require(!orbits.empty() && orbits.front().at("multipliers").array().size() == 2 && !orbits.front().at("stability").string().empty(),
+                "periodic orbits with multipliers");
+        const auto stored = fs::u8path(sections.at("archive").string());
+        require(!sections.at("reused").boolean() && fs::is_regular_file(stored), "what was computed is stored with the sweep");
+        const auto trajectoryArchive = dynsyslab::core::readNpz(stored);
+        require(trajectoryArchive.at("values").shape == std::vector<std::size_t>({24 * 128 + 1, 2})
+                && trajectoryArchive.at("time").shape.front() == 24 * 128 + 1
+                && !json::parse(trajectoryArchive.metadataJson()).at("run_provenance").at("resolved_job").isNull(),
+                "as a solution archive with the job that repeats it");
+        const auto again = dynsyslab::workflow::sweepTorusSections(root, request);
+        require(again.at("reused").boolean() && json::dump(again.at("attractors")) == json::dump(sections.at("attractors"))
+                && json::dump(again.at("orbits")) == json::dump(sections.at("orbits")), "and read back, not computed again");
+        auto alone = request;
+        alone.at("search") = false;
+        alone.at("coexisting") = false;
+        const auto picked = dynsyslab::workflow::sweepTorusSections(root, alone);
+        require(!picked.at("reused").boolean() && picked.at("attractors").array().size() == 1 && picked.at("orbits").array().size() <= 1,
+                "the picked attractor alone");
+        // The same request through the sweepTrajectory entry point (the C ABI's route) gives the same contract.
+        require(dynsyslab::workflow::sweepTrajectory(root, request).at("contract").string() == "dynsyslab.torus-sections/1",
+                "sweepTrajectory dispatches the contract");
+    }
     status = dynsyslab::workflow::sweepStatus(root, id);
     require(status.at("state").string() == "completed" && status.at("update_counter").number() > counter
             && status.at("points").at("done").number() == 4.0 && status.at("results").array().size() == 2,
@@ -240,6 +285,47 @@ void multiStart(const fs::path& root) {
             require(next.initialStates[start * 2 + c] == first.finalStates[(2 + start) * 2 + c], "per-start continuation");
     const auto starts = dynsyslab::core::readNpz(folder / fs::u8path(status.at("results").array()[0].string())).at("sample_start").doubles();
     require(starts.size() == first.values.size() && starts[0] == 0.0 && starts.back() == 1.0, "samples tagged with start");
+    // What the diagram shows at a parameter is what its torus sections hold: every archived orbit there lies on an attractor
+    // of the reply. Any point of the parameter asks for the same result; the picked one is marked.
+    const auto at = [&](double ordinate) {
+        return dynsyslab::workflow::sweepTorusSections(root, json::Value::Object{{"source", id}, {"parameter", next.orbitCoordinates[0]},
+            {"ordinate", ordinate}, {"contract", "dynsyslab.torus-sections/1"}, {"periods", 24.0}, {"search", false}});
+    };
+    const auto sections = at(next.finalStates[0]);
+    const auto gapTo = [&](const json::Value& attractor, const double* state) {
+        const auto& states = attractor.at("grid").at("states").array();
+        double best = 1e300;
+        for (std::size_t k = 0; k + 256 < states.size(); k += 256)
+            best = std::min(best, std::hypot(std::remainder(states[k].number() - state[0], 2 * pi), states[k + 1].number() - state[1]));
+        return best;
+    };
+    for (std::size_t start = 0; start < 2; ++start) {
+        double best = 1e300;
+        for (const auto& a : sections.at("attractors").array()) best = std::min(best, gapTo(a, &next.finalStates[2 * start]));
+        require(best < 0.05, "each start's archived orbit lies on a returned attractor");
+    }
+    for (std::size_t start = 0; start < 2; ++start) {
+        const auto again = at(next.finalStates[2 * start]);
+        require(again.at("reused").boolean() && again.at("attractors").array().size() == sections.at("attractors").array().size(),
+                "another pick at the same parameter reuses the result");
+        require(gapTo(again.at("attractors").array().front(), &next.finalStates[2 * start]) < 0.05, "and selects its own attractor");
+    }
+    // Basins: each archived orbit's end lies in the basin of the attractor it is on, and nearly every state settles.
+    const auto mapped = dynsyslab::workflow::sweepTorusSections(root, json::Value::Object{{"source", id}, {"parameter", next.orbitCoordinates[0]},
+        {"ordinate", next.finalStates[0]}, {"contract", "dynsyslab.torus-sections/1"}, {"periods", 24.0}, {"search", false}, {"basins", true}});
+    const auto& basins = mapped.at("basins");
+    const std::size_t columns = std::size_t(basins.at("columns").number()), rows = std::size_t(basins.at("rows").number());
+    const auto& labels = basins.at("labels").array();
+    require(labels.size() == columns * rows, "one label for each cell");
+    require(std::count_if(labels.begin(), labels.end(), [](const auto& l) { return l.number() >= 0; }) > std::ptrdiff_t(0.98 * double(labels.size())), "the states settle");
+    for (std::size_t start = 0; start < 2; ++start) {
+        const double low = basins.at("low").number(), high = basins.at("high").number();
+        const double angle = std::remainder(next.finalStates[2 * start], 2 * pi), rate = next.finalStates[2 * start + 1];
+        const auto i = std::min(columns - 1, std::size_t((angle + pi) / (2 * pi) * double(columns)));
+        const auto j = std::min(rows - 1, std::size_t((rate - low) / (high - low) * double(rows)));
+        const auto label = labels[j * columns + i].number();
+        require(label >= 0 && gapTo(mapped.at("attractors").array()[std::size_t(label)], &next.finalStates[2 * start]) < 0.05, "an attractor lies in its own basin");
+    }
     std::cout << "several starts per point\n";
 }
 
@@ -268,8 +354,11 @@ void downward(const fs::path& root) {
 // The point store: an identical sweep is the same sweep, an overlapping one computes only its new points.
 void reuse(const fs::path& root) {
     dynsyslab::workflow::JobQueue queue(root);
-    const auto first = dynsyslab::workflow::submitSweep(root, oscillator("stroboscopic"));
+    auto longName = oscillator("stroboscopic");
+    longName.at("label") = std::string(260, 'n');   // longer than a path may be
+    const auto first = dynsyslab::workflow::submitSweep(root, longName);
     require(drain(queue) == 1, "first sweep runs");
+    require(dynsyslab::workflow::sweepStatus(root, first.at("sweep_id").string()).at("state").string() == "completed", "a long label is no obstacle");
     const auto plan = dynsyslab::workflow::planSweep(root, oscillator("stroboscopic"));
     require(plan.at("sweep_reuse").at("reused_orbits").number() == 2.0 && plan.at("queue_tasks").number() == 0.0,
             "plan: everything known");
@@ -308,14 +397,14 @@ void refinement(const fs::path& root) {
         {"source", coarse.at("sweep_id")}, {"first", 1.06}, {"last", 1.08}, {"points", 3.0}};
     const auto denser = dynsyslab::workflow::submitSweepRefinement(root, selected);
     require(denser.at("reused_orbits").number() == 2.0 && denser.at("orbits_to_compute").number() == 1.0, "only 1.07 is new");
-    require(drain(queue) == 1, "one chunk");
+    require(drain(queue) == 3, "one chunk, and the labels of what is there now and of the chunk");
     // A sub-interval joins the known branch at 1.07 (seeded at 1.06): only 1.075 is new.
     const auto plan = dynsyslab::workflow::planSweep(root, pendulumOver({1.07, 1.075, 1.08}));
     require(plan.at("sweep_reuse").at("reused_orbits").number() == 2.0, "plan sees the sub-interval's known points");
     selected.at("first") = 1.07;
     const auto sub = dynsyslab::workflow::submitSweepRefinement(root, selected);
     require(sub.at("reused_orbits").number() == 2.0 && sub.at("orbits_to_compute").number() == 1.0, "sub-interval");
-    require(drain(queue) == 1, "one chunk for 1.075");
+    require(drain(queue) == 3, "one chunk for 1.075, and labels");
     const auto status = dynsyslab::workflow::sweepStatus(root, sub.at("sweep_id").string());
     require(status.at("state").string() == "completed", "refined sweep completes");
     const auto settings = status.at("sweep").at("settings_key").string();
@@ -490,7 +579,7 @@ void refinementStrategies(const fs::path& root) {
     const auto design = [&](const char* strategy) {
         const auto result = wf::submitSweepRefinement(root, json::Value::Object{
             {"schema", "dynsyslab.sweep-refinement/v1"}, {"source", source},
-            {"first", 1.06}, {"last", 1.09}, {"points", 3.0}, {"strategy", strategy}});
+            {"first", 1.06}, {"last", 1.09}, {"points", 3.0}, {"strategy", strategy}, {"stable_windows", false}});
         require(result.at("point_count").number() == 3.0, "strategy keeps the requested resolution");
         return json::parse(registry.plan(result.at("sweep_id").string())->planJson);
     };
@@ -517,11 +606,57 @@ void refinementStrategies(const fs::path& root) {
     require(stagedCoordinates.size() == 13 && *stagedCoordinates.begin() == 1.06 && *stagedCoordinates.rbegin() == 1.09,
         "progressive passes cover the complete requested grid");
 
+    // Log-distance: as many values in each decade of the distance from the accumulation point, on both sides.
+    const double center = 1.0828403;
+    const auto logarithmic = wf::submitSweepRefinement(root, json::Value::Object{{"schema", "dynsyslab.sweep-refinement/v1"}, {"source", source},
+        {"first", center - 1e-2}, {"last", center + 1e-3}, {"points", 91.0}, {"log_center", center}, {"order", "progressive"}});
+    std::map<int, int> below, above;
+    std::set<double> spaced;
+    for (const auto& pass : logarithmic.at("passes").array()) {
+        const auto planned = json::parse(registry.plan(pass.at("sweep_id").string())->planJson);
+        for (const auto& value : planned.at("campaign").at("axes").array().front().at("values").array()) {
+            const double d = value.number() - center;
+            spaced.insert(value.number());
+            if (d != 0.0) ++(d < 0 ? below : above)[int(std::floor(std::log10(std::abs(d)) + 1e-6))];
+        }
+    }
+    require(spaced.size() == 91 && std::abs(*spaced.begin() - (center - 1e-2)) < 1e-11 && std::abs(*spaced.rbegin() - (center + 1e-3)) < 1e-11,
+            "a log-spaced range keeps its ends and size: " + std::to_string(spaced.size()) + " values");
+    for (int decade = -6; decade <= -4; ++decade)
+        require(std::abs(below[decade] - 10) <= 1 && std::abs(above[decade] - 10) <= 1, "each decade of the distance gets as many values");
+
+    // Consolidation: one batch of every sweep of this problem, undone on request; the orbits and their sweeps stay.
+    const json::Value consolidate = json::Value::Object{{"schema", "dynsyslab.sweep-consolidate/v1"}, {"source", source}};
+    dynsyslab::workflow::JobQueue queue(root);
+    (void)queue.runNext("test");
+    const auto merged = wf::consolidateSweeps(root, consolidate);
+    require(merged.at("sweeps").number() >= 1.0 && merged.at("stored").number() >= 1.0, "published chunks join the combined store");
+    require(wf::consolidateSweeps(root, consolidate).at("stored").number() == 0.0, "and are stored once");
+    std::this_thread::sleep_for(std::chrono::milliseconds(2100));   // a reader that found no store looks again after 2 s (SweepPack.cpp)
+    std::size_t compared = 0;
+    for (const auto& entry : fs::recursive_directory_iterator(root / "sweeps")) {
+        if (entry.path().extension() != ".npz" || entry.path().parent_path().filename() != "chunks") continue;
+        const auto packed = dynsyslab::core::readPackedSweepChunk(entry.path());
+        if (!packed) continue;
+        std::ifstream file(entry.path(), std::ios::binary);
+        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        require(bytes == *packed, "the stored chunk is the file, byte for byte");
+        require(dynsyslab::core::packedSweepChunkInfo(entry.path())->sha256 == dynsyslab::core::sha256File(entry.path()), "with its digest");
+        ++compared;
+    }
+    require(compared >= 1, "chunks were compared");
+
     const auto attractors = design("attractors");
     require(attractors.at("initial_conditions").at("count").number() == 24.0
             && !attractors.at("campaign").at("sweep").at("continuation").boolean()
             && attractors.at("time").at("transient_cycles").number() >= 750.0,
             "attractor search prepares independent phase-space starts");
+    // The search by Newton's method follows the cycles it finds: here one born in a fold, which no start of the source reaches.
+    const auto searched = wf::submitSweepRefinement(root, json::Value::Object{{"schema", "dynsyslab.sweep-refinement/v1"}, {"source", source},
+        {"first", 1.0765}, {"last", 1.0785}, {"points", 3.0}, {"strategy", "attractors"}});
+    const auto& windows = searched.at("stable_windows");
+    require(windows.at("found").number() >= 1.0 && !windows.at("sweeps").array().empty(), "windows are found and followed: " + json::dump(windows).substr(0, 300));
+    require(searched.at("labels").at("job_ids").array().size() >= 1 + windows.at("sweeps").array().size(), "and their orbits are labelled");
     require(design("density").at("time").at("retained_cycles").number() >= 2048.0,
             "density lengthens the retained orbit");
     const auto cascade = design("cascade");
@@ -532,6 +667,120 @@ void refinementStrategies(const fs::path& root) {
     const auto& values = reverse.at("campaign").at("axes").array().front().at("values").array();
     require(values.front().number() == 1.09 && values.back().number() == 1.06,
             "reverse continuation starts at the opposite endpoint");
+}
+
+// Even density: new values only where the computed ones (here at the two ends and near 1.0602) are far apart.
+void evenDensity(const fs::path& root) {
+    namespace wf = dynsyslab::workflow;
+    wf::JobQueue queue(root);
+    const auto source = wf::submitSweep(root, pendulumOver({1.06, 1.07})).at("sweep_id").string();
+    (void)wf::submitSweep(root, pendulumOver({1.0601, 1.0602, 1.0603, 1.0604}));
+    (void)drain(queue);
+    const dynsyslab::core::SweepPointIndex index(root / "job_manager" / "state.sqlite");
+    const auto key = wf::sweepStatus(root, source).at("sweep").at("settings_key").string();
+    std::vector<double> all{1.06, 1.07};
+    for (const auto& [value, _] : index.coordinatesIn(key, 1.06, 1.07)) all.push_back(value);
+    const auto computed = all.size();
+    const auto even = wf::submitSweepRefinement(root, json::Value::Object{{"schema", "dynsyslab.sweep-refinement/v1"}, {"source", source},
+        {"first", 1.06}, {"last", 1.07}, {"points", 24.0}, {"strategy", "even"}});
+    require(even.at("point_count").number() == 24.0, "as many new values as asked for");
+    const auto evenPlan = json::parse(dynsyslab::core::CampaignRegistry(root / "job_manager" / "state.sqlite").plan(even.at("sweep_id").string())->planJson);
+    for (const auto& value : evenPlan.at("campaign").at("axes").array().front().at("values").array()) all.push_back(value.number());
+    std::sort(all.begin(), all.end());
+    double widest = 0;
+    for (std::size_t i = 1; i < all.size(); ++i) widest = std::max(widest, all[i] - all[i - 1]);
+    require(computed >= 6 && widest < 1.25 * 0.0096 / 24, "no gap stays wide: " + std::to_string(widest));
+    for (const double value : all) require(!(value > 1.06011 && value < 1.06019), "and the crowded part gets none");
+    std::cout << "even density\n";
+}
+
+// Values gather where the band count changes: the first flip, 1.0663729, between period 1 at 1.06 and period 2 at 1.07 and 1.075.
+void bandGuided(const fs::path& root) {
+    namespace wf = dynsyslab::workflow;
+    wf::JobQueue queue(root);
+    auto job = pendulumOver({1.055, 1.06, 1.07, 1.075});
+    job.at("time").at("transient_cycles") = 600.0;
+    job.at("time").at("retained_cycles") = 64.0;       // enough to see a period
+    const auto source = wf::submitSweep(root, job).at("sweep_id").string();
+    const json::Value request = json::Value::Object{{"schema", "dynsyslab.sweep-refinement/v1"}, {"source", source}, {"strategy", "bands"},
+        {"first", 1.055}, {"last", 1.075}, {"points", 12.0}, {"known_attractors", false}, {"labels", false}};
+    bool refused = false;
+    try { (void)wf::submitSweepRefinement(root, request); } catch (const std::invalid_argument&) { refused = true; }
+    require(refused, "without labels there is nothing to go by");
+    (void)drain(queue);
+    (void)wf::submitSweepLabels(root, {source}, {}, 1, 0);
+    (void)drain(queue);
+    const auto refined = wf::submitSweepRefinement(root, request);
+    const auto plan = json::parse(dynsyslab::core::CampaignRegistry(root / "job_manager" / "state.sqlite").plan(refined.at("sweep_id").string())->planJson);
+    const auto& values = plan.at("campaign").at("axes").array().front().at("values").array();
+    const auto near = std::count_if(values.begin(), values.end(), [](const auto& v) { return v.number() > 1.06 && v.number() < 1.07; });
+    if (near < 11) for (const auto& v : values) std::cout << v.number() << ' ';
+    for (const auto& file : fs::directory_iterator(root / "sweep_labels"))
+        if (const auto labels = dynsyslab::core::readSweepLabels(file.path()))
+            for (const auto& o : labels->orbits) if (near < 11) std::cout << "\n" << o.coordinate << " period " << o.period << " bands " << o.bands << " start " << o.start << ' ' << o.error;
+    require(values.size() == 12 && near >= 11, "the values lie around the flip: " + std::to_string(near));
+    std::cout << "band-guided values\n";
+}
+
+// A refinement follows the attractors the diagram shows, though its own start misses them; orbits on one cycle are repeats of it.
+void knownAttractors(const fs::path& root) {
+    namespace wf = dynsyslab::workflow;
+    wf::JobQueue queue(root);
+    auto one = pendulumOver({1.0785, 1.0795});
+    one.at("campaign").at("sweep").at("continuation") = false;
+    one.at("time").at("transient_cycles") = 120.0;
+    auto many = one;
+    many.at("initial_conditions") = json::parse(R"({"mode":"grid","count":24,"points":[8,3],"ranges":[[-2.748893571891069,2.748893571891069],[-3,3]]})");
+    const auto source = wf::submitSweep(root, one).at("sweep_id").string();
+    (void)wf::submitSweep(root, many);
+    (void)drain(queue);
+    const json::Value request = json::Value::Object{{"schema", "dynsyslab.sweep-refinement/v1"}, {"source", source}, {"first", 1.0785}, {"last", 1.0795}, {"points", 3.0}};
+    const auto refined = wf::submitSweepRefinement(root, request);
+    const auto known = refined.at("known_attractors").number();
+    require(known >= 2.0 && known <= 6.0, "the diagram's attractors are starts: " + std::to_string(known));
+    require(!refined.at("labels").at("job_ids").array().empty(), "labels follow a refinement");
+    const auto id = refined.at("sweep_id").string();
+    const auto plan = json::parse(dynsyslab::core::CampaignRegistry(root / "job_manager" / "state.sqlite").plan(id)->planJson);
+    require(plan.at("initial_conditions").at("count").number() == 1.0 + known, "beside the sweep's own");
+    (void)drain(queue);
+    // The period-3 attractor near 0.67, 1.2 and 1.35 rad at the new value, 1.079.
+    bool found = false;
+    const auto status = wf::sweepStatus(root, id);
+    for (const auto& name : status.at("results").array()) {
+        const auto chunk = dynsyslab::core::readSweepChunk(dynsyslab::core::sweepDirectory(root, id) / fs::u8path(name.string()));
+        for (std::size_t i = 0; i < chunk.orbitCoordinates.size(); ++i) {
+            const double angle = std::remainder(chunk.finalStates[i * chunk.dimension], 6.283185307179586);
+            found = found || (std::abs(chunk.orbitCoordinates[i] - 1.079) < 1e-9 && angle > 0.5 && angle < 1.5);
+        }
+    }
+    require(found, "the period-3 attractor is on the new value too");
+    auto off = request;
+    off.at("known_attractors") = false;
+    off.at("labels") = false;
+    const auto plain = wf::submitSweepRefinement(root, off);
+    require(plain.at("known_attractors").number() == 0.0 && plain.at("labels").isNull(), "and both can be left out");
+    std::cout << "known attractors: " << known << "\n";
+}
+
+// The starter finds the end of chaos past the band near 6.55 at damping 0.75 and fills the range with nested grids.
+void starterDiagram(const fs::path& root) {
+    auto request = json::parse(R"({"schema":"dynsyslab.sweep-starter/v1","submit":false,"points":100,"last":2,"system":{"name":"nonlinear_pendulum",
+        "parameters":{"length_m":1,"mass_kg":1,"gravity_m_s2":2.25,"damping_n_m_s":0.75},"driver":{"frequency_hz":0.15915494309189535,"phase_rad":0}}})");
+    const auto given = dynsyslab::workflow::submitStarterDiagram(root, request);
+    std::size_t total = 0, before = 0;
+    std::set<double> all;
+    for (const auto& job : given.at("jobs").array()) {
+        const auto& values = job.at("campaign").at("axes").array().front().at("values").array();
+        require(values.size() > before, "each pass is finer"); before = values.size(); total += values.size();
+        for (const auto& v : values) all.insert(v.number());
+    }
+    require(given.at("jobs").array().size() == 3 && total == 101 && all.size() == 101 && *all.rbegin() == 2.0, "nested grids share no value");
+    require(given.at("theory").array().size() == 2, "Melnikov's threshold and one band lie below 2");
+    request.object().erase("last");
+    const auto scouted = dynsyslab::workflow::submitStarterDiagram(root, request);
+    const double last = scouted.at("chaos").at("last").number(), end = scouted.at("range").array()[1].number();
+    require(last > 6.4 && last < 7.2 && end >= last && end <= 9, "the scout finds the last chaotic band: " + std::to_string(last));
+    std::cout << "starter: chaos to " << last << ", range to " << end << "\n";
 }
 
 void invalid(const fs::path& root) {
@@ -549,32 +798,36 @@ void invalid(const fs::path& root) {
 
 }  // namespace
 
-int main() {
+// With arguments, only the named parts run; CTest runs groups of them side by side.
+int main(int count, char** arguments) {
     std::cout << std::unitbuf;  // progress survives a crash
+    const std::vector<std::pair<std::string, std::function<void(const fs::path&)>>> parts{
+        {"stroboscopic", [](const fs::path& root) { linearOscillator(root, "stroboscopic"); }},
+        {"poincare", [](const fs::path& root) { linearOscillator(root, "poincare"); }},
+        {"continuation", continuation}, {"orphan", orphan}, {"multistart", multiStart}, {"downward", downward}, {"reuse", reuse},
+        {"refinement", refinement}, {"strategies", refinementStrategies}, {"index", indexElsewhere}, {"grid", gridStarts},
+        {"adaptive", adaptiveTransient}, {"segmented", segmented}, {"even", evenDensity}, {"bands", bandGuided},
+        {"starter", starterDiagram}, {"known", knownAttractors}, {"invalid", invalid}};
+    const std::vector<std::string> asked(arguments + 1, arguments + count);
+    for (const auto& name : asked)
+        if (std::none_of(parts.begin(), parts.end(), [&](const auto& part) { return part.first == name; })) { std::cerr << "no part " << name << '\n'; return 2; }
     // A root of its own per run, so concurrent or crashed runs never share archives or databases.
-    const auto root = fs::temp_directory_path() / ("dynsyslab-sweep-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto root = fs::temp_directory_path() / ("dynsyslab-sweep-test-" + (asked.empty() ? "all" : asked.front()) + "-"
+        + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::error_code ignored;
     fs::remove_all(root, ignored);
+    int code = 0;
     try {
-        linearOscillator(root / "stroboscopic", "stroboscopic");
-        linearOscillator(root / "poincare", "poincare");
-        continuation(root / "pendulum");
-        orphan(root / "orphan");
-        multiStart(root / "multistart");
-        downward(root / "downward");
-        reuse(root / "reuse");
-        refinement(root / "refinement");
-        refinementStrategies(root / "refinement-strategies");
-        indexElsewhere(root / "index");
-        gridStarts(root / "grid");
-        adaptiveTransient(root / "adaptive");
-        segmented(root / "segmented");
-        invalid(root / "invalid");
+        for (const auto& [name, run] : parts) {
+            if (!asked.empty() && std::find(asked.begin(), asked.end(), name) == asked.end()) continue;
+            const auto begun = std::chrono::steady_clock::now();
+            run(root / name);
+            std::cout << name << ": " << std::chrono::duration<double>(std::chrono::steady_clock::now() - begun).count() << " s\n";
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
-        fs::remove_all(root, ignored);
-        return 1;
+        code = 1;
     }
     fs::remove_all(root, ignored);
-    return 0;
+    return code;
 }

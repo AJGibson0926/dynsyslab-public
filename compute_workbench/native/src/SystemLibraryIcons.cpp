@@ -3,6 +3,7 @@
 #include "SystemLibraryLorenz.hpp"
 #include "dynsyslab_viewer/Theme.hpp"
 
+#include <dynsyslab/core/DiscreteMaps.hpp>
 #include <dynsyslab/core/IntervalMaps.hpp>
 
 #include <gdiplus.h>
@@ -169,6 +170,26 @@ void neuronal(Icon& icon, std::string_view id) {
             {36,21}, {40,40}, {45,49}, {50,51}, {55,47}});
 }
 
+// A planar or 3-D map of the library: its orbit as dots in the (x, y) plane, scaled to the orbit's box (no art file needed).
+void planarMap(Icon& icon, std::string_view id) {
+    const dynsyslab::core::DiscreteMap map{std::string(id), {}};
+    std::array<double, 3> z{0.1, 0.1, 0.0}, next{};
+    const auto& start = dynsyslab::core::discreteMapDescriptor(std::string(id)).defaultStart;
+    for (std::size_t k = 0; k < start.size(); ++k) z[k] = start[k] + 0.05 * double(k + 1);
+    std::vector<std::pair<double, double>> points;
+    for (int n = 0; n < 900; ++n) {
+        map.apply(z.data(), next.data()); map.reduce(next.data()); z = next;
+        if (n > 50 && std::isfinite(z[0]) && std::isfinite(z[1])) points.push_back({z[0], z[1]});
+    }
+    if (points.empty()) { icon.axes(); return; }
+    double x0 = points[0].first, x1 = x0, y0 = points[0].second, y1 = y0;
+    for (const auto& p : points) { x0 = std::min(x0, p.first); x1 = std::max(x1, p.first); y0 = std::min(y0, p.second); y1 = std::max(y1, p.second); }
+    icon.ink(violet, 1);
+    for (const auto& p : points)
+        icon.dot(static_cast<int>(std::lround(9 + 46 * (p.first - x0) / std::max(1e-9, x1 - x0))),
+                 static_cast<int>(std::lround(55 - 46 * (p.second - y0) / std::max(1e-9, y1 - y0))), 0);
+}
+
 void coupled(Icon& icon, std::string_view id) {
     icon.ink(gold);
     if (id == "kuramoto") {
@@ -246,10 +267,11 @@ void draw(Icon& icon, const SystemDefinition& system) {
         || id=="harmonic_oscillator" || id=="isotonic_oscillator" || id=="morse_oscillator"
         || id.find("tell")!=std::string_view::npos) potential(icon,id);
     else if (id=="van_der_pol" || id=="radial_limit_cycle" || id=="radial_twist") oscillation(icon,id);
-    else if (id=="hindmarsh_rose" || id=="hodgkin_huxley") neuronal(icon,id);
+    else if (id=="hindmarsh_rose" || id=="hodgkin_huxley" || id=="fitzhugh_nagumo") neuronal(icon,id);
     else if (id=="fput" || id=="kuramoto" || id.find("toda")!=std::string_view::npos) coupled(icon,id);
     else if (system.family=="lattice") lattice(icon,id);
     else if (system.family=="map" && dynsyslab::core::isIntervalMap(std::string(id))) intervalMap(icon,id);
+    else if (system.family=="map" && dynsyslab::core::isDiscreteMap(std::string(id))) planarMap(icon,id);
     else if (id=="chua") {
         icon.ink(blue); icon.line({{9, 34}, {18, 34}, {20,28}, {24,40}, {28,28}, {32,40},
             {36,34}, {42,34}, {42,20}, {52,20}, {52,47}, {41,47}});

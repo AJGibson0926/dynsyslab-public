@@ -184,7 +184,7 @@ dynsyslab::core::ExecutionLimits executionLimits(const Arguments& args) {
 }
 
 int queueCommand(const Arguments& args) {
-    if (args.positional.size() < 2) { usage(); return 2; }
+    if (args.positional.size() < 2) { usage("queue"); return 2; }
     const auto operation = narrow(args.positional[1]);
     const Tokens tokens(args, 2);
     if (operation == "audit-overlap") {
@@ -307,7 +307,7 @@ int queueCommand(const Arguments& args) {
 int campaignCommand(const Arguments& args) {
     if (args.positional.size() < 2)
         throw std::invalid_argument("campaign requires list, status, validate, repair, restructure, review, profiles, "
-                                    "cancel, pause, resume, priority or dedupe");
+                                    "cancel, pause, resume, priority, workers or dedupe");
     const auto operation = narrow(args.positional[1]);
     const Tokens tokens(args, 2);
     if (operation == "list") { std::cout << json::dump(dynsyslab::workflow::campaignList(args.archiveRoot)) << '\n'; return 0; }
@@ -339,6 +339,11 @@ int campaignCommand(const Arguments& args) {
     }
     if (operation == "jobs") {
         std::cout << json::dump(dynsyslab::workflow::campaignJobs(args.archiveRoot, tokens.operands.front())) << '\n';
+        return 0;
+    }
+    if (operation == "workers") {
+        std::cout << json::dump(dynsyslab::workflow::campaignWorkers(args.archiveRoot, tokens.operands[0],
+            json::Value::Array(tokens.operands.begin() + 1, tokens.operands.end()))) << '\n';
         return 0;
     }
     if (operation == "priority") {

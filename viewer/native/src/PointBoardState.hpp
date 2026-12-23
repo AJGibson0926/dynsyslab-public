@@ -4,6 +4,7 @@
 
 #include "ClusterSketch.hpp"
 #include "PlotFigureDrawing.hpp"
+#include "PointBoardStructures.hpp"
 #include "dynsyslab_viewer/GdiBackBuffer.hpp"
 #include "dynsyslab_viewer/PlotGestures.hpp"
 
@@ -59,6 +60,7 @@ struct State {
     bool scaled{};                     // the wheel changed the points and has not been reported yet
     gesture::KeyWatch keys;
     std::optional<ClusterSketch> sketch; // a cluster being drawn
+    StructureLayer layer;              // equilibria, separatrices and arrows, when shown
 };
 struct Grid { int width{}, height{}, stride{}, legend{}; std::size_t count{}; int bar{}; };   // bar: the scroll bar's height
 

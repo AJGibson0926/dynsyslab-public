@@ -291,7 +291,8 @@ Plot3DBounds plot3DBounds(const Figure& figure) {
     if (const auto& torus = figure.trajectoryTorus) {
         const double height = std::max(torus->minorRadius, trajectoryTorusSectionHalfSide(*torus));
         const double radius = torus->majorRadius + height;
-        return {{-radius, -radius, -height}, {radius, radius, height}};
+        // Room below for the parameter's label, as the drive axis has room above.
+        return {{-radius, -radius, -height - 2.5 * torus->minorRadius}, {radius, radius, std::max(height, trajectoryTorusAxisTop(*torus))}};
     }
     Plot3DBounds result{{std::numeric_limits<double>::infinity(),
                          std::numeric_limits<double>::infinity(),

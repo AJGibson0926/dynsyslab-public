@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 project(dynsyslab_viewer VERSION 0.1.0 LANGUAGES CXX)
+include(${CMAKE_CURRENT_LIST_DIR}/../../native/cmake/TestPrograms.cmake)
 
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
@@ -58,13 +59,14 @@ add_library(dynsyslab_viewer_services STATIC
   src/ReportPdf.cpp
   src/DocumentPayload.cpp
   src/IntervalMapPayload.cpp
+  src/TransferOperatorPayload.cpp
   src/BifurcationDiagrams.cpp
   src/LiveSolvePayload.cpp src/LiveSolveTree.cpp
   src/SystemGraphics.cpp
   src/ResolventPayload.cpp
-  src/SweepPayload.cpp
+  src/SweepPayload.cpp src/SweepTheoryMarks.cpp
   src/SweepDisplayData.cpp
-  src/SweepColouring.cpp src/SweepErgodicColouring.cpp
+  src/SweepColouring.cpp src/SweepColourRefresh.cpp src/SweepErgodicColouring.cpp
   src/SweepActivity.cpp
   src/ComparisonGridPayload.cpp
   src/ArchiveArraysPayload.cpp
@@ -127,7 +129,10 @@ add_library(dynsyslab_viewer_workbench STATIC
   src/WorkbenchSnapshot.cpp
   src/StatusStrip.cpp
   src/WorkbenchLayout.cpp
-  src/WorkbenchActions.cpp)
+  src/WorkbenchActions.cpp
+  src/WorkbenchPointPane.cpp
+  src/WorkbenchPointMovie.cpp
+  src/WorkbenchConsolidate.cpp)
 target_include_directories(dynsyslab_viewer_workbench PRIVATE ../../native_ui/windows)
 target_link_libraries(dynsyslab_viewer_workbench PUBLIC dynsyslab_viewer_services PRIVATE comdlg32 ole32)
 
@@ -170,6 +175,7 @@ install(FILES include/dynsyslab_viewer/ViewerSession.hpp
   DESTINATION include/dynsyslab_viewer)
 
 if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
+  dynsyslab_tests_begin()
   add_executable(dynsyslab_sweep_lod_tests tests/sweep_lod_tests.cpp src/SweepLod.cpp src/SweepRaster.cpp src/SweepRefiner.cpp
     src/SweepSamples.cpp src/SweepSampleStore.cpp src/SweepOverviewCache.cpp)
   target_compile_features(dynsyslab_sweep_lod_tests PRIVATE cxx_std_17)
@@ -185,6 +191,10 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   target_include_directories(dynsyslab_interval_map_payload_tests PRIVATE src)
   target_link_libraries(dynsyslab_interval_map_payload_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_interval_map_payload_tests COMMAND dynsyslab_interval_map_payload_tests)
+  add_executable(dynsyslab_transfer_operator_payload_tests tests/transfer_operator_payload_tests.cpp)
+  target_include_directories(dynsyslab_transfer_operator_payload_tests PRIVATE src)
+  target_link_libraries(dynsyslab_transfer_operator_payload_tests PRIVATE dynsyslab_viewer_services)
+  add_test(NAME dynsyslab_transfer_operator_payload_tests COMMAND dynsyslab_transfer_operator_payload_tests)
   add_executable(dynsyslab_live_solve_tests tests/live_solve_tests.cpp)
   target_link_libraries(dynsyslab_live_solve_tests PRIVATE dynsyslab_viewer_services)
   add_test(NAME dynsyslab_live_solve_tests COMMAND dynsyslab_live_solve_tests)
@@ -402,11 +412,22 @@ if(BUILD_TESTING AND DYNSYSLAB_VIEWER_BUILD_TESTS)
   add_test(NAME dynsyslab_plot_3d_canvas_tests COMMAND dynsyslab_plot_3d_canvas_tests)
   set_tests_properties(dynsyslab_plot_3d_canvas_tests PROPERTIES
     LABELS "native;ui;plot-interaction;three-dimensional")
+  add_executable(dynsyslab_diagram_selection_tests tests/diagram_selection_tests.cpp)
+  target_link_libraries(dynsyslab_diagram_selection_tests PRIVATE dynsyslab_ui_support)
+  add_test(NAME dynsyslab_diagram_selection_tests COMMAND dynsyslab_diagram_selection_tests)
   add_executable(dynsyslab_plot_cursor_tests tests/plot_cursor_tests.cpp)
   target_link_libraries(dynsyslab_plot_cursor_tests PRIVATE dynsyslab_ui_support)
   add_test(NAME dynsyslab_plot_cursor_tests COMMAND dynsyslab_plot_cursor_tests)
   set_tests_properties(dynsyslab_plot_cursor_tests PROPERTIES
     LABELS "native;ui;plot-interaction")
+  add_executable(dynsyslab_torus_panes_tests tests/torus_panes_tests.cpp)
+  target_link_libraries(dynsyslab_torus_panes_tests PRIVATE dynsyslab_queue dynsyslab_ui_support)
+  if(MSVC)
+    target_link_options(dynsyslab_torus_panes_tests PRIVATE /ENTRY:wmainCRTStartup)
+  endif()
+  add_test(NAME dynsyslab_torus_panes_tests COMMAND dynsyslab_torus_panes_tests)
+  set_tests_properties(dynsyslab_torus_panes_tests PROPERTIES
+    LABELS "native;ui;plot-interaction;three-dimensional")
   add_test(NAME dynsyslab_viewer_cli_interaction_contract
     COMMAND dynsyslab_viewer_cli verify-interactions --json)
   set_tests_properties(dynsyslab_viewer_cli_interaction_contract PROPERTIES

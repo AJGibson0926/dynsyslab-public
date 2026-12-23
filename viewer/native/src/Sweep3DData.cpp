@@ -1,3 +1,4 @@
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "Sweep3D.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
@@ -317,7 +318,7 @@ SweepVolume readSweepVolume(const SweepVolumeSource& source, std::size_t depth,
                 if (!std::isfinite(q)) continue;
                 const double scale = axes.front().at("scale").number(1)
                     * (perpendicular ? axis->displayScale : 1 / source.horizontalScale);
-                Figure::SweepRun run;
+                SweepFigure::SweepRun run;
                 run.sweepId = id;
                 run.label = status.at("label").string(id);
                 run.status = status.at("state").string();

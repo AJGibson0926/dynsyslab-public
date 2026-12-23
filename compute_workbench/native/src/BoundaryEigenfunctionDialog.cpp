@@ -5,6 +5,7 @@
 #include "dynsyslab_viewer/Json.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
+#include <dynsyslab/core/Settings.hpp>
 #include <dynsyslab/core/System.hpp>
 #include <dynsyslab/core/Text.hpp>
 
@@ -44,7 +45,7 @@ std::string systemKey(std::string value){value=lower(std::move(value));
     if(value.find("duffing")!=std::string::npos)return "duffing";
     if(value.find("marmottant")!=std::string::npos)return "marmottant";
     if(value.find("reddy")!=std::string::npos)return "reddy_szeri";return value;}
-std::string quoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
+std::string jsonQuoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
 std::string array(const std::string& value,const char* field){
     const auto parsed=dsl::json::parse(value.empty()?"[]":value);
     if(!std::holds_alternative<dsl::json::Value::Array>(parsed.storage()))
@@ -90,13 +91,13 @@ void createChildren(State& state){
     label(state,L"Neighbors",18,228,135);label(state,L"Gradient relative step",168,228,210);
     label(state,L"SVD tolerance",393,228,225);
     state.neighbors=control(state.window,L"EDIT",dynsyslab::core::wide(std::to_string(
-        static_cast<std::size_t>(settings.at("interpolation_neighbors").number(8)))).c_str(),
+        static_cast<std::size_t>(settings.at("interpolation_neighbors").number(dynsyslab::core::settings::number("job-defaults", "boundary-postprocess.interpolation_neighbors"))))).c_str(),
         ES_AUTOHSCROLL,0,18,247,135,25,state.fonts->mono);
-    state.step=control(state.window,L"EDIT",dynsyslab::core::wide(std::to_string(
-        settings.at("gradient_relative_step").number(1.0e-6))).c_str(),ES_AUTOHSCROLL,
+    state.step=control(state.window,L"EDIT",dynsyslab::core::wide(dynsyslab::core::shortestNumber(
+        settings.at("gradient_relative_step").number(dynsyslab::core::settings::number("job-defaults", "boundary-postprocess.gradient_relative_step")))).c_str(),ES_AUTOHSCROLL,
         0,168,247,210,25,state.fonts->mono);
-    state.tolerance=control(state.window,L"EDIT",dynsyslab::core::wide(std::to_string(
-        settings.at("svd_tolerance").number(1.0e-12))).c_str(),ES_AUTOHSCROLL,
+    state.tolerance=control(state.window,L"EDIT",dynsyslab::core::wide(dynsyslab::core::shortestNumber(
+        settings.at("svd_tolerance").number(dynsyslab::core::settings::number("job-defaults", "boundary-postprocess.svd_tolerance")))).c_str(),ES_AUTOHSCROLL,
         0,393,247,225,25,state.fonts->mono);
     control(state.window,L"STATIC",L"Only trajectory boundary amplitudes are fitted. Eigenvalues are never changed. The output is an independent scattered-interpolation KROM with a reconstruction C map and finite-difference nabla psi.",
         SS_LEFT,0,18,292,600,48,state.fonts->caption);
@@ -108,8 +109,8 @@ void createChildren(State& state){
 
 void accept(State& state){try{
     state.output=mergeSettingsObject(state.current,{
-        {"spectrum",quoted(utf8Text(state.spectrum))},
-        {"observable",quoted(selectedText(state.observable))},
+        {"spectrum",jsonQuoted(utf8Text(state.spectrum))},
+        {"observable",jsonQuoted(selectedText(state.observable))},
         {"additional_sources",array(utf8Text(state.additional),"Additional sources")},
         {"mode_groups",array(utf8Text(state.groups),"Mode groups")},
         {"interpolation_neighbors",utf8Text(state.neighbors)},

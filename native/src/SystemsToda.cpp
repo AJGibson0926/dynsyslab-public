@@ -8,13 +8,12 @@
 namespace dynsyslab::core::detail {
 std::unique_ptr<ODESystem> makeTodaSystem(const SystemConfiguration& requested) {
     if(requested.identifier!="toda_lattice")return {};
-    auto c=requested;if(c.preset.empty())c.preset="periodic";
-    if(c.preset!="periodic"&&c.preset!="open")throw std::invalid_argument("Toda preset must be periodic or open");
+    auto c=requested;c.preset=settledPreset(c);
     const bool periodic=c.preset=="periodic";
     c.dimensionlessGroups["periodic"]=periodic?1.0:0.0;  // the catalogue's closing-bond switch
-    const auto n=resolvedIntegerParameter(c,"sites",3),d=2*n;
-    const double alpha=resolvedParameter(c,"alpha",1),damping=resolvedParameter(c,"damping",0);
-    const double gain=resolvedParameter(c,"input_gain",1);
+    const auto n=resolvedIntegerParameter(c,"sites"),d=2*n;
+    const double alpha=resolvedParameter(c,"alpha"),damping=resolvedParameter(c,"damping");
+    const double gain=resolvedParameter(c,"input_gain");
     if(n<2||n>32||!std::isfinite(alpha)||alpha<=0||!std::isfinite(damping)||damping<0||!std::isfinite(gain))
         throw std::invalid_argument("Toda requires 2..32 sites, positive alpha, nonnegative damping, finite gain");
     using E=AnalyticExpression;const auto zero=E::constant(0,d);
@@ -61,8 +60,9 @@ std::unique_ptr<ODESystem> makeTodaSystem(const SystemConfiguration& requested) 
     descriptor.observableTimeDerivatives["total_energy"]={"energy_dot",true};
     descriptor.observableTimeDerivatives["total_momentum"]={"momentum_dot",true};
     descriptor.observableTimeDerivatives["center_of_mass"]={"center_velocity",false};
-    std::vector<double> initial(d,0);initial[0]=.3;initial[1]=-.3;
-    return std::make_unique<FunctionalSystem>(descriptor,c,selectedInitial(c,initial),
+    auto initial=selectedInitial(c);   // the first positions; the other states start at 0
+    if(c.initialState.empty())initial.resize(d,0);
+    return std::make_unique<FunctionalSystem>(descriptor,c,initial,
         [f,B,d](double,const double*x,double u,double*y){for(std::size_t j=0;j<d;++j)y[j]=f[j].evaluate(x)+u*B[j].evaluate(x);},
         [jac](double,const double*x){std::vector<double> y;for(const auto&e:jac)y.push_back(e.evaluate(x));return y;},
         [B](const double*x){std::vector<double> y;for(const auto&e:B)y.push_back(e.evaluate(x));return y;},

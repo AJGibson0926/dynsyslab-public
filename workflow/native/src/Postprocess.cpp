@@ -259,6 +259,7 @@ PostprocessResult executePostprocess(const json::Value& submitted,
             name=="io_delay_model"?runIoDelayModel(inputs,stage->at("settings"),archiveRoot,label):
             name=="ssm"?runSsm(inputs,stage->at("settings"),archiveRoot,label):
             name=="orbit_geometry"?runOrbitGeometry(inputs,stage->at("settings"),archiveRoot,label):
+            name=="history_linearity"?runHistoryLinearity(inputs,stage->at("settings"),archiveRoot,label):
             name=="run_invariant"?runRunInvariant(inputs,stage->at("settings"),archiveRoot,label):
             name=="field_model"?runFieldModel(inputs,stage->at("settings"),archiveRoot,label):
             name=="pulse_response"?runPulseResponse(inputs,stage->at("settings"),archiveRoot,label):

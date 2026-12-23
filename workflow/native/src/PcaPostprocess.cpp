@@ -1,4 +1,5 @@
 #include "HankelAnalysis.hpp"
+#include "JobDefaults.hpp"
 #include "CoordinateChannels.hpp"
 
 #include <dynsyslab/core/PCA.hpp>
@@ -128,7 +129,7 @@ std::filesystem::path runPcaPostprocess(
         dynsyslab::core::RobustPCAOptions options;
         options.lambda=settings.at("lambda").number(
             settings.at("lambda_value").number(0.0));
-        options.tolerance=settings.at("tolerance").number(1.0e-7);
+        options.tolerance=settings.at("tolerance").number(jobDefault("pca-postprocess.tolerance"));
         options.maximumIterations=count(
             settings.at("max_iterations"),1000,"max_iterations");
         const auto result=dynsyslab::core::robustPrincipalComponentAnalysis(

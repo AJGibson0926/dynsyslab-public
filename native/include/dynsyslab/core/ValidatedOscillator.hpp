@@ -25,6 +25,10 @@ struct DrivenSineOscillator {
     numerics::Interval amplitude{};   // A; an interval to cover a parameter range
     std::size_t stepsPerPeriod{64}, order{18};
     std::size_t periods{1};           // the map is P^periods (enclosePeriod only; stepsPerPeriod stays per forcing period)
+    // Morse-Smale certificate only (MorseSmaleCertificate.hpp, "half-period map"): the map is G = S o phi_{T/2}, S(x, v) = (-x, -v),
+    // with G o G = P for the drive u(t + T/2) = -u(t) (Swift & Wiesenfeld 1984, Phys. Rev. Lett. 52:705). Read by
+    // detail::ms::toBox / sliceBox only; enclosePeriod ignores it.
+    bool halfPeriod{false};
 };
 
 struct LohnerSet {          // { center + basis r : r in radius }
@@ -49,6 +53,23 @@ struct PeriodEnclosure {
 // The Lohner set of an image f(S) from an enclosure of f(center of S) and of Df over the hull of S (mean-value form, with the
 // new basis from a QR step on the midpoint of Df times the old basis). Generic: any planar C^1 map.
 [[nodiscard]] LohnerSet lohnerImage(const LohnerSet& set, const numerics::IVec2& imageOfCenter, const numerics::IMat2& jacobian);
+// The amplitude as a coordinate: the Lohner set of P(X, A) for every A in `amplitudes`, from a Lohner set of P(X, center) and an
+// enclosure `column` of dP/dA over X and an amplitude interval holding both `center` and `amplitudes`. By the mean-value theorem in
+// A at fixed x, P(x, A) = P(x, center) + dP/dA(x, xi) (A - center), so the radius grows by Q^-1 column (amplitudes - center)
+// (Lohner 1987; the parameter carried as a Lohner coordinate, Zgliczynski 2002, Found. Comput. Math. 2:429).
+[[nodiscard]] LohnerSet amplitudeShift(const LohnerSet& atCenter, const numerics::IVec2& column, double center, numerics::Interval amplitudes);
+// The family form in one integration: P(x, A) for x in the box and every A in osc.amplitude, as
+// { c' + Q (r + g (A - center)) : r in radius, g in column }, the amplitude carried as a third Lohner coordinate with A' = 0. Each
+// step uses phi_h(x, A) in phi_h(c, center) + D_x phi_h (x - c) + d_A phi_h (A - center), the Jacobians enclosed over the hull of the
+// family and the amplitude interval (mean-value form in (x, A), Lohner 1987; Zgliczynski 2002, Found. Comput. Math. 2:429), so
+// the sweep in A stays a direction instead of being wrapped into every step.
+struct FamilyEnclosure {
+    LohnerSet image;               // at A = center
+    numerics::IVec2 column{};      // g, in the coordinates of image.basis
+    double center{};
+    [[nodiscard]] LohnerSet at(numerics::Interval amplitudes) const;   // amplitudes within osc.amplitude
+};
+[[nodiscard]] FamilyEnclosure enclosePeriodFamily(const DrivenSineOscillator& osc, const numerics::IVec2& box, double center);
 // D P^p along a chain of boxes X_0, ..., X_{p-1} with P(X_i) meeting X_{i+1}: the product DP(X_{p-1}) ... DP(X_0), with the
 // Lohner representation carried across periods.
 [[nodiscard]] numerics::IMat2 encloseMonodromy(const DrivenSineOscillator& osc, const std::vector<numerics::IVec2>& boxes);

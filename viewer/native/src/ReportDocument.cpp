@@ -7,6 +7,8 @@
 #include <sstream>
 #include <stdexcept>
 
+#include <dynsyslab/core/Settings.hpp>
+
 namespace dsl {
 namespace {
 namespace json = dynsyslab::core::json;
@@ -86,8 +88,8 @@ std::string block(const json::Value& item, const ReportFigureSource& figures) {
             try {
                 const auto payload = figures(item);
                 auto svg = payloadSvg(payload, static_cast<int>(item.at("page").number(0)),
-                                      static_cast<int>(item.at("width").number(1400)),
-                                      static_cast<int>(item.at("height").number(800)));
+                                      static_cast<int>(item.at("width").number(dynsyslab::core::settings::number("views", "report.width"))),
+                                      static_cast<int>(item.at("height").number(dynsyslab::core::settings::number("views", "report.height"))));
                 svg.insert(4, " class=\"plot\"");
                 out << svg;
             } catch (const std::exception& error) {

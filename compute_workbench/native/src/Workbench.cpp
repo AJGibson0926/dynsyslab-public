@@ -432,7 +432,7 @@ void Workbench::saveJobDefinition(){
 void Workbench::openJobDefinition(){
     if(taskActive_)return;const auto path=chooseJobFile(window_,false);if(path.empty())return;
     try{const std::string job=readJobFile(path);const auto parsed=dsl::json::parse(job);
-        const std::string kind=parsed.at("kind").string();if(kind!="solve"&&kind!="solve_set"&&kind!="postprocess"&&kind!="krom_control_search")throw std::invalid_argument("Selected file is not a solve, solve-set, postprocess, or KROM search job");
+        const std::string kind=parsed.at("kind").string();dynsyslab::workflow::validateJob(parsed);
         const int answer=MessageBoxW(window_,L"Run this saved job now?\n\nChoose No to validate and plan it without numerical execution.",L"Open DynSysLab job",MB_YESNOCANCEL|MB_ICONQUESTION);
         if(answer==IDCANCEL)return;
         if(kind=="solve"||kind=="solve_set"){solveJobs_.loadJobJson(job);
@@ -580,7 +580,9 @@ LRESULT Workbench::message(UINT messageValue,WPARAM wparam,LPARAM lparam) {
         if(id==kClusterIcApplyId){applyClusterInitialConditions(note!=BN_CLICKED);return 0;}
         if(id==kAddSystemId){addSystemTab();return 0;}
         if(id>=kSystemTabFirstId&&id<kSystemTabFirstId+static_cast<int>(systemTabs_.size())){
-            openSystem(systemTabs_[static_cast<std::size_t>(id-kSystemTabFirstId)].system);return 0;}
+            const auto system=systemTabs_[static_cast<std::size_t>(id-kSystemTabFirstId)].system;
+            if(note==kCloseSystemTab)closeSystem(system);else openSystem(system);
+            return 0;}
         if(id==kAddClusterId&&solverActive_&&solver_.drawCluster())return 0;
         if(id==kRemoveBatchId){storeActiveSolve();solveJobs_.removeBatch(static_cast<std::size_t>(note));activeSolveSystem_.reset();selectSolveNode();return 0;}
         if(id>=kBatchTabFirstId&&id<kBatchTabFirstId+static_cast<int>(kBatchTabLimit)){openSystem({static_cast<std::size_t>(id-kBatchTabFirstId),0});return 0;}

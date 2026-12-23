@@ -1,0 +1,6 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "doubling_map",
+  "parameters": {"b": 2},
+  "initial_state": [0.2]
+}

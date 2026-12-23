@@ -1,12 +1,6 @@
 // Analytic query operations for period doubling in families of maps, in double-double arithmetic.
 //
-// {"schema":"dynsyslab.analytic-query/v1","operation":"map_cascade",
-//  "family":{"name":"logistic"|"quadratic"|"sine"|"quartic_quadratic"|"henon", "epsilon":0, "b":0},
-//  "parameter_start":2.9, "parameter_step":0.01, "levels":16, "merges":10}
-//   -> dynsyslab.map-cascade/v1: per flip the period, a_k (double and [hi, lo]), the orbit point and the other multiplier;
-//      the Aitken accumulation a_inf; delta_k = (a_k - a_{k-1})/(a_{k+1} - a_k); the rescaled positions
-//      s_k = (a_inf - a_k) delta^(k-1) / (a_inf - a_1); per merge (1D families) m_k, the landing point and the multiplier of
-//      the period-2^(k-1) orbit it lands on; rho_k = (m_k - a_inf)/(a_inf - a_{k+1}) (core/MapCascade.hpp).
+// The map_cascade operation lives in MapCascadeQuery.cpp.
 //
 // {"schema":"dynsyslab.analytic-query/v1","operation":"renormalization_modes","terms":16,"modes":8,
 //  "family":{...}, "parameter":"3.5699456718709449018420051513864989367638369115148323781079755299213628875001367775263210342163",
@@ -18,6 +12,7 @@
 //      (core/RenormalizationModes.hpp; Feigenbaum 1979, J. Stat. Phys. 21:669; Collet & Eckmann 1980).
 // Numerical evidence, not certificates.
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
+#include "JobDefaults.hpp"
 
 #include <dynsyslab/core/MapCascade.hpp>
 #include <dynsyslab/core/RenormalizationModes.hpp>
@@ -34,7 +29,6 @@ namespace c = dynsyslab::core;
 using DD = dynsyslab::numerics::DoubleDouble;
 
 namespace {
-json::Value pair(DD v) { return json::Value::Array{v.hi, v.lo}; }
 
 c::MapFamily familyOf(const json::Value& spec) {
     c::MapFamily f;
@@ -215,7 +209,7 @@ json::Value evaluateQCurvesQuery(const json::Value& request) {
         throw std::invalid_argument("q_curves requires a scalar map and its critical point");
     const double missing = std::numeric_limits<double>::quiet_NaN();
     const auto first = request.at("first").number(missing), last = request.at("last").number(missing);
-    const auto points = request.at("points").number(801), iterates = request.at("iterates").number(6);
+    const auto points = request.at("points").number(jobDefault("map-renormalization.points")), iterates = request.at("iterates").number(jobDefault("map-renormalization.iterates"));
     if (!(last > first && std::isfinite(last - first)) || !(points >= 2 && points <= 8192)
         || points != std::floor(points) || !(iterates >= 1 && iterates <= 64) || iterates != std::floor(iterates))
         throw std::invalid_argument("q_curves needs finite increasing bounds, 2–8,192 points, and 1–64 iterates");
@@ -264,11 +258,11 @@ json::Value evaluateMapPCurvesQuery(const json::Value& request) {
     const bool negativeSine = map == ShadowMapKind::NegativeSine;
     const auto missing = std::numeric_limits<double>::quiet_NaN();
     const double first = request.at("first").number(missing), last = request.at("last").number(missing);
-    const double count = request.at("points").number(241), order = request.at("max_period").number(6);
+    const double count = request.at("points").number(jobDefault("map-renormalization.points_2")), order = request.at("max_period").number(jobDefault("map-renormalization.max_period"));
     const auto& requestedPeriods = request.at("periods").array();
     const double stateFirst = request.at("state_first").number(-std::numeric_limits<double>::infinity());
     const double stateLast = request.at("state_last").number(std::numeric_limits<double>::infinity());
-    const double cells = request.at("state_cells").number(4096);
+    const double cells = request.at("state_cells").number(jobDefault("map-renormalization.state_cells"));
     if (!(first < last && (negativeSine ? first > -1.5 * shadowPi : first >= (myrberg ? -2.3 : 0))
           && last <= (negativeSine ? 0 : myrberg ? 0.25 : 4))
         || !(count >= 2 && count <= 2048) || count != std::floor(count)
@@ -392,8 +386,8 @@ json::Value evaluateMapShadowCurvesQuery(const json::Value& request) {
     auto p = evaluateMapPCurvesQuery(request);
     auto q = evaluateQCurvesQuery(request);
     const auto map = shadowMapKind(request.at("family").at("name").string());
-    const auto burnIn = request.at("orbit_transient").number(600);
-    const auto retained = request.at("orbit_samples").number(64);
+    const auto burnIn = request.at("orbit_transient").number(jobDefault("map-renormalization.orbit_transient"));
+    const auto retained = request.at("orbit_samples").number(jobDefault("map-renormalization.orbit_samples"));
     const double seed = request.at("orbit_initial").number(q.at("critical_point").number());
     if (!(burnIn >= 0 && burnIn <= 100000 && std::floor(burnIn) == burnIn)
         || !(retained >= 1 && retained <= 512 && std::floor(retained) == retained) || !std::isfinite(seed))
@@ -414,58 +408,9 @@ json::Value evaluateMapShadowCurvesQuery(const json::Value& request) {
         {"p_curves", std::move(p)}, {"q_curves", std::move(q)}, {"samples", std::move(samples)}};
 }
 
-json::Value evaluateMapCascadeQuery(const json::Value& request) {
-    const auto family = familyOf(request.at("family"));
-    c::MapCascadeOptions o;
-    o.parameterStart = request.at("parameter_start").number();
-    o.parameterStep = request.at("parameter_step").number();
-    o.levels = std::size_t(request.at("levels").number(12));
-    o.merges = std::size_t(request.at("merges").number(0));
-    const auto r = c::mapCascade(family, o);
-    const DD delta = c::feigenbaumDelta();
-    json::Value::Array flips, merges, deltas, s, rho;
-    for (const auto& f : r.flips) {
-        json::Value::Array point;
-        for (const auto& v : f.point) point.emplace_back(v.toDouble());
-        json::Value::Object row{{"period", double(f.period)}, {"parameter", f.parameter.toDouble()},
-                                {"parameter_dd", pair(f.parameter)}, {"point", point}, {"residual", f.residual}};
-        if (std::isfinite(f.otherMultiplier)) row["other_multiplier"] = f.otherMultiplier;
-        flips.push_back(row);
-    }
-    const std::size_t n = r.flips.size();
-    for (std::size_t k = 1; k + 1 < n; ++k) {
-        const DD d = (r.flips[k].parameter - r.flips[k - 1].parameter) / (r.flips[k + 1].parameter - r.flips[k].parameter);
-        deltas.push_back(json::Value::Object{{"value", d.toDouble()}, {"minus_delta", (d - delta).toDouble()}});
-    }
-    if (n >= 3) {
-        DD scale(1);
-        for (std::size_t k = 0; k < n; ++k) {
-            s.emplace_back(((r.accumulation - r.flips[k].parameter) * scale / (r.accumulation - r.flips[0].parameter)).toDouble());
-            scale *= delta;
-        }
-    }
-    for (std::size_t k = 0; k < r.merges.size(); ++k) {
-        const auto& m = r.merges[k];
-        merges.push_back(json::Value::Object{{"bands", double(m.bands)}, {"parameter", m.parameter.toDouble()},
-                                             {"parameter_dd", pair(m.parameter)}, {"landing", m.landing.toDouble()},
-                                             {"orbit_multiplier", m.orbitMultiplier}, {"residual", m.residual}});
-        if (k + 1 < n) rho.emplace_back(((m.parameter - r.accumulation) / (r.accumulation - r.flips[k + 1].parameter)).toDouble());
-    }
-    return json::Value::Object{{"schema", "dynsyslab.map-cascade/v1"},
-                               {"family", request.at("family")},
-                               {"flips", flips},
-                               {"accumulation", r.accumulation.toDouble()},
-                               {"accumulation_dd", pair(r.accumulation)},
-                               {"delta_ratios", deltas},
-                               {"s", s},
-                               {"merges", merges},
-                               {"rho", rho},
-                               {"note", "double-double Newton continuation, not a certificate"}};
-}
-
 json::Value evaluateRenormalizationModesQuery(const json::Value& request) {
     const auto modes = c::renormalizationModes(std::size_t(request.at("terms").number(c::kDefaultRenormalizationModeTerms)),
-                                               std::size_t(request.at("modes").number(8)));
+                                               std::size_t(request.at("modes").number(jobDefault("map-renormalization.modes"))));
     json::Value::Array eigenvalues, rows;
     for (std::size_t k = 0; k < modes.eigenvalues.size() && k < 24; ++k)
         eigenvalues.push_back(json::Value::Array{modes.eigenvalues[k].real(), modes.eigenvalues[k].imag()});
@@ -488,7 +433,7 @@ json::Value evaluateRenormalizationModesQuery(const json::Value& request) {
     if (!request.at("family").isNull()) {
         const auto family = familyOf(request.at("family"));
         const DD a = c::parseDoubleDouble(request.at("parameter").string());
-        const auto levels = std::size_t(request.at("levels").number(12));
+        const auto levels = std::size_t(request.at("levels").number(jobDefault("map-renormalization.levels")));
         const auto samples = c::renormalizationSamples(family, a, levels, modes.nodes);
         json::Value::Array coordinates, scaled;
         for (std::size_t k = 0; k < samples.size(); ++k) {

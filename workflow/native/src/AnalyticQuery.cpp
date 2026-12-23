@@ -14,18 +14,7 @@
 #include "RenormalizationQuery.hpp"
 namespace dynsyslab::workflow {
 json::Value evaluateAnalyticHistoryQuery(const json::Value&,const dynsyslab::core::ODESystem&);
-json::Value evaluateFlipCurvesQuery(const json::Value&);  // FlipCurvesQuery.cpp
-json::Value evaluateEnsembleRelaxationQuery(const json::Value&);  // EnsembleRelaxationQuery.cpp
-json::Value evaluateErgodicPartitionQuery(const json::Value&);  // ErgodicPartitionQuery.cpp
-json::Value evaluateHalfPeriodMapQuery(const json::Value&);  // HalfPeriodQuery.cpp
-json::Value evaluateStroboscopicMapQuery(const json::Value&);  // StroboscopicMapQuery.cpp
-json::Value evaluateBandMergesQuery(const json::Value&);  // BandMergeQuery.cpp
-json::Value evaluateQCurvesQuery(const json::Value&);  // MapRenormalizationQuery.cpp
-json::Value evaluateMapPCurvesQuery(const json::Value&);
-json::Value evaluateMapShadowCurvesQuery(const json::Value&);
-json::Value evaluatePeriodicCurvesQuery(const json::Value&);  // ForcedOrbitQuery.cpp
-json::Value evaluateMapCascadeQuery(const json::Value&);  // MapRenormalizationQuery.cpp
-json::Value evaluateRenormalizationModesQuery(const json::Value&);  // MapRenormalizationQuery.cpp
+json::Value (*analyticOperation(const std::string& name))(const json::Value&);   // null: an operation on a system, below
 namespace {
 json::Value vectorJson(const std::vector<double> &values) {
     json::Value::Array result;
@@ -64,41 +53,10 @@ json::Value analyticDescriptorJson(const dynsyslab::core::AnalyticSolutionDescri
                                {"evaluation", d.evaluation}, {"version", d.version},
                                {"references", references}};
 }
-json::Value evaluateAnalyticQuery(const json::Value &request) {
+json::Value evaluateAnalyticOperation(const json::Value &request) {  // the dispatch; evaluateAnalyticQuery (AnalyticProgress.cpp) wraps it
     if (request.at("schema").string() != "dynsyslab.analytic-query/v1")
         throw std::invalid_argument("Unsupported analytic query schema");
-    if (request.at("operation").string() == "teaching_entry") return dynsyslab::core::buildTeachingEntry(request.at("entry"));
-    if (request.at("operation").string() == "phase_cover") return evaluatePhaseCoverQuery(request);  // PhaseCoverQuery.cpp
-    if (request.at("operation").string() == "flip_cascade") return evaluateFlipCascadeQuery(request);  // FlipCascadeQuery.cpp
-    if (request.at("operation").string() == "predict_bifurcation") return evaluatePredictBifurcationQuery(request);  // PredictBifurcationQuery.cpp
-    if (request.at("operation").string() == "certify_flips") return evaluateCertifyFlipsQuery(request);  // CertifyFlipsQuery.cpp
-    if (request.at("operation").string() == "certify_flip_curves" || request.at("operation").string() == "certify_hill_flip")
-        return evaluateFlipCurvesQuery(request);  // FlipCurvesQuery.cpp
-    if (request.at("operation").string() == "cycle_fields") return evaluateCycleFieldsQuery(request);  // CycleFieldsQuery.cpp
-    if (request.at("operation").string() == "half_period_map") return evaluateHalfPeriodMapQuery(request);  // HalfPeriodQuery.cpp
-    if (request.at("operation").string() == "stroboscopic_map") return evaluateStroboscopicMapQuery(request);  // StroboscopicMapQuery.cpp
-    if (request.at("operation").string() == "band_merges") return evaluateBandMergesQuery(request);  // BandMergeQuery.cpp
-    if (request.at("operation").string() == "q_curves") return evaluateQCurvesQuery(request);
-    if (request.at("operation").string() == "map_p_curves") return evaluateMapPCurvesQuery(request);
-    if (request.at("operation").string() == "map_shadow_curves") return evaluateMapShadowCurvesQuery(request);
-    if (request.at("operation").string() == "periodic_curves") return evaluatePeriodicCurvesQuery(request);
-    if (request.at("operation").string() == "map_cascade") return evaluateMapCascadeQuery(request);  // MapRenormalizationQuery.cpp
-    if (request.at("operation").string() == "renormalization_modes") return evaluateRenormalizationModesQuery(request);  // MapRenormalizationQuery.cpp
-    if (request.at("operation").string() == "horseshoe") return evaluateHorseshoeQuery(request);  // HorseshoeQuery.cpp
-    if (request.at("operation").string() == "cascade_certificate") return evaluateCascadeCertificateQuery(request);  // CascadeCertificateQuery.cpp
-    if (request.at("operation").string() == "universal_jets") return evaluateUniversalJetsQuery(request);  // CascadeCertificateQuery.cpp
-    if (request.at("operation").string() == "certified_jets") return evaluateCertifiedJetsQuery(request);  // CascadeCertificateQuery.cpp
-    if (request.at("operation").string() == "class_manifold") return evaluateClassManifoldQuery(request);  // CascadeCertificateQuery.cpp
-    if (request.at("operation").string() == "universal_amplitudes") return evaluateUniversalAmplitudesQuery(request);  // CascadeCertificateQuery.cpp
-    if (request.at("operation").string() == "renormalization_spectrum") return evaluateRenormalizationSpectrumQuery(request);  // CascadeCertificateQuery.cpp
-    if (request.at("operation").string() == "ergodic_partition") return evaluateErgodicPartitionQuery(request);  // ErgodicPartitionQuery.cpp
-    if (request.at("operation").string() == "interval_map_orbit") return evaluateIntervalMapOrbitQuery(request);  // IntervalMapQueries.cpp
-    if (request.at("operation").string() == "interval_map_diagram") return evaluateIntervalMapDiagramQuery(request);  // IntervalMapQueries.cpp
-    if (request.at("operation").string() == "invariant_density") return evaluateInvariantDensityQuery(request);  // InvariantDensityQuery.cpp
-    if (request.at("operation").string() == "ensemble_relaxation") return evaluateEnsembleRelaxationQuery(request);  // EnsembleRelaxationQuery.cpp
-    if (request.at("operation").string() == "feigenbaum_fixed_point") return evaluateFeigenbaumFixedPointQuery(request);  // RenormalizationQuery.cpp
-    if (request.at("operation").string() == "renormalization_profile") return evaluateRenormalizationProfileQuery(request);  // RenormalizationQuery.cpp
-    if (request.at("operation").string() == "forced_orbit") return evaluateForcedOrbitQuery(request);  // ForcedOrbitQuery.cpp
+    if (const auto run = analyticOperation(request.at("operation").string())) return run(request);   // AnalyticOperations.cpp
     const auto &spec = request.at("system");
     dynsyslab::core::SystemConfiguration config;
     config.identifier = spec.at("name").string(spec.at("identifier").string());

@@ -1,0 +1,39 @@
+{
+  "schema": "dynsyslab.settings/v1",
+  "about": "The torus and Poincare section of a point of a bifurcation diagram. docs/architecture/TORUS_SECTIONS.md",
+  "solver": {
+    "periods": 160,
+    "movie_periods": 40,
+    "phases": 128,
+    "longest_attractor_period": 32,
+    "longest_unstable_period": 2,
+    "seed_angles": 10,
+    "seed_rates": 6
+  },
+  "bifurcations": {
+    "about": "The orbits are followed this far to each side, as a fraction of the swept range; at most this many attractors are.",
+    "window": 0.1,
+    "attractors": 4
+  },
+  "basins": {
+    "about": "The states of a columns x rows grid over the section are followed until they stay within radius of an attractor, for at most longest periods. The rates go beyond the attractors' range over all phases by this share of it on each side.",
+    "columns": 240, "rows": 160, "radius": 0.1, "longest": 400, "beyond": 0.1
+  },
+  "display": {
+    "all_attractors": true,
+    "unstable_orbits": false,
+    "directions": false,
+    "all_phases": false,
+    "bifurcations": false,
+    "basins": false,
+    "camera_azimuth_degrees": 40,
+    "camera_elevation_degrees": 25,
+    "camera_zoom": 1.3,
+    "phase_lines": {"width": 0.8, "dash": 5, "gap": 7, "opacity": 0.45},
+    "movie_frames": 25,
+    "movie_frame_choices": [13, 25, 49, 97, 193],
+    "movie_seconds": 4,
+    "movie_frame_milliseconds": 40,
+    "movie_tasks": 4
+  }
+}

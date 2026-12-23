@@ -1,4 +1,5 @@
 // A sweep whose value is an angle, drawn on a cylinder (one per sheet when slices are nested). See SweepPlot3D.cpp.
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "SweepVolumeState.hpp"
 
 #include "dynsyslab_viewer/MathTextDrawing.hpp"
@@ -198,15 +199,15 @@ void SweepPlot::drawCylinder(Gdiplus::Graphics& g, const SweepVolume& data, cons
         g.DrawImage(&image,plot_.X,plot_.Y,plot_.Width,plot_.Height);
     }
     cylinderGrid(true);
-    if (figure_->sweepCurves && (!nested || data.anchorDepth))
-        drawProjectedCurves(g, *figure_->sweepCurves, showCurves_, showQCurves_, showKCurves_, scale_, first, last, 0.0,
+    if (figure_->sweep().sweepCurves && (!nested || data.anchorDepth))
+        drawProjectedCurves(g, *figure_->sweep().sweepCurves, showCurves_, showQCurves_, showKCurves_, scale_, first, last, 0.0,
             [&](double x, double theta) { return project(model(unitX(x), theta, data.anchorDepth.value_or(0.0))); });
     const Gdiplus::Color ink(255,49,64,81);
     for (int tick = 0; tick <= 4; ++tick) {
         const double u = tick * 0.25;
         const auto p = project(model(-1.25 + 2.5*u, -period/4, maxDepth));
         const double value = parameterOf(shownFirst + (shownLast-shownFirst)*u);
-        const auto label = logAxis_ ? sweepNumberText(value - *accumulation_, 8) : sweepNumberText(value, 5);
+        const auto label = logAxis_ ? logTickText(value) : sweepNumberText(value, 5);
         sweepboard::plainText(g, label, p.X, p.Y+12*scale_, 12*scale_, ink,
             Gdiplus::StringAlignmentCenter, Gdiplus::StringAlignmentCenter);
     }

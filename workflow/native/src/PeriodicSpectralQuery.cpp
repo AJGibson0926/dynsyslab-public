@@ -1,4 +1,5 @@
 #include <dynsyslab/core/PeriodicSpectralComparison.hpp>
+#include "JobDefaults.hpp"
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <optional>
 #include <dynsyslab/core/FileDigest.hpp>
@@ -85,7 +86,7 @@ core::json::Value evaluatePeriodicSpectralQuery(const J&q){
     if(q.at("operation").string()=="delay_fit"){
         core::KoopmanSpectralOptions options;options.method=q.at("method").string("edmd");
         options.sampleInterval=number(q.at("sample_interval"));
-        options.relativeTolerance=q.at("svd_tolerance").number(1e-10);
+        options.relativeTolerance=q.at("svd_tolerance").number(jobDefault("periodic-spectral.svd_tolerance"));
         options.rank=q.at("rank").isNull()?0:integer(q.at("rank"));
         options.acknowledgeMeasurePreserving=q.at("assume_measure_preserving").boolean();
         const auto output=q.at("output_archive").string();
@@ -121,7 +122,7 @@ core::json::Value evaluatePeriodicSpectralQuery(const J&q){
         if(delays.empty()||delays.size()>32||array(q.at("groups")).empty()||array(q.at("groups")).size()>32)throw std::invalid_argument("Bounded nonempty sweep required");
         core::KoopmanSpectralOptions options;options.method="mpedmd";options.sampleInterval=dt;
         options.acknowledgeMeasurePreserving=q.at("assume_measure_preserving").boolean();
-        options.relativeTolerance=q.at("svd_tolerance").number(1e-10);options.rank=q.at("rank").isNull()?0:integer(q.at("rank"));
+        options.relativeTolerance=q.at("svd_tolerance").number(jobDefault("periodic-spectral.svd_tolerance"));options.rank=q.at("rank").isNull()?0:integer(q.at("rank"));
         if(!options.acknowledgeMeasurePreserving)throw std::invalid_argument("Assert invariant-measure sampling explicitly");
         const auto output=q.at("output_directory").string();
         const auto requestArchive=std::filesystem::u8path(output)/"periodic-spectral-request.npz";

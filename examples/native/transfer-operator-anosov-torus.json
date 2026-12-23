@@ -1,0 +1,6 @@
+{"schema":"dynsyslab.analytic-query/v1","operation":"transfer_operator",
+ "map":{"name":"anosov_torus","parameters":{"r":0.4,"alpha":0.3}},
+ "spaces":[{"kind":"anisotropic","radius":0.05},{"kind":"l2"}],
+ "size":8, "refine":1.25, "noise":0.001, "eigenvalues":16, "vectors":2,
+ "pseudospectrum":{"box":[-1.2,1.2,-1.2,1.2],"points":21},
+ "cycle_expansion":{"max_period":7}}

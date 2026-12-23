@@ -7,6 +7,7 @@
 //    (integral form), so psi itself carries e' but psi is never differentiated numerically.
 // Nothing here is used online: the echo-only KLQE measures y = e alone.
 #include "ModeSelectionInternal.hpp"
+#include "JobDefaults.hpp"
 #include "HeldInputRecords.hpp"
 #include "KromDatasetSupport.hpp"
 
@@ -36,7 +37,7 @@ std::vector<Record> loadRecords(const c::KoopmanModel& model, const std::vector<
     const auto& domain = model.coordinates();
     const bool coordinateKind = polynomial && !domain.isPhysicalState();
     const bool analyticKind = domain.computableFromState() && !domain.isPhysicalState();
-    const double maxSamples = settings.at("max_samples_per_record").number(20000);
+    const double maxSamples = settings.at("max_samples_per_record").number(jobDefault("mode-selection-data.max_samples_per_record"));
     // Readout records: "unforced" (default), "forced", "all", or a list of source indices. The
     // readouts are a static map psi -> (e, x); fitting them where the controller operates removes
     // the local bias of a readout fitted over a wider range.
@@ -131,11 +132,11 @@ std::vector<Unit> buildUnits(const c::KoopmanModel& model, const std::vector<Rec
                              const json::Value& settings, const Options& options) {
     const auto rates = model.continuousEigenvalues();
     const std::size_t m = rates.size();
-    const double tolerance = settings.at("imaginary_tolerance").number(1e-9);
+    const double tolerance = settings.at("imaginary_tolerance").number(jobDefault("mode-selection-data.imaginary_tolerance"));
     // Derivative-free (integral) form over a horizon h: no numerical psi' anywhere.
     //   unforced: psi(t+h) - e^{lambda h} psi(t)                       (invariance)
     //   forced:   psi(t+h) - e^{lambda h} psi(t) = B int_0^h e^{lambda (h-s)} u(t+s) ds
-    const double horizon = settings.at("invariance_horizon").number(0.25);
+    const double horizon = settings.at("invariance_horizon").number(jobDefault("mode-selection-data.invariance_horizon"));
     if (!(horizon > 0)) throw std::invalid_argument("mode_selection invariance_horizon must be positive");
     std::vector<Unit> units;
     std::vector<bool> used(m, false);

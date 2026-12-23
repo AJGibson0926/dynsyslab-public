@@ -1,15 +1,14 @@
+#include <dynsyslab/core/LongPath.hpp>
 #include <dynsyslab/workflow/Hierarchy.hpp>
 
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <stdexcept>
+#include "WorkflowSupport.hpp"
 #include <dynsyslab/core/Text.hpp>
 #include <dynsyslab/workflow/CurveCluster.hpp>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace dynsyslab::workflow {
 namespace {
@@ -18,7 +17,7 @@ std::string safeName(std::string value) {
     for (char& item : value)
         if (!std::isalnum(static_cast<unsigned char>(item)) && item != '-' && item != '_')
             item = '-';
-    return value.empty() ? "native-solve" : value;
+    return value.empty() ? "native-solve" : detail::shortenedName(std::move(value), 112);
 }
 
 std::string role(const json::Value& job, bool controlled) {
@@ -28,20 +27,6 @@ std::string role(const json::Value& job, bool controlled) {
     const std::string campaign = job.at("campaign").at("kind").string();
     if (!campaign.empty()) return "campaign";
     return controlled ? "control_attempt" : "free";
-}
-
-void atomicHierarchyJson(const std::filesystem::path& path, const json::Value& value) {
-    const auto temporary = path.parent_path() / (path.filename().wstring() + L".partial");
-    { std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-      if (!stream) throw std::runtime_error("unable to update hierarchy manifest");
-      stream << json::dump(value) << '\n'; }
-#ifdef _WIN32
-    if (!MoveFileExW(temporary.c_str(), path.c_str(),
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        throw std::runtime_error("unable to publish merged hierarchy manifest");
-#else
-    std::filesystem::rename(temporary, path);
-#endif
 }
 
 }  // namespace
@@ -163,7 +148,7 @@ void publishHierarchy(
     }
     batch.systems.push_back(std::move(run));
     if (job.at("batch").at("merge").boolean(false)
-        && std::filesystem::is_regular_file(identity.manifestPath)) {
+        && std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(identity.manifestPath))) {
         const auto incoming = identity.manifestPath.parent_path()
             / (identity.manifestPath.filename().wstring() + L".incoming");
         dynsyslab::core::writeHierarchyAtomic(incoming, batch);
@@ -174,7 +159,7 @@ void publishHierarchy(
             throw std::runtime_error("cannot merge incompatible hierarchy manifests");
         for (const auto& system : next.at("systems").array())
             existing.at("systems").array().push_back(system);
-        atomicHierarchyJson(identity.manifestPath, existing);
+        detail::publishTextFile(identity.manifestPath, json::dump(existing) + "\n", "hierarchy manifest");
         std::error_code ignored; std::filesystem::remove(incoming, ignored);
     } else dynsyslab::core::writeHierarchyAtomic(identity.manifestPath, batch);
 }

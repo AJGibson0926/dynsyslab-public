@@ -28,7 +28,7 @@ HWND control(HWND parent,const wchar_t* type,const wchar_t* text,DWORD style,int
     dsl::theme::styleControl(result,font);return result;}
 void label(DialogState& state,const wchar_t* text,int x,int y,int width){control(state.window,L"STATIC",text,SS_LEFT,0,x,y,width,18,state.fonts->caption);}
 std::string text(HWND window){return utf8Text(window);}
-std::string quoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
+std::string jsonQuoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
 
 void refresh(DialogState& state,int selected=-1){SendMessageW(state.list,LB_RESETCONTENT,0,0);
     for(const auto& axis:state.axes){const auto row=dynsyslab::core::wide(axis.path+" = "+axis.values);
@@ -50,9 +50,9 @@ void updateAxis(DialogState& state){try{const std::string path=text(state.path);
     else state.axes.push_back(std::move(axis));refresh(state,index);}catch(const std::exception& error){MessageBoxW(state.window,dynsyslab::core::wide(error.what()).c_str(),L"Invalid campaign axis",MB_OK|MB_ICONWARNING);}}
 
 void accept(DialogState& state){std::string axes="[";for(std::size_t index=0;index<state.axes.size();++index){if(index)axes+=',';
-    axes+="{\"path\":"+quoted(state.axes[index].path)+",\"values\":"+state.axes[index].values+"}";}axes+="]";
+    axes+="{\"path\":"+jsonQuoted(state.axes[index].path)+",\"values\":"+state.axes[index].values+"}";}axes+="]";
     state.output=mergeSettingsObject(state.current,{{"enabled",checked(state.enabled)?"true":"false"},
-        {"kind",quoted(text(state.kind))},{"mode",quoted(text(state.mode))},{"axes",axes}});DestroyWindow(state.window);}
+        {"kind",jsonQuoted(text(state.kind))},{"mode",jsonQuoted(text(state.mode))},{"axes",axes}});DestroyWindow(state.window);}
 
 void createChildren(DialogState& state){const auto current=dsl::json::parse(jsonObject(state.current));
     control(state.window,L"STATIC",L"Cartesian campaign",SS_LEFT,0,18,13,400,24,state.fonts->heading);

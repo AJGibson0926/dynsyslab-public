@@ -1,0 +1,31 @@
+{
+ "schema": "dynsyslab.compute-job/v1",
+ "kind": "experiment",
+ "label": "pendulum-parameter-atlas-figure",
+ "description": "The figure of a finished pendulum atlas (atlas.json) with a 16-class legend, without recomputing it: run with --param atlas=<the atlas stage's analytic-result record>.",
+ "parameters": {
+  "atlas": ""
+ },
+ "stages": [
+  {
+   "id": "figure",
+   "job": {
+    "kind": "analytic",
+    "query": {
+     "schema": "dynsyslab.analytic-query/v1",
+     "operation": "parameter_atlas",
+     "atlas": "${params.atlas}",
+     "title": "Damped driven pendulum: attractors of the period map",
+     "legend": {
+      "min_fraction": 0.002,
+      "max_classes": 16
+     }
+    },
+    "outputs": {
+     "classes": "classes",
+     "viewer_payload": "viewer_payload"
+    }
+   }
+  }
+ ]
+}

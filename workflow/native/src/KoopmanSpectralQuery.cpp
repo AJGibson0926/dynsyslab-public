@@ -5,11 +5,14 @@
 // its generalized eigenfunctions, "packets", grid x features, and its atoms, derived from the
 // observable's Koopman modes).
 #include <dynsyslab/workflow/KoopmanSpectralQuery.hpp>
+#include "JobDefaults.hpp"
+#include <dynsyslab/core/KoopmanBandCount.hpp>
 #include <dynsyslab/core/KoopmanArchive.hpp>
 #include <dynsyslab/core/KromSpectralObservables.hpp>
 #include <dynsyslab/core/ExpansionDictionary.hpp>
 #include <dynsyslab/core/Text.hpp>
 #include "KoopmanSpectralSettings.hpp"
+#include <limits>
 namespace dynsyslab::workflow {
 namespace {
 using namespace spectral_settings;
@@ -69,7 +72,7 @@ dynsyslab::core::json::Value evaluateKoopmanSpectralQuery(const dynsyslab::core:
     if(action=="specrkhs") {
         const auto data=pairs(request.at("data"));const auto& settings=request.at("settings");
         c::SpectralDiagnostics result;result.rkhsAdjoints.push_back(c::rkhsAdjointSpectrum(data,settings.at("bandwidth").number(1),
-            count(settings.at("rank")),settings.at("svd_tolerance").number(1e-10),residualGrid(settings.at("residual_grid"))));
+            count(settings.at("rank")),settings.at("svd_tolerance").number(jobDefault("koopman-spectral.svd_tolerance")),residualGrid(settings.at("residual_grid"))));
         return c::spectralDiagnosticsJson(result);
     }
     if(action=="correlation_measure") {
@@ -79,7 +82,7 @@ dynsyslab::core::json::Value evaluateKoopmanSpectralQuery(const dynsyslab::core:
             {"measures",J::Array{c::spectralMeasureJson(estimate.measure)}}};
     }
     if(action=="pagerank")return J::Object{{"scores",array(c::koopmanPageRank(numbers(request.at("transition")),
-        count(request.at("size")),numbers(request.at("personalization")),request.at("damping").number(.85)))}};
+        count(request.at("size")),numbers(request.at("personalization")),request.at("damping").number(jobDefault("koopman-spectral.damping"))))}};
     if(action=="observable") {
         const auto& v=request.at("reference");c::ObservableDecompositionReference ref;
         ref.artifact=v.at("artifact").string();ref.modelIdentity=v.at("model_identity").string();ref.component=v.at("component").string();
@@ -151,6 +154,28 @@ dynsyslab::core::json::Value evaluateKoopmanSpectralQuery(const dynsyslab::core:
         {"sample_interval",compression.sampleInterval},{"assumptions",compression.assumptions},{"spectral",spectralJson(model)}};
     if(!output.empty())result["archive"]=output;
     if(request.at("include_model").boolean(true))result["compression"]=c::koopmanCompressionJson(compression);
+    // Band counter and tower check (core/KoopmanBandCount.hpp): "count_unimodular":true or {tolerances};
+    // "tower_power":p with "tower_data" (pairs x -> P^p(x)) fitted with the same settings.
+    const auto& spectrum=model.spectrum();const auto multipliers=spectrum.discreteMultipliers();
+    if(const auto& spec=request.at("count_unimodular");spec.boolean(false)||!spec.object().empty()){
+        std::vector<double> residuals(multipliers.size(),std::numeric_limits<double>::infinity());
+        for(std::size_t j=0;j<multipliers.size()&&j<spectrum.size();++j)if(const auto& r=spectrum.residual(j))residuals[j]=r->value;
+        const auto counted=c::countUnimodularEigenvalues(multipliers,residuals,spec.at("modulus_tolerance").number(jobDefault("koopman-spectral.modulus_tolerance")),
+            spec.at("residual_tolerance").number(jobDefault("koopman-spectral.residual_tolerance")),spec.at("root_tolerance").number(jobDefault("koopman-spectral.root_tolerance")));
+        J::Array modes;for(const auto j:counted.modes)modes.emplace_back(double(j));
+        result["unimodular"]=J::Object{{"count",double(counted.count)},{"roots_of_unity",counted.rootsOfUnity},
+            {"root_defect",counted.rootDefect},{"modes",J(std::move(modes))}};
+    }
+    if(const auto power=request.at("tower_power").number(0);power>=1){
+        if(action!="fit")throw std::invalid_argument("tower_power needs action fit (both maps are fitted from data)");
+        const auto data=pairs(request.at("tower_data"));const auto& settings=request.at("settings");
+        const auto tower=c::fitKoopmanSpectral(data,dictionary(settings,data),options(settings));
+        const auto compared=c::compareKoopmanTower(multipliers,tower.spectrum().discreteMultipliers(),
+            static_cast<std::size_t>(power),request.at("tower_minimum_modulus").number(jobDefault("koopman-spectral.tower_minimum_modulus")));
+        J::Array modes;for(const auto j:compared.modes)modes.emplace_back(double(j));
+        result["tower"]=J::Object{{"power",power},{"eigenvalues_of_power",array(tower.spectrum().discreteMultipliers())},
+            {"modes",J(std::move(modes))},{"distances",array(compared.distances)},{"maximum_distance",compared.maximumDistance}};
+    }
     return result;
 }
 }

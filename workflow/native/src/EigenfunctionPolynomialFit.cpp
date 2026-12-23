@@ -7,6 +7,7 @@
 // normalized physical state -- and writes the K-ROM's child with that polynomial as the
 // representation it evaluates, so estimators and controllers evaluate a smooth surface. Each conjugate partner keeps its own stored
 // normalization; mode_selection's K-ROM writer later makes it exactly conj(upper).
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/Archive.hpp>
@@ -71,7 +72,7 @@ std::filesystem::path fitPolynomialEigenfunctions(const std::filesystem::path& k
     const std::shared_ptr<const c::FunctionRepresentation> polynomial = std::make_shared<const c::FunctionExpansion>(
         c::PolynomialDictionary{d, exponents, center, scale}, coefficients, model.interpolation().coordinates());
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::krom);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, kromPath.stem().u8string() + "__polynomial-fit-degree-"
         + std::to_string(degree) + "__" + timestamp());
     report = {{"source_krom", kromPath.generic_u8string()}, {"degree", double(degree)}, {"terms", double(features)},

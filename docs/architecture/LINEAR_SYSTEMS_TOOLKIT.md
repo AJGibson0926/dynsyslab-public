@@ -175,6 +175,8 @@ and the plant's own linearization can be compared.
 | `loops[].reference`, `unit_dc_gain` | which output follows the reference; prefilter to unit DC gain |
 | `root_locus`, `root_locus_gains` | default on; multipliers of the loop (default 0 and 400 points on 1e-3..1e3) |
 | `frequency_points` | base grid (default 2000), refined where the curve turns |
+| `minimum_phase` | `true`: at the gain crossover of a stable open loop, the phase of $L$ (and, for one output, of the plant and the controller) against the minimum phase that Bode's gain-phase relation gives from $\lvert L \rvert$ alone (Bode 1945). `minimum_phase.excess_phase_deg` is the extra lag of delays and right-half-plane zeros, `equivalent_delay` that lag over the crossover frequency, and `phase_margin_if_minimum_phase_deg` the margin without it |
+| `plant_fit` | `{"numerator_degree":2,"denominator_degree":2,"maximum_frequency":w}`: a rational fit of a single-output plant's response below `w` by Levy's linearised least squares (Levy 1959), with its `zeros`, `poles`, coefficients and `maximum_relative_error` |
 
 A job whose loops all state their plants needs no sources (`"sources": []`). Worked example:
 `examples/native/case-studies/classical-servo`.
@@ -185,6 +187,9 @@ margin (null = infinite). `linear_systems` loops also record `delay_margin` now.
 statements: they say nothing about large excursions from the operating point.
 
 ## `controller_loops`: the classical loop of a Koopman controller
+
+`controller_loops` passes `minimum_phase` and `plant_fit` through to its loops. Both are in
+`core/FrequencyResponseFit.hpp`.
 
 Reads a control run (the source), rebuilds its controller from the controller and solver blocks the run recorded about
 itself (or from `controller` / `solver` settings, when no run is kept), and freezes it at each time in `times` along the

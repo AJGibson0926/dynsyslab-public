@@ -1,4 +1,5 @@
 #include <dynsyslab/workflow/CurveCluster.hpp>
+#include "JobDefaults.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -48,7 +49,7 @@ CurveCluster curveCluster(const json::Value& spec, std::size_t dimension) {
     c.unit = pair(spec.at("unit"), {1, 1}, "unit");
     c.size = spec.at("size").number(1);
     c.angle = spec.at("angle").number(0);
-    c.aspect = spec.at("aspect").number(0.5);
+    c.aspect = spec.at("aspect").number(jobDefault("curve-cluster.aspect"));
     c.mean = spec.at("mean").number(0);
     c.spread = spec.at("spread").number(1);
     if (!(c.mean >= 0) || !(c.mean <= 1)) throw std::invalid_argument("curve IC mean is a place along the curve from 0 to 1");

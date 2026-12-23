@@ -1,14 +1,17 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$PackagePath,
-    [Parameter(Mandatory=$true)][string]$ChecksumPath
+    [Parameter(Mandatory=$true)][string]$ChecksumPath,
+    [string]$Only = '',      # examples whose path matches; default: all of them
+    [string]$WorkRoot = ''   # where the test installs and computes; default: the build folder of this checkout
 )
 $ErrorActionPreference = 'Stop'
 $sourceRoot = Split-Path -Parent $PSScriptRoot
 $installer = Join-Path $sourceRoot 'install.ps1'
 $PackagePath = (Resolve-Path -LiteralPath $PackagePath).Path
 $ChecksumPath = (Resolve-Path -LiteralPath $ChecksumPath).Path
-$work = Join-Path $sourceRoot ('build\release-installer-test-' + [Guid]::NewGuid().ToString('N'))
+if (-not $WorkRoot) { $WorkRoot = Join-Path $sourceRoot 'build' }
+$work = Join-Path $WorkRoot ('release-installer-test-' + [Guid]::NewGuid().ToString('N'))
 $install = Join-Path $work 'app'
 $data = Join-Path $work 'data'
 New-Item -ItemType Directory -Force -Path $work, $data | Out-Null
@@ -119,37 +122,67 @@ $queryCommands = @{ 'dynsyslab.analytic-query/v1' = 'analytic'; 'dynsyslab.koopm
     'dynsyslab.observable-closure-query/v1' = 'observable-closure'; 'dynsyslab.observable-closure-query/v2' = 'observable-closure'
     'dynsyslab.observable-query/v1' = 'observable'; 'dynsyslab.phase-space-query/v1' = 'phase-space'
     'dynsyslab.special-function-query/v1' = 'special-function' }
-function Invoke-Example([string[]]$arguments, [int]$seconds) {
+# One line of work per example: the commands to run in order, in an archive folder of its own. Several run at once.
+function Start-Command([string[]]$arguments) {
     $info = [Diagnostics.ProcessStartInfo]::new($cli)
     $info.Arguments = ($arguments | ForEach-Object { '"' + $_ + '"' }) -join ' '
+    $info.WorkingDirectory = $sourceRoot   # examples name their data and bases relative to it
     $info.UseShellExecute = $false; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
     $process = [Diagnostics.Process]::Start($info)
-    $stdout = $process.StandardOutput.ReadToEndAsync(); $stderr = $process.StandardError.ReadToEndAsync()
-    if (-not $process.WaitForExit($seconds * 1000)) { $process.Kill(); return 'timeout' }
-    if ($process.ExitCode -ne 0) { return "exit $($process.ExitCode): $($stderr.Result)" }
-    return ''
+    try { $process.PriorityClass = 'BelowNormal' } catch {}
+    return @{ process = $process; started = [DateTime]::UtcNow; out = $process.StandardOutput.ReadToEndAsync(); err = $process.StandardError.ReadToEndAsync() }
 }
-$ran = 0; $planned = 0
+$ran = 0; $planned = 0; $failures = @()
+# In the private checkout: the examples a public export leaves out are not part of a release.
+$private = @()
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $private = @(git -C $sourceRoot ls-files -- ':(attr:export-ignore)examples/native' | ForEach-Object { $_.Substring('examples/native/'.Length) })
+}
+$waiting = [Collections.Generic.Queue[object]]::new()
 foreach ($file in Get-ChildItem -LiteralPath $examplesRoot -Recurse -Filter *.json) {
     $relative = $file.FullName.Substring($examplesRoot.Length + 1).Replace('\', '/')
+    if ($private -contains $relative -or $relative -notmatch $Only) { continue }
     $schema = (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json).schema
+    if (-not $schema) { continue }   # recorded data beside a job
+    $archive = Join-Path $fresh ([string]($waiting.Count + 1))
+    $commands = @()
     if ($schema -eq 'dynsyslab.compute-job/v1') {
-        foreach ($command in @('validate', 'plan')) {
-            $problem = Invoke-Example @($command, $file.FullName, '--archive-root', $fresh) 120
-            if ($problem) { throw "Fresh install: $command $relative failed: $problem" }
-        }
+        $commands += , @('validate', $file.FullName, '--archive-root', $archive)
+        $commands += , @('plan', $file.FullName, '--archive-root', $archive)
         $planned++
-        if ($longRunning -contains $relative) { continue }
-        $arguments = @('run', $file.FullName, '--archive-root', $fresh)
+        if ($longRunning -notcontains $relative) { $commands += , @('run', $file.FullName, '--archive-root', $archive); $ran++ }
     } elseif ($queryCommands.ContainsKey($schema)) {
         $arguments = @($queryCommands[$schema], $file.FullName)
-        if ($queryCommands[$schema] -eq 'phase-space') { $arguments += @('--archive-root', $fresh) }
+        if ($queryCommands[$schema] -eq 'phase-space') { $arguments += @('--archive-root', $archive) }
+        $commands += , $arguments; $ran++
     } else { continue }
-    $problem = Invoke-Example $arguments 300
-    if ($problem -eq 'timeout') { throw "Fresh install: $relative ran past 5 minutes; list it in examples/native/long-running.json or shorten it." }
-    if ($problem) { throw "Fresh install: $relative failed: $problem" }
-    $ran++
+    $waiting.Enqueue(@{ name = $relative; archive = $archive; commands = $commands; next = 0; current = $null })
 }
+$active = [Collections.Generic.List[object]]::new()
+$lanes = [Math]::Max(2, [Math]::Min(6, [int]([Environment]::ProcessorCount / 2)))
+while ($waiting.Count -or $active.Count) {
+    while ($active.Count -lt $lanes -and $waiting.Count) {
+        $item = $waiting.Dequeue(); New-Item -ItemType Directory -Force -Path $item.archive | Out-Null
+        $item.current = Start-Command $item.commands[0]; $active.Add($item)
+    }
+    foreach ($item in @($active)) {
+        $command = $item.commands[$item.next][0]; $process = $item.current.process; $problem = ''
+        if ($process.HasExited) {
+            $process.WaitForExit()
+            if ($process.ExitCode -ne 0) { $problem = "$command $($item.name) failed: exit $($process.ExitCode): $($item.current.err.Result)" }
+        } elseif (([DateTime]::UtcNow - $item.current.started).TotalMinutes -gt 10) {
+            $process.Kill(); $problem = "$command $($item.name) ran past 10 minutes; list it in examples/native/long-running.json or shorten it."
+        } else { continue }
+        if ($problem) { $failures += $problem }
+        $item.next++
+        if (-not $problem -and $item.next -lt $item.commands.Count) { $item.current = Start-Command $item.commands[$item.next]; continue }
+        [void]$active.Remove($item)
+        Write-Host ("{0,5:n0} s  {1}" -f ([DateTime]::UtcNow - $item.current.started).TotalSeconds, $item.name)
+        Remove-Item -Recurse -Force -LiteralPath $item.archive -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Milliseconds 100
+}
+if ($failures) { throw "Fresh install: $($failures.Count) example(s)`n$($failures -join "`n")" }
 Write-Host "Fresh install: $planned compute jobs validated and planned; $ran examples run from an empty archive folder."
 if (Select-String -Quiet -LiteralPath (Join-Path $sandbox '.claude\settings.json') -SimpleMatch 'hub --hook') { throw 'agent-setup --remove left the hook.' }
 # Tracked data packs pinned to this release validate and plan under it (no pack is run here). A

@@ -68,7 +68,7 @@ std::string safeName(std::string value) {
     for (char& item : value)
         if (!std::isalnum(static_cast<unsigned char>(item)) && item != '-' && item != '_') item = '-';
     while (value.find("--") != std::string::npos) value.replace(value.find("--"), 2, "-");
-    return value.empty() ? "native-solve" : value;
+    return value.empty() ? "native-solve" : detail::shortenedName(std::move(value), 112);
 }
 
 void atomicText(const std::filesystem::path& path, const std::string& text) {

@@ -95,6 +95,11 @@ std::size_t JobStore::setPriority(const std::vector<std::string>& ids, int prior
         {std::to_string(priority)}, "set job priority");
 }
 
+std::size_t JobStore::setWorkerTargets(const std::vector<std::string>& ids, const std::string& targets) {
+    return updateEach(implementation_->database, ids, "UPDATE jobs SET worker_targets=? WHERE id=? AND status NOT IN ('running','completed')",
+        {targets}, "set job worker targets");
+}
+
 std::size_t JobStore::shiftPriority(const std::vector<std::string>& ids, int delta) {
     return updateEach(implementation_->database, ids,
         "UPDATE jobs SET priority=max(-1000000,min(1000000,priority+CAST(? AS INTEGER))) WHERE id=?"

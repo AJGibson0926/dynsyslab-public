@@ -1,0 +1,1 @@
+{"tool":"build_gallery","cmd":["py","-3.12","tools/gallery/build_gallery.py"],"args":"--cli dynsyslab-cli.exe --out FOLDER [--only KEY ...]","purpose":"Build the Viewer teaching gallery through the analytic-query pipeline","runtime":"minutes","selftest":["--help"]}

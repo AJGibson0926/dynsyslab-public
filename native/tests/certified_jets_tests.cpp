@@ -1,6 +1,7 @@
 // Tests of the computer-assisted proof of the universal jets (core/CertifiedJets.hpp). The enclosures must contain the
 // published high-precision values (Briggs 1991, Math. Comp. 57:435: delta = 4.669201609102990671853..., alpha =
-// -2.502907875095892822283...) and the scaling fields of UniversalJets.cpp.
+// -2.502907875095892822283...) and the scaling fields of UniversalJets.cpp. At the merge and full-chaos maps the landing
+// fixed point must be repelling and the Schwarzian negative (Hypothesis M; Misiurewicz 1981, Singer 1978).
 #include <dynsyslab/core/CertifiedJets.hpp>
 
 #include "../src/certify/Certificates.hpp"
@@ -85,6 +86,18 @@ int main(int argc, char** argv) {
                 for (const auto& x : e.invariant) std::cout << " | " << x.text;
                 std::cout << "\n";
             }
+            // Hypothesis M (HR lower bound): at the merge the critical orbit lands on a repelling fixed point, S f < 0.
+            require(c.misiurewicz.size() == 2, "Misiurewicz checks for merge and full chaos");
+            for (const auto& m : c.misiurewicz) {
+                require(m.multiplier.hi < -1 || m.multiplier.lo > 1, "landing fixed point repelling");
+                require(m.schwarzianNumerator < 0 && m.psiPrimeMax < 0, "negative Schwarzian, one critical point");
+                require(m.scaleF.lo > -1 && m.scaleF.hi < 0, "s = F(1) in (-1, 0)");
+                require(m.innerMin.lo > 0, "F(s) > 0: one critical point");
+                std::cout << m.name << " multiplier " << m.multiplier.text << " landing " << m.landing.text << "\n";
+            }
+            // The period-3 window opens by a nondegenerate fold: (f^3)'' != 0 on a box holding its saddle-node (H1D).
+            require(c.windowFoldHolds && c.windowFold.size() == 6, "window fold certified");
+            require(c.windowFold[2].lo > 0 || c.windowFold[2].hi < 0, "(f^3)'' excludes 0");
         }
         std::cout << "certified jets tests passed\n";
         return 0;

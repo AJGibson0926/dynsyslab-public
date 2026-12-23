@@ -1,6 +1,7 @@
 // Shared data of the SVG and HTML exports (PlotExportData.hpp). Scalar heat maps use the viridis colour
 // map (van der Walt & Smith, matplotlib, 2015); complex ones use domain colouring (DomainColor.hpp).
 #include "PlotExportData.hpp"
+#include "dynsyslab_viewer/SweepFigure.hpp"
 
 #include "DomainColor.hpp"
 #include "PlotHeatmapBands.hpp"
@@ -86,7 +87,7 @@ Payload exportSelection(const Payload& payload, const PlotExportOptions& options
     // Vector/HTML exports get a bounded display-resolution selection too, instead of empty traces
     // or millions of SVG elements. The native Viewer can still zoom down to the original samples.
     for (auto& figure : one.figures) {
-        if (!figure.sweepData || std::any_of(figure.traces.begin(), figure.traces.end(),
+        if (!figure.sweep().sweepData || std::any_of(figure.traces.begin(), figure.traces.end(),
             [](const auto& trace) { return !trace.x.empty(); })) continue;
         const auto limits = automaticAxisLimits(figure);
         SweepProjection projection{{limits.xMin, limits.xMax, limits.yMin, limits.yMax},
@@ -95,25 +96,25 @@ Payload exportSelection(const Payload& payload, const PlotExportOptions& options
         if (options.yRange) { projection.view.y0 = options.yRange->first; projection.view.y1 = options.yRange->second; }
         if (!(projection.view.x1 > projection.view.x0 && projection.view.y1 > projection.view.y0))
             throw std::invalid_argument("Invalid sweep export range");
-        const double period = figure.sweepWrapPeriod;
+        const double period = figure.sweep().sweepWrapPeriod;
         if (period > 0 && projection.view.y1 - projection.view.y0 <= period
             && (projection.view.y0 < -period / 2 || projection.view.y1 > period / 2))
             projection.valuePeriod = period;
         std::map<std::uint16_t, Trace> traces;
-        const auto mode = std::min<std::size_t>(4, figure.sweepMode);
-        for (const auto& point : sweepDisplayPoints(*figure.sweepData, projection, mode)) {
+        const auto mode = std::min<std::size_t>(4, figure.sweep().sweepMode);
+        for (const auto& point : sweepDisplayPoints(*figure.sweep().sweepData, projection, mode)) {
             const auto category = point.category;
             auto& trace = traces[category]; trace.x.push_back(point.x); trace.y.push_back(point.y);
             trace.marker = true; trace.lineStyle = "none"; trace.opacity = 0.7;
-            if (mode < figure.sweepModes.size()) {
-                const auto& colors = figure.sweepModes[mode];
+            if (mode < figure.sweep().sweepModes.size()) {
+                const auto& colors = figure.sweep().sweepModes[mode];
                 if (category < colors.colors.size()) trace.color = colors.colors[category];
                 if (category < colors.labels.size()) trace.label = colors.labels[category];
             }
         }
         figure.traces.clear();
         for (auto& entry : traces) figure.traces.push_back(std::move(entry.second));
-        figure.notes.push_back("Display level of detail from " + std::to_string(figure.sweepData->count) + " original samples");
+        figure.notes.push_back("Display level of detail from " + std::to_string(figure.sweep().sweepData->count) + " original samples");
     }
     return one;
 }

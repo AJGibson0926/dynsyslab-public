@@ -5,10 +5,12 @@
 // {"schema":"dynsyslab.analytic-query/v1","operation":"stroboscopic_map",
 //  "system":{"name":..., "parameters":{...}, "driver":{"amplitude":A, "frequency_hz":f, "phase_radians":phi}},
 //  "points":[[x...], ...], "periods":N, "monodromy":false,
-//  "angle_components":[0], "steps_per_period":256, "threads":1}
+//  "angle_components":[0], "steps_per_period":256, "threads":1,
+//  "integrator":"dop853"}     // or "taylor" with "taylor_order":16 and steps_per_period default 40 (TaylorPeriodMap.hpp)
 // Returns dynsyslab.stroboscopic-map/v1: "images" (P^N per point, angles on the branch nearest the start's) and, with
 // "monodromy":true, "monodromies" (row-major DP^N per point). "threads" is capped at half the hardware threads and at the
 // number of points. Numerical integration, not a certificate.
+#include "OrbitCensusCommon.hpp"
 #include <dynsyslab/workflow/AnalyticQuery.hpp>
 
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
@@ -51,9 +53,7 @@ json::Value evaluateStroboscopicMapQuery(const json::Value& request) {
         throw std::invalid_argument("stroboscopic_map: periods must be a positive integer");
     const bool monodromy = request.at("monodromy").boolean(false);
 
-    c::StroboscopicSettings settings;
-    settings.stepsPerPeriod = std::size_t(request.at("steps_per_period").number(256));
-    for (const auto& a : request.at("angle_components").array()) settings.angles.push_back(std::size_t(a.number()));
+    const auto settings = census::stroboscopicSettings(request);   // "integrator":"dop853" (default) or "taylor"
 
     const std::size_t cap = std::max<std::size_t>(1, std::thread::hardware_concurrency() / 2);
     const auto asked = std::size_t(std::max(1.0, request.at("threads").number(1)));
@@ -74,6 +74,7 @@ json::Value evaluateStroboscopicMapQuery(const json::Value& request) {
                             {"amplitude", drive.amplitude},
                             {"periods", periods},
                             {"steps_per_period", double(settings.stepsPerPeriod)},
+                            {"integrator", settings.integrator},
                             {"threads", double(threads)},
                             {"dimension", double(systems.front()->descriptor().stateDimension)},
                             {"images", images},

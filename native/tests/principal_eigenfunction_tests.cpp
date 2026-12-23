@@ -154,11 +154,11 @@ int main() {
     try {
         series();
         gradients();
-        const auto pendulum = make("nonlinear_pendulum", {{"damping_n_m_s", 0.3}});
+        const auto pendulum = make("nonlinear_pendulum", {{"damping_n_m_s", 0.3}, {"gravity_m_s2", 9.80665}});
         oscillator(*pendulum, {"principal", "principal_conjugate"}, {0, 0}, {0.05, -0.1}, {{0.8, 0.0}, {1.6, 0.0}}, 12, 12, 1e-5, 0);
         const auto duffing = make("duffing", {{"alpha", 1.0}, {"beta", 1.0}, {"delta", 0.15}});
         oscillator(*duffing, {"principal_right", "principal_right_conjugate"}, {1, 0}, {1.02, 0.03}, {{1.1, 0.0}, {1.2, 0.0}, {1.3, 0.0}}, 40, 14, 1e-4, 0);
-        const auto undamped = make("nonlinear_pendulum", {{"damping_n_m_s", 0.0}});
+        const auto undamped = make("nonlinear_pendulum", {{"damping_n_m_s", 0.0}, {"gravity_m_s2", 9.80665}});
         require(c::libraryEquilibria(*undamped).empty() && !c::libraryEigenfunctions(*undamped, {"principal"}).empty(),
                 "without damping the pendulum's mode is its linearization only");
         bool refused = false;  // a record in the other well

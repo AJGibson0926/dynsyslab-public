@@ -1,0 +1,15 @@
+{
+  "schema": "dynsyslab.system-settings/v1",
+  "system": "radial_twist",
+  "default_preset": "regular_bounded",
+  "parameters": {"damping": 0, "input_gain": 1, "omega": 1, "twist": 0.5},
+  "initial_state": [1, 0],
+  "presets": [
+    {
+      "key": "regular_bounded",
+      "description": "Amplitude-dependent rotation",
+      "parameters": {"damping": 0, "input_gain": 1, "omega": 1, "twist": 0.5},
+      "initial_state": [1, 0]
+    }
+  ]
+}

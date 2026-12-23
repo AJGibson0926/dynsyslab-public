@@ -83,3 +83,5 @@ Add a line here whenever a render failure is found, with the rule it broke, so i
 | 2026-12-15 | every chat span shown as code with its dollars: I wrapped `$...$` in backticks, copying the style of this file's tables | 16 |
 | 2026-12-15 | chat: `$0$` and `$1$` raw, and the shifted pairing left `$e^{i\omega}$` raw later in the same paragraph | 5 (cascade, step 2 above) |
 | 2026-12-15 | chat: `time-$\Delta$`, `eigenvalue-$0$` and `“$\lbrace0\rbrace$”` raw | 17 |
+| 2026-12-16 | chat: `$DR(f)$` raw; the app's guard now rejects it too (line 29 above is out of date) | 3 |
+| 2026-12-16 | chat: `period-$2^n$` and `depth $n$”` raw again: check every span's outside neighbours before sending | 17 |

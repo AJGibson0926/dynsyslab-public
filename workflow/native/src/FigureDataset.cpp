@@ -15,6 +15,7 @@
 // columns, or to psi.
 // "grid" (viewer/native/src/ComparisonGridPayload.hpp) lays the arrays out as panels, rows of signals
 // against columns of time windows or runs; the Viewer then shows the archive as a comparison grid.
+#include <dynsyslab/core/LongPath.hpp>
 #include "PostprocessInternal.hpp"
 
 #include "FigureDatasetOperations.hpp"
@@ -199,7 +200,7 @@ std::filesystem::path runFigureDataset(const std::vector<std::filesystem::path>&
         {"schema", json::Value("dynsyslab.derived/v1")}, {"method", json::Value(stageMethod("figure_dataset"))},
         {"label", json::Value(label)}, {"dataset_settings", settings}})));
     const auto directory = kindFolder(root, dynsyslab::core::object_kind::figure);
-    std::filesystem::create_directories(directory);
+    std::filesystem::create_directories(dynsyslab::core::extendedLengthPath(directory));
     const auto path = unusedArchivePath(directory, label + "__" + timestamp());
     stampDataObject(out, dynsyslab::core::object_kind::figure, "figure-dataset", {});
     c::writeNpzAtomicNew(path, out);

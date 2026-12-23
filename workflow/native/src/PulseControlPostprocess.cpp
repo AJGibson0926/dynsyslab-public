@@ -21,6 +21,7 @@
 //        "training_sources": [...], "audit_stride": 1, "relative_floor": 0}}
 //     The job's sources are the paths (for example a tracking target), in model state units.
 #include "PulseControlPostprocess.hpp"
+#include "JobDefaults.hpp"
 #include "PostprocessInternal.hpp"
 
 #include <dynsyslab/core/KoopmanSplit.hpp>
@@ -312,7 +313,7 @@ std::filesystem::path runControlMapAudit(const std::vector<std::filesystem::path
         if (!geometry) throw std::invalid_argument("control_map_audit target is a path for \"geometry\"");
         const auto at = resolveControlTarget(target, n);
         const auto& time = settings.at("time");
-        const double start = time.at("start").number(0), stop = time.at("stop").number(30), step = time.at("step").number(0.01);
+        const double start = time.at("start").number(0), stop = time.at("stop").number(jobDefault("pulse-control-postprocess.stop")), step = time.at("step").number(jobDefault("pulse-control-postprocess.step"));
         if (!(step > 0) || !(stop > start)) throw std::invalid_argument("control_map_audit time is {start, stop, step}");
         std::vector<double> states, times;
         for (std::size_t k = 0; start + double(k) * step <= stop + 1e-9 * step; ++k) {

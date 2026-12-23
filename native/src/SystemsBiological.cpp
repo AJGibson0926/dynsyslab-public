@@ -2,23 +2,17 @@
 #include "HodgkinHuxleyRates.hpp"
 
 #include <cmath>
+#include <stdexcept>
 #include <utility>
 
 namespace dynsyslab::core::detail {
 namespace {
 
 std::unique_ptr<ODESystem> hindmarshRose(SystemConfiguration configuration) {
-    double a = 1.0, b = 3.0, c = 1.0, d = 5.0, r = 0.006, s = 4.0,
-        xRest = -1.6, current = 3.25;
-    std::vector<double> initial{-0.5, -1.0, 3.0};
-    if (configuration.preset == "standard_spiking") {
-        b = 2.7; r = 0.01; current = 4.0; initial = {-1.0, -10.0, 1.0};
-    }
-    a = resolvedParameter(configuration, "a", a); b = resolvedParameter(configuration, "b", b);
-    c = resolvedParameter(configuration, "c", c); d = resolvedParameter(configuration, "d", d);
-    r = resolvedParameter(configuration, "r", r); s = resolvedParameter(configuration, "s", s);
-    xRest = resolvedParameter(configuration, "x_r", xRest);
-    current = resolvedParameter(configuration, "current", current);
+    const double a = resolvedParameter(configuration, "a"), b = resolvedParameter(configuration, "b");
+    const double c = resolvedParameter(configuration, "c"), d = resolvedParameter(configuration, "d");
+    const double r = resolvedParameter(configuration, "r"), s = resolvedParameter(configuration, "s");
+    const double xRest = resolvedParameter(configuration, "x_r"), current = resolvedParameter(configuration, "current");
     auto rhs = [a, b, c, d, r, s, xRest, current]
         (double, const double* x, double input, double* out) {
         out[0] = x[1] - a*x[0]*x[0]*x[0] + b*x[0]*x[0] - x[2] + current + input;
@@ -32,7 +26,7 @@ std::unique_ptr<ODESystem> hindmarshRose(SystemConfiguration configuration) {
             r*s, 0.0, -r};
     };
     return std::make_unique<FunctionalSystem>(descriptorFor("hindmarsh_rose"), configuration,
-        selectedInitial(configuration, std::move(initial)), rhs, jacobian,
+        selectedInitial(configuration), rhs, jacobian,
         [](const double*) { return std::vector<double>{1.0, 0.0, 0.0}; },
         [](double, const double* x) { return genericInvalid(x, 3); });
 }
@@ -47,14 +41,11 @@ HodgkinHuxleyRates rateDerivatives(double voltage) {
 }
 
 std::unique_ptr<ODESystem> hodgkinHuxley(SystemConfiguration configuration) {
-    double capacitance = 1.0, gNa = 120.0, gK = 36.0, gL = 0.3,
-        eNa = 50.0, eK = -77.0, eL = -54.387, bias = 0.0;
-    if (configuration.preset == "tonic_firing_10") bias = 10.0;
-    capacitance = resolvedParameter(configuration, "capacitance", capacitance);
-    gNa = resolvedParameter(configuration, "g_na", gNa); gK = resolvedParameter(configuration, "g_k", gK);
-    gL = resolvedParameter(configuration, "g_l", gL); eNa = resolvedParameter(configuration, "e_na", eNa);
-    eK = resolvedParameter(configuration, "e_k", eK); eL = resolvedParameter(configuration, "e_l", eL);
-    bias = resolvedParameter(configuration, "bias_current", bias);
+    const double capacitance = resolvedParameter(configuration, "capacitance");
+    const double gNa = resolvedParameter(configuration, "g_na"), gK = resolvedParameter(configuration, "g_k");
+    const double gL = resolvedParameter(configuration, "g_l"), eNa = resolvedParameter(configuration, "e_na");
+    const double eK = resolvedParameter(configuration, "e_k"), eL = resolvedParameter(configuration, "e_l");
+    const double bias = resolvedParameter(configuration, "bias_current");
     auto rhs = [capacitance, gNa, gK, gL, eNa, eK, eL, bias]
         (double, const double* x, double input, double* out) {
         const auto rate = hodgkinHuxleyRates(x[0]);
@@ -92,8 +83,41 @@ std::unique_ptr<ODESystem> hodgkinHuxley(SystemConfiguration configuration) {
             || x[3] < -1.0 || x[3] > 2.0;
     };
     return std::make_unique<FunctionalSystem>(descriptorFor("hodgkin_huxley"), configuration,
-        selectedInitial(configuration, {-65.0, 0.0529, 0.596, 0.3177}),
+        selectedInitial(configuration),
         rhs, jacobian, input, invalid);
+}
+
+// FitzHugh-Nagumo (Bonhoeffer-van der Pol) oscillator, optionally with a third linear variable, driven through the system's
+// standard input (the driver or a controller enters the first equation, B = e_x):
+//   x' = x - x^3/3 - y - g w + bias + u,   y' = c (x + a - b y),   [w' = gam (x - w)  when variables = 3]
+// FitzHugh 1961, Biophys. J. 1:445; Nagumo, Arimoto & Yoshizawa 1962, Proc. IRE 50:2061; the periodically forced form as in
+// Rajasekar & Lakshmanan 1988, Physica D 32:146; the third variable is a linear recovery/synaptic current of the
+// FitzHugh-Rinzel class (Rinzel 1987, Lect. Notes Biomath. 71:134). div = 1 - x^2 - c b [- gam].
+std::unique_ptr<ODESystem> fitzhughNagumo(SystemConfiguration configuration) {
+    const std::size_t variables = resolvedIntegerParameter(configuration, "variables");
+    if (variables != 2 && variables != 3) throw std::invalid_argument("fitzhugh_nagumo: variables must be 2 or 3");
+    const double a = resolvedParameter(configuration, "a"), b = resolvedParameter(configuration, "b");
+    const double c = resolvedParameter(configuration, "c"), bias = resolvedParameter(configuration, "bias_current");
+    // The third variable's coefficients are part of the configuration only when it is there.
+    const double g = variables == 3 ? resolvedParameter(configuration, "g") : 0.0;
+    const double gam = variables == 3 ? resolvedParameter(configuration, "gam") : 0.0;
+    const std::size_t n = variables;
+    auto initial = selectedInitial(configuration);
+    if (configuration.initialState.empty()) initial.resize(n);
+    auto rhs = [a, b, c, bias, g, gam, n](double, const double* x, double input, double* out) {
+        out[0] = x[0] - x[0]*x[0]*x[0]/3.0 - x[1] + bias + input - (n == 3 ? g*x[2] : 0.0);
+        out[1] = c * (x[0] + a - b*x[1]);
+        if (n == 3) out[2] = gam * (x[0] - x[2]);
+    };
+    auto jacobian = [b, c, g, gam, n](double, const double* x) {
+        if (n == 2) return std::vector<double>{1.0 - x[0]*x[0], -1.0, c, -c*b};
+        return std::vector<double>{1.0 - x[0]*x[0], -1.0, -g, c, -c*b, 0.0, gam, 0.0, -gam};
+    };
+    auto input = [n](const double*) { return n == 2 ? std::vector<double>{1.0, 0.0} : std::vector<double>{1.0, 0.0, 0.0}; };
+    auto descriptor = descriptorFor("fitzhugh_nagumo", n);
+    if (n == 3) { descriptor.stateNames = {"x", "y", "w"}; descriptor.stateLabels = {"x", "y", "w"}; }
+    return std::make_unique<FunctionalSystem>(descriptor, configuration, std::move(initial),
+        rhs, jacobian, input, [n](double, const double* x) { return genericInvalid(x, n); });
 }
 
 }  // namespace
@@ -101,6 +125,7 @@ std::unique_ptr<ODESystem> hodgkinHuxley(SystemConfiguration configuration) {
 std::unique_ptr<ODESystem> makeBiologicalSystem(const SystemConfiguration& configuration) {
     if (configuration.identifier == "hindmarsh_rose") return hindmarshRose(configuration);
     if (configuration.identifier == "hodgkin_huxley") return hodgkinHuxley(configuration);
+    if (configuration.identifier == "fitzhugh_nagumo") return fitzhughNagumo(configuration);
     return {};
 }
 

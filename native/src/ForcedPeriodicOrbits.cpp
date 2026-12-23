@@ -1,5 +1,6 @@
 // Stroboscopic map, periodic orbits and flip cascades of a periodically driven system (ForcedPeriodicOrbits.hpp).
 #include <dynsyslab/core/ForcedPeriodicOrbits.hpp>
+#include <dynsyslab/core/TaylorPeriodMap.hpp>
 #include <dynsyslab/numerics/Eigensystem.hpp>
 
 #include "IntegratorTableaus.hpp"
@@ -95,6 +96,10 @@ static std::vector<double> integratePeriod(const ODESystem& system, const Sinuso
     const StroboscopicSettings& s, const std::vector<double>& state, std::vector<double>* monodromy,
     std::size_t sampleStride, std::vector<double>* samples) {
     if (!(driver.frequencyHz > 0)) throw std::invalid_argument("stroboscopic map needs a driver with positive frequency");
+    if (s.integrator == "taylor" && !samples)   // TaylorPeriodMap.hpp, compiled once per thread and system
+        return cachedTaylorPeriodMap(system, driver, TaylorSettings{s.taylorOrder, s.stepsPerPeriod, {}}).flow(state, 1, monodromy);
+    if (s.integrator != "dop853" && s.integrator != "taylor")
+        throw std::invalid_argument("stroboscopic map: integrator must be dop853 or taylor, not \"" + s.integrator + "\"");
     if (s.stepsPerPeriod < 8 || s.stepsPerPeriod > 1000000) throw std::invalid_argument("stroboscopic map: steps per period out of range");
     const std::size_t n = state.size();
     const bool variational = monodromy != nullptr;

@@ -2,8 +2,10 @@
 #include <dynsyslab/core/Archive.hpp>
 #include <dynsyslab/core/ArchiveSelection.hpp>
 #include <dynsyslab/core/SectionSampling.hpp>
+#include <dynsyslab/core/SweepColourData.hpp>
 #include <dynsyslab/core/SweepPack.hpp>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <future>
@@ -12,6 +14,7 @@
 #include <list>
 #include <unordered_map>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -107,16 +110,32 @@ std::size_t bytes(const Record& r) {
         + r.sampleCounts.size() + r.initialStates.size() + r.finalStates.size() + r.sampleOrbits.size()
         + r.sampleTimes.size() + r.sampleStates.size() + r.values.size());
 }
+struct CacheEntry { std::string key; SweepChunkPtr data; std::size_t size{}; };
+struct ChunkCache {
+    std::size_t budget;
+    std::size_t limit;
+    std::list<CacheEntry> entries;
+    std::unordered_map<std::string, std::list<CacheEntry>::iterator> byKey;
+    std::size_t bytes{};
+    void add(const std::string& key, const SweepChunkPtr& record) {
+        const auto size = dsl::bytes(*record);
+        while (!entries.empty() && (bytes + size > budget || entries.size() >= limit)) {
+            const auto& oldest = entries.front();
+            bytes -= oldest.size;
+            byKey.erase(oldest.key);
+            entries.pop_front();
+        }
+        if (size > budget) return;
+        byKey.emplace(key, entries.emplace(entries.end(), CacheEntry{key, record, size}));
+        bytes += size;
+    }
+};
+// The headers must hold the largest diagram whole: one that does not fit is read again in full at every reload.
+ChunkCache raw{16u * 1024u * 1024u, 8192}, summaries{128u * 1024u * 1024u, 65536};
+std::mutex mutex;
+std::atomic<std::size_t> opened{0};   // headers read from their archives since the last keepSweepChunkMetadata
 SweepChunkPtr cached(const std::filesystem::path& path, const std::optional<SweepRunArchive>& run, bool metadata, bool valueOnly = false,
     const std::string& packedIdentity = {}) {
-    struct Entry { std::string key; SweepChunkPtr data; std::size_t size{}; };
-    struct Cache {
-        std::list<Entry> entries;
-        std::unordered_map<std::string, std::list<Entry>::iterator> byKey;
-        std::size_t bytes{};
-    };
-    static Cache raw, summaries;
-    static std::mutex mutex;
     auto& cache = metadata ? summaries : raw;
     const auto key = stamp(path, run, packedIdentity) + (valueOnly ? "|value" : "");
     const auto hit = [&]() -> SweepChunkPtr {
@@ -130,21 +149,10 @@ SweepChunkPtr cached(const std::filesystem::path& path, const std::optional<Swee
         if (auto record = hit()) return record;
     }
     const auto record = metadata ? summary(path, run) : read(path, run, valueOnly);
-    constexpr std::size_t budget = 16u * 1024u * 1024u;
-    const auto size = bytes(*record);
+    if (metadata && !run) ++opened;
     std::lock_guard<std::mutex> lock(mutex);
     if (auto existing = hit()) return existing;
-    while (!cache.entries.empty() && (cache.bytes + size > budget || cache.entries.size() >= 8192)) {
-        const auto& oldest = cache.entries.front();
-        cache.bytes -= oldest.size;
-        cache.byKey.erase(oldest.key);
-        cache.entries.pop_front();
-    }
-    if (size <= budget) {
-        const auto entry = cache.entries.emplace(cache.entries.end(), Entry{key, record, size});
-        cache.byKey.emplace(key, entry);
-        cache.bytes += size;
-    }
+    cache.add(key, record);
     return record;
 }
 } // namespace
@@ -164,6 +172,22 @@ std::string sweepPackedIdentity(const std::string& sha256, std::uint64_t bytes, 
 }
 SweepChunkPtr sweepChunkMetadata(const std::filesystem::path& path, const std::optional<SweepRunArchive>& run) {
     return cached(path, run, true);
+}
+void restoreSweepChunkMetadata(const std::string& view) {
+    static std::set<std::string> restored;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (view.empty() || !restored.insert(view).second) return;
+    std::vector<dynsyslab::core::SweepChunkSummary> stored;
+    if (!dynsyslab::core::readSweepChunkSummaries(view, stored)) return;
+    for (const auto& item : stored) if (!summaries.byKey.count(item.identity)) summaries.add(item.identity, item.record);
+}
+void keepSweepChunkMetadata(const std::string& view, const std::vector<SweepSampleSource>& sources) {
+    if (view.empty() || opened.load() < 64) return;   // a running sweep adds a few files at a time: those are read again next session
+    opened = 0;
+    std::vector<dynsyslab::core::SweepChunkSummary> kept;
+    for (const auto& source : sources)
+        if (!source.run && source.packedIdentity.empty()) try { kept.push_back({stamp(source.path, {}), source.metadata}); } catch (const std::exception&) {}
+    dynsyslab::core::writeSweepChunkSummaries(view, kept);
 }
 std::map<double, SweepDisplayPage> buildSweepDisplay(const std::vector<SweepSampleSource>& sources,
     std::size_t component, double wrap, std::vector<std::string>& warnings) {

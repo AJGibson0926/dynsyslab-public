@@ -23,7 +23,7 @@ c::DataReference dataReference(const std::filesystem::path& path, const std::str
 c::DataReference stateSourceReference(const std::string& path) {
     const auto file = std::filesystem::u8path(path);
     std::error_code error;
-    if (!std::filesystem::is_regular_file(file, error))
+    if (!std::filesystem::is_regular_file(dynsyslab::core::extendedLengthPath(file), error))
         return {std::filesystem::absolute(file).lexically_normal().generic_u8string(), "", "state_source"};
     return dataReference(file, "state_source");
 }

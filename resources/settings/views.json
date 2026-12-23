@@ -1,0 +1,30 @@
+{
+  "schema": "dynsyslab.settings/v1",
+  "about": "What a trajectory opens on. live_refresh: a diagram that grows while it is shown is redrawn as often as this many processor cores allow on average, and at least after longest_seconds. first: the view every trajectory starts with. systems: the views a system shows next, in order (the others follow), and the azimuth and elevation in degrees of its three-dimensional views; without a camera they open on the general one. panes: the widths in pixels at 100 % the side panes open with. camera: a three-dimensional view that names none. report: the pixels of a figure in a report that gives no size. docs/architecture/SETTINGS.md",
+  "first": "data_overview",
+  "panes": {"viewer_tree": 240, "workbench_tree": 260, "workbench_review": 300},
+  "camera": {"azimuth_degrees": 42, "elevation_degrees": 24},
+  "report": {"width": 1400, "height": 800},
+  "live_refresh": {"cores": 0.25, "longest_seconds": 60},
+  "systems": {
+    "rpe": {"views": ["time", "phase", "fourier"]},
+    "rayleigh-plesset": {"views": ["time", "phase", "fourier"]},
+    "duffing": {"views": ["time", "phase", "fourier"]},
+    "van_der_pol": {"views": ["time", "phase"]},
+    "nonlinear_pendulum": {"views": ["time", "phase"]},
+    "henon_heiles": {"views": ["phase", "time"]},
+    "double_pendulum": {"views": ["time", "phase"]},
+    "spring_coupled_pendulums": {"views": ["time", "phase"]},
+    "lorenz": {"views": ["three_d", "time", "koopman_spectrum"], "camera": [-46.8, 19.9]},
+    "rossler": {"views": ["three_d", "time", "koopman_spectrum"], "camera": [-46.8, 19.9]},
+    "chua": {"views": ["three_d", "time", "koopman_spectrum"], "camera": [-46.8, 19.9]},
+    "hindmarsh_rose": {"views": ["three_d", "time"], "camera": [-46.8, 19.9]},
+    "hodgkin_huxley": {"views": ["time", "phase"]},
+    "fput": {"views": ["time", "fourier"]},
+    "kuramoto": {"views": ["time", "fourier"]},
+    "ising": {"views": ["time"]},
+    "ising_3d": {"views": ["time"]},
+    "potts": {"views": ["time"]},
+    "mackey_glass": {"views": ["time", "phase"]}
+  }
+}

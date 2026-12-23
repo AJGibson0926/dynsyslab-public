@@ -1,5 +1,6 @@
 // Live sweep view (SweepPayload.hpp): a status file and two chunk archives become one bifurcation
 // page per value of the second axis; the catalog lists the sweep; the SVG renders.
+#include "dynsyslab_viewer/SweepFigure.hpp"
 #include "../src/DocumentPayload.hpp"
 #include "../src/PlotSvg.hpp"
 #include "../src/SweepActivity.hpp"
@@ -147,7 +148,11 @@ int main() {
         std::ofstream(path, std::ios::binary | std::ios::trunc) << json::dump(status);
         require(refresh.observe(path.u8string(), *dsl::sweepUpdateCounter(path)), "risen counter: reload");
         require(!refresh.observe(path.u8string(), 4.0), "reloaded once");
+        require(refresh.due(100, 50, 0.25, 60), "the first redraw at once");
+        require(!refresh.due(105, 52, 0.25, 60) && refresh.due(108, 52, 0.25, 60), "two seconds of work: eight between redraws");
+        require(!refresh.due(160, 152, 0.25, 60) && refresh.due(168, 152, 0.25, 60), "never longer than a minute");
         require(!refresh.observe("other/status.json", 9.0), "another sweep starts over");
+        require(refresh.due(169, 160, 0.25, 60), "whose first redraw does not wait");
         require(!dsl::sweepUpdateCounter(root / "missing.json"), "unreadable file waits");
         // Composite: orbits of another settings group of the same problem (another start) join, one colour per sweep,
         // named by the sweep's label; a group of another problem (other system parameters) stays out.
@@ -229,7 +234,7 @@ int main() {
                 "job eligibility follows the fixed-parameter sheet");
             dsl::Figure sheetActivity;
             dsl::addSweepActivity(sheetActivity, anchor, sheetsRoot, true, "HERE", &sheets);
-            require(sheetActivity.sweepRuns.size() == 2, "job board excludes other sheets");
+            require(sheetActivity.sweep().sweepRuns.size() == 2, "job board excludes other sheets");
             require(dsl::sweepGroupCounter(sweepStatusPath(sheetsRoot, "anchor"), &sheets).value_or(0) == 16,
                 "a publication on an inactive sheet does not invalidate the current sheet");
         }
@@ -260,12 +265,24 @@ int main() {
             addLabels("branch-a.npz", "a", -0.6, 0.3, 4);
             addLabels("branch-b.npz", "b", 0.6, 0.3, 3);
             const auto readHues = [&] {
-                std::vector<dsl::Figure::SweepMode> modes(1);
+                std::vector<dsl::SweepFigure::SweepMode> modes(1);
                 const auto colours = dsl::colourSweepOrbits(root, refs, modes);
                 const auto& hues = modes[dsl::kModeAttractor].colors;
                 require(colours[0].attractor > 1 && colours[4].attractor > 1, "both attractors were classified");
                 return std::pair{hues.at(colours[0].attractor), hues.at(colours[4].attractor)};
             };
+            {   // The background pass starts from an empty list: every mode still lands in its own place.
+                std::vector<dsl::SweepFigure::SweepMode> modes, quick;
+                const auto first = dsl::colourSweepOrbits(root, refs, quick, false);
+                const auto colours = dsl::colourSweepOrbits(root, refs, modes);
+                require(quick.size() == 5 && quick[4].name == "Ergodic component" && quick[4].labels.size() == 1
+                        && first[4].attractor == colours[4].attractor && quick[3].colors == modes[3].colors, "the quick pass: four modes and a placeholder");
+                std::vector<std::string> names;
+                for (const auto& mode : modes) names.push_back(mode.name);
+                require(names == std::vector<std::string>{"Address", "Band count", "Slowest resonance", "Attractor identity", "Ergodic component"},
+                        "five modes, in order, from an empty list");
+                require(modes[3].colors.size() > colours[0].attractor && modes[3].labels.size() == modes[3].colors.size(), "identity colours kept");
+            }
             const auto original = readHues();
             require(original.first != original.second, "coexisting attractors use distinct hues");
             addLabels("branch-b-later.npz", "b", 0.6, 0.65, 3);
@@ -285,14 +302,14 @@ int main() {
         dsl::SweepPlot plot;
         plot.load(page0, "s|v");
         require(plot.sampleCount() == 6 && plot.pointsInView() == 6 && plot.home().x0 < 1.0 && plot.home().x1 > 2.0, "home view");
-        require(page0.sweepModes.size() == 6 && page0.sweepModes[0].name == "Sweep" && plot.modeCount() == 6, "six colour modes");
-        require(page0.sweepModes[5].name == "Ergodic component" && page0.sweepModes[5].labels[0] == "No ergodic averages yet"
-                && page0.sweepModes[5].key.back().text.rfind("0 / ", 0) == 0, "without sidecars no orbit has an ergodic label");
+        require(page0.sweep().sweepModes.size() == 6 && page0.sweep().sweepModes[0].name == "Sweep" && plot.modeCount() == 6, "six colour modes");
+        require(page0.sweep().sweepModes[5].name == "Ergodic component" && page0.sweep().sweepModes[5].labels[0] == "No ergodic averages yet"
+                && page0.sweep().sweepModes[5].key.back().text.rfind("0 / ", 0) == 0, "without sidecars no orbit has an ergodic label");
         // Running chunks: the range of points 4-5 (gamma 1 and 2) as a strip, three quarters done.
-        require(page0.sweepJobs.size() == 1 && page0.sweepJobs[0].x0 == 0.5 && page0.sweepJobs[0].x1 == 2.5
-                && page0.sweepJobs[0].fraction == 0.75 && page0.sweepRuns.size() == 1 && page0.sweepRuns[0].label == "demo"
-                && page0.sweepRuns[0].chunks == 1 && page0.sweepRuns[0].workers == 1, "running chunk strip and run indicator");
-        require(page0.sweepRuns[0].x0 == 0.5 && page0.sweepRuns[0].x1 == 2.5 && !page0.sweepJobs[0].failed, "planned range, healthy");
+        require(page0.sweep().sweepJobs.size() == 1 && page0.sweep().sweepJobs[0].x0 == 0.5 && page0.sweep().sweepJobs[0].x1 == 2.5
+                && page0.sweep().sweepJobs[0].fraction == 0.75 && page0.sweep().sweepRuns.size() == 1 && page0.sweep().sweepRuns[0].label == "demo"
+                && page0.sweep().sweepRuns[0].chunks == 1 && page0.sweep().sweepRuns[0].workers == 1, "running chunk strip and run indicator");
+        require(page0.sweep().sweepRuns[0].x0 == 0.5 && page0.sweep().sweepRuns[0].x1 == 2.5 && !page0.sweep().sweepJobs[0].failed, "planned range, healthy");
         {
             auto reversed = status;
             auto& axis = reversed.at("sweep").at("axes").array().front();
@@ -303,7 +320,7 @@ int main() {
                                                "chunks/points-000003-000003.npz"};
             dsl::Figure figure;
             dsl::addSweepActivity(figure, reversed, {}, false, "HERE");
-            const auto& published = figure.sweepRuns.at(0).published;
+            const auto& published = figure.sweep().sweepRuns.at(0).published;
             require(published.size() == 1 && published.front() == std::make_pair(0.5, 1.5),
                 "published coverage uses actual parameter order and requires all slices");
         }
@@ -318,18 +335,18 @@ int main() {
                 worker("here", true, 5, 2), worker("compute-worker", false, 200, 1), worker("compute-worker", true, 5, 1)});
             dsl::Figure figure;
             dsl::addSweepActivity(figure, failing, {}, false, "HERE");
-            const auto& jobs = figure.sweepJobs;
+            const auto& jobs = figure.sweep().sweepJobs;
             require(jobs.size() == 5 && jobs[0].status == "Heartbeat overdue (7 min)" && jobs[1].status == "Worker exited"
                     && jobs[2].status == "Attempt 2 of 3" && !jobs[2].failed && jobs[3].status == "Remote heartbeat overdue (3 min)" && jobs[3].host == "compute-worker"
                     && jobs[4].status.empty() && !jobs[4].failed && jobs[4].host == "compute-worker" && jobs[0].host.empty(),
                     "failure states");
-            require(figure.sweepRuns.at(0).status == "3 chunks need attention", "run status");
+            require(figure.sweep().sweepRuns.at(0).status == "3 chunks need attention", "run status");
             auto complete = failing;
             complete.at("state") = "completed";
             complete.at("points").at("done") = complete.at("points").at("total");
             dsl::Figure archived;
             dsl::addSweepActivitySnapshot(archived, complete, root);
-            require(archived.sweepRuns.empty() && archived.sweepJobs.empty(),
+            require(archived.sweep().sweepRuns.empty() && archived.sweep().sweepJobs.empty(),
                 "stale attempts are suppressed for fully published sweeps");
             require(dsl::sweepboard::percentText(0.9999) == L"99%"
                     && dsl::sweepboard::percentText(1.0) == L"100%", "only completed work displays 100%");
@@ -341,8 +358,8 @@ int main() {
             dsl::Figure finishing;
             dsl::SweepSchedulerSnapshot scheduler;
             dsl::addSweepActivity(finishing, publishing, {}, false, "HERE", nullptr, false, &scheduler);
-            require(finishing.sweepJobs[0].status == "Publishing · Attempt 2 of 3"
-                    && !finishing.sweepJobs[0].failed && finishing.sweepRuns[0].status.empty(),
+            require(finishing.sweep().sweepJobs[0].status == "Publishing · Attempt 2 of 3"
+                    && !finishing.sweep().sweepJobs[0].failed && finishing.sweep().sweepRuns[0].status.empty(),
                     "a healthy retry waiting to publish is not a failure");
             const auto id = publishing.at("sweep_id").string();
             const auto& activity = scheduler.sweeps.at(id);
@@ -356,7 +373,7 @@ int main() {
             dsl::Figure finished;
             dsl::SweepSchedulerSnapshot done;
             dsl::addSweepActivity(finished, publishing, {}, false, "HERE", nullptr, false, &done);
-            require(finished.sweepRuns.empty() && done.sweeps.at(id).publishedChunks == 2,
+            require(finished.sweep().sweepRuns.empty() && done.sweeps.at(id).publishedChunks == 2,
                 "publication remains observable after the completed job leaves the board");
             require(dsl::sweepboard::shortHost("compute-worker") == "compute"
                     && dsl::sweepboard::hostsSummary(jobs).find("compute-worker 1 worker (connected), 1 chunk with worker issues") != std::string::npos,
@@ -373,16 +390,16 @@ int main() {
             std::ofstream(file, std::ios::binary) << json::dump(queued);
             dsl::Figure board;
             dsl::addSweepActivity(board, status, root, true, "HERE");
-            require(board.sweepRuns.size() == 2 && board.sweepRuns[0].label == "demo"
-                 && board.sweepRuns[1].status == "queued", "active sweep precedes queued sweep");
-            require(board.sweepRuns[0].sweepId == board.sweepJobs[0].sweepId
-                    && board.sweepRuns[1].sweepId != board.sweepJobs[0].sweepId,
+            require(board.sweep().sweepRuns.size() == 2 && board.sweep().sweepRuns[0].label == "demo"
+                 && board.sweep().sweepRuns[1].status == "queued", "active sweep precedes queued sweep");
+            require(board.sweep().sweepRuns[0].sweepId == board.sweep().sweepJobs[0].sweepId
+                    && board.sweep().sweepRuns[1].sweepId != board.sweep().sweepJobs[0].sweepId,
                     "sweeps with matching labels keep their own chunks");
             queued.at("state") = "incomplete";
             std::ofstream(file, std::ios::binary) << json::dump(queued);
             dsl::Figure cut;
             dsl::addSweepActivity(cut, status, root, true, "HERE");
-            require(cut.sweepRuns.size() == 2 && cut.sweepRuns[1].status.rfind("stopped: ", 0) == 0,
+            require(cut.sweep().sweepRuns.size() == 2 && cut.sweep().sweepRuns[1].status.rfind("stopped: ", 0) == 0,
                     "a sweep whose submission was cut short says so instead of waiting for a worker");
             queued.at("state") = "queued";
             std::ofstream(file, std::ios::binary) << json::dump(queued);
@@ -403,10 +420,10 @@ int main() {
             sheet.currentSweepIds = {"sweep-test", "aaa-queued"};
             dsl::Figure eta;
             dsl::addSweepActivity(eta, status, root, true, "HERE", &sheet);
-            require(eta.sweepPageEta.active == 1 && eta.sweepPageEta.estimated == 1
-                && eta.sweepPageEta.seconds == 90.0, "page ETA uses the active work on this sheet");
-            require(eta.sweepSystemEta.active == 2 && eta.sweepSystemEta.estimated == 2
-                && eta.sweepSystemEta.seconds == 210.0, "system ETA uses the latest finish across active sheets");
+            require(eta.sweep().sweepPageEta.active == 1 && eta.sweep().sweepPageEta.estimated == 1
+                && eta.sweep().sweepPageEta.seconds == 90.0, "page ETA uses the active work on this sheet");
+            require(eta.sweep().sweepSystemEta.active == 2 && eta.sweep().sweepSystemEta.estimated == 2
+                && eta.sweep().sweepSystemEta.seconds == 210.0, "system ETA uses the latest finish across active sheets");
             fs::remove(alternateSheet);
             fs::remove(differentSystem);
         }
@@ -429,18 +446,18 @@ int main() {
             jobs.updateProgress(id, 1.0, "Uploading");
             dsl::Figure board;
             dsl::addSweepActivity(board, stale, root, false, "HERE");
-            require(board.sweepRuns.size() == 1 && board.sweepRuns[0].workers == 1
-                    && board.sweepJobs[0].status == "Publishing" && !board.sweepJobs[0].failed,
+            require(board.sweep().sweepRuns.size() == 1 && board.sweep().sweepRuns[0].workers == 1
+                    && board.sweep().sweepJobs[0].status == "Publishing" && !board.sweep().sweepJobs[0].failed,
                     "live lease overrides a queued archive summary");
             jobs.complete(id, "{}");
             board = {};
             dsl::addSweepActivity(board, stale, root, false, "HERE");
-            require(board.sweepJobs.empty() && board.sweepRuns[0].status == "queued",
+            require(board.sweep().sweepJobs.empty() && board.sweep().sweepRuns[0].status == "queued",
                     "completed lease stops being displayed as active");
         }
         // Compact keys; without label sidecars every sample is "not labelled yet" (category 0).
-        for (std::size_t m = 1; m < 6; ++m) require(!page0.sweepModes[m].key.empty(), "a compact key per mode");
-        require(page0.sweepModes[1].name == "Address" && page0.traces[0].sweepCategories[1][0] == 0, "unlabelled address");
+        for (std::size_t m = 1; m < 6; ++m) require(!page0.sweep().sweepModes[m].key.empty(), "a compact key per mode");
+        require(page0.sweep().sweepModes[1].name == "Address" && page0.traces[0].sweepCategories[1][0] == 0, "unlabelled address");
         require(page0.traces[0].sweepCategories.size() == 6 && page0.traces[0].sweepCategories[2].size() == page0.traces[0].x.size(),
                 "a category per sample and mode");
         plot.setView({0.5, 1.5, 0.0, 10.0});
@@ -454,9 +471,9 @@ int main() {
         plot.setLogAxis(true);
         require(!plot.logAxis(), "no log axis without a clock");
         auto clocked = page0;
-        clocked.sweepClock = {1.2, 1.4, 1.6};
-        clocked.sweepAccumulation = 1.5;
-        clocked.sweepLogAxis = true;
+        clocked.sweep().sweepClock = {1.2, 1.4, 1.6};
+        clocked.sweep().sweepAccumulation = 1.5;
+        clocked.sweep().sweepLogAxis = true;
         plot.load(clocked, "clock|v");
         require(plot.logAxis() && plot.home().x0 < -5 && plot.home().x1 > 6, "log axis about the accumulation point");
         // Nothing published yet: the axes and the progress, no failure.

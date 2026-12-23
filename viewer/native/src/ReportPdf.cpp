@@ -17,6 +17,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include <dynsyslab/core/Settings.hpp>
+
 namespace dsl {
 namespace {
 namespace json = dynsyslab::core::json;
@@ -211,8 +213,8 @@ void writeReportPdf(const json::Value& spec, const ReportFigureSource& figures, 
                     if (kind == "image") path = std::filesystem::u8path(block.at("path").string());
                     else {
                         PlotRenderOptions options;
-                        options.width = static_cast<int>(block.at("width").number(1400));
-                        options.height = static_cast<int>(block.at("height").number(800));
+                        options.width = static_cast<int>(block.at("width").number(dynsyslab::core::settings::number("views", "report.width")));
+                        options.height = static_cast<int>(block.at("height").number(dynsyslab::core::settings::number("views", "report.height")));
                         options.page = static_cast<int>(block.at("page").number(0)); options.toolbar = false;
                         (void)renderPlotPng(figures(block), scratch, options);
                         path = scratch;

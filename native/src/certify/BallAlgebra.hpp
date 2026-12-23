@@ -71,15 +71,22 @@ struct Layout {
     [[nodiscard]] int vDegree(std::size_t i) const { int s = 0; for (std::size_t k = 1; k < e[i].size(); ++k) s += e[i][k]; return s; }
 };
 
-struct Element {
+template <class M> struct ElementT {
+    using Interval = IntervalT<M>;
+    using Ball = BallT<M>;
     const Layout* L{};
     std::vector<Ball> c;
     std::vector<double> J;   // per v-part: joint-norm error (analytic mode only)
-    Element() = default;
-    explicit Element(const Layout* l) : L(l), c(l->e.size(), Ball::constant(Interval(0), 1)), J(l->parts.size(), 0.0) {}
+    ElementT() = default;
+    explicit ElementT(const Layout* l) : L(l), c(l->e.size(), Ball::constant(Interval(0), 1)), J(l->parts.size(), 0.0) {}
 };
+using Element = ElementT<DD>;
 
-struct Algebra {
+template <class M> struct AlgebraT {
+    using Interval = IntervalT<M>;
+    using Ball = BallT<M>;
+    using Disk = DiskT<M>;
+    using Element = ElementT<M>;
     Disk D;
     double weightU{0};   // 0: formal in u
     [[nodiscard]] bool analytic() const { return weightU > 0; }
@@ -247,5 +254,6 @@ struct Algebra {
         return r;
     }
 };
+using Algebra = AlgebraT<DD>;
 
 }  // namespace dynsyslab::core::certify

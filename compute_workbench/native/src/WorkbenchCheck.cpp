@@ -5,6 +5,8 @@
 #include <windowsx.h>
 #include "dynsyslab_compute/PanelCommon.hpp"
 #include "SystemLibraryPanel.hpp"
+#include "SystemTray.hpp"
+#include "dynsyslab_viewer/FolderTab.hpp"
 #include "SystemLibraryDetails.hpp"
 #include "SystemLibraryEntries.hpp"
 
@@ -293,6 +295,18 @@ bool Workbench::checkSystemPicker() {
     saveBackgroundSnapshot(L"solver-library-folded.png");
     pull(0);
     if (!settles(true)) return false;
+    const auto posted = [](HWND window) { for (MSG message{}; PeekMessageW(&message, window, WM_COMMAND, WM_COMMAND, PM_REMOVE);) DispatchMessageW(&message); };
+    const auto click = [](HWND window, int x, int y) {
+        SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
+        SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+    };
+    RECT inside{};
+    GetClientRect(details, &inside);
+    click(details, inside.right - scalePixels(library, 16), scalePixels(library, 21));   // the description's cross
+    posted(library);
+    if (!settles(false) || !locallyVisible(library)) return false;
+    pull(0);
+    if (!settles(true)) return false;
     SendMessageW(grid, WM_KEYDOWN, VK_ESCAPE, 0);
     if (!settles(false) || !locallyVisible(library)) return false;
     SendMessageW(grid, WM_KEYDOWN, VK_RETURN, 0);
@@ -305,6 +319,18 @@ bool Workbench::checkSystemPicker() {
     if (solver_.systemIndex() != static_cast<std::size_t>(alternative) || !systemTabActive(kSystemTabFirstId + 1)) return false;
     for (int attempt = 0; attempt < 100; ++attempt) { solver_.pollSystemInspection(); Sleep(12); }   // the board and parameters load
     saveBackgroundSnapshot(L"solver-system-tabs.png");
+    // Each system's tab keeps its own Preview or Bifurcations, and its cross closes the system.
+    const auto open = [&](int index) { SendMessageW(window_, WM_COMMAND, MAKEWPARAM(kSystemTabFirstId + index, BN_CLICKED), 0); return solver_.tray().tab(); };
+    solver_.tray().select(SystemTray::Tab::bifurcations);
+    if (open(0) != SystemTray::Tab::preview || open(1) != SystemTray::Tab::bifurcations) return false;
+    RECT tab{};
+    GetClientRect(systemTabs_[0].button, &tab);
+    const RECT cross = dsl::folderTabCross(tab);
+    click(systemTabs_[0].button, (cross.left + cross.right) / 2, (cross.top + cross.bottom) / 2);
+    posted(window_);
+    if (systemTabs_.size() != 2 || !systemTabActive(kSystemTabFirstId) || solver_.systemIndex() != static_cast<std::size_t>(alternative)
+        || solver_.tray().tab() != SystemTray::Tab::bifurcations) return false;
+    solver_.tray().select(SystemTray::Tab::preview);
     return reopen() && !solver_.systemConfigured();
 }
 

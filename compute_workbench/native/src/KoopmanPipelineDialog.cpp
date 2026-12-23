@@ -75,7 +75,7 @@ std::string number(const dsl::json::Value& value,double fallback) {
 std::string integer(const dsl::json::Value& value,std::size_t fallback) {
     return std::to_string(static_cast<std::size_t>(value.number(static_cast<double>(fallback))));
 }
-std::string quoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
+std::string jsonQuoted(const std::string& value){return "\""+jsonEscape(value)+"\"";}
 std::string trim(std::string value) {
     const auto first=value.find_first_not_of(" \t\r\n"),last=value.find_last_not_of(" \t\r\n");
     return first==std::string::npos?std::string{}:value.substr(first,last-first+1);
@@ -88,7 +88,7 @@ std::vector<std::string> split(std::string value) {
 }
 std::string array(const std::vector<std::string>& values) {
     std::string result="[";for(std::size_t index=0;index<values.size();++index){
-        if(index)result+=',';result+=quoted(values[index]);}return result+"]";
+        if(index)result+=',';result+=jsonQuoted(values[index]);}return result+"]";
 }
 std::string joined(const dsl::json::Value& value,const std::string& fallback) {
     std::string result;for(const auto& item:value.array()){
@@ -179,26 +179,26 @@ void accept(DialogState& state) {
     std::vector<std::pair<std::string,std::string>> hd{
         {"matrix_size",text(state.matrixSize)},
         {"snapshot_stride",text(state.snapshotStride)},
-        {"window_alignment",quoted(checked(state.alignment)?"end":"start")},
+        {"window_alignment",jsonQuoted(checked(state.alignment)?"end":"start")},
         {"reconstruction_observables",array(split(text(state.hdReconstructions)))},
         {"sampling_window",text(state.samplingWindow)},{"sample_stride",text(state.sampleStride)},
         {"svd_tolerance",text(state.svdTolerance)},{"rank",text(state.rank)},
-        {"mode_sort",quoted(checked(state.energySort)?"terminal-amplitude-energy":"none")}};
+        {"mode_sort",jsonQuoted(checked(state.energySort)?"terminal-amplitude-energy":"none")}};
     const auto channels=hankel_ui::channels(text(state.hdObservable));
     hd.push_back({"observables",dsl::json::dump(channels)});
     hd.push_back({"observable","null"});
     std::vector<std::pair<std::string,std::string>> sy{
         {"polynomial_degree",text(state.degree)},{"threshold",text(state.threshold)},
-        {"max_iterations",text(state.iterations)},{"gamma_method",quoted(text(state.gamma))},
+        {"max_iterations",text(state.iterations)},{"gamma_method",jsonQuoted(text(state.gamma))},
         {"normalize",checked(state.normalize)?"true":"false"},
         {"include_input_terms",checked(state.inputTerms)?"true":"false"},
         {"reuse_conjugate_fits",checked(state.reuse)?"true":"false"},
         {"compute_training_values",checked(state.materialize)?"true":"false"},
-        {"archive_storage",quoted("coefficient-first")},
+        {"archive_storage",jsonQuoted("coefficient-first")},
         {"reconstruction_observables",array(split(text(state.reconstructions)))}};
-    if(coordinates.size()==1){sy.push_back({"coordinate_observable",quoted(coordinates.front())});
+    if(coordinates.size()==1){sy.push_back({"coordinate_observable",jsonQuoted(coordinates.front())});
         sy.push_back({"coordinate_observables","[]"});}
-    else {sy.push_back({"coordinate_observable",quoted("")});
+    else {sy.push_back({"coordinate_observable",jsonQuoted("")});
         sy.push_back({"coordinate_observables",array(coordinates)});}
     state.output=KoopmanPipelineSettings{hankel_ui::preserveWindow(mergeSettingsObject(state.hdmd,hd),true),mergeSettingsObject(state.sindy,sy)};
     DestroyWindow(state.window);

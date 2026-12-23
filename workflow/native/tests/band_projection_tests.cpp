@@ -27,7 +27,7 @@ void check(bool ok, const std::string& message) { if (!ok) throw std::runtime_er
 
 std::string solve(const std::string& values) {
     return R"({"schema":"dynsyslab.compute-job/v1","kind":"solve","label":"librations",
-      "system":{"name":"nonlinear_pendulum","parameters":{"damping_n_m_s":0}},
+      "system":{"name":"nonlinear_pendulum","parameters":{"damping_n_m_s":0,"gravity_m_s2":9.80665}},
       "time":{"start":0,"stop":80,"output_step":0.05},
       "initial_conditions":{"mode":"explicit","count":)" + std::to_string(std::count(values.begin(), values.end(), '[') - 1) + R"(,"clusters":1,"values":)" + values + R"(},
       "solver":{"method":"RK45","rtol":1e-11,"atol":1e-13},"archive":{"enabled":true}})";

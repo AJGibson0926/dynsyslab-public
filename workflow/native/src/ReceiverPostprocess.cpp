@@ -20,6 +20,7 @@
 //       Per-oscillation (ring) errors of values against source_states over ring_bounds, the pooled
 //       whole-record relative RMS and window scores (a report object).
 #include "PostprocessInternal.hpp"
+#include "JobDefaults.hpp"
 #include "KromDatasetSupport.hpp"
 #include "ObservationSource.hpp"
 #include "ReceiverPostprocess.hpp"
@@ -53,7 +54,7 @@ J featureContract(const SourceData& source) {
     const auto& made = meta.at("receiver_settings");
     if (made.isNull()) return J{};
     const auto chosen = terms(made);
-    return J::Object{{"receivers", made.at("receivers")}, {"sound_speed", made.at("sound_speed").number(1480)},
+    return J::Object{{"receivers", made.at("receivers")}, {"sound_speed", made.at("sound_speed").number(jobDefault("receiver-postprocess.sound_speed"))},
         {"range_corrected", made.at("range_corrected").boolean(true)}, {"contrast", made.at("contrast").boolean(false)},
         {"terms", J::Array(chosen.begin(), chosen.end())}, {"units", meta.at("units")}};
 }
@@ -73,7 +74,7 @@ std::vector<std::string> terms(const J& settings) {
 
 std::vector<c::AcousticReceiver> receivers(const J& settings) {
     std::vector<c::AcousticReceiver> out;
-    const double speed = settings.at("sound_speed").number(1480);
+    const double speed = settings.at("sound_speed").number(jobDefault("receiver-postprocess.sound_speed"));
     for (const auto& p : settings.at("receivers").array()) {
         const auto v = numbers(p);
         if (v.size() != 3) throw std::invalid_argument("receiver positions need three components in metres");
